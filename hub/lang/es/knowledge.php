@@ -8,7 +8,7 @@
 return [
     'errors' => [
         'empty' => 'No encontramos texto en esta fuente. Revisa que tenga contenido escrito (no solo imágenes).',
-        'unsupported_type' => 'Este tipo de archivo no se puede leer. Sube un PDF, un Word (.docx) o un texto (.txt o .md).',
+        'unsupported_type' => 'Este tipo de archivo no se puede leer. Sube un PDF, un Word (.docx), un texto (.txt o .md) o una foto (JPG, PNG o WebP).',
         'too_large' => 'La fuente es demasiado grande. Pártela en partes más pequeñas.',
         'file_missing' => 'No encontramos el archivo guardado. Vuelve a subirlo.',
         'pdf_no_text' => 'El PDF no tiene texto que se pueda leer (parece una imagen escaneada). Súbelo como Word o pega el texto.',
@@ -24,6 +24,9 @@ return [
         'shrunk' => 'La página vino casi vacía (¿estaba en mantenimiento?). El agente sigue con lo que leyó antes. Si el cambio es correcto, toca «Volver a leer».',
         'word_limit' => 'Con esta fuente pasarías el tope de palabras de tu plan. Borra fuentes que no uses o mejora tu plan.',
     ],
+
+    /* Un archivo marcado para mandar que no se pudo leer (0.87.0): igual le llega a quien lo pida. */
+    'still_sent' => 'El agente igual lo puede mandar.',
 
     /* «Traer páginas de mi web» (0.85.0): por qué no se encontraron páginas (`SitePages::problem()`), con qué hacer. */
     'search' => [

@@ -2,12 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { keys } from '@/api/queries';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Ability, Me, MembersResponse, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
+import { useToasts } from '@/stores/toast';
 import { busyInvitation, EXPIRES_SOON_MS, invitationStatus, seatsFull, seatsLabel, teamSummary } from './logic';
 import { TeamPage } from './TeamPage';
 
@@ -78,6 +79,13 @@ async function chooseRole(name: string) {
     await userEvent.click(await screen.findByRole('menuitemradio', { name: new RegExp(`^${name}`) }));
 }
 
+// jsdom no trae ResizeObserver y la ayuda de un botón (floating-ui) lo usa para ubicarse.
+beforeAll(() => {
+    if (!('ResizeObserver' in globalThis)) {
+        vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    }
+});
+
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -106,6 +114,26 @@ describe('reglas de Equipo', () => {
         expect(invitationStatus({ expires_at: '2026-12-20T12:00:00Z', expired: true }, now)).toBe('expired');
         expect(invitationStatus({ expires_at: new Date(now + EXPIRES_SOON_MS - 1).toISOString() }, now)).toBe('soon');
         expect(invitationStatus({ expires_at: '2026-12-18T12:00:00Z', expired: false }, now)).toBe('pending');
+    });
+});
+
+describe('en qué anda cada persona (0.88.0)', () => {
+    it('dice por qué no está y cuándo vuelve; quien no está disponible muestra su último ingreso', () => {
+        const base = data(undefined);
+        const back = new Date(Date.now() + 40 * 60_000).toISOString();
+        const [laura, pedro] = base.members as [MembersResponse['members'][number], MembersResponse['members'][number]];
+        renderPage({
+            ...base,
+            members: [
+                { ...laura, online: true, status: 'available', back_at: null },
+                { ...pedro, online: false, status: 'lunch', back_at: back },
+                { ...pedro, id: 'usr_3', name: 'Marta Díaz', online: false, status: 'off', back_at: null, last_login_at: new Date(Date.now() - 3 * 3_600_000).toISOString() },
+            ],
+        });
+        expect(screen.getByText('Atendiendo ahora')).toBeInTheDocument();
+        expect(screen.getByText(/^Almuerzo, vuelve (mañana )?a las? \d/)).toBeInTheDocument();
+        expect(screen.getByText('hace 3 horas')).toBeInTheDocument();
+        expect(screen.queryByText('No disponible')).toBeNull();
     });
 });
 
@@ -229,5 +257,108 @@ describe('pantalla de Equipo', () => {
         expect(screen.getByRole('menuitemradio', { name: /^Agente/ }).getAttribute('aria-checked')).toBe('true');
         await userEvent.click(marketing);
         expect(patch).toHaveBeenCalledWith(expect.stringMatching(/\/members\/usr_2$/), { role: 'marketing' });
+    });
+});
+
+/* Quitar a alguien que además entra a todos los clientes por la agencia (0.87.0): son dos accesos y se deciden los dos. */
+describe('Equipo de un negocio de una agencia (0.87.0)', () => {
+    const agency = (over: Partial<NonNullable<MembersResponse['agency']>> = {}): MembersResponse => ({
+        ...data({ used: 2, limit: null }),
+        members: [
+            { id: 'usr_1', name: 'Laura Gómez', email: 'laura@cafe.co', role: 'owner', two_factor_enabled: true, last_login_at: null, agency: 'owner', also_in: [] },
+            { id: 'usr_2', name: 'Pedro Ruiz', email: 'pedro@cafe.co', role: 'agent', two_factor_enabled: false, last_login_at: null, agency: 'member', also_in: ['Café Sierra'] },
+            { id: 'usr_3', name: 'Sara Mora', email: 'sara@cafe.co', role: 'agent', two_factor_enabled: false, last_login_at: null, agency: null, also_in: [] },
+        ],
+        invitations: [{ id: 'inv_1', email: 'ana@cafe.co', role: 'admin', agency: 'member', expires_at: LATER }],
+        agency: { name: 'Imagina La Web', owners: ['Laura Gómez'], can_remove: true, review: 0, ...over },
+    });
+    const row = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
+    const openRemove = async (name: string) => {
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        await user.click(within(row(name)).getByRole('button', { name: 'Quitar del equipo' }));
+        return { user, dialog: screen.getByRole('alertdialog', { name: `¿Quitar a ${name} del equipo?` }) };
+    };
+    const lastToast = () => useToasts.getState().toasts.at(-1);
+
+    it('debajo del nombre dice quién entra a todos los clientes, y en la invitación también', () => {
+        renderPage(agency());
+        expect(within(row('Laura Gómez')).getByText('Entra a todos los clientes de la agencia')).toBeInTheDocument();
+        expect(within(row('Pedro Ruiz')).getByText('Entra a todos los clientes de la agencia')).toBeInTheDocument();
+        expect(within(row('Sara Mora')).queryByText('Entra a todos los clientes de la agencia')).toBeNull();
+        expect(within(row('ana@cafe.co')).getByText('Al aceptar entra también a todos los clientes de la agencia')).toBeInTheDocument();
+        // Nadie salió y sigue entrando: no hay nada que revisar.
+        expect(screen.queryByRole('link', { name: 'Revisar' })).toBeNull();
+    });
+
+    it('el dueño de la agencia le quita las dos cosas: la casilla viene encendida', async () => {
+        const send = vi.spyOn(api, 'delete').mockResolvedValue({ ok: true, agency: null });
+        renderPage(agency());
+        const { user, dialog } = await openRemove('Pedro Ruiz');
+        const box = within(dialog).getByRole('checkbox', { name: /^Que tampoco entre a los negocios de tus clientes/ });
+        expect(box).toBeChecked();
+        expect(within(dialog).getByText(/Va a seguir entrando a Café Sierra, porque es de su equipo/)).toBeInTheDocument();
+        // «Deja de entrar a este negocio» es cierto con la casilla encendida.
+        await user.click(within(dialog).getByRole('button', { name: 'Quitar del equipo' }));
+        await waitFor(() => expect(send).toHaveBeenCalledWith('/api/w/ws_1/members/usr_2', { agency: true }));
+        await waitFor(() => expect(lastToast()?.title).toBe('Pedro Ruiz ya no es del equipo de Café del Eje ni entra por la agencia'));
+        expect(lastToast()?.description).toBe('Sigue entrando a Café Sierra, porque es de su equipo.');
+    });
+
+    it('sin la casilla, el resultado dice que sigue entrando y dónde se le quita', async () => {
+        const send = vi.spyOn(api, 'delete').mockResolvedValue({ ok: true, agency: 'member' });
+        renderPage(agency());
+        const { user, dialog } = await openRemove('Pedro Ruiz');
+        await user.click(within(dialog).getByRole('checkbox', { name: /^Que tampoco entre/ }));
+        expect(within(dialog).getByText(/Va a seguir entrando a este negocio y a los de todos tus clientes/)).toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Quitar del equipo' }));
+        await waitFor(() => expect(send).toHaveBeenCalledWith('/api/w/ws_1/members/usr_2', { agency: false }));
+        await waitFor(() => expect(lastToast()?.title).toBe('Pedro Ruiz ya no es del equipo de Café del Eje, pero sigue entrando por la agencia'));
+        expect(lastToast()?.description).toContain('Agencia → Equipo');
+    });
+
+    it('la casilla vuelve encendida con cada persona, y quien no entra por la agencia no la ve', async () => {
+        renderPage(agency());
+        const first = await openRemove('Pedro Ruiz');
+        await first.user.click(within(first.dialog).getByRole('checkbox', { name: /^Que tampoco entre/ }));
+        await first.user.click(within(first.dialog).getByRole('button', { name: 'Cancelar' }));
+        const other = await openRemove('Sara Mora');
+        expect(within(other.dialog).queryByRole('checkbox')).toBeNull();
+        expect(within(other.dialog).getByText(/^Deja de entrar a este negocio/)).toBeInTheDocument();
+        await other.user.click(within(other.dialog).getByRole('button', { name: 'Cancelar' }));
+        const again = await openRemove('Pedro Ruiz');
+        expect(within(again.dialog).getByRole('checkbox', { name: /^Que tampoco entre/ })).toBeChecked();
+    });
+
+    it('el dueño del cliente sabe que va a seguir entrando y a quién pedírselo', async () => {
+        const send = vi.spyOn(api, 'delete').mockResolvedValue({ ok: true, agency: 'member' });
+        renderPage(agency({ can_remove: false, owners: ['Ana Agencia', 'Beto Agencia'] }));
+        const { user, dialog } = await openRemove('Pedro Ruiz');
+        expect(within(dialog).queryByRole('checkbox')).toBeNull();
+        expect(within(dialog).getByText('Va a seguir entrando por la agencia')).toBeInTheDocument();
+        expect(within(dialog).getByText(/Es de Imagina La Web, que administra este negocio.*pídele a Ana Agencia o Beto Agencia/)).toBeInTheDocument();
+        // No se le dice que deja de entrar: no es cierto.
+        expect(within(dialog).queryByText(/Deja de entrar a este negocio/)).toBeNull();
+        await user.click(within(dialog).getByRole('button', { name: 'Quitar del equipo' }));
+        await waitFor(() => expect(send).toHaveBeenCalledWith('/api/w/ws_1/members/usr_2'));
+        await waitFor(() => expect(lastToast()?.title).toBe('Pedro Ruiz ya no es del equipo de Café del Eje, pero sigue entrando por la agencia'));
+        expect(lastToast()?.description).toBe('Para que tampoco entre, pídele a Ana Agencia o Beto Agencia que le quite el acceso.');
+    });
+
+    it('la confirmación se cierra cuando la persona ya no está en la lista: el foco no se queda en una fila que se borra', async () => {
+        vi.spyOn(api, 'delete').mockResolvedValue({ ok: true, agency: null });
+        const after = agency();
+        after.members = after.members.filter((m) => m.id !== 'usr_3');
+        vi.spyOn(api, 'get').mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(after as never), 40)));
+        renderPage(agency());
+        const { user, dialog } = await openRemove('Sara Mora');
+        await user.click(within(dialog).getByRole('button', { name: 'Quitar del equipo' }));
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+        expect(screen.queryByText('sara@cafe.co')).toBeNull();
+    });
+
+    it('si alguien salió y todavía entra, el dueño de la agencia lo sabe y va a decidirlo', () => {
+        renderPage(agency({ review: 2 }));
+        expect(screen.getByText('2 personas que salieron de un equipo todavía entran a los negocios de tus clientes')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Revisar' })).toHaveAttribute('href', '/w/ws_1/agencia?tab=equipo');
     });
 });

@@ -20,8 +20,9 @@ import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { WouldAsk } from '@/features/inbox/WouldAsk';
 import { blockedByError } from '@/lib/staleQuery';
-import { type RunDetail, type TestCase, type TestCaseInput, type TestResult, type TestRun, caseProblem, casePayload, emptyCase, runActive, runProgress, runTone } from './quality';
+import { type RunDetail, type TestCase, type TestCaseInput, type TestResult, type TestRun, caseProblem, casePayload, emptyCase, expectedText, runActive, runProgress, runTone } from './quality';
 import { useAcceptTestCase, useDeleteTestCase, useDismissTestCase, useQualitySettings, useRunTests, useSaveTestCase, useSuggestTestCases, useTestRun, useTests } from './qualityApi';
 
 /*
@@ -359,6 +360,8 @@ function ResultView({ result, title }: { result: TestResult; title?: string }) {
                     <li key={i} className={cn('igr:max-w-[90%] igr:rounded-lg igr:px-3 igr:py-2 igr:text-support', m.role === 'user' ? 'igr:bg-muted' : 'igr:ml-auto igr:bg-brand-soft')}>
                         <span className="igr:sr-only">{t(`agent.tests.role.${m.role}`)}: </span>
                         {m.content}
+                        {/* Lo que no sabe y en un chat real le preguntaría al equipo (0.87.0). */}
+                        <WouldAsk asks={m.asks} />
                     </li>
                 ))}
             </ol>
@@ -385,14 +388,6 @@ function ResultView({ result, title }: { result: TestResult; title?: string }) {
             ) : null}
         </div>
     );
-}
-
-/** Lo esperado de una revisión exacta en palabras: sí o no, el nombre del procedimiento o la herramienta. */
-export function expectedText(value: unknown, t: (key: string) => string): string {
-    if (value === true) return t('agent.tests.handoffOpt.yes');
-    if (value === false) return t('agent.tests.handoffOpt.no');
-    if (typeof value === 'string' || typeof value === 'number') return String(value);
-    return '';
 }
 
 /** Crear o cambiar un caso (también «Guardar como caso de prueba» desde un chat o «Experiencia»). */

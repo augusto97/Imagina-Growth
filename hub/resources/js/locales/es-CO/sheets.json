@@ -1,0 +1,18 @@
+{
+    "sheets": {
+        "file": "Hoja de Google",
+        "fileHint": "Las que ya usas aquí.",
+        "noFiles": "Todavía no usas ninguna hoja.",
+        "pickFile": "Elige una hoja",
+        "tab": "Pestaña",
+        "pickTab": "Elige una pestaña",
+        "noTabs": "Esta hoja no tiene ninguna pestaña que se pueda leer.",
+        "cantOpen": "No pudimos abrir la hoja",
+        "reconnect": "Volver a conectar",
+        "connect": {
+            "title": "Conecta tu cuenta de Google",
+            "body": "Solo vemos las hojas que tú elijas.",
+            "action": "Ir a Conexiones"
+        }
+    }
+}

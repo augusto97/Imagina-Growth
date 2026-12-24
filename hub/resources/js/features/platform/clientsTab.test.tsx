@@ -6,9 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import type { ClientDetail, PlatformAccount, PlatformOverview, PlatformWorkspace } from './api';
+import { EditClientForm } from './ClientForms';
 import { clientFilterCounts, filterClients, worstUsage } from './clients';
 import { ClientsTab } from './ClientsTab';
 
@@ -199,5 +200,37 @@ describe('la ficha del cliente', () => {
         await user.click(await within(sheet).findByRole('button', { name: '1 cambiado a mano' }));
         await user.selectOptions(await within(sheet).findByRole('combobox', { name: 'Cotizador' }), 'plan');
         await waitFor(() => expect(put).toHaveBeenCalledWith('/api/platform/workspaces/ws_1/features/quotes', { enabled: null }));
+    });
+});
+
+describe('editar los datos de un cliente', () => {
+    const agency = detail({
+        type: 'agency',
+        account_users: [
+            { id: 'usr_a', name: 'Ana Ruiz', email: 'ana@agencia.co', role: 'agency_owner', can_reset_two_factor: false },
+            { id: 'usr_b', name: 'Beto Mora', email: 'beto@agencia.co', role: 'agency_member', can_reset_two_factor: false },
+        ] as unknown as ClientDetail['account_users'],
+    });
+    const edit = (client: ClientDetail) =>
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <EditClientForm client={client} onDone={() => undefined} />
+            </QueryClientProvider>,
+        );
+
+    it('al pasar de agencia a negocio dice quiénes dejan de entrar, y si no se puede dice por qué', async () => {
+        vi.spyOn(api, 'patch').mockRejectedValue(new ApiError(422, 'validation', 'Revisa los datos', { type: 'Hoy a Café Centro solo se entra por la agencia.' }));
+        edit(agency);
+        expect(screen.queryByText('Ya nadie entra por la agencia')).toBeNull();
+        await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'direct');
+        expect(screen.getByRole('status').textContent).toBe('Ya nadie entra por la agenciaAna Ruiz y Beto Mora dejan de entrar a los negocios donde no son del equipo.');
+        await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+        expect(await screen.findByText('Hoy a Café Centro solo se entra por la agencia.')).toBeTruthy();
+    });
+
+    it('un negocio que nunca fue agencia, o una agencia sin nadie, no dice nada', async () => {
+        edit({ ...agency, account_users: [] });
+        await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'direct');
+        expect(screen.queryByRole('status')).toBeNull();
     });
 });

@@ -12,6 +12,7 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Channels\Sms\SmsBalance;
 use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\ContactLinkToken;
 use App\Domain\Messaging\Support\SendCaps;
@@ -65,6 +66,8 @@ final class ChannelAccountPresenter
                 'message' => ChannelFault::message($account, $account->problem), 'action' => ChannelFault::action($account, $account->problem)],
             'restriction' => WhatsAppRestriction::visible($account) ? ['message' => WhatsAppRestriction::message($account, (string) (app(CurrentWorkspace::class)->get()->timezone ?: 'America/Bogota')),
                 'start' => WhatsAppRestriction::blocks($account, WhatsAppRestriction::START), 'reply' => WhatsAppRestriction::blocks($account, WhatsAppRestriction::REPLY)] : null,
+            // 0.87.0: otro asistente contesta chats de este número (no es una falla: el número funciona).
+            'other_assistant' => OtherAssistant::present($account),
             // 0.77.0: conectada a mano con un token de Meta; la tarjeta ofrece «Cambiar token».
             'can_change_token' => $account->usesPastedToken(),
             'risk_accepted_at' => $account->risk_accepted_at?->toIso8601String(),

@@ -44,6 +44,9 @@ final class TeamPush
         if ($notice->quoteChat !== null) {
             return InboxAlerts::tag($notice->quoteChat);
         }
+        if ($notice->kind === 'agent.question' && $notice->subjectId !== null) {
+            return InboxAlerts::questionTag($notice->subjectId);
+        }
 
         return in_array($notice->subjectType, ['appointment', 'lead'], true) && $notice->subjectId !== null
             ? $notice->subjectType.'-'.$notice->subjectId : 'aviso-'.substr(sha1($notice->dedupe), 0, 24);

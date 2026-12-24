@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Models;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * Servicio que se puede reservar (M18). `buffer_min` es el tiempo libre después de la cita y `buffer_before_min` el de
@@ -107,6 +108,19 @@ class BookingService extends Model
             'max_per_day' => 'integer', 'price' => 'decimal:2', 'access_rule' => 'array', 'on_page' => 'boolean', 'on_chat' => 'boolean',
             'max_per_contact' => 'integer', 'max_per_contact_days' => 'integer', 'hold_minutes' => 'integer', 'free_rule' => 'array', 'refund_hours' => 'integer',
             'deposit_value' => 'decimal:2'];
+    }
+
+    /** La dirección de un servicio nuevo en la página de reservas: sale del nombre, con un número si ya está tomada. */
+    public static function freeSlug(string $name): string
+    {
+        $base = trim(mb_substr(Str::slug($name), 0, 70), '-') ?: 'servicio';
+        $base = in_array($base, self::RESERVED_SLUGS, true) ? $base.'-servicio' : $base;
+        $slug = $base;
+        for ($i = 2; self::query()->where('slug', $slug)->exists(); $i++) {
+            $slug = $base.'-'.$i;
+        }
+
+        return $slug;
     }
 
     /** Cada cuánto se ofrece un horario: el del servicio o el de la instalación (`IGR_BOOKING_STEP_MIN`, 15). */

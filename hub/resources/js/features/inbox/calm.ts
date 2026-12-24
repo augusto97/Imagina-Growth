@@ -17,10 +17,45 @@ export function narrowed(f: ListFilters): boolean {
         f.quality === 'low' ||
         Boolean(f.topic) ||
         f.ai_review === true ||
+        f.ai_question === true ||
         Boolean(f.ai_agent) ||
         Boolean(f.team) ||
-        f.unread === true
+        f.unread === true ||
+        // Los de una cifra de «Ahora» (0.88.0).
+        Boolean(f.assignee) ||
+        Boolean(f.waited) ||
+        f.ai_alone === true
     );
+}
+
+/**
+ * Lo que elige la persona en los filtros. Una cifra de «Ahora» (0.88.0) es casi una vista: al elegir otra, o un estado en el que ya no se
+ * cumple, se quita, para que nadie busque un chat en una lista recortada sin notarlo. «Mías» y «Sin asignar» ya dicen de quién son.
+ */
+export function chosen(f: ListFilters, patch: Partial<ListFilters>): ListFilters {
+    const next = { ...f, ...patch };
+    if (patch.view !== undefined || patch.status !== undefined) {
+        delete next.waited;
+        delete next.ai_alone;
+    }
+    if (patch.view === 'mine' || patch.view === 'unassigned') {
+        delete next.assignee;
+        delete next.assigneeName;
+    }
+    if ('team' in patch) delete next.teamName;
+    return next;
+}
+
+/** Sin lo que puso una cifra de «Ahora»: «Ver todos los que esperan» son todos, no los de la persona o la cola que se estaba mirando. */
+export function withoutFigure(f: ListFilters): ListFilters {
+    const next = { ...f };
+    if (next.teamName !== undefined) delete next.team;
+    delete next.teamName;
+    delete next.assignee;
+    delete next.assigneeName;
+    delete next.waited;
+    delete next.ai_alone;
+    return next;
 }
 
 /** ¿Hay algo que quitar además de lo escrito en el buscador? */

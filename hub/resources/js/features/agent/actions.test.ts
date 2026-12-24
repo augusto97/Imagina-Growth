@@ -32,8 +32,13 @@ import {
 const action: AgentAction = {
     id: 'a1',
     key: 'rastreo',
+    type: 'http',
+    system: 'api.mitienda.co',
+    detail: {},
     name: 'Consultar mi envío',
     kind: 'read',
+    permission: 'alone',
+    mode: 'off',
     status: 'draft',
     when: 'Cuando el cliente pregunta por su envío y da el número de guía.',
     fields: [{ key: 'guia', label: 'Número de guía', type: 'string', required: true, description: null, from_customer: true }],

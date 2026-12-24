@@ -10,6 +10,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Listeners\ChatLeadListener;
@@ -123,9 +124,10 @@ final class UpdateLeadBrief
     }
 
     /**
-     * La conversación en texto, del mensaje más viejo al más nuevo, y el último entrante.
+     * La conversación en texto, del mensaje más viejo al más nuevo, y el último entrante. Lo que contestó otro asistente
+     * conectado al número (0.87.0) va aparte: no lo dijo el negocio.
      *
-     * @return array{0: list<array{role: 'customer'|'business', text: string}>, 1: Message|null}
+     * @return array{0: list<array{role: 'customer'|'business'|'other', text: string}>, 1: Message|null}
      */
     public function transcript(Conversation $conversation): array
     {
@@ -139,7 +141,7 @@ final class UpdateLeadBrief
                 continue;
             }
             $inbound = $m->direction === 'in';
-            $out[] = ['role' => $inbound ? 'customer' : 'business', 'text' => $text];
+            $out[] = ['role' => $inbound ? 'customer' : (OtherAssistantWords::wrote($m) ? 'other' : 'business'), 'text' => $text];
             if ($inbound) {
                 $last = $m;
             }

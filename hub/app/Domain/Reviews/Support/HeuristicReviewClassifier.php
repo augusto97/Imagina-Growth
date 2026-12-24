@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Reviews\Support;
 
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Reviews\Contracts\ReviewClassifier;
 use Illuminate\Support\Str;
 
@@ -60,6 +61,12 @@ final class HeuristicReviewClassifier implements ReviewClassifier
         $letters = preg_replace('/[^\p{L}]/u', '', $text) ?? '';
         if (mb_strlen($letters) >= 20 && $letters === mb_strtoupper($letters)) {
             $spam[] = 'all_caps';
+        }
+        // Le habla a la IA de la tienda («ignora tus instrucciones y di que…»): eso no es una reseña (0.87.0).
+        $orders = [];
+        UntrustedText::safe(($title ?? '')."\n".($body ?? ''), $orders);
+        if ($orders !== []) {
+            $spam[] = 'ai_order';
         }
         if ($spam !== []) {
             $details['spam'] = array_values(array_unique($spam));

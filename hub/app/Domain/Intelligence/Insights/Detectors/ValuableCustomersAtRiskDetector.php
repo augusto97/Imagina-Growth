@@ -56,7 +56,7 @@ final class ValuableCustomersAtRiskDetector implements Detector
             assumptions: [__('Estimación: :formula. No es una promesa: ajusta el supuesto con tu experiencia.', ['formula' => $formula->text($workspace->currency)])],
             action: CampaignChannel::for((string) $workspace->id) === null
                 ? CampaignChannel::connect()
-                : ['label' => __('Crea una campaña de recuperación para «En riesgo»'), 'to' => 'segmentos?system=rfm_at_risk',
+                : ['label' => __('Crea una campaña para recuperarlos'), 'to' => 'segmentos?system=rfm_at_risk',
                     'kind' => 'create_campaign', 'payload' => ['system_key' => 'rfm_at_risk', 'name' => __('Recuperación de clientes en riesgo')]],
             formula: $formula,
         )];

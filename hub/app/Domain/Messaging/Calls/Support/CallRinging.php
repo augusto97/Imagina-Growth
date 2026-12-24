@@ -17,8 +17,8 @@ use Illuminate\Support\Facades\DB;
  * **A quién le suena** una llamada de WhatsApp (0.35.0, docs/diseno/llamadas-whatsapp.md §3.1):
  *
  * - `eligible()`: las personas del equipo con «Contestar llamadas» (`answerCalls`) y la bandeja (`useInbox`), con la
- *   bandeja abierta y su estado «Disponible» (`InboxPresence`) y que pueden ver ese chat (ven todos los chats o es el
- *   suyo). Nunca la IA.
+ *   bandeja abierta y su estado «Disponible» (`InboxPresence::online`: en pausa, en el almuerzo o en reunión no suena) y que
+ *   pueden ver ese chat (ven todos los chats o es el suyo). Nunca la IA.
  * - `ring()`: manda `call.ringing` por el canal privado de cada una y las anota (`ws:{id}:call:rung:{llamada}`), así
  *   después se les avisa que dejó de sonar.
  * - `stop()`: `call.stopped` a todas las que les sonó, menos a quien la contestó.
@@ -33,7 +33,7 @@ final class CallRinging
     /** @return list<string> IDs de usuario */
     public function eligible(Conversation $conversation): array
     {
-        $out = [];
+        $can = [];
         foreach (DB::table('workspace_user')->where('workspace_id', $conversation->workspace_id)->get(['user_id', 'role']) as $row) {
             $role = WorkspaceRole::tryFrom((string) $row->role);
             $user = (string) $row->user_id;
@@ -43,10 +43,9 @@ final class CallRinging
             if (! $role->can('viewAllContacts') && $conversation->assignee_id !== $user) {
                 continue;
             }
-            if ($this->presence->isOnline($conversation->workspace_id, $user)) {
-                $out[] = $user;
-            }
+            $can[] = $user;
         }
+        $out = $this->presence->online($conversation->workspace_id, $can);
         sort($out);
 
         return $out;

@@ -165,12 +165,12 @@ it('el PDF del reporte mensual se arma en el idioma del espacio de trabajo', fun
         ->and(app()->getLocale())->toBe('es');
 });
 
-it('los correos de Laravel (pie, saludo, restablecer la contraseña) salen en español', function () {
+it('los correos de Laravel (saludo, despedida, restablecer la contraseña) salen en español', function () {
     $user = $this->userWith2fa();
     foreach (['es', 'es_MX', 'es_VE'] as $locale) {
         app()->setLocale($locale);
         $html = (string) (new ResetPassword('token-de-prueba'))->toMail($user)->render();
-        expect($html)->toContain('Todos los derechos reservados.')->toContain('¡Hola!')->toContain('Saludos,')
+        expect($html)->toContain('¡Hola!')->toContain('Saludos,')
             ->toContain('Restablecer la contraseña')->toContain('Si el botón «Restablecer la contraseña» no funciona')
             ->not->toContain('All rights reserved')->not->toContain('Hello!')->not->toContain('trouble clicking');
     }

@@ -21,6 +21,7 @@ use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestions;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Notices\Data\TeamNotice;
@@ -71,6 +72,11 @@ final class UpdateConversation
             $cleared = ChatInstructions::clearOnClose($c);
             if ($cleared !== []) {
                 $data['ai_notes_cleared'] = $cleared;
+            }
+            // Lo que la IA le preguntó al equipo (0.87.0) ya no se espera; «Deshacer» también lo devuelve.
+            $questions = TeamQuestions::chatClosed($c);
+            if ($questions !== []) {
+                $data['questions_closed'] = $questions;
             }
             // Con `resolved_at`, el ciclo de `opened_at` ya se había cerrado y nadie empezó otro (un comentario respondido por
             // privado, un chat de antes de la 0.76.0): el tiempo sería el del ciclo viejo, así que no se mide.
@@ -177,6 +183,8 @@ final class UpdateConversation
         $c->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'ai_mode', $actor, ['mode' => $mode]);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'ai_mode', $c->assignee_id));
+        // Lo que la IA le preguntó al equipo (0.87.0): sin ella atendiendo no vuelve sola; al devolverle el chat, lo dice.
+        $mode === 'auto' ? TeamQuestions::giveBack($c) : TeamQuestions::stop($c, 'canceled');
         if ($mode !== 'off' && $settings->enabled) {
             $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
             if ($last !== null && ! RunConversationAgent::answered($c, $last)) {
@@ -199,8 +207,9 @@ final class UpdateConversation
      * @param  bool  $keepAi  la IA lo pasó por una falla suya y sigue respondiendo mientras nadie del equipo escribe o toma
      *                        el chat (0.24.1, `SalesAgent::OWN_FAILURES`; también si la IA no estaba, 0.77.0): `ai_mode` no
      *                        cambia y el evento lleva `ai_keeps`
+     * @param  bool  $notify  avisar al equipo; no, si quien llama manda un aviso que ya dice qué hacer (0.87.0, `HandOverOrderCheck`)
      */
-    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false): Conversation
+    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false, bool $notify = true): Conversation
     {
         $reason = mb_substr($reason, 0, 64);
         $summary = $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 600) : null;
@@ -218,8 +227,11 @@ final class UpdateConversation
             WatchResponseTime::schedule(Workspace::query()->findOrFail($c->workspace_id), $c, AgentSettings::current($c->workspace_id));
         }
         $this->assign->auto($c, $among);
+        if (! $keepAi) {
+            TeamQuestions::stop($c, 'taken');
+        }
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'handoff', $c->assignee_id));
-        if ($actor === 'ai') {
+        if ($actor === 'ai' && $notify) {
             $this->notifyHandoff($c, $reason);
         }
 
@@ -254,6 +266,8 @@ final class UpdateConversation
     public function pauseForTeam(Conversation $c, string $actor, bool $force = false, ?CarbonInterface $at = null): Conversation
     {
         $this->endTaskByTeam($c, $actor, $force ? 'taken' : 'team_wrote', $at);
+        // Lo que la IA le preguntó al equipo (0.87.0): quien toma el chat sin escribir recibe lo que falta decir.
+        $force ? TeamQuestions::stop($c, 'taken', $at) : TeamQuestions::personWrote($c, before: $at);
         if (! $force && $c->ai_mode !== 'auto' && ! in_array($c->ai_hold, ['team', 'handoff'], true)) {
             return $c;
         }
@@ -343,6 +357,10 @@ final class UpdateConversation
             'unverified_numbers' => __('la IA no pudo confirmar un precio o una cifra'),
             'ai_unavailable' => __('la IA no está respondiendo ahora'),
             'ai_failed' => __('la IA no pudo terminar su respuesta'),
+            'manipulation' => __('el cliente intentó varias veces darle órdenes a la IA'),
+            'no_team_answer' => __('nadie contestó a tiempo lo que la IA le preguntó al equipo'),
+            'answer_not_sent' => __('la respuesta del equipo está lista y falta enviársela'),
+            'promise_pending' => __('la IA quedó de avisarle algo de su pedido'),
             default => __('necesita a una persona'),
         };
     }

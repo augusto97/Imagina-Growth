@@ -128,6 +128,14 @@ function wrap(node: ReactNode, abilities: Ability[] = OWNER) {
     );
 }
 
+/** Los resultados y lo demás que pide la pantalla: nadie por entrar y ninguna mejora esta semana. */
+const server = (results: Partial<FlowAnalytics> = {}) =>
+    vi
+        .spyOn(api, 'get')
+        .mockImplementation((path: string) =>
+            Promise.resolve(path.endsWith('/suggestion') ? { suggestion: null, notes: [] } : path.endsWith('/entry') ? { waiting: null, threshold: null } : analyticsOf(results)),
+        );
+
 beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
     useToasts.setState({ toasts: [] });
@@ -141,7 +149,7 @@ afterEach(() => {
 describe('automatización en el celular', () => {
     it('una activa se pausa desde el celular y lo dice', async () => {
         const flow = flowOf();
-        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        server();
         const post = vi.spyOn(api, 'post').mockResolvedValue({ ...flow, status: 'paused' });
         render(wrap(<MobileFlowView flow={flow} options={options} />));
 
@@ -156,7 +164,7 @@ describe('automatización en el celular', () => {
     });
 
     it('una pausada se activa; un borrador listo se revisa y se activa con la misma hoja (0.84.0, U6)', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        server();
         const post = vi.spyOn(api, 'post').mockResolvedValue(flowOf());
         const { unmount } = render(wrap(<MobileFlowView flow={flowOf({ status: 'paused' })} options={options} />));
         await userEvent.click(screen.getByRole('button', { name: 'Activar' }));
@@ -164,7 +172,7 @@ describe('automatización en el celular', () => {
         unmount();
 
         const draft = flowOf({ status: 'draft', current_version: null, has_published: false, has_draft: true, issues: {}, revision: 'r1' });
-        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.endsWith('/entry') ? { waiting: null, threshold: null } : analyticsOf()));
+        server();
         post.mockResolvedValue({ ...draft, status: 'active', activated: true });
         render(wrap(<MobileFlowView flow={draft} options={options} />));
         await userEvent.click(screen.getByRole('button', { name: 'Revisar y activar' }));
@@ -178,7 +186,7 @@ describe('automatización en el celular', () => {
     });
 
     it('un borrador al que le falta algo dice cuánto, sin botón; y no repite que se edita en otra parte (0.84.0)', () => {
-        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        server();
         const issues = { wa: ['Elige el mensaje de WhatsApp.'], mail: ['Elige una plantilla de correo para este envío.'] };
         render(wrap(<MobileFlowView flow={flowOf({ status: 'draft', current_version: null, has_published: false, has_draft: true, issues })} options={options} />));
         expect(screen.getByTestId('mobile-status-help')).toHaveTextContent('Le faltan 2 cosas para poder activarla');
@@ -187,7 +195,7 @@ describe('automatización en el celular', () => {
     });
 
     it('la que espera a Meta no se activa a mano: dice que se activa sola', () => {
-        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        server();
         render(wrap(<MobileFlowView flow={flowOf({ status: 'draft', waiting: { since: '2026-11-01T10:00:00Z', reason: null } })} options={options} />));
         expect(screen.queryByRole('button', { name: 'Activar' })).not.toBeInTheDocument();
         expect(screen.getByTestId('mobile-status-help')).toHaveTextContent('Se activa sola cuando los apruebe');
@@ -195,7 +203,7 @@ describe('automatización en el celular', () => {
     });
 
     it('muestra los resultados del periodo y cambia de periodo', async () => {
-        const get = vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        const get = server();
         render(wrap(<MobileFlowView flow={flowOf()} options={options} />));
 
         expect(await screen.findByTestId('mobile-entered')).toHaveTextContent('1.240');
@@ -210,7 +218,7 @@ describe('automatización en el celular', () => {
     });
 
     it('sin grupo de control, «Medir con grupo de control» lo prende en un toque', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        server();
         const patch = vi.spyOn(api, 'patch').mockResolvedValue(flowOf({ holdout_pct: QUICK_HOLDOUT_PCT }));
         render(wrap(<MobileFlowView flow={flowOf()} options={options} />));
 
@@ -221,11 +229,7 @@ describe('automatización en el celular', () => {
     });
 
     it('con grupo de control dice el incremento frente a quienes no recibieron mensajes', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(
-            analyticsOf({
-                uplift: { available: true, difference: 0.042, ci_low: 0.01, ci_high: 0.074, significant: true, treatment_n: 900, holdout_n: 100 },
-            }),
-        );
+        server({ uplift: { available: true, difference: 0.042, ci_low: 0.01, ci_high: 0.074, significant: true, treatment_n: 900, holdout_n: 100 } });
         render(wrap(<MobileFlowView flow={flowOf({ holdout_pct: 10 })} options={options} />));
         const control = await screen.findByTestId('mobile-control');
         expect(control).toHaveTextContent('+4,2 puntos');
@@ -234,7 +238,7 @@ describe('automatización en el celular', () => {
     });
 
     it('quien solo ve no tiene botones para pausar ni para medir', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        server();
         render(wrap(<MobileFlowView flow={flowOf()} options={options} />, VIEWER));
         expect(await screen.findByTestId('mobile-entered')).toBeInTheDocument();
         expect(screen.queryByRole('region', { name: 'Estado de la automatización' })).not.toBeInTheDocument();

@@ -142,7 +142,7 @@ function Wizard({ base }: { base: string }) {
             </div>
             <div className="igr:flex igr:flex-1 igr:flex-col">
                 {step === 'business' ? (
-                    <BusinessStep state={state} save={save} busy={busy} />
+                    <BusinessStep state={state} base={base} save={save} busy={busy} />
                 ) : step === 'connect' ? (
                     <ConnectStep state={state} base={base} onBack={back} onNext={forward} busy={busy} />
                 ) : step === 'channels' ? (

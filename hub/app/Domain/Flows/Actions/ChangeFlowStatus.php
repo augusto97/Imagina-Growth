@@ -66,7 +66,7 @@ final class ChangeFlowStatus
             if ($onlyNew !== null) {
                 $onlyNew ? ThresholdEntry::skipCurrent($flow) : ThresholdEntry::clear($flow);
             }
-            $flow->forceFill(['status' => Flow::ACTIVE, 'activated_at' => $flow->activated_at ?? now()])->save();
+            $flow->forceFill(['status' => Flow::ACTIVE, 'activated_at' => $flow->activated_at ?? now(), 'resumed_at' => $flow->isActive() ? $flow->resumed_at ?? now() : now()])->save();
         } elseif ($status === Flow::PAUSED) {
             // La que esperaba a Meta para activarse no tiene nada publicado que pausar: vuelve a ser un borrador (0.84.0).
             $flow->forceFill(['status' => $flow->current_version_id === null ? Flow::DRAFT : Flow::PAUSED, 'waiting_since' => null, 'waiting_reason' => null])->save();

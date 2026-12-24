@@ -62,7 +62,8 @@ final class ApplyQualificationRoute
             }
             if ($conversation !== null && $owner !== null) {
                 try {
-                    $this->assignConversation->assign($conversation, $owner, 'ai');
+                    // Si está en pausa o «No disponible» (0.88.0) el lead es suyo, pero el chat lo toma quien sí está.
+                    $this->assignConversation->toPerson($conversation, $owner, 'ai');
                 } catch (InvalidArgumentException) {
                     // Esa persona no atiende la bandeja: el lead queda con ella y la conversación, sin asignar.
                 }

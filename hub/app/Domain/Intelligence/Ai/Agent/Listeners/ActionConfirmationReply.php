@@ -8,15 +8,17 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
-use App\Domain\Intelligence\Ai\Agent\Support\ActionCaller;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
-use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -25,12 +27,15 @@ use Illuminate\Support\Facades\Cache;
 /**
  * El cliente confirma o rechaza una acción que cambia algo (0.22.0, docs/diseno/acciones-revisor.md §3.2): un toque
  * `act1:y|n:<ejecución>` de la **misma** conversación, o un texto corto («sí», «dale», «no», «cancelar»…) cuando hay una
- * sola acción esperando en ese chat. Con el candado de la ejecución:
+ * sola acción esperando en ese chat (si el chat lo tiene otro asistente, solo el toque: 0.87.0). Con el candado de la ejecución:
  *
  * - vencida → «Esa confirmación venció; si quieres, lo intentamos de nuevo» (el agente atiende lo que siga);
  * - «No» → `declined` y «Listo, no hice ningún cambio»;
  * - «Sí» → `confirmed`, llama con `Idempotency-Key` (el id de la ejecución) y queda `succeeded` con `done_template`, o
  *   `failed` con «No pude completarlo ahora; te comunico con una persona» y el traspaso `action_failed`.
+ *
+ * Lo que pasó se anota en la salud de la acción (0.87.0, `ActionHealth`): si está pausada porque falló, lo que el cliente ya
+ * iba a confirmar se intenta igual.
  *
  * Dos toques no llaman dos veces (la ejecución ya no espera). Las respuestas salen como mensajes de servicio con el actor
  * `ai`; el agente no responde encima (`handles`). Corre en la cola `default`, fuera del webhook.
@@ -45,9 +50,10 @@ final class ActionConfirmationReply implements ShouldQueue
 
     public function __construct(
         private readonly CurrentWorkspace $current,
-        private readonly ActionCaller $caller,
+        private readonly ActionRunners $runners,
         private readonly AiServiceMessage $messages,
         private readonly UpdateConversation $update,
+        private readonly ActionHealth $health,
     ) {}
 
     /**
@@ -66,7 +72,7 @@ final class ActionConfirmationReply implements ShouldQueue
             return true;
         }
 
-        return is_string($payload['text'] ?? null) && ActionConfirmationIds::shortAnswer($payload['text']) !== null
+        return is_string($payload['text'] ?? null) && ! OtherAssistant::waiting($inbound) && ActionConfirmationIds::shortAnswer($payload['text']) !== null
             && (clone $base)->where('status', 'awaiting_confirmation')->count() === 1;
     }
 
@@ -102,7 +108,7 @@ final class ActionConfirmationReply implements ShouldQueue
                 }
                 $confirm = $choice['confirm'];
             } else {
-                $answer = is_string($payload['text'] ?? null) ? ActionConfirmationIds::shortAnswer($payload['text']) : null;
+                $answer = is_string($payload['text'] ?? null) && ! OtherAssistant::waiting($message) ? ActionConfirmationIds::shortAnswer($payload['text']) : null;
                 $pending = $answer === null ? collect() : AgentActionRun::query()->where('workspace_id', $workspace->id)
                     ->where('conversation_id', $conversation->id)->where('status', 'awaiting_confirmation')->limit(2)->get();
                 if ($answer === null || $pending->count() !== 1) {
@@ -133,7 +139,8 @@ final class ActionConfirmationReply implements ShouldQueue
             return;
         }
         $action = AgentAction::query()->where('workspace_id', $workspace->id)->find($run->action_id);
-        if (($run->expires_at !== null && $run->expires_at->isPast()) || $action === null || $action->status !== 'active') {
+        $runner = $action !== null ? $this->runners->for($action) : null;
+        if (($run->expires_at !== null && $run->expires_at->isPast()) || $action === null || $runner === null || $action->status !== 'active') {
             $run->forceFill(['status' => 'expired', 'confirmation_message_id' => $message->id])->save();
             $this->event($conversation, $run);
             $this->messages->send($conversation, __('Esa confirmación venció; si quieres, lo intentamos de nuevo.'), $key);
@@ -150,25 +157,28 @@ final class ActionConfirmationReply implements ShouldQueue
         // Primero queda confirmada (un segundo toque ya no la encuentra esperando) y después se llama.
         $run->forceFill(['status' => 'confirmed', 'confirmed_at' => now(), 'confirmation_message_id' => $message->id])->save();
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
-        $vars = ActionValues::context((array) ($run->input ?? []), $contact, $conversation);
-        $outcome = $this->caller->call($action, $vars, $run->id);
+        $call = ActionCall::for($action, (array) ($run->input ?? []), $contact, $conversation, $run->id);
+        $outcome = $runner->run($call);
         $run->forceFill([
             'status' => $outcome->ok ? 'succeeded' : 'failed', 'output' => AgentActionRun::clip($outcome->values), 'http_status' => $outcome->httpStatus,
             'ms' => $outcome->ms, 'error' => $outcome->error, 'executed_at' => now(),
         ])->save();
         $this->event($conversation, $run);
+        $this->health->record($action, $outcome);
         if (! $outcome->ok) {
             $this->messages->send($conversation, __('No pude completarlo ahora; te comunico con una persona.'), $key);
             $this->update->handoff($conversation, 'action_failed', 'ai');
 
             return;
         }
-        $answer = [];
+        $answer = $read = [];
         foreach ($outcome->values as $label => $value) {
             $answer['respuesta.'.$label] = $value;
+            $read[] = mb_ucfirst(str_replace('_', ' ', (string) $label)).': '.ActionTemplate::scalar($value);
         }
-        $done = $action->done_template !== null && trim($action->done_template) !== '' ? ActionTemplate::text($action->done_template, $vars + $answer) : '';
-        $this->messages->send($conversation, $done !== '' ? $done : __('Listo, quedó hecho ✅'), $key);
+        $done = $action->done_template !== null && trim($action->done_template) !== '' ? ActionTemplate::text($action->done_template, $call->vars + $answer) : '';
+        // Una que solo consulta (0.90.0) se confirma para saber el dato: sin un texto del negocio, el dato es la respuesta.
+        $this->messages->send($conversation, $done !== '' ? $done : ($action->kind === 'read' && $read !== [] ? implode("\n", $read) : __('Listo, quedó hecho ✅')), $key);
     }
 
     private function event(Conversation $conversation, AgentActionRun $run): void

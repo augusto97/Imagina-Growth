@@ -2,15 +2,18 @@
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Notices\Models\Notice;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\Http;
 
@@ -109,4 +112,25 @@ it('un botón de confirmación con la ejecución de otro espacio de trabajo no h
     Http::assertNothingSent();
     expect(app(CurrentWorkspace::class)->run($b['ws'], fn () => $b['run']->fresh()->status))->toBe('awaiting_confirmation')
         ->and(app(CurrentWorkspace::class)->run($a['ws'], fn () => $a['run']->fresh()->status))->toBe('awaiting_confirmation');
+});
+
+it('la acción que falla en un negocio no pausa la de otro ni le avisa a su equipo (0.87.0)', function () {
+    $a = $this->a;
+    $b = $this->b;
+    app(CurrentWorkspace::class)->run($a['ws'], function () use ($a) {
+        foreach (range(1, 3) as $_) {
+            app(ActionHealth::class)->record($a['action'], ActionOutcome::failed('http_5xx', 40, 503));
+        }
+    });
+    // Ni con el espacio de trabajo de A activo se puede anotar algo de la acción de B.
+    app(CurrentWorkspace::class)->run($a['ws'], fn () => app(ActionHealth::class)->record($b['action'], ActionOutcome::failed('http_5xx', 40, 503)));
+
+    expect($a['action']->fresh()->down_since)->not->toBeNull()
+        ->and($b['action']->fresh()->fail_streak)->toBe(0)->and($b['action']->fresh()->down_since)->toBeNull();
+    $kinds = fn (array $who) => Notice::withoutWorkspaceScope()->where('user_id', $who['owner']->id)->pluck('workspace_id', 'kind')->all();
+    expect($kinds($a))->toBe(['agent.action_down' => $a['ws']->id])->and($kinds($b))->toBe([]);
+
+    $down = fn (array $who) => collect($this->actingAs($who['owner'])->getJson("/api/w/{$who['ws']->publicId()}/agent/actions")->assertOk()->json('actions'))->pluck('down')->filter()->count();
+    expect($down($a))->toBe(1)->and($down($b))->toBe(0)
+        ->and(collect($this->actingAs($b['owner'])->getJson("/api/w/{$b['ws']->publicId()}/home")->assertOk()->json('today.points'))->pluck('key')->all())->not->toContain('agent_actions');
 });

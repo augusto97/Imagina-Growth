@@ -165,12 +165,13 @@ Idempotency-Key: pedido-1234-listo
 | 422 | `no_consent` | Falta su permiso para mensajes de marketing |
 | 422 | `channel_unavailable` | El número o la página está desconectado, o la persona no tiene ese canal |
 | 422 | `template_unavailable` | La plantilla no está aprobada o es de otro número |
+| 422 | `other_assistant` | Otra herramienta conectada al mismo número de WhatsApp atiende el chat y Meta no deja contestarlo (0.87.0) |
 | 422 | `not_sent` | Otro motivo; `message` lo explica |
 | 409 | `outside_hours` | Es de marketing y no es hora: vuelve a intentarlo después de `Retry-After` |
 | 409 | `try_later` | Es de marketing y la persona ya recibió los que le tocan por ahora o está conversando con el negocio: después de `Retry-After` |
 
 - Como cuando responde el equipo, **la IA se pausa** en ese chat; con `"keep_ai": true` sigue atendiendo. La respuesta sale en la bandeja como «Otro sistema (API)» y no cuenta en los tiempos de respuesta del equipo.
-- `from` dice quién escribió: `contact`, `team`, `ai`, `api` o `automation`. Los archivos salen como `kind`, `mime` y `caption`, sin enlace para bajarlos.
+- `from` dice quién escribió: `contact`, `team`, `ai`, `api`, `automation` u `other_assistant` (otra herramienta conectada al mismo número de WhatsApp, 0.87.0). Los archivos salen como `kind`, `mime` y `caption`, sin enlace para bajarlos.
 - Sin `contacts:pii`, los correos y teléfonos que aparezcan dentro de un texto salen tapados. Los chats marcados como personales no existen para la API (`404`).
 - Todavía no se puede empezar un chat con alguien que nunca ha escrito ni recibido un mensaje: para eso están las campañas y las automatizaciones.
 

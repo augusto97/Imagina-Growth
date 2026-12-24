@@ -29,11 +29,13 @@ use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Inbox\Support\MetricsCsv;
 use App\Domain\Inbox\Support\NotYet;
+use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestionCards;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
@@ -101,6 +103,8 @@ final class InboxController
             'topic' => ['nullable', 'string', 'max:40'],
             // Las respuestas que esperan la aprobación de una persona (0.22.0).
             'ai_review' => ['nullable', 'boolean'],
+            // Lo que la IA le pregunta al equipo (0.87.0).
+            'ai_question' => ['nullable', 'boolean'],
             // El agente que atiende (0.23.0): una clave o `main`.
             'ai_agent' => ['nullable', 'string', 'regex:'.AgentProfile::KEY],
             // El orden (C8, 0.27.0): lo más reciente primero o quién lleva más esperando.
@@ -109,6 +113,10 @@ final class InboxController
             'team' => ['nullable', 'string', 'max:40'],
             // Solo los chats con mensajes sin leer (0.59.1), con cualquier vista y filtro.
             'unread' => ['nullable', 'boolean'],
+            // Lo que abre «Ahora» (0.88.0): de quién es, los que esperan hace más de tantos minutos y los que la IA atiende sola.
+            'assignee' => ['nullable', 'string', 'regex:/^(none|usr_[0-9A-Z]{26})$/'],
+            'waited' => ['nullable', 'integer', 'min:1', 'max:1440'],
+            'ai_alone' => ['nullable', 'boolean'],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));
@@ -597,7 +605,7 @@ final class InboxController
 
     /**
      * POST inbox/conversations/{id}/suggest: sugerencia del agente de IA, para el último mensaje o para uno del cliente
-     * (`message_id`, 0.16.0), con las fuentes que leyó («Según: …»).
+     * (`message_id`, 0.16.0), con las fuentes que leyó («Según: …») y los archivos que mandaría (0.87.0).
      */
     public function suggest(Request $request, string $conversation, ConversationAgent $agent): JsonResponse
     {
@@ -616,7 +624,8 @@ final class InboxController
         }
         $turn = $suggestion !== null ? AgentTurn::query()->where('conversation_id', $c->id)->where('status', 'suggested')->where('is_test', false)->latest('id')->first() : null;
 
-        return response()->json(['suggestion' => $suggestion, 'sources' => InboxQuery::sources($turn?->validation)]);
+        return response()->json(['suggestion' => $suggestion, 'sources' => InboxQuery::sources($turn?->validation), 'files' => $turn !== null ? SendTurnFiles::shown($turn) : [],
+            'asks' => TeamQuestionCards::wouldAsk($turn?->validation)]);
     }
 
     /** GET inbox/products?q= (catálogo del hub; el precio y el stock en vivo se consultan al enviar) */
@@ -715,24 +724,15 @@ final class InboxController
             'variables' => self::freeVariables((array) ($t->variables ?? []))])->all()]);
     }
 
-    /** GET inbox/agents: quién atiende la bandeja y si está disponible */
+    /** GET inbox/agents: quién atiende la bandeja y en qué anda (0.88.0: su estado y a qué hora vuelve) */
     public function agents(InboxPresence $presence): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $ids = AssignConversation::agents($this->current->id());
+        $people = $presence->people($this->current->id(), $ids);
         $users = User::query()->whereIn('id', $ids)->orderBy('name')->get(['id', 'name']);
 
-        return response()->json(['data' => $users->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name, 'online' => $presence->isOnline($this->current->id(), $u->id)])->all()]);
-    }
-
-    /** POST inbox/presence {available} */
-    public function presence(Request $request, InboxPresence $presence): JsonResponse
-    {
-        Gate::authorize('ws.useInbox');
-        $data = $request->validate(['available' => ['required', 'boolean']]);
-        $presence->heartbeat($this->current->id(), $this->userId($request), (bool) $data['available']);
-
-        return response()->json(['ok' => true]);
+        return response()->json(['data' => $users->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name] + $people[$u->id])->all()]);
     }
 
     /** GET inbox/metrics?days= o ?from=Y-m-d&to=Y-m-d (0.81.0: fechas propias, con el día final incluido) */
@@ -887,6 +887,8 @@ final class InboxController
             'open_complaint' => __('Esta persona tiene una queja sin resolver y no recibe promociones. Resuélvela en el chat o usa una plantilla de utilidad.'),
             'plan_no_platform_email' => __('Tu plan no incluye el envío de correos por la plataforma: conecta el correo de tu negocio en Conexiones.'),
             'no_account' => __('Este chat no tiene un canal conectado: conéctalo en Conexiones.'),
+            // 0.87.0: solo le pasa a la IA y a las automatizaciones; una persona siempre puede intentarlo.
+            'other_assistant' => __('Otro asistente está atendiendo este chat. Tu agente y tus automatizaciones no lo contestan.'),
             'duplicate' => __('Este mensaje ya se está enviando: espera un momento antes de repetirlo.'),
             'channel_reconnecting', 'channel_problem', 'channel_restricted', 'template_problem' => NotYet::why($reason),
             default => self::otherReason($reason),

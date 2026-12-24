@@ -228,7 +228,8 @@ it('prender la automatización o la estrategia por su cuenta cierra la recomenda
     $url = "/api/w/{$this->ws->publicId()}";
     $top = array_column(TopInsights::facts($this->ws->fresh(), 10), 'id');
     $week = app(WeeklyReport::class)->facts($this->ws->fresh(), $this->now->startOfWeek()->subWeek());
-    $home = app(CurrentWorkspace::class)->run($this->ws, fn () => collect(app(HomeOverview::class)->handle($this->ws->fresh(), $this->owner)['today'])->where('kind', 'insight')->pluck('insight_id')->all());
+    $home = app(CurrentWorkspace::class)->run($this->ws, fn () => app(HomeOverview::class)->handle($this->ws->fresh(), $this->owner)['today']);
+    $home = collect([...$home['points'], ...$home['more']])->where('group', 'insights')->map(fn (array $p) => substr($p['key'], strlen('insight:')))->values()->all();
     $overview = $this->actingAs($this->owner)->getJson("{$url}/analytics/overview")->assertOk()->json('data.insights');
     $results = collect($this->actingAs($this->owner)->getJson("{$url}/sections/results")->assertOk()->json('figures'))->firstWhere('key', 'open_insights');
     expect($top)->toBe([$other->publicId()])->and(array_column($week['insights'], 'id'))->toBe([$other->publicId()])

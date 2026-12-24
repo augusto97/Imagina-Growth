@@ -33,7 +33,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $test_recipients {user_ids: list<string>} (sin datos personales)
  * @property array<string, mixed>|null $stats
  * @property string|null $created_by
- * @property CarbonInterface|null $activated_at
+ * @property CarbonInterface|null $activated_at la primera vez que se encendió
+ * @property CarbonInterface|null $resumed_at la última vez que se encendió (0.89.0)
  * @property CarbonInterface|null $waiting_since esperando que Meta apruebe sus textos de WhatsApp para activarse solo (0.28.0)
  * @property string|null $waiting_reason por qué todavía no se activa, en palabras
  * @property CarbonInterface|null $created_at
@@ -61,7 +62,7 @@ class Flow extends Model
     protected $fillable = [
         'workspace_id', 'name', 'description', 'status', 'trigger', 'current_version_id', 'template_key', 'goal',
         'reentry_policy', 'exclusions', 'holdout_pct', 'test_recipients', 'stats', 'created_by', 'activated_at',
-        'waiting_since', 'waiting_reason',
+        'resumed_at', 'waiting_since', 'waiting_reason',
     ];
 
     protected function casts(): array
@@ -77,6 +78,7 @@ class Flow extends Model
             'stats' => 'array',
             'holdout_pct' => 'integer',
             'activated_at' => 'datetime',
+            'resumed_at' => 'datetime',
             'waiting_since' => 'datetime',
         ];
     }
@@ -123,6 +125,21 @@ class Flow extends Model
             'segment' => ($this->trigger['on'] ?? 'entered') === 'exited' ? 'segment.exited' : 'segment.entered',
             default => null,
         };
+    }
+
+    /**
+     * Lo que tiene que cumplir el evento para que alguien entre: las condiciones del disparador y, si empieza por un grupo, que sea ese.
+     *
+     * @return list<mixed>
+     */
+    public function triggerFilters(): array
+    {
+        $filters = array_values((array) ($this->trigger['filters'] ?? []));
+        if (($this->trigger['type'] ?? null) === 'segment') {
+            $filters[] = ['prop' => 'segment_id', 'operator' => 'eq', 'value' => (string) ($this->trigger['segment_id'] ?? '')];
+        }
+
+        return $filters;
     }
 
     public function goalEvent(): ?string

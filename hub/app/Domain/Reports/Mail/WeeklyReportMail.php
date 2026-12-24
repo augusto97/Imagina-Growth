@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Reports\Mail;
 
+use App\Domain\Billing\Mail\BrandedMail;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Reports\Queries\ChatResults;
 use App\Domain\Reports\WeeklyReport;
+use App\Domain\Workspaces\Data\BrandingData;
 use App\Support\Dates\CalendarDays;
 use App\Support\Queue\RetriesMail;
 use Illuminate\Bus\Queueable;
@@ -24,23 +26,25 @@ use Illuminate\Support\Arr;
  */
 final class WeeklyReportMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable, RetriesMail;
+    use BrandedMail, Queueable, RetriesMail;
 
     /** @param array<string, mixed> $facts */
-    public function __construct(public array $facts, public string $recipientName) {}
+    public function __construct(public array $facts, public string $recipientName, public ?BrandingData $brand = null) {}
 
     public function envelope(): Envelope
     {
         $values = array_column((array) $this->facts['numbers'], 'value', 'metric');
+        // Un correo que quedó en la cola antes de la 0.87.0 no trae la marca.
+        $from = isset($this->brand) ? $this->brandFrom($this->brand) : null;
         // Un negocio de servicios no tiene «ventas» en la tienda: el asunto dice sus contactos nuevos (E18).
         if (($this->facts['kind'] ?? 'store') === 'services') {
-            return new Envelope(subject: trans_choice('{0} Tu semana en :workspace|{1} Tu semana en :workspace: 1 contacto nuevo|[2,*] Tu semana en :workspace: :count contactos nuevos', (int) ($values['leads'] ?? 0), [
+            return new Envelope(from: $from, subject: trans_choice('{0} Tu semana en :workspace|{1} Tu semana en :workspace: 1 contacto nuevo|[2,*] Tu semana en :workspace: :count contactos nuevos', (int) ($values['leads'] ?? 0), [
                 'workspace' => $this->facts['workspace']['name'],
                 'count' => Money::number((float) ($values['leads'] ?? 0)),
             ]));
         }
 
-        return new Envelope(subject: __('Tu semana en :workspace: :revenue en ventas', [
+        return new Envelope(from: $from, subject: __('Tu semana en :workspace: :revenue en ventas', [
             'workspace' => $this->facts['workspace']['name'],
             'revenue' => Money::format((float) ($values['revenue'] ?? 0), $this->facts['workspace']['currency']),
         ]));

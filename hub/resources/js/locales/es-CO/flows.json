@@ -128,7 +128,6 @@
             "revenue": "{{amount}} este mes",
             "sent_one": "{{count}} mensaje enviado",
             "sent_other": "{{count}} mensajes enviados",
-            "waiting": "Activa: esperando a quién escribirle",
             "nothingYet": "Sin movimiento este mes",
             "strategy": "Ver en Estrategias",
             "goalDone": {
@@ -167,7 +166,6 @@
             "filters": {
                 "label": "Filtrar por estado",
                 "all": "Todas",
-                "active": "Activas",
                 "paused": "Pausadas",
                 "draft": "Borradores"
             },
@@ -181,21 +179,12 @@
             "steps_other": "{{count}} pasos",
             "more": "Más acciones de «{{name}}»",
             "open": "Abrir en el constructor",
-            "attention": {
-                "badge": "Revisar",
-                "fix": {
-                    "template": "Revisar la plantilla",
-                    "channel": "Ir a Conexiones",
-                    "webhook": "Revisar el paso"
-                }
-            },
             "missing": {
                 "whatsapp": "Le falta WhatsApp",
                 "email": "Le falta el correo",
                 "sms": "Le falta el SMS",
                 "messenger": "Le falta Messenger",
-                "instagram": "Le falta Instagram",
-                "help": "No está enviando esos mensajes. Conecta el canal otra vez en Conexiones, o quita esos pasos."
+                "instagram": "Le falta Instagram"
             },
             "quiet": {
                 "noneActive": "Ninguna está activa todavía. Activa una y aquí ves cuántas personas entran y qué lograste.",

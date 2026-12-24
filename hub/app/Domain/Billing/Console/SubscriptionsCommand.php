@@ -17,6 +17,7 @@ use App\Domain\Billing\Payments\ReconcilePayments;
 use App\Domain\Billing\Subscriptions\EndSubscription;
 use App\Domain\Billing\Subscriptions\MissingCharges;
 use App\Domain\Billing\Subscriptions\SyncSubscription;
+use App\Domain\Billing\Subscriptions\UpcomingCharges;
 use App\Domain\Billing\Usage\BillingRecipients;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
@@ -37,7 +38,8 @@ use Throwable;
  * - dos veces al día, todo lo que cambió en la cuenta de la pasarela: devoluciones, contracargos y pagos tardíos (0.74.1);
  * - las suscripciones activas sin el cobro que les tocaba, y las llaves que la pasarela dejó de aceptar: se avisa a la
  *   plataforma (0.74.1);
- * - los negocios cerrados: a una cuenta sin negocios abiertos no se le cobra más.
+ * - los negocios cerrados: a una cuenta sin negocios abiertos no se le cobra más;
+ * - los cobros de los próximos días: se avisan por correo, una vez cada uno (0.87.0).
  */
 final class SubscriptionsCommand extends Command
 {
@@ -45,7 +47,7 @@ final class SubscriptionsCommand extends Command
 
     protected $description = 'Revisa las suscripciones y los pagos en línea de los planes con Mercado Pago y PayPal';
 
-    public function handle(BillingGateways $gateways, SyncSubscription $sync, EndSubscription $end, InvoicePayments $payments, ReconcilePayments $reconcile, MissingCharges $missing): int
+    public function handle(BillingGateways $gateways, SyncSubscription $sync, EndSubscription $end, InvoicePayments $payments, ReconcilePayments $reconcile, MissingCharges $missing, UpcomingCharges $upcoming): int
     {
         $this->plans($sync, $end);
         $providers = array_map(fn ($gateway) => $gateway->name(), $gateways->configured());
@@ -58,6 +60,8 @@ final class SubscriptionsCommand extends Command
             $this->missing($missing);
             $this->keys($gateways);
         }
+        // Al final: la fecha y el estado de cada suscripción acaban de revisarse.
+        $upcoming->tell();
         $this->info(__(':n suscripciones revisadas.', ['n' => $synced]));
 
         return self::SUCCESS;

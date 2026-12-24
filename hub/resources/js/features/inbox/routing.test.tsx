@@ -39,8 +39,8 @@ const ventas: InboxTeam = {
     mine: true,
     waiting: 2,
     members: [
-        { id: 'usr_1', name: 'Dueña', online: true, open: 3 },
-        { id: 'usr_2', name: 'Camilo', online: false, open: 0 },
+        { id: 'usr_1', name: 'Dueña', status: 'available', back_at: null, online: true, open: 3 },
+        { id: 'usr_2', name: 'Camilo', status: 'meeting', back_at: null, online: false, open: 0 },
     ],
 };
 
@@ -143,10 +143,16 @@ const settings = {
     push_public_key: null,
 } as unknown as InboxSettings;
 
+/** 0.88.0: cada persona llega con su estado. */
+const people = [
+    { id: 'usr_1', name: 'Dueña', status: 'available', back_at: null, online: true, version: 'v1' },
+    { id: 'usr_2', name: 'Camilo', status: 'meeting', back_at: null, online: false, version: 'v1' },
+];
+
 function mockGets() {
     return vi.spyOn(api, 'get').mockImplementation((url: string) => {
         if (url.endsWith('/inbox/teams')) return Promise.resolve({ data: [ventas], max: 20 });
-        if (url.endsWith('/inbox/agents')) return Promise.resolve({ data: [{ id: 'usr_1', name: 'Dueña', online: true }, { id: 'usr_2', name: 'Camilo', online: false }] });
+        if (url.endsWith('/inbox/agents')) return Promise.resolve({ data: people });
         return Promise.resolve(settings);
     });
 }
@@ -189,7 +195,9 @@ describe('equipos y reparto en Ajustes de la bandeja', () => {
         fireEvent.blur(within(dialog).getByLabelText('Nombre'));
         expect(within(dialog).getByText('Ya hay un equipo con ese nombre.')).toBeTruthy();
         fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: '  Soporte ' } });
-        fireEvent.click(within(dialog).getByRole('checkbox', { name: /Camilo/ }));
+        // Se ve en qué anda cada quien; igual se puede poner en el equipo.
+        expect(within(dialog).getByRole('checkbox', { name: /Dueña\s*Disponible/ })).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole('checkbox', { name: /Camilo\s*En reunión/ }));
         fireEvent.change(within(dialog).getByLabelText('Cómo se reparten'), { target: { value: 'least_busy' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar equipo' }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));

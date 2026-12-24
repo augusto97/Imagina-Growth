@@ -47,9 +47,19 @@ final class SiteOrderOptions
         return ['from_store' => $fromStore, 'statuses' => self::rows($statuses), 'methods' => self::rows($methods)];
     }
 
+    /** Cómo se llama ese estado (sin `wc-`) en la tienda, para decírselo a una persona (0.87.0). */
+    public static function label(Site $site, string $status): string
+    {
+        return self::named(((array) ($site->capabilities ?? []))['order_statuses'] ?? null)[$status] ?? self::statusName($status);
+    }
+
     private static function statusName(string $id): string
     {
         return match ($id) {
+            'pending' => __('Pendiente de pago'),
+            'cancelled' => __('Cancelado'),
+            'refunded' => __('Reembolsado'),
+            'failed' => __('Fallido'),
             'processing' => __('Procesando'),
             'completed' => __('Completado'),
             'on-hold' => __('En espera'),

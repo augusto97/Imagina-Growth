@@ -408,7 +408,8 @@ it('la configuración la cambia owner o admin; la revisión la ve quien usa la b
     $payload['discount_rules'] = ['enabled' => true, 'coupon_code' => 'WA10', 'description' => '10% por WhatsApp', 'min_subtotal' => 100000];
     $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $payload)->assertOk()->assertJsonPath('settings.default_mode', 'assist')
         ->assertJsonPath('settings.attention', ['when' => 'no_reply', 'wait_minutes' => 10, 'instant_out_of_hours' => false, 'who' => 'new_contacts', 'resume_hours' => null])
-        ->assertJsonPath('settings.handoff_rules', ['keywords' => ['asesor'], 'intents' => ['complaint'], 'on_sale' => true, 'on_booking' => false, 'notify_sale' => true, 'unreadable_media' => 'ask']);
+        ->assertJsonPath('settings.handoff_rules', ['keywords' => ['asesor'], 'intents' => ['complaint'], 'on_sale' => true, 'on_booking' => false, 'notify_sale' => true, 'unreadable_media' => 'ask',
+            'unknown_answer' => 'ask_team', 'team_wait_minutes' => 15]);
     // Una pantalla de antes que solo manda el horario dentro de handoff_rules cambia «cuándo responde».
     $old = ['enabled' => true, 'default_mode' => 'auto', 'handoff_rules' => ['keywords' => [], 'hours' => ['mode' => 'out_of_hours']], 'max_steps' => 5];
     $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $old)->assertOk()->assertJsonPath('settings.attention.when', 'out_of_hours')

@@ -6,6 +6,7 @@ use App\Domain\Messaging\Http\Api\ChannelTokenController;
 use App\Domain\Messaging\Http\Api\ChannelUsageController;
 use App\Domain\Messaging\Http\Api\ContactMessagesController;
 use App\Domain\Messaging\Http\Api\ImaginaWhatsLinkController;
+use App\Domain\Messaging\Http\Api\OtherAssistantController;
 use App\Domain\Messaging\Http\Api\SmsChannelController;
 use App\Domain\Messaging\Http\Api\SocialChannelController;
 use App\Domain\Messaging\Http\Api\SuppressionController;
@@ -40,6 +41,8 @@ Route::post('channels/{channel}/imagina-whats-webhook', [ChannelController::clas
 Route::post('channels/{channel}/zender-webhook', [ChannelController::class, 'zenderWebhook'])->middleware('throttle:20,1');
 Route::post('channels/{channel}/test', [ChannelController::class, 'test']);
 Route::patch('channels/{channel}', [ChannelController::class, 'update']);
+// 0.87.0: «No avisarme más» de otro asistente que contesta en el número.
+Route::post('channels/{channel}/other-assistant', OtherAssistantController::class);
 Route::delete('channels/{channel}', [ChannelController::class, 'destroy']);
 Route::get('channels/{channel}/usage', ChannelUsageController::class);
 // 0.58.0 correo: Brevo, Mailgun, Postmark, Resend o SendGrid con la cuenta propia del cliente.

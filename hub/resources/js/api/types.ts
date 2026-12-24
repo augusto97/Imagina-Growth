@@ -365,6 +365,9 @@ export interface Overview {
     events_24h: number | null;
 }
 
+/** El perfil de quien entra a los negocios de todos los clientes de una agencia: su dueño o su equipo (0.87.0). */
+export type AgencyRole = 'owner' | 'member';
+
 export interface Member {
     id: string;
     name: string;
@@ -372,10 +375,17 @@ export interface Member {
     role: WorkspaceRole;
     two_factor_enabled: boolean;
     last_login_at: string | null;
-    /** Atendiendo la bandeja ahora (0.61.0, `InboxPresence`). */
+    /** Atendiendo la bandeja ahora (0.61.0, `InboxPresence`): puede recibir un chat. */
     online?: boolean;
+    /** En qué anda (0.88.0, `features/inbox/teamStatus.ts`) y a qué hora dijo que volvía. */
+    status?: 'available' | 'pause' | 'lunch' | 'meeting' | 'off' | 'absent';
+    back_at?: string | null;
     /** Los nombres de sus equipos de la bandeja (0.61.0). */
     teams?: string[];
+    /** Entra además a los negocios de todos los clientes de la agencia (0.87.0). Solo le llega a quien administra el equipo. */
+    agency?: AgencyRole | null;
+    /** Los otros negocios de la agencia donde es del equipo: ahí va a seguir entrando. Solo le llega al dueño de la agencia. */
+    also_in?: string[];
 }
 
 export interface PendingInvitation {
@@ -385,6 +395,8 @@ export interface PendingInvitation {
     expires_at: string;
     /** Vencida (se sigue mostrando 30 días para reenviarla). */
     expired?: boolean;
+    /** Al aceptarla entra además a los negocios de todos los clientes de la agencia (0.87.0). */
+    agency?: AgencyRole | null;
 }
 
 /** Invitación recién emitida (invitar, «Copiar enlace» o «Reenviar»): con el enlace en claro, que no se vuelve a ver. */
@@ -402,6 +414,8 @@ export interface MembersResponse {
     members: Member[];
     invitations: PendingInvitation[];
     seats?: TeamSeats;
+    /** La agencia de este negocio (0.87.0): quiénes son sus dueños, si quien mira puede quitar ese acceso y cuántos salieron de un equipo y todavía entran. */
+    agency?: { name: string; owners: string[]; can_remove: boolean; review: number } | null;
 }
 
 export interface ContactRow {
@@ -434,4 +448,6 @@ export interface InvitationPreview {
     role: WorkspaceRole;
     expires_at: string;
     has_account: boolean;
+    /** Al aceptarla entra además a los negocios de todos los clientes de la agencia (0.87.0). */
+    agency?: boolean;
 }

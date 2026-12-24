@@ -242,6 +242,14 @@ describe('«Te pregunta»: responder', () => {
         expect(closing()).toBe(true);
     });
 
+    it('la respuesta que dejó lista el oficio no dice que salió de lo que respondió el equipo', () => {
+        const { rerender } = render(wrap(<QuestionCard question={question()} />));
+        expect(screen.getByText(/Te propone esta respuesta con lo que respondió tu equipo/)).toBeTruthy();
+        rerender(wrap(<QuestionCard question={question({ origin: 'setup', kind: 'confirm', team: null, why: 'La dejó lista tu oficio. Revísala antes de que la use.' })} />));
+        expect(screen.queryByText(/con lo que respondió tu equipo/)).toBeNull();
+        expect(screen.getByText('La dejó lista tu oficio. Revísala antes de que la use.')).toBeTruthy();
+    });
+
     it('como regla avisa si es muy larga; en la ficha elige la parte; «que lo atienda mi equipo» no pide respuesta ni revisa choques', async () => {
         const post = mockPost();
         const user = userEvent.setup();

@@ -32,6 +32,11 @@ export function busyInvitation(pending: boolean, variables: { id: string } | und
     return pending && variables?.id === id;
 }
 
+/** Dijo por qué no está o la app la puso en «Ausente» (0.88.0): se lee en vez de su último ingreso, que ahí no dice nada. */
+export function steppedOut(m: Pick<Member, 'status'>): boolean {
+    return m.status === 'pause' || m.status === 'lunch' || m.status === 'meeting' || m.status === 'absent';
+}
+
 export interface TeamSummary {
     people: number;
     online: number;
@@ -54,4 +59,14 @@ export function teamSummary(members: readonly Pick<Member, 'two_factor_enabled' 
         twoFactor: members.filter((m) => m.two_factor_enabled).length,
         teams: [...teams.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
     };
+}
+
+/** «Ana, Beto y Carla». */
+export function listOf(names: readonly string[], locale: string): string {
+    return new Intl.ListFormat(locale, { type: 'conjunction' }).format(names);
+}
+
+/** «Ana, Beto o Carla»: a cualquiera de estas personas. */
+export function anyOf(names: readonly string[], locale: string): string {
+    return new Intl.ListFormat(locale, { type: 'disjunction' }).format(names);
 }

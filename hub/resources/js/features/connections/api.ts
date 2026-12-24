@@ -248,7 +248,9 @@ export type AlertState =
     | 'restricted'
     /** Una página o cuenta de anuncios dejó de traer leads (0.80.0). */
     | 'lead_ads'
-    | 'low_balance';
+    | 'low_balance'
+    /** 0.87.0: otro asistente (por ejemplo, el agente de IA de Meta) contesta los chats del número; se cambia en Meta. */
+    | 'other_assistant';
 
 export interface ConnectionAlert {
     /** `ai` (0.77.0): la clave de IA del negocio dejó de servir; se arregla en Ajustes → IA. `leads` (0.80.0): una página o cuenta de anuncios dejó de traer leads. */

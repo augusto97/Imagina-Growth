@@ -58,18 +58,21 @@ final class AuditActions
         'consent.early_capture_changed' => 'contacts',
         'platform.feature_override' => 'platform',
         'account.member_role_changed' => 'agency',
+        'account.member_added' => 'agency',
+        'account.member_removed' => 'agency',
+        'account.member_kept' => 'agency',
     ];
 
     /** El tipo por lo que está antes del punto. */
     private const PREFIXES = [
         'member' => 'team', 'user' => 'team',
         'support' => 'agency_support',
-        'workspace' => 'settings', 'onboarding' => 'settings', 'billing' => 'settings',
+        'workspace' => 'settings', 'onboarding' => 'settings', 'billing' => 'settings', 'kit' => 'settings',
         'agent' => 'agent', 'ai' => 'agent', 'ai_report' => 'agent', 'conversation' => 'agent', 'inbox' => 'agent',
         'chat_task' => 'agent', 'question_set' => 'agent', 'comments' => 'agent', 'support_case' => 'agent',
         'campaign' => 'marketing', 'flow' => 'marketing', 'template' => 'marketing', 'wa_template' => 'marketing',
         'segment' => 'marketing', 'strategy' => 'marketing', 'insight' => 'marketing', 'predictions' => 'marketing',
-        'ask_data' => 'marketing',
+        'ask_data' => 'marketing', 'brief' => 'marketing',
         'contact' => 'contacts', 'contacts' => 'contacts', 'consent' => 'contacts', 'consent_text' => 'contacts',
         'suppression' => 'contacts', 'data_request' => 'contacts', 'board' => 'contacts',
         'lead' => 'sales', 'leads' => 'sales', 'order' => 'sales', 'appointment' => 'sales', 'booking_service' => 'sales',

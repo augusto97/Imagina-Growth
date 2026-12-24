@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 @if ($metric === \App\Domain\Billing\Usage\UsageAlerts::AI)
 # {{ $threshold >= 100 ? __('Se acabó tu cupo de IA de este mes') : __('Ya usaste el :pct % de tu cupo de IA', ['pct' => $threshold]) }}
 

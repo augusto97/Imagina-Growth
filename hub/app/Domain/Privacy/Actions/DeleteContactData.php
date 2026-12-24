@@ -174,6 +174,16 @@ final class DeleteContactData
             foreach (array_chunk($conversationIds, 500) as $chunk) {
                 $counts['ai_agent_action_runs'] += $ws('ai_agent_action_runs')->whereIn('conversation_id', $chunk)->delete();
             }
+            // Lo que la IA le preguntó al equipo en sus chats (0.87.0): la pregunta, la respuesta y lo que quedó por decirle.
+            $counts['ai_team_questions'] = $ws('ai_team_questions')->whereIn('contact_id', $ids)->delete();
+            foreach (array_chunk($conversationIds, 500) as $chunk) {
+                $counts['ai_team_questions'] += $ws('ai_team_questions')->whereIn('conversation_id', $chunk)->delete();
+            }
+            // Los pedidos de los que la IA quedó de avisarle (0.87.0): ya no le escribe.
+            $counts['ai_order_checks'] = $ws('ai_order_checks')->whereIn('contact_id', $ids)->delete();
+            foreach (array_chunk($conversationIds, 500) as $chunk) {
+                $counts['ai_order_checks'] += $ws('ai_order_checks')->whereIn('conversation_id', $chunk)->delete();
+            }
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
             // Las notas de sus chats (también la del comprobante y las instrucciones para la IA, 0.16.0), su historia y los

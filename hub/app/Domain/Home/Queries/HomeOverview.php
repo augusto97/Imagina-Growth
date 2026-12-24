@@ -9,11 +9,11 @@ use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
-use App\Domain\Home\Actions\DismissTodayItem;
-use App\Domain\Intelligence\Insights\Money;
-use App\Domain\Intelligence\Insights\Queries\OpenInsights;
+use App\Domain\Home\Brief\BriefContext;
+use App\Domain\Home\Brief\BriefPoint;
+use App\Domain\Home\Brief\BriefPresenter;
+use App\Domain\Home\Brief\MorningBrief;
 use App\Domain\Onboarding\Queries\OnboardingState;
-use App\Domain\Services\Leads\Assistant\TodayList;
 use App\Domain\Services\Queries\ServicesKpis;
 use App\Domain\Sites\Health\SiteHealth;
 use App\Domain\Sites\Models\Site;
@@ -21,10 +21,12 @@ use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Strategies\Support\StrategyPotential;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Http\Middleware\ResolveWorkspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
 
@@ -34,10 +36,9 @@ use Throwable;
  * 1. `money`: el dinero generado del mes y del anterior (MoneyGenerated) con el desglose por estrategia y, desde la 0.29.0,
  *    en sus partes (`parts`: los chats con la IA, el equipo y los leads, automatizaciones, campañas y lo demás).
  * 2. `potential`: con el dinero en cero o bajo, el potencial más grande de una estrategia sin prender.
- * 3. `today`: hasta 5 acciones priorizadas (configuración pendiente, estrategias con problemas, contactos por atender,
- *    recomendaciones y la estrategia que más podría generar). Lo que ya dice otro bloque del Inicio (los chats que esperan
- *    y la IA que no responde) no va aquí: antes ocupaba un lugar, la pantalla lo quitaba y quedaban 3 (0.84.0).
- * 4. `strategies`: las activas con su resultado del mes y las 2 o 3 siguientes sugeridas.
+ * 3. `today`: «Para hoy», la lista única de `MorningBrief` (0.89.0, docs/diseno/se-mantiene-solo.md §2): `points`, hasta tres de grupos
+ *    distintos; `more`, los demás; `quiet`, cómo fue ayer si no hay nada por arreglar; e `importing`, el historial que está llegando.
+ * 4. `strategies`: las activas con su resultado del mes. La que conviene prender es un punto de «Para hoy» desde la 0.89.0.
  * 5. `kpis`: ventas, pedidos, clientes nuevos y recurrentes del mes (o contactos y clientes ganados en servicios) con
  *    una serie de 30 días para la minigráfica.
  * 6. `health`: los sitios que no están al día (solo si hay alguno).
@@ -45,22 +46,15 @@ use Throwable;
  * Desde la 0.15.0 «Enfoque» (docs/diseno/enfoque-v3.md §4), la conversación que vende va primero (HomeConversations):
  * `alerts` (lo que frena ventas), `conversations` (quién espera, lo que hizo la IA hoy, ventas desde conversaciones,
  * el embudo del mes y el tiempo ahorrado), `away` («Mientras no estabas»), `night` («Mientras dormías», 0.33.0: lo que
- * atendió y vendió la IA fuera del horario del equipo), `agent_needs` («Tu agente necesita») y
- * `first_week` («La primera semana de tu agente»). «Para hoy» deja descartar sugerencias por persona (`dismissible`) y
- * las estrategias activas traen el cambio frente al mes anterior. Sin la bandeja en el plan, sin bloques de chats.
+ * atendió y vendió la IA fuera del horario del equipo) y `first_week` («La primera semana de tu agente»). Lo que el agente necesita del
+ * equipo va en «Para hoy» (0.89.0). Las estrategias activas traen el cambio frente al mes anterior. Sin la bandeja en el plan, sin
+ * bloques de chats.
  *
  * Lo caro (dinero, KPI, potencial, resultados) va en caché por espacio de trabajo con la versión de la ingesta y la
  * de las estrategias; lo que cambia a cada rato (conversaciones, contactos, recomendaciones, estados) se lee en vivo.
  */
 final class HomeOverview
 {
-    public const TODAY_LIMIT = 5;
-
-    /** Por debajo de esta parte de las ventas, el dinero generado se considera bajo y se muestra el potencial. */
-    public const LOW_SHARE_PCT = 2.0;
-
-    private const SEVERITY_PRIORITY = ['critical' => 88, 'warning' => 70, 'opportunity' => 55, 'info' => 30];
-
     public function __construct(
         private readonly MoneyGenerated $money,
         private readonly StrategyCatalog $catalog,
@@ -69,7 +63,10 @@ final class HomeOverview
         private readonly OnboardingState $onboarding,
         private readonly SiteHealth $health,
         private readonly HomeConversations $conversations,
-        private readonly OpenInsights $insights,
+        private readonly HomeMoney $earned,
+        private readonly MorningBrief $brief,
+        private readonly Yesterday $yesterday,
+        private readonly CurrentWorkspace $current,
     ) {}
 
     /** @return array<string, mixed> */
@@ -84,7 +81,7 @@ final class HomeOverview
         $setup = $this->onboarding->summary($workspace, $ctx, $user);
         $first = trim(explode(' ', trim((string) $user?->name))[0] ?? '');
         $chats = $ctx->module('inbox');
-        $dismissed = DismissTodayItem::active($workspace, $user !== null ? (string) $user->getKey() : null);
+        $today = $this->context($workspace, $user, $ctx);
         $names = $user !== null && Gate::forUser($user)->allows('ws.viewAllContacts');
         $texts = $user !== null && Gate::forUser($user)->allows('ws.useInbox');
 
@@ -94,15 +91,14 @@ final class HomeOverview
             'period' => ['key' => 'month', 'from' => $results['month']['from'], 'to' => $results['month']['to']],
             'business_type' => $ctx->businessType(),
             'setup' => $setup,
-            'alerts' => $this->conversations->alerts($workspace, $ctx),
+            'alerts' => MorningBrief::alerts($workspace, $today, $this->conversations),
             'conversations' => $chats ? $this->conversations->conversations($workspace, $ctx, $tz, $names, $texts) : null,
             'away' => $chats ? $this->conversations->away($workspace, $user, $tz, $visit) : null,
             'night' => $chats && $ctx->module('ai_agent') ? $this->conversations->night($workspace) : null,
-            'agent_needs' => $chats && $ctx->module('ai_agent') ? $this->conversations->agentNeeds() : null,
             'first_week' => $chats && $ctx->module('ai_agent') ? $this->conversations->firstWeek($workspace, $ctx) : null,
             'money' => $money,
-            'potential' => $money['low'] ? $this->topPotential($ctx, $potentials) : null,
-            'today' => $this->today($workspace, $ctx, $setup, $potentials, $currency, $money['low'], $dismissed),
+            'potential' => $money['low'] ? $this->earned->topPotential($workspace, $ctx) : null,
+            'today' => $this->today($workspace, $today, $visit),
             'strategies' => $this->strategies($ctx, $potentials, $results['strategies'], $this->catalog->previousResults($ctx)['strategies']),
             'kpis' => $this->kpis($workspace, $ctx, $tz),
             'health' => $this->healthNotices($workspace),
@@ -117,13 +113,45 @@ final class HomeOverview
      */
     public function todayStrategies(Workspace $workspace, ?User $user): array
     {
-        $ctx = StrategyContext::for($workspace);
-        $money = $this->moneyBlock($workspace, $ctx, $this->catalog->results($ctx));
-        $dismissed = DismissTodayItem::active($workspace, $user !== null ? (string) $user->getKey() : null);
-        // `today()` no usa el resumen del asistente: no hace falta armarlo aquí.
-        $items = $this->today($workspace, $ctx, [], $this->potential->forWorkspace($workspace), (string) ($workspace->currency ?: 'COP'), $money['low'], $dismissed);
+        $points = $this->brief->for($workspace, $this->context($workspace, $user, StrategyContext::for($workspace)))->all();
 
-        return array_values(array_unique(array_filter(array_map(fn (array $item) => is_string($item['strategy'] ?? null) ? $item['strategy'] : null, $items))));
+        $strategies = array_unique(array_merge([], ...array_map(fn (BriefPoint $p) => MorningBrief::about($p)[1], $points)));
+
+        return array_values(array_filter($strategies, fn (string $key) => StrategyRegistry::find($key) !== null));
+    }
+
+    /** Para quién es «Para hoy»: su rol en este negocio (sin una petición de por medio, el que tenga la persona). */
+    private function context(Workspace $workspace, ?User $user, StrategyContext $ctx): BriefContext
+    {
+        $role = $this->current->role() ?? ($user !== null ? ResolveWorkspace::roleFor($user, $workspace) : null) ?? WorkspaceRole::Viewer;
+
+        return new BriefContext(CarbonImmutable::now((string) ($workspace->timezone ?: 'America/Bogota')), $ctx, $role, $user !== null ? (string) $user->getKey() : null);
+    }
+
+    /**
+     * «Para hoy» como lo pinta la pantalla. En una visita de verdad (no la precarga) los tres primeros quedan como vistos.
+     *
+     * @return array{points: list<array<string, mixed>>, more: list<array<string, mixed>>, quiet: array{date: string, text: string}|null, importing: array{progress: int, to: string}|null}
+     */
+    private function today(Workspace $workspace, BriefContext $context, bool $visit): array
+    {
+        $brief = $this->brief->for($workspace, $context);
+        $presented = BriefPresenter::present($workspace, $context, $brief, markSeen: $visit);
+        $import = $context->strategies->import();
+
+        return $presented + [
+            'quiet' => $brief->all() === [] && $context->strategies->module('inbox') ? $this->quiet($workspace, $context->now) : null,
+            'importing' => in_array($import['status'], ['queued', 'running'], true)
+                ? ['progress' => (int) round(((float) ($import['progress'] ?? 0)) * 100), 'to' => 'sitios/st_'.$import['site_id']] : null,
+        ];
+    }
+
+    /** @return array{date: string, text: string} cómo fue ayer, con las palabras del resumen de la mañana; sin texto si no hubo chats ni ventas */
+    private function quiet(Workspace $workspace, CarbonImmutable $now): array
+    {
+        $facts = $this->yesterday->of($workspace, $now);
+
+        return ['date' => $facts['date'], 'text' => Yesterday::inWords($workspace, $facts, __('home.daily.yesterday'))];
     }
 
     /**
@@ -134,7 +162,7 @@ final class HomeOverview
     {
         [$from, $to] = MoneyGenerated::month($workspace);
         [$prevFrom, $prevTo] = MoneyGenerated::sameStretchLastMonth($workspace);
-        $month = MetricQueryRunner::remember($workspace, 'home:money:'.$from->toDateString(), fn () => $this->money->forWorkspace($workspace, $from, $to));
+        $month = $this->earned->month($workspace);
         $previous = MetricQueryRunner::remember($workspace, 'home:money:'.MoneyGenerated::stretchKey($prevFrom, $prevTo), fn () => $this->money->forWorkspace($workspace, $prevFrom, $prevTo));
         $parts = MetricQueryRunner::remember($workspace, 'home:money-parts:'.$from->toDateString(), fn () => $this->money->parts($workspace, $from, $to));
         $total = (float) $month['total'];
@@ -161,7 +189,7 @@ final class HomeOverview
             'breakdown' => $breakdown,
             'parts' => MoneyGenerated::shown($parts),
             'daily' => $comparable ? $daily : ['previous' => []] + $daily,
-            'low' => $total <= 0 || $month['share_pct'] < self::LOW_SHARE_PCT,
+            'low' => $this->earned->low($workspace, $ctx),
         ];
     }
 
@@ -190,167 +218,13 @@ final class HomeOverview
     }
 
     /**
-     * La estrategia sin prender con más en juego (por el dinero que recuperaría, lo que hay en juego y los casos).
-     *
-     * @param  array<string, array<string, mixed>|null>  $potentials
-     * @return array<string, mixed>|null
-     */
-    private function topPotential(StrategyContext $ctx, array $potentials): ?array
-    {
-        $best = null;
-        $bestScore = null;
-        foreach (StrategyRegistry::all() as $definition) {
-            $p = $definition->potential !== null ? ($potentials[$definition->potential] ?? null) : null;
-            if ($p === null || ! $ctx->serves($definition)) {
-                continue;
-            }
-            $status = $this->catalog->evaluate($definition, $ctx)['status'];
-            if (! in_array($status, ['available', 'needs_setup', 'paused'], true)) {
-                continue;
-            }
-            $score = [(float) ($p['estimated'] ?? 0), (float) ($p['value'] ?? 0), (int) $p['count']];
-            if ($bestScore === null || $score > $bestScore) {
-                $bestScore = $score;
-                $best = ['strategy' => $definition->key, 'name' => $this->catalog->texts($definition->key, $ctx)['name'], 'status' => $status] + $p;
-            }
-        }
-
-        return $best;
-    }
-
-    /**
-     * @param  array<string, mixed>  $setup
-     * @param  array<string, array<string, mixed>|null>  $potentials
-     * @param  array<string, true>  $dismissed  lo que la persona descartó (DismissTodayItem)
-     * @return list<array<string, mixed>>
-     */
-    private function today(Workspace $workspace, StrategyContext $ctx, array $setup, array $potentials, string $currency, bool $lowMoney, array $dismissed = []): array
-    {
-        $items = [];
-        // Configuración pendiente: lo que bloquea todo lo demás va primero.
-        if (! $ctx->hasSite()) {
-            $items[] = $this->item('connect_site', 'setup', 100, ($pending = $ctx->pendingSiteId()) !== null ? 'sitios/st_'.$pending : 'sitios?conectar=1');
-        } else {
-            $import = $ctx->import();
-            if ($import['status'] === 'failed' || $import['status'] === 'paused') {
-                $items[] = $this->item('import_failed', 'setup', 90, 'sitios/st_'.$import['site_id']);
-            } elseif (in_array($import['status'], ['queued', 'running'], true)) {
-                $items[] = $this->item('import_running', 'setup', 40, 'sitios/st_'.$import['site_id'], ['progress' => (int) round(((float) ($import['progress'] ?? 0)) * 100)]);
-            }
-        }
-        if ($ctx->hasSite() && ! $ctx->hasChannel('whatsapp', 'email')) {
-            $items[] = $this->item('connect_channel', 'setup', 80, 'canales');
-        }
-        // Estrategias prendidas con un problema.
-        foreach (StrategyRegistry::all() as $definition) {
-            $eval = $this->catalog->evaluate($definition, $ctx);
-            if ($eval['status'] === 'attention') {
-                $problem = $eval['state']->problems[0] ?? 'channel_down';
-                // El aviso rojo de arriba (`alerts`) ya dice por qué no responde la IA y dónde se arregla.
-                if ($problem === 'ai_unavailable') {
-                    continue;
-                }
-                $items[] = $this->item('strategy_attention', 'strategy', 95, 'estrategias/'.$definition->key,
-                    ['name' => $this->catalog->texts($definition->key, $ctx)['name']], ['strategy' => $definition->key, 'problem' => $problem, 'why' => __('strategies.problems.'.$problem)]);
-            }
-        }
-        // Conversaciones que esperan a una persona, con la misma regla de la tarjeta del Inicio y de la bandeja (0.26.1, E11):
-        // solo si esa tarjeta no está (un canal desconectado hace tiempo, sin chats este mes).
-        $waiting = HomeConversations::waitingQuery($workspace->id);
-        $count = $ctx->module('inbox') && ! $this->conversations->live($workspace, $ctx) ? (clone $waiting)->count() : 0;
-        if ($count > 0) {
-            $oldest = $waiting->min(DB::raw('COALESCE(conversations.awaiting_since, conversations.last_inbound_at)'));
-            $items[] = $this->item('reply_conversations', 'conversations', 85, 'bandeja', ['count' => $count], ['count' => $count,
-                'since' => $oldest !== null ? CarbonImmutable::parse((string) $oldest, 'UTC')->toIso8601String() : null]);
-        }
-        // Contactos de servicios por atender hoy (la lista «Hoy» del vendedor).
-        if ($ctx->module('services') && DB::table('leads')->where('workspace_id', $workspace->id)->whereNull('won_at')->whereNull('lost_at')->exists()) {
-            $counts = app(TodayList::class)->counts($workspace, null);
-            $n = (int) ($counts['reply'] ?? 0) + (int) ($counts['first_contact'] ?? 0) + (int) ($counts['task'] ?? 0) + (int) ($counts['next_step'] ?? 0);
-            if ($n > 0) {
-                // En una tienda, `/hoy` a secas lleva a «Hoy en tu tienda» (0.81.0): estos son los del embudo.
-                $items[] = $this->item('contact_leads', 'leads', 82, $ctx->businessType() === 'store' ? 'hoy?ver=embudo' : 'hoy', ['count' => $n], ['count' => $n]);
-            }
-        }
-        // Recomendaciones (hallazgos) abiertas, de la más grave y con más impacto (sin las que ya se hicieron, `OpenInsights`).
-        foreach ($this->insights->get($workspace, $ctx)->take(3) as $insight) {
-            $action = (array) ($insight->recommended_action ?? []);
-            $strategy = match ($action['kind'] ?? null) {
-                'activate_flow' => is_string($action['payload']['library_key'] ?? null) ? StrategyRegistry::forFlow($action['payload']['library_key']) : null,
-                'activate_strategy' => is_string($action['payload']['strategy_key'] ?? null) ? $action['payload']['strategy_key'] : null,
-                default => null,
-            };
-            $impact = $insight->estimated_impact_ws !== null ? (float) $insight->estimated_impact_ws : null;
-            $items[] = [
-                'kind' => 'insight', 'key' => 'insight:'.$insight->publicId(), 'group' => 'insight',
-                'title' => (string) $insight->title,
-                'why' => $impact !== null && $impact > 0 ? __('home.today.insight.why', ['amount' => Money::format($impact, $currency)]) : __('home.today.insight.why_plain'),
-                'action' => is_string($action['label'] ?? null) ? $action['label'] : __('home.today.insight.action'),
-                'to' => $strategy !== null ? 'estrategias/'.$strategy : (is_string($action['to'] ?? null) ? $action['to'] : 'hallazgos'),
-                'priority' => (self::SEVERITY_PRIORITY[$insight->severity] ?? 30) + ($impact !== null && $impact > 0 ? 5 : 0),
-                'strategy' => $strategy, 'insight_id' => $insight->publicId(), 'severity' => $insight->severity, 'amount' => $impact !== null ? number_format($impact, 2, '.', '') : null,
-            ];
-        }
-        // La estrategia que más podría generar, si todavía no hay dinero generado.
-        if ($lowMoney && ($top = $this->topPotential($ctx, $potentials)) !== null && $ctx->hasSite()) {
-            $items[] = $this->item('activate_strategy', 'strategy', 65, 'estrategias/'.$top['strategy'], ['name' => $top['name']], ['strategy' => $top['strategy'], 'why' => $top['summary']]);
-        }
-
-        // Una sola entrada por estrategia (la de mayor prioridad), en orden de prioridad.
-        usort($items, fn (array $a, array $b) => $b['priority'] <=> $a['priority']);
-        $seen = [];
-        $out = [];
-        foreach ($items as $item) {
-            $strategy = $item['strategy'] ?? null;
-            if (($strategy !== null && isset($seen[$strategy])) || isset($dismissed[$item['key']])) {
-                continue;
-            }
-            $item['dismissible'] = DismissTodayItem::dismissible((string) $item['key']);
-            if ($strategy !== null) {
-                $seen[$strategy] = true;
-            }
-            $out[] = $item;
-            if (count($out) >= self::TODAY_LIMIT) {
-                break;
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * @param  array<string, int|string>  $params  marcadores de los textos de `home.today.<kind>`
-     * @param  array<string, mixed>  $extra
-     * @return array<string, mixed>
-     */
-    private function item(string $kind, string $group, int $priority, string $to, array $params = [], array $extra = []): array
-    {
-        $count = (int) ($params['count'] ?? 1);
-        if (isset($params['count'])) {
-            $params['count'] = Money::number($count);   // «1.579 clientes», con su separador de miles
-        }
-        $why = $extra['why'] ?? __('home.today.'.$kind.'.why', $params);
-        unset($extra['why']);
-
-        return array_replace([
-            'kind' => $kind, 'key' => $kind.(isset($extra['strategy']) ? ':'.$extra['strategy'] : ''), 'group' => $group,
-            'title' => trans_choice('home.today.'.$kind.'.title', $count, $params),
-            'why' => $why,
-            'action' => __('home.today.'.$kind.'.action'),
-            'to' => $to,
-            'priority' => $priority,
-            'strategy' => null,
-        ], $extra);
-    }
-
-    /**
      * Las activas, de la que más generó este mes a la que menos, con lo del mes anterior y el cambio (0.15.0,
      * investigación de competencia #14).
      *
      * @param  array<string, array<string, mixed>|null>  $potentials
      * @param  array<string, array<string, mixed>>  $results
      * @param  array<string, array<string, mixed>>  $previous  los resultados del mes anterior
-     * @return array{active: list<array<string, mixed>>, suggested: list<array<string, mixed>>}
+     * @return array{active: list<array<string, mixed>>}
      */
     private function strategies(StrategyContext $ctx, array $potentials, array $results, array $previous = []): array
     {
@@ -366,15 +240,8 @@ final class HomeOverview
             }
         }
         usort($active, fn (array $a, array $b) => (float) ($b['result']['revenue'] ?? 0) <=> (float) ($a['result']['revenue'] ?? 0));
-        $suggested = [];
-        foreach ($this->catalog->suggestions($ctx, 3) as $key) {
-            $definition = StrategyRegistry::find($key);
-            if ($definition !== null) {
-                $suggested[] = $this->catalog->present($definition, $ctx, $potentials, $results, true);
-            }
-        }
 
-        return ['active' => $active, 'suggested' => $suggested];
+        return ['active' => $active];
     }
 
     /**

@@ -9,13 +9,13 @@ return [
     'verticals' => [
         'store' => ['name' => 'Tienda online', 'examples' => 'Moda, belleza, hogar, ferretería'],
         'professional' => ['name' => 'Servicios profesionales', 'examples' => 'Abogados, contadores, consultores, agencias'],
-        'health' => ['name' => 'Salud y bienestar', 'examples' => 'Clínicas, odontología, estética, spa, gimnasios'],
+        'health' => ['name' => 'Salud y bienestar', 'examples' => 'Clínicas, estética, gimnasios, veterinarias'],
         'education' => ['name' => 'Educación', 'examples' => 'Academias, cursos, colegios, idiomas'],
         'real_estate' => ['name' => 'Inmobiliaria', 'examples' => 'Venta y arriendo de propiedades'],
         'hospitality' => ['name' => 'Turismo, hoteles y restaurantes', 'examples' => 'Hoteles, tours, restaurantes'],
         'automotive' => ['name' => 'Automotriz', 'examples' => 'Talleres, concesionarios'],
         'b2b' => ['name' => 'Empresas B2B o industria', 'examples' => 'Distribuidores, manufactura, software'],
-        'other' => ['name' => 'Otro', 'examples' => 'Cualquier otro negocio que recibe contactos'],
+        'other' => ['name' => 'Otro', 'examples' => 'Plomería, limpieza y cualquier otro negocio que recibe contactos'],
     ],
 
     'timeline' => [

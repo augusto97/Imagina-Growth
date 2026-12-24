@@ -66,6 +66,7 @@ final class ApiChatSend
             'unsubscribed', 'suppressed', 'excluded_registry' => 'opted_out',
             'no_consent' => 'no_consent',
             'channel_unavailable', 'no_address' => 'channel_unavailable',
+            'other_assistant' => 'other_assistant',
             'template_error', 'template_other_number' => 'template_unavailable',
             default => 'not_sent',
         };

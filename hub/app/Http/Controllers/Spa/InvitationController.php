@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Spa;
 
 use App\Domain\Workspaces\Actions\AcceptInvitation;
+use App\Domain\Workspaces\Enums\AccountType;
+use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -26,6 +28,8 @@ final class InvitationController
             'workspace' => $workspace?->name,
             'email' => $invitation->email,
             'role' => $invitation->role->value,
+            // También le da acceso a los negocios de todos los clientes de la agencia (0.87.0): que lo sepa antes de aceptar.
+            'agency' => $invitation->account_role !== null && Account::query()->whereKey($workspace?->account_id)->where('type', AccountType::Agency->value)->exists(),
             'expires_at' => $invitation->expires_at->toIso8601String(),
             'has_account' => User::query()->where('email', $invitation->email)->exists(),
         ]);

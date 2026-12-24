@@ -112,6 +112,19 @@ describe('la fila de pestañas', () => {
         expect(row.scrollLeft).toBe(500);
     });
 
+    it('si a la última, que es la elegida, le llega su número, se ve entera (0.87.0)', () => {
+        const { rerender } = render(<Page value="Privacidad" />);
+        const row = screen.getByRole('tablist');
+        measured(row);
+        rerender(<Page value="Privacidad" />);
+        expect(row.scrollLeft).toBe(500);
+        // «Privacidad» pasa de 100 a 140 px: la fila mide 840 y lo nuevo quedaba tapado.
+        Object.defineProperty(row, 'scrollWidth', { configurable: true, get: () => 840 });
+        Object.defineProperty(screen.getByRole('tab', { name: 'Privacidad' }), 'offsetWidth', { configurable: true, get: () => 140 });
+        rerender(<Page value="Privacidad" />);
+        expect(row.scrollLeft).toBe(540);
+    });
+
     it('al llegar aparece en su lugar y al elegir otra se desliza, menos para quien pidió menos movimiento', () => {
         const slide = vi.fn();
         const { rerender } = render(<Page value="Resumen" />);

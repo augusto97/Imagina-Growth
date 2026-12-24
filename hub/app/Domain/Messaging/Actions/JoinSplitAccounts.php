@@ -46,8 +46,8 @@ final class JoinSplitAccounts
     /** Con su propio paso. */
     public const OWN = ['wa_templates', 'conversations', 'messages'];
 
-    /** Dónde hay ajustes que nombran la cuenta (`cha_…`): las reglas de la bandeja y de la IA, los flujos y las uniones de perfiles. */
-    private const SETTINGS = [['workspaces', 'settings'], ['ai_agent_settings', 'routing'], ['ai_agent_settings', 'draft'], ['flow_versions', 'graph'], ['contact_merges', 'snapshot']];
+    /** Dónde hay ajustes que nombran la cuenta (`cha_…`): las reglas de la bandeja y de la IA, los flujos y sus mejoras, y las uniones de perfiles. */
+    private const SETTINGS = [['workspaces', 'settings'], ['ai_agent_settings', 'routing'], ['ai_agent_settings', 'draft'], ['flow_versions', 'graph'], ['contact_merges', 'snapshot'], ['flow_suggestions', 'change']];
 
     private const CHATS = 50;
 
@@ -160,7 +160,7 @@ final class JoinSplitAccounts
     {
         foreach (self::SETTINGS as [$table, $column]) {
             $owner = $table === 'workspaces' ? 'id' : 'workspace_id';
-            DB::update("UPDATE {$table} SET {$column} = REPLACE({$column}, ?, ?) WHERE {$owner} = ? AND {$column} LIKE ?", [$old->id, $kept->id, $old->workspace_id, '%'.$old->id.'%']);
+            DB::update("UPDATE `{$table}` SET `{$column}` = REPLACE(`{$column}`, ?, ?) WHERE `{$owner}` = ? AND `{$column}` LIKE ?", [$old->id, $kept->id, $old->workspace_id, '%'.$old->id.'%']);
         }
         // Las versiones publicadas de la IA van cifradas.
         AgentVersion::query()->lazyById(50)->each(function (AgentVersion $version) use ($old, $kept): void {
