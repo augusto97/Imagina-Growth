@@ -107,14 +107,14 @@ describe('lo que dice cada fila', () => {
         expect(shownMode({ mode: 'off', next: 'alone' })).toBe('alone');
         expect(shownMode({ mode: 'team', next: null })).toBe('team');
         expect([blocked({ needs: 'skill' }), blocked({ needs: 'setup' }), blocked({ needs: 'account' }), blocked({ needs: null })]).toEqual([true, true, false, false]);
-        expect(needLink({ key: 'charge', needs: 'setup' }, 'ws_1')?.to).toBe('/w/ws_1/agente?seccion=atiende&parte=cobros');
-        expect(needLink({ key: 'coupon', needs: 'setup' }, 'ws_1')?.to).toBe('/w/ws_1/agente?seccion=atiende&parte=habilidades');
+        expect(needLink({ key: 'charge', needs: 'setup' }, 'ws_1')?.to).toBe('/w/ws_1/bandeja/agente?seccion=atiende&parte=cobros');
+        expect(needLink({ key: 'coupon', needs: 'setup' }, 'ws_1')?.to).toBe('/w/ws_1/bandeja/agente?seccion=atiende&parte=habilidades');
         expect(needLink({ key: 'charge', needs: 'account' }, 'ws_1')?.to).toBe('/w/ws_1/conexiones?tarjeta=payments');
         expect(needLink({ key: 'charge', needs: 'publish' }, 'ws_1')).toBeNull();
     });
 });
 
-describe('«Qué puede hacer sin preguntarte»', () => {
+describe('«Lo que ya sabe hacer»', () => {
     it('cada una dice qué hace hoy; al elegir, cambia en el momento y se ve lo que contestó el hub', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(list([COUPON, CHARGE, CANCEL, MOVE]));
         const put = vi.spyOn(api, 'put').mockResolvedValue(list([{ ...COUPON, permission: 'team', mode: 'team' }, CHARGE, CANCEL, MOVE]));
@@ -190,10 +190,10 @@ describe('«Qué puede hacer sin preguntarte»', () => {
         render(wrap(<OwnThings />));
         const coupon = await rowOf('Dar un cupón');
         expect(within(coupon).getByText('Tu agente no arma carritos, así que no da cupones.')).toBeTruthy();
-        expect(within(coupon).getByRole('link', { name: 'Ir a Habilidades' }).getAttribute('href')).toBe('/w/ws_1/agente?seccion=atiende&parte=habilidades');
+        expect(within(coupon).getByRole('link', { name: 'Ir a Habilidades' }).getAttribute('href')).toBe('/w/ws_1/bandeja/agente?seccion=atiende&parte=habilidades');
         expect(within(coupon).queryByRole('button')).toBeNull();
         const charge = await rowOf('Mandar un cobro');
-        expect(within(charge).getByRole('link', { name: 'Decir qué puede cobrar' }).getAttribute('href')).toBe('/w/ws_1/agente?seccion=atiende&parte=cobros');
+        expect(within(charge).getByRole('link', { name: 'Decir qué puede cobrar' }).getAttribute('href')).toBe('/w/ws_1/bandeja/agente?seccion=atiende&parte=cobros');
     });
 
     it('con algo sin publicar se ve cómo queda y qué hace hoy; sin cuenta de pagos, dónde conectarla', async () => {
@@ -224,7 +224,7 @@ describe('en Cobros y en Habilidades', () => {
         vi.spyOn(api, 'get').mockResolvedValue(list([{ ...CHARGE, permission: 'team', mode: 'off', needs: null }]));
         render(wrap(<OwnPermissionLine what="charge" />));
         const link = await screen.findByRole('link', { name: 'Cambiar en Acciones' });
-        expect(link.getAttribute('href')).toBe('/w/ws_1/agente?seccion=atiende&parte=acciones');
+        expect(link.getAttribute('href')).toBe('/w/ws_1/bandeja/agente?seccion=atiende&parte=acciones');
         expect(link.closest('p')?.textContent).toBe('Cuando manda un cobro: Le pregunta a tu equipo. Cambiar en Acciones');
     });
 

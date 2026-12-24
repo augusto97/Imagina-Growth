@@ -85,7 +85,7 @@ describe('los cobros del agente', () => {
         expect(last.charges).toMatchObject({ enabled: true, currency: 'COP', items: [{ concept: 'Consulta inicial', amount: '80000', kind: 'payment' }] });
         // Si antes le pregunta a alguien (0.90.0) se elige en Acciones: aquí se lee y hay por dónde ir.
         expect(await screen.findByText('Le pregunta a tu equipo')).toBeTruthy();
-        expect(screen.getByRole('link', { name: 'Cambiar en Acciones' }).getAttribute('href')).toBe('/w/ws_1/agente?seccion=atiende&parte=acciones');
+        expect(screen.getByRole('link', { name: 'Cambiar en Acciones' }).getAttribute('href')).toBe('/w/ws_1/bandeja/agente?seccion=atiende&parte=acciones');
     });
 
     it('con paquetes en venta no obliga a escribir una lista, y dice cuáles puede vender', () => {

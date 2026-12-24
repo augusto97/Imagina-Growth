@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { formatMoney } from '@/lib/format';
 import type { ActionKind, ActionMode, ActionPermission } from '../actions';
+import { chargesLink, skillsLink } from '../origin';
 
 /*
  * El permiso de cada cosa que hace el agente (0.90.0, docs/diseno/conexiones-abiertas.md §5): tipos de `agent/permissions` y las
@@ -102,16 +103,15 @@ export function whatItDoes(t: TFunction, row: OwnThing, locale: string, currency
 
 /** Dónde se arregla lo que le falta. */
 export function needLink(row: Pick<OwnThing, 'key' | 'needs'>, ws: string): { to: string; label: string } | null {
-    const part = (name: string) => `/w/${ws}/agente?seccion=atiende&parte=${name}`;
     switch (row.needs) {
         case 'skill':
-            return { to: part('habilidades'), label: 'actionPermission.needs.toSkills' };
+            return { to: skillsLink(ws), label: 'actionPermission.needs.toSkills' };
         case 'setup':
-            return row.key === 'charge' ? { to: part('cobros'), label: 'actionPermission.needs.toCharges' } : { to: part('habilidades'), label: 'actionPermission.needs.toCoupon' };
+            return row.key === 'charge' ? { to: chargesLink(ws), label: 'actionPermission.needs.toCharges' } : { to: skillsLink(ws), label: 'actionPermission.needs.toCoupon' };
         case 'account':
             return { to: `/w/${ws}/conexiones?tarjeta=payments`, label: 'actionPermission.needs.toAccount' };
         case 'currency':
-            return { to: part('cobros'), label: 'actionPermission.needs.toCurrency' };
+            return { to: chargesLink(ws), label: 'actionPermission.needs.toCurrency' };
         default:
             return null;
     }

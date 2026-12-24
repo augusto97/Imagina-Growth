@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { TOUCH_LINE } from '@/components/ui/touch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { actionsLink } from '../origin';
 import { shownMode } from './permissions';
 import { usePermissions } from './permissionsApi';
 
@@ -19,7 +20,7 @@ export function OwnPermissionLine({ what }: { what: 'coupon' | 'charge' }) {
     return (
         <p className="igr:text-support igr:text-muted-foreground">
             {t(`actionPermission.elsewhere.${what}`)} <span className="igr:font-medium igr:text-foreground">{t(`actionPermission.modes.${mode === 'off' ? row.permission : mode}.name`)}</span>.{' '}
-            <Link className={cn('igr:font-medium igr:text-primary igr:hover:underline', TOUCH_LINE)} to={`/w/${workspace.id}/agente?seccion=atiende&parte=acciones`}>
+            <Link className={cn('igr:font-medium igr:text-primary igr:hover:underline', TOUCH_LINE)} to={actionsLink(workspace.id)}>
                 {t('actionPermission.elsewhere.change')}
             </Link>
         </p>

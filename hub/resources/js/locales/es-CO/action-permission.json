@@ -41,7 +41,7 @@
             "confirm": "Sí, que la use sola"
         },
         "own": {
-            "title": "Qué puede hacer sin preguntarte",
+            "title": "Lo que ya sabe hacer",
             "help": "Elige si lo hace en el momento, si antes le pregunta al cliente o a tu equipo, o si no lo hace. Cambia al elegirlo, sin publicar.",
             "assist": "Ahora tu agente sugiere respuestas y no hace nada de esto por su cuenta. Ponlo a responder para que valga lo que elijas aquí.",
             "givenBy": "Agentes que lo hacen: {{list}}.",
