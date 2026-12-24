@@ -15,7 +15,8 @@ import { dateTimeFormat } from '@/lib/intlCache';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type RolloutVerb, useRollout, useRolloutAct } from './api';
-import { countsText, progress, ROW_TONE, undoable, urgent } from './model';
+import { countsText, elsewhere, progress, ROW_TONE, undoable, urgent } from './model';
+import { OpenThere } from './OpenThere';
 import { low } from './words';
 import type { Rollout, RolloutRow } from './types';
 
@@ -180,7 +181,7 @@ function ClientRow({ client, busy, acting, onPublish, onRetry, onUndo }: { clien
                                 <Status piece={p} />
                             </p>
                         ) : null}
-                        <Details piece={p} />
+                        <Details client={client} piece={p} />
                     </div>
                 ))}
             </div>
@@ -198,7 +199,7 @@ function Status({ piece: p }: { piece: RolloutRow }) {
     return p.doing !== null ? <Badge variant="secondary">{t(`agencyRollout.doing.${p.doing}`)}</Badge> : <Badge variant={ROW_TONE[p.status]}>{t(`agencyRollout.status.${p.status}`)}</Badge>;
 }
 
-function Details({ piece: p }: { piece: RolloutRow }) {
+function Details({ client, piece: p }: { client: { id: string; name: string }; piece: RolloutRow }) {
     const { t } = useTranslation();
     if (p.doing !== null) {
         return null;
@@ -213,6 +214,7 @@ function Details({ piece: p }: { piece: RolloutRow }) {
                     {note}
                 </p>
             ))}
+            {p.piece !== null && elsewhere(p) ? <OpenThere client={client} kind={p.kind} piece={p.piece} variant="link" className="igr:h-7" /> : null}
         </>
     );
 }

@@ -155,7 +155,7 @@ function TemplateRollout({ id }: { id: string }) {
                 <WhatChanges data={data} />
                 {/* Con el teclado, de una vez a «Llevar» sin pasar por cada cliente. */}
                 {count > 0 && clients.length > MANY ? (
-                    <Button size="sm" className="igr:sr-only igr:focus:not-sr-only igr:focus:mb-4 igr:focus:inline-flex" onClick={() => bar.current?.focus()}>
+                    <Button size="sm" className="igr:sr-only igr:focus:not-sr-only igr:focus:mb-4 igr:focus:inline-flex igr:focus:px-3 igr:focus:py-2" onClick={() => bar.current?.focus()}>
                         {t('agencyRollout.bar.skip')}
                     </Button>
                 ) : null}

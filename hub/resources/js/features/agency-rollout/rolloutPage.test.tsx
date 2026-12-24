@@ -4,13 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
+import { supportOrigin } from '@/features/agency/support';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
 import { client, detail, part, rollout, row, table } from './fixtures';
 import { RolloutPage } from './RolloutPage';
-import type { ClientDetail, Rollout, RolloutTableData } from './types';
+import type { ClientDetail, Rollout, RolloutRow, RolloutTableData } from './types';
 
 /* «Llevar a mis clientes» de punta a punta en la pantalla (0.94.0, docs/diseno/para-la-agencia.md §2). */
 
@@ -273,7 +274,7 @@ describe('llevarla', () => {
     it('un grupo en uso dice en qué y a cuántas personas pasa', async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         const group = client('ws_gym', 'Gimnasio Central', [{ kind: 'segment', name: 'Compradores fieles', uses: '2 campañas programadas y 1 automatización' }]);
-        show({ clients: [group], table: { template: { id: 'atp_1', name: 'Compradores fieles', kind: 'segment', version: 2, saved_at: null, source: null } }, details: { ws_gym: { kind: 'segment', uses: '2 campañas programadas y 1 automatización', used_in: [{ name: 'Navidad' }], people: { now: 120, merge: 95, replace: 95 } } } });
+        show({ clients: [group], table: { template: { id: 'atp_1', name: 'Compradores fieles', kind: 'segment', version: 2, saved_at: null, source: null } }, details: { ws_gym: { kind: 'segment', uses: '2 campañas programadas y 1 automatización', used_in: [{ kind: 'campaign', name: 'Navidad' }], people: { now: 120, merge: 95, replace: 95 } } } });
         expect(within(await line('Gimnasio Central')).getByText('En uso en 2 campañas programadas y 1 automatización')).toBeInTheDocument();
         await user.click(await carryButton(1));
         await user.click(await screen.findByRole('radio', { name: /Publicarla en los que están igual/ }));
@@ -303,6 +304,38 @@ describe('lo que ya se llevó', () => {
         expect(await screen.findByText(/quien va a la mitad termina la que empezó/)).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Publicar' }));
         await waitFor(() => expect(posted).toHaveBeenCalledWith('/api/w/ws_agency/agency/rollouts/aro_1/publish', {}));
+    });
+
+    it('lo que se arregla en la cuenta del cliente tiene un enlace a esa pieza, y desde allá se vuelve a este panel', async () => {
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        const told = 'Falta completar 1 enlace con lo de este negocio. Ya se está usando, así que sigue como estaba: haz el cambio desde su cuenta.';
+        const other = (id: string, over: Partial<RolloutRow>) => ({ id, name: id.slice(3), pieces: [row({ status: 'live', can_publish: false, ...over })] });
+        const world = rollout({
+            clients: [
+                { id: 'ws_dental', name: 'Dental Norte', pieces: [row({ kind: 'template', piece: 'tpl_1', error: told })] },
+                // La que quedó lista y sin nada que decir, la que falló antes de existir y la que se deshizo no llevan a ninguna parte.
+                other('ws_uno', {}),
+                other('ws_dos', { status: 'failed', piece: null, error: 'La borraron en su cuenta.' }),
+                other('ws_tres', { status: 'undone', notes: ['Su equipo la descartó.'] }),
+                other('ws_cuatro', { kind: 'agent', piece: 'agent', notes: ['Está apagada en este negocio, y así sigue.'] }),
+                other('ws_cinco', {}),
+                other('ws_seis', {}),
+                other('ws_siete', {}),
+                other('ws_ocho', {}),
+            ],
+        });
+        show({ rollouts: [world] }, '?envio=aro_1');
+        // Con muchos clientes, el que no se pudo publicar queda a la vista: los que están bien van plegados.
+        expect((await screen.findByText(told)).closest('details')).toBeNull();
+        expect(screen.getByText('cinco').closest('details')).not.toBeNull();
+        const links = screen.getAllByRole('link', { name: /^Abrir en su cuenta/, hidden: true });
+        expect(links.map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')])).toEqual([
+            ['Abrir en su cuenta: Dental Norte', '/w/ws_dental/plantillas/tpl_1'],
+            ['Abrir en su cuenta: cuatro', '/w/ws_cuatro/bandeja/agente'],
+        ]);
+        await user.click(screen.getByRole('link', { name: 'Abrir en su cuenta: Dental Norte' }));
+        expect(where).toBe('/w/ws_dental/plantillas/tpl_1');
+        expect(supportOrigin()).toBe('ws_agency');
     });
 
     it('sigue a la vista al terminar, aunque ya no quede nada pendiente', async () => {

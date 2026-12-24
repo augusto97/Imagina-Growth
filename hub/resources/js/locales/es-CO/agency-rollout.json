@@ -28,7 +28,8 @@
             "see": "Ver",
             "retry": "Intentar otra vez",
             "undo": "Deshacer",
-            "undoAnyway": "Deshacer de todas formas"
+            "undoAnyway": "Deshacer de todas formas",
+            "open": "Abrir en su cuenta"
         },
         "changes": {
             "title": "Qué cambia",

@@ -9,7 +9,7 @@ export type Choice = RolloutAction | 'leave';
 /** Lo que la persona cambió de lo que venía elegido. */
 export type Decisions = Record<string, { on?: boolean; units?: Record<string, Choice> }>;
 
-export interface Pick {
+export interface Chosen {
     id: string;
     unit: string;
     action: RolloutAction;
@@ -61,7 +61,7 @@ export function decide(decisions: Decisions, c: RolloutClient, choices: Record<s
     return planOf(c, next).some((p) => p.choice !== 'leave') ? next : { ...next, [c.id]: { ...next[c.id], on: false } };
 }
 
-export function picksOf(clients: RolloutClient[], decisions: Decisions): Pick[] {
+export function picksOf(clients: RolloutClient[], decisions: Decisions): Chosen[] {
     return clients
         .filter((c) => isOn(c, decisions))
         .flatMap((c) => planOf(c, decisions).flatMap((p) => (p.choice === 'leave' ? [] : [{ id: c.id, unit: p.unit.unit, action: p.choice }])));
@@ -70,7 +70,7 @@ export function picksOf(clients: RolloutClient[], decisions: Decisions): Pick[] 
 const WEIGHT: RolloutAction[] = ['replace', 'merge', 'update', 'add'];
 
 /** En cuántos clientes pasa cada cosa. Uno con varias piezas cuenta una vez, por la que más lo cambia. */
-export function tally(picks: Pick[]): { clients: number; by: Record<RolloutAction, number> } {
+export function tally(picks: Chosen[]): { clients: number; by: Record<RolloutAction, number> } {
     const strongest = new Map<string, RolloutAction>();
     for (const p of picks) {
         const was = strongest.get(p.id);
@@ -82,7 +82,7 @@ export function tally(picks: Pick[]): { clients: number; by: Record<RolloutActio
 }
 
 /** Los elegidos que se publicarían de una vez: donde nadie cambió nada. */
-export const publishableNow = (picks: Pick[]): number => new Set(picks.filter((p) => p.action === 'update').map((p) => p.id)).size;
+export const publishableNow = (picks: Chosen[]): number => new Set(picks.filter((p) => p.action === 'update').map((p) => p.id)).size;
 
 export interface GroupInUse {
     id: string;
@@ -92,7 +92,7 @@ export interface GroupInUse {
 }
 
 /** De esos, los que tienen un grupo que otras cosas usan: publicarlo les cambia a quién le llegan. */
-export function inUse(clients: RolloutClient[], picks: Pick[]): GroupInUse[] {
+export function inUse(clients: RolloutClient[], picks: Chosen[]): GroupInUse[] {
     const updated = new Set(picks.filter((p) => p.action === 'update').map((p) => `${p.id}|${p.unit}`));
     return clients.flatMap((c) => c.units.flatMap((u) => (u.uses !== null && updated.has(`${c.id}|${u.unit}`) ? [{ id: c.id, name: c.name, unit: u.unit, uses: u.uses }] : [])));
 }
@@ -144,8 +144,11 @@ export const ROW_TONE: Record<RolloutRow['status'], Tone> = { pending: 'secondar
 /** Cuánto va: los clientes que ya no están en la cola. */
 export const progress = (r: { counts: Rollout['counts'] }): number => (r.counts.total === 0 ? 1 : (r.counts.total - r.counts.doing) / r.counts.total);
 
-/** Un cliente que pide que alguien lo mire: falló, o hay que decir si se deshace. */
-export const urgent = (c: Rollout['clients'][number]): boolean => c.pieces.some((p) => p.doing === null && (p.status === 'failed' || p.ask !== null));
+/** Un cliente que pide que alguien lo mire: falló, no se pudo publicar o hay que decir si se deshace. */
+export const urgent = (c: Rollout['clients'][number]): boolean => c.pieces.some((p) => p.doing === null && (p.status === 'failed' || p.error !== null || p.ask !== null));
+
+/** Lo que falta se hace en la cuenta del cliente: completar algo suyo, prenderla o publicar lo que dejó a medias. */
+export const elsewhere = (p: RolloutRow): boolean => p.doing === null && !['skipped', 'undone'].includes(p.status) && (p.status === 'draft' || p.error !== null || p.ask !== null || p.notes.length > 0);
 
 /** En cuántos clientes se puede deshacer sin preguntar. Donde ya se preguntó, se decide uno por uno. */
 export const undoable = (r: Pick<Rollout, 'clients'>): number => r.clients.filter((c) => c.pieces.some((p) => p.can_undo && p.ask === null)).length;

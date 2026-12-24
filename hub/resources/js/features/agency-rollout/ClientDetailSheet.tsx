@@ -17,6 +17,7 @@ import { toast } from '@/stores/toast';
 import { useClientDetail, useJoinCopies, useSide } from './api';
 import { ChangeRows } from './ChangeRows';
 import { type Choice, choicesFor, STATE_TONE, STATES } from './model';
+import { OpenThere } from './OpenThere';
 import type { ChangedPart, ClientDetail, ClientUnit, Outcome, RolloutClient, TemplateHead } from './types';
 
 interface Shared {
@@ -151,6 +152,8 @@ function Unit({ template, client, unit, choice, onChoose, onPublish, publishing 
             onError: fails,
         });
 
+    const there = unit.piece === null ? null : <OpenThere client={client} kind={unit.kind} piece={unit.piece} variant="outline" />;
+
     if (unit.state === 'blocked') {
         return (
             <p className="igr:text-support">
@@ -173,11 +176,14 @@ function Unit({ template, client, unit, choice, onChoose, onPublish, publishing 
         return (
             <div className="igr:space-y-3">
                 <p className="igr:text-support">{t(`agencyRollout.sheet.${unit.state}`)}</p>
-                {unit.state === 'draft' && unit.rollout !== null ? (
-                    <Button variant="soft" loading={publishing} onClick={onPublish}>
-                        {t('agencyRollout.act.publish')}
-                    </Button>
-                ) : null}
+                <div className="igr:flex igr:flex-wrap igr:gap-2">
+                    {unit.state === 'draft' && unit.rollout !== null ? (
+                        <Button variant="soft" size="sm" loading={publishing} onClick={onPublish}>
+                            {t('agencyRollout.act.publish')}
+                        </Button>
+                    ) : null}
+                    {there}
+                </div>
             </div>
         );
     }
@@ -242,24 +248,30 @@ function Unit({ template, client, unit, choice, onChoose, onPublish, publishing 
             ) : null}
             {d.uses !== null && unit.state !== 'current' && unit.state !== 'detached' ? <Uses detail={d} choice={choice} /> : null}
             {unit.state === 'detached' ? (
-                <Button variant="soft" loading={side.isPending} onClick={attach}>
-                    {t('agencyRollout.act.attach')}
-                </Button>
+                <div className="igr:flex igr:flex-wrap igr:gap-2">
+                    <Button variant="soft" size="sm" loading={side.isPending} onClick={attach}>
+                        {t('agencyRollout.act.attach')}
+                    </Button>
+                    {there}
+                </div>
             ) : unit.version !== null || unit.own ? (
                 <div className="igr:border-t igr:pt-4">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        loading={side.isPending}
-                        onClick={() =>
-                            side.mutate(
-                                { template: template.id, client: client.id, unit: unit.unit, away: true },
-                                { onSuccess: () => toast.success(t('agencyRollout.sheet.detached', { client: client.name })), onError: fails },
-                            )
-                        }
-                    >
-                        {t('agencyRollout.sheet.detach')}
-                    </Button>
+                    <div className="igr:flex igr:flex-wrap igr:gap-2">
+                        {there}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            loading={side.isPending}
+                            onClick={() =>
+                                side.mutate(
+                                    { template: template.id, client: client.id, unit: unit.unit, away: true },
+                                    { onSuccess: () => toast.success(t('agencyRollout.sheet.detached', { client: client.name })), onError: fails },
+                                )
+                            }
+                        >
+                            {t('agencyRollout.sheet.detach')}
+                        </Button>
+                    </div>
                     <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('agencyRollout.sheet.detachHelp')}</p>
                 </div>
             ) : null}
