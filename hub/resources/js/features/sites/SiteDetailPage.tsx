@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TOUCH_LINE } from '@/components/ui/touch';
+import { LinePage } from '@/features/any-web/LinePage';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -71,6 +72,15 @@ export function SiteDetailPage() {
     }
 
     const { site, reconciliation, rejections, events_24h: events } = query.data;
+    // Con la línea de código (0.95.0) es otra página: no hay plugin, importación ni claves de las que hablar.
+    if (site.web) {
+        return (
+            <>
+                <StaleLine query={query} />
+                <LinePage site={site} web={site.web} canManage={canManage} onRemoved={toConnections} />
+            </>
+        );
+    }
     const tz = site.timezone ?? workspace.timezone;
     const hasStore = site.platform === 'woocommerce';
     const importing = site.backfill?.status === 'running' || site.backfill?.status === 'queued';
@@ -148,7 +158,7 @@ export function SiteDetailPage() {
                             {site.backfill?.error ? <Callout tone="danger">{site.backfill.error}</Callout> : null}
                         </div>
                     </Card>
-                    {hasStore ? <ReconciliationCard reconciliation={reconciliation} currency={site.currency ?? workspace.currency} locale={locale} timezone={tz} /> : null}
+                    {hasStore && reconciliation ? <ReconciliationCard reconciliation={reconciliation} currency={site.currency ?? workspace.currency} locale={locale} timezone={tz} /> : null}
                 </TabsContent>
 
                 {hasStore ? (

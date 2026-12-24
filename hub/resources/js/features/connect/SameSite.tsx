@@ -59,15 +59,22 @@ export function SameSiteQuestion({ same, manual = false, locale = 'es-CO' }: { s
     if (!same.asking) {
         return null;
     }
+    // Una web con el código (0.95.0) no tiene pedidos y suele llamarse como su dirección: no se repite ni se dice «0 pedidos».
     const detail = (site: SameSiteCandidate) =>
-        [site.name ? site.address : null, t('connect.same.orders', { count: site.orders, n: formatNumber(site.orders, locale) }), site.removed ? t('connect.same.removed') : null].filter(Boolean).join(' · ');
+        [
+            site.name && site.name !== site.address ? site.address : null,
+            site.orders > 0 ? t('connect.same.orders', { count: site.orders, n: formatNumber(site.orders, locale) }) : null,
+            site.removed ? t('connect.same.removed') : null,
+        ]
+            .filter(Boolean)
+            .join(' · ');
     return (
         <fieldset className="igr:space-y-2">
             <legend className="igr:mb-1.5 igr:text-body igr:font-medium">{t(manual ? 'connect.same.manualQuestion' : 'connect.same.question')}</legend>
             <p className="igr:text-support igr:text-muted-foreground">{t('connect.same.help')}</p>
             <div className="igr:max-h-72 igr:space-y-2 igr:overflow-y-auto igr:p-0.5">
                 {same.candidates.map((site) => (
-                    <ChoiceCard key={site.id} name={name} value={site.id} size="sm" checked={same.answer === site.id} onChange={same.setAnswer} title={site.name ?? site.address} description={detail(site)} />
+                    <ChoiceCard key={site.id} name={name} value={site.id} size="sm" checked={same.answer === site.id} onChange={same.setAnswer} title={site.name ?? site.address} description={detail(site) || undefined} />
                 ))}
                 <ChoiceCard name={name} value={NEW_SITE} size="sm" checked={same.answer === NEW_SITE} onChange={same.setAnswer} title={t('connect.same.new')} description={t('connect.same.newHelp')} />
             </div>

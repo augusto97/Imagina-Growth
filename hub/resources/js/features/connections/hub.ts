@@ -1,4 +1,5 @@
 import type { Site } from '@/api/types';
+import { lineState } from '@/features/any-web/logic';
 import { type ChannelAccount, type ChannelKind, isConnected, UNOFFICIAL_PROVIDERS } from '@/features/channels/api';
 import type { Destination, Platform } from '@/features/measurement/api';
 import { onlySpend } from '@/features/measurement/logic';
@@ -126,6 +127,8 @@ export function webStatus(sites: readonly Site[] | undefined): CardStatus {
         if (list.some((s) => s.status === 'pending')) return { tone: 'attention', label: 'webPending', detail };
         return { tone: 'attention', label: 'webDisconnected', detail };
     }
+    // Con la línea de código (0.95.0) no faltan datos: el código ya no está o su web no lo deja cargar.
+    if (live.some((s) => s.install === 'script' && (lineState(s) === 'gone' || lineState(s) === 'blocked'))) return { tone: 'attention', label: 'webCode', detail };
     if (live.some((s) => s.health_status?.state === 'no_data')) return { tone: 'attention', label: 'webNoData', detail };
     if (live.some((s) => s.health_status?.state === 'lagging' || s.status === 'degraded')) return { tone: 'attention', label: 'webLagging', detail };
     return { tone: 'on', label: 'webOk', params: { count: live.length }, detail };

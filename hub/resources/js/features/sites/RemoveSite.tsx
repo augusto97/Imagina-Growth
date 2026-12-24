@@ -12,7 +12,7 @@ import { toast } from '@/stores/toast';
 import { useSiteSales, type SalesChoice } from './api';
 import { SiteSalesChoice, suggestedSales } from './SiteSalesChoice';
 
-type Props = { workspaceId: string; site: Pick<Site, 'id' | 'host'>; onRemoved?: () => void; locale?: string };
+type Props = { workspaceId: string; site: Pick<Site, 'id' | 'host' | 'install'>; onRemoved?: () => void; locale?: string };
 
 /**
  * Confirmar antes de eliminar un sitio (0.79.0): sale de las listas y sus datos se quedan. Si tiene pedidos, pregunta qué pasa
@@ -40,7 +40,8 @@ export function RemoveSiteDialog({ workspaceId, site, onRemoved, open, onOpenCha
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{t('sites.actions.removeTitle', { host: site.host })}</DialogTitle>
-                    <DialogDescription>{t('sites.actions.removeDescription')}</DialogDescription>
+                    {/* Con la línea de código (0.95.0) no hay plugin que se dé cuenta: el código se queda en su web sin hacer nada. */}
+                    <DialogDescription>{t(site.install === 'script' ? 'sites.actions.removeDescriptionLine' : 'sites.actions.removeDescription')}</DialogDescription>
                 </DialogHeader>
                 {query.isPending ? <Skeleton className="igr:h-32" /> : sales && sales.orders > 0 ? <SiteSalesChoice sales={sales} value={choice} onChange={setPicked} locale={locale} /> : null}
                 <DialogFooter>

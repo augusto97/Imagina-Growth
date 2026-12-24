@@ -1,18 +1,18 @@
-import { Check, Copy, ExternalLink, FileText, QrCode } from 'lucide-react';
+import { ArrowLeft, Check, Copy, ExternalLink, FileText, QrCode } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { keys } from '@/api/queries';
+import { keys, useSites } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { ChoiceCard } from '@/components/ui/choice-card';
 import { copyText } from '@/components/ui/copy-field';
 import { Illustration } from '@/components/ui/illustrations';
-import { ServiceMark } from '@/components/ui/service-mark';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ConnectWeb } from '@/features/any-web/ConnectWeb';
 import { qrDownloadUrl, useLandingMutations, useLandingPages } from '@/features/capture/api';
 import type { LandingPage } from '@/features/capture/types';
-import { ConnectCodePanel } from '@/features/connect/ConnectCodePanel';
+import { AskWho } from '@/features/connections/AskWho';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { speaksServices, stepOf } from '../flow';
@@ -21,15 +21,16 @@ import { HistoryProgress } from './HistoryProgress';
 import type { Onboarding } from '../types';
 
 /*
- * «Tu web» (docs/diseno/rediseno-v2.md §4.2 y §11.3; enfoque-v3.md §5): conectar la web con el plugin (descarga, código
- * con «Copiar» y la espera en vivo que celebra cuando el sitio se conecta, con lo que empieza a pasar y el avance del
- * historial, que ya no es un paso aparte). Para quien no tiene WordPress: la página de contacto alojada de En tu web,
- * publicada con un clic, con su enlace y su QR, y se sigue.
+ * «Tu web» (docs/diseno/rediseno-v2.md §4.2 y §11.3; enfoque-v3.md §5): conectar la web, esté hecha con lo que esté (0.95.0,
+ * docs/diseno/en-cualquier-web.md §2): el mismo recorrido de Conexiones, que espera en vivo y celebra cuando queda, con lo que
+ * empieza a pasar. Con el plugin, además, el avance del historial. Para quien no tiene una web: la página de contacto alojada de
+ * En tu web, publicada con un clic, con su enlace y su QR, y se sigue.
  */
 
-function Connected({ services }: { services: boolean }) {
+/** `line`: con la línea de código no hay historial, pedidos ni carritos que prometer. */
+function Connected({ services, line }: { services: boolean; line: boolean }) {
     const { t } = useTranslation();
-    const items = t(services ? 'onboarding.wizard.connect.startsServices' : 'onboarding.wizard.connect.starts', { returnObjects: true }) as unknown;
+    const items = t(`onboarding.wizard.connect.${line ? 'startsLine' : services ? 'startsServices' : 'starts'}`, { returnObjects: true }) as unknown;
     return (
         <div className="igr-enter igr:rounded-2xl igr:border igr:border-success-line igr:bg-success-soft igr:p-5 igr:text-center igr:sm:p-7" role="status">
             <Illustration name="celebration" className="igr:mx-auto igr:w-40" />
@@ -87,7 +88,7 @@ function PageReady({ page }: { page: LandingPage }) {
     );
 }
 
-function NoWordPress({ base }: { base: string }) {
+function NoWeb({ base }: { base: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const pages = useLandingPages(workspace.id);
@@ -151,9 +152,14 @@ export function ConnectStep({ state, base, onBack, onNext, busy }: { state: Onbo
     const services = speaksServices(state.business_type ?? workspace.business_type);
     const step = stepOf(state, 'connect');
     const connected = step?.done === true;
-    const [path, setPath] = useState<'wordpress' | 'none'>('wordpress');
+    const pending = step?.pending === true;
+    const [none, setNone] = useState(false);
     const canConnect = workspace.abilities.includes('manageSites');
     const qc = useQueryClient();
+    // Cuál web es: con la línea de código cambia lo que se promete, y una a medias se retoma en sus pasos.
+    const sites = useSites(workspace.id);
+    const known = !connected && !pending ? true : !sites.isPending;
+    const line = sites.data?.find((s) => s.id === step?.site_id)?.install === 'script';
     // Al conectarse, el menú (candados de En tu web y Resultados) y el Inicio se enteran.
     useEffect(() => {
         if (connected) {
@@ -167,61 +173,42 @@ export function ConnectStep({ state, base, onBack, onNext, busy }: { state: Onbo
             state={state}
             step="connect"
             title={t(services ? 'onboarding.wizard.connect.titleWeb' : 'onboarding.wizard.connect.title')}
-            description={t(services ? 'onboarding.wizard.connect.descriptionWeb' : 'onboarding.wizard.connect.description')}
+            description={t('onboarding.wizard.connect.description')}
             onBack={onBack}
-            onNext={onNext}
-            nextLabel={connected || path === 'none' ? t('onboarding.wizard.next') : t('onboarding.wizard.skipStep')}
+            // Mientras falta conectarla, el botón principal es el del recorrido: seguir sin ella va aparte.
+            {...(connected || none ? { onNext, nextLabel: t('onboarding.wizard.next') } : { onLater: onNext, laterLabel: t('onboarding.wizard.skipStep') })}
             busy={busy}
             footerNote={connected ? undefined : t('onboarding.wizard.connect.footer')}
         >
-            {connected ? (
+            {!known ? (
+                <Skeleton className="igr:h-64 igr:rounded-2xl" />
+            ) : connected ? (
                 <div className="igr:space-y-5">
-                    <Connected services={services} />
-                    <HistoryProgress state={state} base={base} />
+                    <Connected services={services} line={line} />
+                    {line ? null : <HistoryProgress state={state} base={base} />}
+                </div>
+            ) : none ? (
+                <>
+                    <Button type="button" variant="ghost" size="sm" className="igr:mb-3 igr:-ml-2" onClick={() => setNone(false)}>
+                        <ArrowLeft aria-hidden />
+                        {t('onboarding.wizard.connect.haveWeb')}
+                    </Button>
+                    <NoWeb base={base} />
+                </>
+            ) : canConnect ? (
+                <div className="igr:rounded-2xl igr:border igr:bg-card igr:p-5 igr:sm:p-6">
+                    {pending && !line ? (
+                        <Callout tone="info" className="igr:mb-5">
+                            {t('onboarding.wizard.connect.pending')}
+                        </Callout>
+                    ) : null}
+                    {/* Lo que sigue lo ponen los pasos de la bienvenida. */}
+                    <ConnectWeb workspaceId={workspace.id} title="h2" resume={pending && line ? (step.site_id ?? null) : null} onNone={() => setNone(true)} next={false} />
                 </div>
             ) : (
-                <>
-                    {canConnect ? (
-                        <fieldset className="igr:mb-6">
-                            <legend className="igr:sr-only">{t('onboarding.wizard.connect.pathLegend')}</legend>
-                            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                                <ChoiceCard
-                                    name="connect-path"
-                                    value="wordpress"
-                                    checked={path === 'wordpress'}
-                                    onChange={() => setPath('wordpress')}
-                                    leading={<ServiceMark service={services ? 'wordpress' : 'woocommerce'} />}
-                                    title={t(services ? 'onboarding.wizard.connect.wordpress' : 'onboarding.wizard.connect.woocommerce')}
-                                    description={t(services ? 'onboarding.wizard.connect.wordpressHint' : 'onboarding.wizard.connect.woocommerceHint')}
-                                />
-                                <ChoiceCard
-                                    name="connect-path"
-                                    value="none"
-                                    checked={path === 'none'}
-                                    onChange={() => setPath('none')}
-                                    icon={FileText}
-                                    tone="emerald"
-                                    title={t('onboarding.wizard.connect.noWordpress')}
-                                    description={t('onboarding.wizard.connect.noWordpressHint')}
-                                />
-                            </div>
-                        </fieldset>
-                    ) : null}
-                    {path === 'none' ? (
-                        <NoWordPress base={base} />
-                    ) : canConnect ? (
-                        <div className="igr:rounded-2xl igr:border igr:bg-card igr:p-5 igr:sm:p-6">
-                            {step?.pending ? (
-                                <Callout tone="info" className="igr:mb-5">
-                                    {t('onboarding.wizard.connect.pending')}
-                                </Callout>
-                            ) : null}
-                            <ConnectCodePanel workspaceId={workspace.id} waiting store={!services} />
-                        </div>
-                    ) : (
-                        <Callout tone="neutral">{t('onboarding.wizard.connect.ask')}</Callout>
-                    )}
-                </>
+                <Callout tone="neutral">
+                    <AskWho what="site" />
+                </Callout>
             )}
         </StepFrame>
     );
