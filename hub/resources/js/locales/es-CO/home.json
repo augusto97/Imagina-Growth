@@ -380,6 +380,7 @@
                 "chats": "Chats del mes",
                 "attended": "Chats que atendió la IA",
                 "resolved_alone": "Chats que la IA resolvió sola",
+                "ended_in_case": "Chats que terminaron en un caso",
                 "conversation_sales": "Ventas por tus chats",
                 "sales": "Tus ventas",
                 "ai_sales": "Ventas que cerró la IA",
@@ -398,7 +399,10 @@
                 "today": "Hoy",
                 "away": "Desde tu visita anterior, {{from}}",
                 "range": "Del {{from}} al {{to}}",
-                "night": "Fuera de tu horario, de {{from}} a {{to}}"
+                "night": "Fuera de tu horario, de {{from}} a {{to}}",
+                "last7": "Últimos 7 días",
+                "last30": "Últimos 30 días",
+                "last90": "Últimos 90 días"
             },
             "count_one": "{{total}} en total",
             "count_other": "{{total}} en total",
