@@ -209,7 +209,7 @@ abre otros negocios ni la plataforma, nunca vale para quien administra la plataf
    **`standby` y `messaging_handovers` (0.87.0).** Un negocio puede conectar varias herramientas al mismo número y Meta reparte
    los chats entre ellas (*Conversation Routing*); al encender el agente de IA de Meta en Meta Business Suite, el agente puede quedar
    con todos. Con estos dos campos, lo que escriben los clientes de esos chats y lo que les contestó el otro asistente se ve en la
-   bandeja, sin que respondan nuestra IA ni las automatizaciones, y Canales dice qué pasa y cómo recuperarlos. **Marcarlos en la app no
+   bandeja, sin que respondan nuestra IA ni las automatizaciones, y Conexiones dice qué pasa y cómo recuperarlos. **Marcarlos en la app no
    basta:** en el enrutamiento de conversaciones de su cuenta de WhatsApp, cada negocio decide si las herramientas en espera ven esos
    chats (viene apagado). **Sin los campos no se rompe nada:** nos enteramos cuando Meta rechaza un mensaje porque otra app tiene el chat
    (error 131070). El reparto se cambia solo en Meta Business Suite; Meta no tiene una API para hacerlo ni para preguntar quién tiene un
