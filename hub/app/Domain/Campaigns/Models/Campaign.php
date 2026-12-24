@@ -21,6 +21,8 @@ use Illuminate\Database\Eloquent\Model;
  * `ab_config`: {sample_pct, metric: clicks|revenue, wait_hours}.
  * `coupon` (0.34.0): {kind, amount, expires_in_days, minimum_amount, prefix} del cupón único de cada persona
  * (`CampaignCoupon`); null = sin cupón. `stats.coupon`: {failures, paused_until, paused_at} si la tienda no lo crea.
+ * `coupon_need` (0.94.0): el cupón solo para quien lo necesita, con su regla y el mensaje de los demás (`WithoutCoupon\CouponNeed`); null = el
+ * cupón va para todas las personas.
  * `stats.prepare` (0.84.0): {id, tries} de quien está armando la lista (`CampaignSender::materialize`).
  * `pace` (0.93.0): el ritmo por tandas que eligió la persona (`Pace\Pace`); null = sale de una vez, como siempre. `pace_state`: en qué va
  * (`Pace\CampaignPace`), aparte de `stats` porque varios procesos lo escriben entero.
@@ -38,6 +40,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $winner_variant
  * @property int $holdout_pct
  * @property array<string, mixed>|null $coupon
+ * @property array<string, mixed>|null $coupon_need
  * @property CarbonInterface|null $send_at
  * @property string $send_mode
  * @property CarbonInterface|null $send_until «No enviar después de…» (0.78.0); null = sin límite
@@ -84,7 +87,7 @@ class Campaign extends Model
 
     protected $fillable = [
         'workspace_id', 'name', 'channel', 'channel_account_id', 'status', 'audience', 'template_id', 'variants', 'ab_config', 'winner_variant',
-        'holdout_pct', 'coupon', 'send_at', 'send_mode', 'send_until', 'daily_cap', 'pace', 'pace_state', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
+        'holdout_pct', 'coupon', 'coupon_need', 'send_at', 'send_mode', 'send_until', 'daily_cap', 'pace', 'pace_state', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
     ];
 
     protected $attributes = ['status' => self::DRAFT, 'send_mode' => 'now', 'holdout_pct' => 0, 'audience' => '{}'];
@@ -100,6 +103,7 @@ class Campaign extends Model
             'meta_wait' => 'array',
             'stats' => 'array',
             'coupon' => 'array',
+            'coupon_need' => 'array',
             'holdout_pct' => 'integer',
             'send_at' => 'datetime',
             'send_until' => 'datetime',

@@ -381,12 +381,14 @@
             "next": "Los que faltan siguen saliendo {{when}}.",
             "nextCap": "Hoy ya salieron los que tu cuenta permite por día. Los que faltan siguen saliendo {{when}}.",
             "nextFrequency": "Quienes faltan ya recibieron otra promoción y se cuida que no les lleguen dos el mismo día. Les sale {{when}}.",
+            "nextPlain": "A quienes faltan les toca el mensaje sin cupón: sale cuando Meta lo deje enviar.",
             "held": "En pausa: los que faltan salen cuando se arregle."
         },
         "recipientStatus": {
             "queued": "En la fila",
             "pending": "Esperan su hora",
             "held": "Esperan la variante ganadora",
+            "plain": "Esperan el mensaje sin cupón",
             "deferred": "Aplazados",
             "sent": "Enviados",
             "denied": "No la reciben",
@@ -444,6 +446,10 @@
             "channel_reconnecting": "Meta está reconectando tu número",
             "too_late": "No alcanzó a salir antes de la hora límite",
             "team_first": "Alguien del equipo se encargó antes",
+            "plain_waiting": "Meta está revisando su mensaje sin cupón",
+            "plain_blocked": "Meta no deja enviar su mensaje sin cupón",
+            "plain_expired": "Su mensaje sin cupón no se pudo enviar a tiempo",
+            "plain_left_out": "Las dejaste por fuera cuando su mensaje no se pudo enviar",
             "other": "Otro motivo"
         },
         "window": {

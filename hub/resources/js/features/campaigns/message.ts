@@ -1,10 +1,11 @@
+import type { TFunction } from 'i18next';
 import { datesLast } from '@/features/gallery/order';
 import type { GalleryEntry } from '@/features/gallery/types';
 import type { TemplateSummary } from '@/features/templates/api';
 import type { CampaignPatch } from './api';
 import { couponBody, couponDraft } from './coupon';
 import { hasMessage, type WizardStep } from './wizard';
-import type { AbConfig, CampaignChannel, CampaignDetail, CampaignMessage, CouponBody, Variant, VariantKey } from './types';
+import type { AbConfig, CampaignChannel, CampaignDetail, CampaignMessage, CouponBody, MessageKey, Variant, VariantKey } from './types';
 
 /*
  * El mensaje de cada versión de una campaña (0.62.0): es de la campaña, se elige en una galería («¿Qué les dices?») y
@@ -23,7 +24,7 @@ export function variantsOf(c: Pick<CampaignDetail, 'template_id' | 'variants'>):
 }
 
 /** El mensaje de una versión, o null si todavía no tiene. */
-export function messageOf(c: Pick<CampaignDetail, 'messages'>, key: VariantKey): CampaignMessage | null {
+export function messageOf(c: Pick<CampaignDetail, 'messages'>, key: MessageKey): CampaignMessage | null {
     return (c.messages ?? []).find((m) => m.variant === key) ?? null;
 }
 
@@ -37,10 +38,24 @@ export function variantFromParam(value: string | null, variants: Pick<Variant, '
     return variants.find((v) => v.key === value)?.key ?? 'A';
 }
 
+/** Cómo se escribe en la dirección el mensaje sin cupón (0.94.0). */
+const PLAIN_PARAM = 'sin-cupon';
+
+/** El mensaje de la dirección o de un aviso del hub: el que va sin cupón, si la campaña lo tiene, o el de una versión. */
+export function messageKeyFrom(value: string | null, c: Pick<CampaignDetail, 'template_id' | 'variants' | 'coupon_need'>): MessageKey {
+    if (c.coupon_need && (value === PLAIN_PARAM || value === 'plain')) return 'plain';
+    return variantFromParam(value, variantsOf(c));
+}
+
+/** «Variante B» o «Sin cupón». */
+export function messageLabel(t: TFunction, key: string): string {
+    return key === 'plain' ? t('couponNeed.version.plain') : t('campaigns.content.variant', { key });
+}
+
 /** La dirección de un paso del asistente (la «A» no se escribe). */
-export function wizardParams(step: WizardStep, variant?: VariantKey | null): Record<string, string> {
+export function wizardParams(step: WizardStep, variant?: MessageKey | null): Record<string, string> {
     if (step === 'audience') return {};
-    return variant && variant !== 'A' ? { paso: step, variante: variant } : { paso: step };
+    return variant && variant !== 'A' ? { paso: step, variante: variant === 'plain' ? PLAIN_PARAM : variant } : { paso: step };
 }
 
 /** Para buscar sin mayúsculas ni tildes: «Campaña» y «campana» son lo mismo. */

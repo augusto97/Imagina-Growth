@@ -13,6 +13,7 @@ import { MoreMenu } from '@/components/ui/more-menu';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ApprovalNotice } from '@/features/approvals/ApprovalNotice';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -21,6 +22,8 @@ import { blockedByError } from '@/lib/staleQuery';
 import { useCampaignActions, useCampaignReport } from './api';
 import { CouponPauseNotice } from './CampaignCoupon';
 import { CampaignHoldNotice } from './CampaignHold';
+import { NeedReportCard } from './coupon-need/NeedReportCard';
+import { NeedWaiting } from './coupon-need/NeedWaiting';
 import { ChannelLabel, isWaiting, StatusBadge } from './labels';
 import { MissingState } from './MissingState';
 import { PaceCard } from './pace/PaceCard';
@@ -96,7 +99,7 @@ export function CampaignDetailPage() {
     );
 }
 
-/** Por qué esperan los que faltan: el tope de la cuenta, el de promociones de cada persona (0.84.0) u otra cosa. */
+/** Por qué esperan los que faltan: el tope de la cuenta, el de promociones de cada persona (0.84.0) u otra cosa. Los del mensaje sin cupón esperan a Meta, sin hora (0.94.0). */
 function nextKey(reason: string | null): 'next' | 'nextCap' | 'nextFrequency' {
     if (reason === 'account_cap' || reason === 'provider_cap') return 'nextCap';
     return reason?.startsWith('frequency_') === true ? 'nextFrequency' : 'next';
@@ -120,7 +123,7 @@ export function SendingProgress({ progress: p, paused, auto = false }: { progres
         );
     }
     const label = t('campaigns.progress.label', { sent: n(p.sent), total: n(p.total) });
-    const why = paused ? t(auto ? 'campaigns.progress.held' : 'campaigns.progress.paused') : when !== null ? t(`campaigns.progress.${nextKey(p.reason)}`, { when }) : null;
+    const why = paused ? t(auto ? 'campaigns.progress.held' : 'campaigns.progress.paused') : when !== null ? t(`campaigns.progress.${nextKey(p.reason)}`, { when }) : p.reason === 'plain' ? t('campaigns.progress.nextPlain') : null;
     return (
         <Card className="igr:space-y-2 igr:p-4 igr:sm:p-5">
             <p className="igr:font-medium igr:tabular-nums">{label}</p>
@@ -232,6 +235,8 @@ function Header({ campaign, progress }: { campaign: CampaignDetail; progress: Ca
             <div className="igr:mb-4 igr:space-y-2 igr:empty:hidden">
                 <CampaignHoldNotice campaign={campaign} workspaceId={workspace.id} />
                 <CouponPauseNotice campaign={campaign} workspaceId={workspace.id} locale={workspace.locale} timezone={workspace.timezone} />
+                <ApprovalNotice campaign={campaign} canManage={canManage} />
+                <NeedWaiting campaign={campaign} />
             </div>
             <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>
                 <DialogContent>
@@ -269,6 +274,7 @@ function Overview({ campaign, report }: { campaign: CampaignDetail; report: Camp
             <MoneyCard campaign={campaign} report={report} />
             <FunnelCard campaign={campaign} report={report} />
             {report.uplift ? <UpliftCard uplift={report.uplift} currency={report.currency} /> : null}
+            {report.coupon_need ? <NeedReportCard need={report.coupon_need} currency={report.currency} /> : null}
             {campaign.is_ab ? <VariantsCard report={report} /> : null}
             <PeopleCard report={report} />
         </>

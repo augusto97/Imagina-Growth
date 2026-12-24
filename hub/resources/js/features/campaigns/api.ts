@@ -15,11 +15,11 @@ import type {
     CampaignReport,
     CampaignSummary,
     CouponBody,
+    MessageKey,
     MessageStart,
     ReviewResponse,
     SendMode,
     SendWindow,
-    VariantKey,
 } from './types';
 
 export const campaignKeys = {
@@ -127,7 +127,8 @@ export function useSendWindow(ws: string, mode: SendMode, at: string | null, ena
 export function useCreateCampaign(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (data: { name: string; channel: CampaignChannel }) => api.post<CampaignDetail>(base(ws), data),
+        // `segments_exclude` (0.94.0): los grupos que ya nacen por fuera.
+        mutationFn: (data: { name: string; channel: CampaignChannel; segments_exclude?: string[] }) => api.post<CampaignDetail>(base(ws), data),
         onSuccess: (c) => {
             void qc.invalidateQueries({ queryKey: campaignKeys.all(ws) });
             qc.setQueryData(campaignKeys.one(ws, c.id), c);
@@ -151,7 +152,8 @@ export function useCampaignActions(ws: string, id: string) {
     return {
         update: useMutation({ mutationFn: (data: CampaignPatch) => api.patch<CampaignDetail>(one(ws, id), data), onSuccess: refresh }),
         review: useMutation({ mutationFn: () => api.post<ReviewResponse>(`${one(ws, id)}/review`), onSuccess: (r) => refresh(r.campaign) }),
-        schedule: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/schedule`), onSuccess: refresh }),
+        /** `plain_later` (0.94.0): salen ya los del cupón y los demás esperan a que Meta apruebe el mensaje sin cupón. */
+        schedule: useMutation({ mutationFn: (body?: { plain_later: true }) => api.post<CampaignDetail>(`${one(ws, id)}/schedule`, body), onSuccess: refresh }),
         /** M5: queda esperando a que Meta apruebe la plantilla y se programa sola. */
         waitForMeta: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/wait-for-meta`), onSuccess: refresh }),
         pause: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/pause`), onSuccess: refresh }),
@@ -173,7 +175,7 @@ export function useCampaignActions(ws: string, id: string) {
 export function useStartMessage(ws: string, id: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (body: { variant: VariantKey } & MessageStart) => api.post<{ campaign: CampaignDetail; message: TemplateDetail }>(`${one(ws, id)}/message`, body),
+        mutationFn: (body: { variant: MessageKey } & MessageStart) => api.post<{ campaign: CampaignDetail; message: TemplateDetail }>(`${one(ws, id)}/message`, body),
         onSuccess: ({ campaign, message }) => {
             qc.setQueryData(templateKeys.one(ws, message.id), message);
             void qc.invalidateQueries({ queryKey: campaignKeys.all(ws) });

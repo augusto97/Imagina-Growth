@@ -6,6 +6,7 @@ namespace App\Domain\Campaigns\Support;
 
 use App\Domain\Campaigns\Http\CampaignPresenter;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Library\TemplateLibrary;
@@ -27,6 +28,9 @@ use Illuminate\Validation\ValidationException;
  * - `attach` lo pone en la variante (A sin prueba → `template_id`; una letra nueva → otra variante) y `prune` borra los
  *   propios que la campaña ya no usa.
  * - `duplicateInto` copia los propios a la campaña duplicada; los de Plantillas se siguen compartiendo.
+ *
+ * El mensaje sin cupón (0.94.0, `WithoutCoupon\CouponNeed`) es otro mensaje propio con la clave `plain`: se edita, se copia y se borra como
+ * los demás, pero va en `coupon_need.template_id` y no entre las versiones de la prueba A/B.
  */
 final class CampaignMessages
 {
@@ -45,7 +49,7 @@ final class CampaignMessages
     }
 
     /**
-     * IDs internos de los mensajes que usa la campaña: el principal y los de las variantes.
+     * IDs internos de los mensajes que usa la campaña: el principal, los de las variantes y el que va sin cupón.
      *
      * @return list<string>
      */
@@ -59,6 +63,9 @@ final class CampaignMessages
             if ($v['template_id'] !== null && $v['template_id'] !== '') {
                 $ids[] = $v['template_id'];
             }
+        }
+        if (CouponNeed::templateId($campaign) !== null) {
+            $ids[] = CouponNeed::templateId($campaign);
         }
 
         return array_values(array_unique($ids));
@@ -75,9 +82,9 @@ final class CampaignMessages
         $ids = self::ids($campaign);
         $rows = $ids === [] ? collect() : Template::query()->whereIn('id', $ids)->get(['id', 'campaign_id', 'name', 'channel', 'updated_at'])->keyBy('id');
         // Con la misma regla de la revisión del cupón: el asistente avisa antes si un mensaje no muestra el código.
-        $withoutCode = $ids === [] ? [] : CampaignCoupon::variantsWithoutCode($campaign);
+        $withoutCode = $ids === [] ? [] : [...CampaignCoupon::variantsWithoutCode($campaign), CouponNeed::PLAIN];
         $out = [];
-        foreach ($campaign->variantList() as $v) {
+        foreach (CouponNeed::versions($campaign) as $v) {
             $row = $v['template_id'] !== null ? $rows->get($v['template_id']) : null;
             if (! $row instanceof Template) {
                 continue;
@@ -92,12 +99,16 @@ final class CampaignMessages
         return $out;
     }
 
-    /** El nombre del mensaje: el de la campaña y, fuera de la A, su letra. */
+    /** El nombre del mensaje: el de la campaña y, fuera de la A, su letra (o «sin cupón»). */
     public static function name(Campaign $campaign, string $variant): string
     {
-        $base = mb_substr(trim($campaign->name) !== '' ? trim($campaign->name) : __('Campaña'), 0, 150);
+        $base = mb_substr(trim($campaign->name) !== '' ? trim($campaign->name) : __('Campaña'), 0, 145);
 
-        return $variant === 'A' ? $base : $base.' · '.$variant;
+        return match ($variant) {
+            'A' => $base,
+            CouponNeed::PLAIN => $base.' · '.__('sin cupón'),
+            default => $base.' · '.$variant,
+        };
     }
 
     /** Un mensaje vacío del canal de la campaña (un WhatsApp, con el pie de la baja). */
@@ -215,6 +226,11 @@ final class CampaignMessages
      */
     public static function attach(Campaign $campaign, string $variant, Template $message): void
     {
+        if ($variant === CouponNeed::PLAIN) {
+            $campaign->coupon_need = ['template_id' => $message->id] + ($campaign->coupon_need ?? []);
+
+            return;
+        }
         $list = $campaign->variantList();
         $found = false;
         foreach ($list as $i => $v) {
@@ -248,7 +264,7 @@ final class CampaignMessages
     /** Los mensajes propios siguen el nombre de la campaña (y su letra fuera de la A). */
     public static function rename(Campaign $campaign): void
     {
-        foreach ($campaign->variantList() as $v) {
+        foreach (CouponNeed::versions($campaign) as $v) {
             if ($v['template_id'] !== null) {
                 Template::query()->where('campaign_id', $campaign->id)->whereKey($v['template_id'])->update(['name' => self::name($campaign, $v['key'])]);
             }
@@ -263,7 +279,7 @@ final class CampaignMessages
             return;
         }
         $letters = [];
-        foreach ($from->variantList() as $v) {
+        foreach (CouponNeed::versions($from) as $v) {
             if ($v['template_id'] !== null) {
                 $letters[$v['template_id']] ??= $v['key'];
             }
@@ -280,6 +296,9 @@ final class CampaignMessages
         if ($to->variants !== null) {
             $to->variants = array_map(fn (array $v) => ['key' => $v['key'], 'template_id' => $v['template_id'] !== null ? ($map[$v['template_id']] ?? $v['template_id']) : null, 'weight' => $v['weight']], $to->variantList());
         }
+        if (isset($map[(string) CouponNeed::templateId($to)])) {
+            $to->coupon_need = ['template_id' => $map[(string) CouponNeed::templateId($to)]] + ($to->coupon_need ?? []);
+        }
         $to->save();
     }
 
@@ -289,7 +308,7 @@ final class CampaignMessages
      */
     public static function resetReview(Campaign $campaign): void
     {
-        $campaign->forceFill(['cost_estimate' => null, 'compliance_check' => null, 'meta_wait' => null]);
+        $campaign->forceFill(['cost_estimate' => null, 'compliance_check' => null, 'meta_wait' => null, 'coupon_need' => CouponNeed::fresh($campaign->coupon_need)]);
         if (in_array($campaign->status, [Campaign::SCHEDULED, Campaign::PREPARING, Campaign::AWAITING_META], true)) {
             $campaign->status = Campaign::DRAFT;
         }

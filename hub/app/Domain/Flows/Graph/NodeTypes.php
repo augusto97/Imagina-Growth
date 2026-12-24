@@ -7,7 +7,8 @@ namespace App\Domain\Flows\Graph;
 /**
  * Catálogo de nodos de modulos.md M09. Cada tipo dice su categoría y las ramas
  * de salida que acepta (`null` es la salida normal). `dynamic` = las ramas salen
- * de la configuración (variantes A/B, canales). Ya no quedan nodos bloqueados.
+ * de la configuración (variantes A/B, canales). «Cupón» tiene una más con «Solo para quien lo necesita» (`NOT_NEEDED`). Ya no quedan
+ * nodos bloqueados.
  */
 final class NodeTypes
 {
@@ -129,6 +130,9 @@ final class NodeTypes
 
     public const AB_KEYS = ['a', 'b', 'c', 'd'];
 
+    /** «Cupón» solo para quien lo necesita (0.94.0): la salida de quien compra sin descuento. Está solo con `only_if_needed`. */
+    public const NOT_NEEDED = 'not_needed';
+
     public static function exists(string $type): bool
     {
         return isset(self::TYPES[$type]);
@@ -144,7 +148,7 @@ final class NodeTypes
     {
         $branches = self::TYPES[$type]['branches'] ?? [];
         if ($branches !== 'dynamic') {
-            return $branches;
+            return $type === self::COUPON && ($config['only_if_needed'] ?? false) === true ? [...$branches, self::NOT_NEEDED] : $branches;
         }
         if ($type === self::AB_SPLIT) {
             return array_values(array_map(fn ($v) => (string) ($v['key'] ?? ''), (array) ($config['variants'] ?? [])));

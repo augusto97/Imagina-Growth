@@ -50,6 +50,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $failed_reason
  * @property string|null $error_code
  * @property string|null $conversation_id
+ * @property bool $as_chat salió como mensaje del chat y no como plantilla (0.94.0, `OpenChatMessage`)
  * @property CarbonInterface|null $created_at
  */
 class Message extends Model
@@ -68,7 +69,7 @@ class Message extends Model
         'workspace_id', 'contact_id', 'channel_account_id', 'channel', 'provider', 'provider_message_id', 'direction', 'kind',
         'source_type', 'source_id', 'flow_id', 'campaign_id', 'template_id', 'idempotency_key', 'status', 'policy_reason',
         'deferred_until', 'cost_estimated', 'cost_currency', 'payload', 'queued_at', 'quota_at', 'sent_at', 'delivered_at', 'read_at',
-        'opened_at', 'clicked_at', 'replied_at', 'failed_reason', 'error_code', 'conversation_id',
+        'opened_at', 'clicked_at', 'replied_at', 'failed_reason', 'error_code', 'conversation_id', 'as_chat',
     ];
 
     protected $hidden = ['payload'];
@@ -88,7 +89,17 @@ class Message extends Model
             'opened_at' => 'datetime',
             'clicked_at' => 'datetime',
             'replied_at' => 'datetime',
+            'as_chat' => 'boolean',
         ];
+    }
+
+    /**
+     * Con qué tarifa lo cobra Meta. `kind` dice qué es (una promoción, un aviso) y de él dependen el consentimiento, el horario y la
+     * frecuencia; si con el chat abierto salió como mensaje del chat (0.94.0), cuesta lo de un mensaje del chat.
+     */
+    public function billedAs(): MessageKind
+    {
+        return $this->as_chat ? MessageKind::Service : $this->kind;
     }
 
     /** Lo que se muestra: uno que todavía termina de entrar (0.84.0, `InboundHandler::RECEIVING`) ya se recibió. */

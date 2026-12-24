@@ -21,12 +21,12 @@ import { formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type CampaignPatch, useAudienceReach, useCampaignActions, useStartMessage } from './api';
 import { CHANNEL_ICON } from './labels';
-import { channelChangeLoses, messageOf, replaceKind } from './message';
+import { channelChangeLoses, messageLabel, messageOf, replaceKind } from './message';
 import { MessageGallery } from './MessageGallery';
 import { useStepGuard } from './stepGuard';
 import type { WizardStep } from './wizard';
 import { StepActions, type StepProps } from './WizardParts';
-import type { CampaignChannel, CampaignDetail, CampaignMessage, CampaignOptions, MessageStart, VariantKey } from './types';
+import type { CampaignChannel, CampaignDetail, CampaignMessage, CampaignOptions, MessageKey, MessageStart } from './types';
 
 /*
  * «¿Qué les dices?» (0.62.0): una galería visual para elegir con qué empieza el mensaje de la versión: en blanco, una de
@@ -54,9 +54,9 @@ export function ContentStep({
     onGo,
 }: StepProps & {
     /** La versión cuyo mensaje se elige (`?variante=`); la «A» sin prueba A/B. */
-    variant: VariantKey;
+    variant: MessageKey;
     /** Cambia de paso lo que ya se guardó: el mensaje de la versión ya existe. */
-    onGo: (step: WizardStep, variant?: VariantKey | null) => void;
+    onGo: (step: WizardStep, variant?: MessageKey | null) => void;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -187,7 +187,7 @@ export function ContentStep({
                 <div className="igr:min-w-0">
                     <h2 id="gallery-title" className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-section igr:font-semibold">
                         {current ? t('campaigns.gallery.titleReplace') : t('campaigns.gallery.title')}
-                        {variant !== 'A' ? <Badge variant="brand">{t('campaigns.content.variant', { key: variant })}</Badge> : null}
+                        {variant !== 'A' ? <Badge variant="brand">{messageLabel(t, variant)}</Badge> : null}
                     </h2>
                     <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('campaigns.gallery.help')}</p>
                 </div>

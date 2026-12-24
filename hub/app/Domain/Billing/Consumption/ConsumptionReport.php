@@ -257,15 +257,16 @@ final class ConsumptionReport
             $live = $this->live($workspace, $start, $end);
             $archived = $this->archived($workspace, $start, $end);
             $costs = MessageCosts::merge(
-                $this->costs->sum($live, $currency, "CONCAT(m.channel, '|', m.kind, '|', COALESCE(m.channel_account_id, ''))"),
+                $this->costs->sum($live, $currency, "CONCAT(m.channel, '|', CASE WHEN m.as_chat = 1 THEN 'service' ELSE m.kind END, '|', COALESCE(m.channel_account_id, ''))"),
                 $this->costs->sum($archived, $currency, "CONCAT(m.channel, '|', m.kind, '|')", archived: true),
             );
             $counts = [];
-            foreach ((clone $live)->selectRaw("m.channel, m.kind, COALESCE(m.channel_account_id, '') AS account, SUM(CASE WHEN m.channel = 'whatsapp'
-                    THEN (m.delivered_at IS NOT NULL OR m.status IN ('delivered', 'read'))
+            // Lo que con el chat abierto salió como mensaje del chat (0.94.0) cuesta y se cuenta como uno.
+            foreach ((clone $live)->selectRaw("m.channel, CASE WHEN m.as_chat = 1 THEN 'service' ELSE m.kind END AS billed, COALESCE(m.channel_account_id, '') AS account,
+                    SUM(CASE WHEN m.channel = 'whatsapp' THEN (m.delivered_at IS NOT NULL OR m.status IN ('delivered', 'read'))
                     ELSE (m.sent_at IS NOT NULL OR m.status IN ('sent', 'delivered', 'read')) END) AS n")
-                ->groupBy('m.channel', 'm.kind', 'account')->get() as $r) {
-                $counts["{$r->channel}|{$r->kind}|{$r->account}"] = (int) $r->n;
+                ->groupBy('m.channel', 'billed', 'account')->get() as $r) {
+                $counts["{$r->channel}|{$r->billed}|{$r->account}"] = (int) $r->n;
             }
             foreach ((clone $archived)->selectRaw("m.channel, m.kind, SUM(CASE WHEN m.channel = 'whatsapp' THEN m.delivered ELSE m.sent END) AS n")
                 ->groupBy('m.channel', 'm.kind')->get() as $r) {

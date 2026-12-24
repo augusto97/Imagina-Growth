@@ -1,4 +1,4 @@
-import { CalendarClock, ClipboardCheck, Copy, Mail, MessageCircle, MessageSquareText, Smartphone, Users } from 'lucide-react';
+import { CalendarClock, ClipboardCheck, Copy, Mail, MessageCircle, MessageSquareText, Smartphone, UserMinus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -22,7 +22,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useBasicCampaigns, useCampaignActions, useCampaignOptions, useCreateCampaign } from './api';
 import { defaultChannel } from './CampaignsPage';
-import type { CampaignChannel, CampaignSummary } from './types';
+import type { CampaignChannel, CampaignOptions, CampaignSummary } from './types';
 
 const CHANNELS: { value: CampaignChannel; icon: typeof Mail }[] = [
     { value: 'whatsapp', icon: MessageCircle },
@@ -43,7 +43,7 @@ export function channelParam(value: string | null): CampaignChannel | null {
 }
 
 /**
- * Nueva campaña (0.61.0, modulos.md M10): `campanas/nueva[?canal=&nombre=]`. El nombre y el canal, con qué canales
+ * Nueva campaña (0.61.0, modulos.md M10): `campanas/nueva[?canal=&nombre=&sin=]`; `sin` (0.94.0) es un grupo que queda por fuera. El nombre y el canal, con qué canales
  * están conectados, lo que sigue en el asistente y por dónde empezar si no quiere hacerlo en blanco (la próxima fecha
  * para vender, repetir una que ya envió o la IA). Al crearla sigue en el asistente con «¿A quién?». Antes era un
  * diálogo que solo pedía el nombre, y la dirección `campanas/nueva` caía en el reporte de una campaña inexistente.
@@ -76,7 +76,7 @@ export function NewCampaignPage() {
                 </div>
             ) : (
                 <div className="igr:grid igr:gap-6 igr:lg:grid-cols-[minmax(0,1fr)_380px] igr:lg:items-start">
-                    <NewCampaignForm active={options.data.active_channels} />
+                    <NewCampaignForm active={options.data.active_channels} segments={options.data.segments} />
                     <StartingPoints />
                 </div>
             )}
@@ -84,7 +84,7 @@ export function NewCampaignPage() {
     );
 }
 
-function NewCampaignForm({ active }: { active: CampaignChannel[] }) {
+function NewCampaignForm({ active, segments }: { active: CampaignChannel[]; segments: CampaignOptions['segments'] }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
@@ -92,13 +92,14 @@ function NewCampaignForm({ active }: { active: CampaignChannel[] }) {
     const create = useCreateCampaign(workspace.id);
     const [name, setName] = useState(() => params.get('nombre') ?? '');
     const [channel, setChannel] = useState<CampaignChannel>(() => channelParam(params.get('canal')) ?? defaultChannel(active));
+    const without = segments.find((s) => s.id === params.get('sin'));
 
     return (
         <Card className="igr:overflow-hidden">
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
-                    create.mutate({ name: name.trim(), channel }, { onSuccess: (c) => void navigate(`/w/${workspace.id}/campanas/${c.id}/editar`) });
+                    create.mutate({ name: name.trim(), channel, ...(without ? { segments_exclude: [without.id] } : {}) }, { onSuccess: (c) => void navigate(`/w/${workspace.id}/campanas/${c.id}/editar`) });
                 }}
             >
                 <div className="igr:space-y-6 igr:p-5 igr:sm:p-6">
@@ -149,6 +150,14 @@ function NewCampaignForm({ active }: { active: CampaignChannel[] }) {
                             </p>
                         ) : null}
                     </fieldset>
+                    {without ? (
+                        <p className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5 igr:text-support">
+                            <UserMinus className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                            <span className="igr:min-w-0">
+                                {t('savings.without.label')} <strong className="igr:font-medium igr:break-words">{without.name}</strong>. <span className="igr:text-muted-foreground">{t('savings.without.help')}</span>
+                            </span>
+                        </p>
+                    ) : null}
                     <FieldError message={create.isError ? errorMessage(create.error, t) : undefined} />
                 </div>
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-end igr:gap-2 igr:border-t igr:bg-muted/20 igr:px-5 igr:py-3 igr:sm:px-6">

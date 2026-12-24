@@ -43,6 +43,8 @@ import {
     usesEstimates,
     whoUsedAi,
 } from './api';
+import { useSavings } from './savings';
+import { SavingsSection } from './SavingsSection';
 
 /*
  * Un color por lo que se gasta en toda la pantalla: la IA en su violeta y los mensajes en verde. Así la barra de arriba, los
@@ -58,6 +60,7 @@ export function ConsumptionPage() {
     const [params, setParams] = useSearchParams();
     const month = params.get('mes');
     const query = useConsumption(workspace.id, month);
+    useSavings(workspace.id); // a la vez que el mes: al llegar no empuja la página
     const locale = workspace.locale;
     // Al tocar un mes de «Mes a mes» (abajo) se ve desde arriba: sus cifras están en el comienzo de la página.
     const box = useStepFocus(month ?? '');
@@ -120,6 +123,7 @@ export function ConsumptionView({ data, locale }: { data: Consumption; locale: s
             <AiStopped data={data} />
             {/* Lo que va del mes frente al tope y a dónde llegaría al cierre, de un vistazo. Con el mes en cero no hay más que decir. */}
             <MonthHero data={data} locale={locale} />
+            {data.current ? <SavingsSection locale={locale} /> : null}
             {ai || meta || side ? (
                 <div className={cn('igr:grid igr:items-start igr:gap-4 igr:sm:gap-6', (ai || meta) && side && 'igr:xl:grid-cols-[minmax(0,1fr)_21rem]')}>
                     {ai || meta ? (

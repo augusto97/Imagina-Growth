@@ -127,7 +127,7 @@ final class PaceForecast
         $tz = BusinessHours::timezone($workspace);
         $people = array_column($groups, 'people'); // los que van quedando de cada grupo
         $left = array_sum($people);
-        $open = array_column(array_filter($groups, fn (array $g): bool => ! $g['held']), 'people');
+        $open = array_column(array_filter($groups, fn (array $g): bool => ! $g['held'] && ! $g['plain']), 'people'); // la muestra de la prueba A/B
         $ab = $run['ab'];
         $needed = $ab === null ? 0 : ($ab['needed'] ?? (int) ceil(array_sum($open) * CampaignSender::AB_SAMPLE_OUT));
         // Cuándo se sueltan los que esperan la versión ganadora: ya, si la prueba terminó; null mientras no le llegue a nadie de la muestra.
@@ -204,8 +204,9 @@ final class PaceForecast
 
                 continue;
             }
-            // Primero a quienes se les acaba antes la hora permitida, como `CampaignPace::firstToClose`.
-            usort($eligible, fn (int $a, int $b): int => [$legal[$a][1], $a] <=> [$legal[$b][1], $b]);
+            // Primero a quienes se les acaba antes la hora permitida, como `CampaignPace::firstToClose`. Los del mensaje sin cupón salen
+            // mezclados con la muestra de la prueba A/B: contarlos primero no adelanta la espera de la prueba.
+            usort($eligible, fn (int $a, int $b): int => [$legal[$a][1], ! $groups[$a]['plain'], $a] <=> [$legal[$b][1], ! $groups[$b]['plain'], $b]);
             $take = min($room, $left);
             // El tope de personas por día del número: 24 horas corridas.
             if ($run['cap'] !== null) {
@@ -237,7 +238,7 @@ final class PaceForecast
                 $n = min($take - $out, $people[$i]);
                 $people[$i] -= $n;
                 $out += $n;
-                $sampleOut += $groups[$i]['held'] ? 0 : $n;
+                $sampleOut += $groups[$i]['held'] || $groups[$i]['plain'] ? 0 : $n;
                 if ($out >= $take) {
                     break;
                 }
@@ -276,7 +277,7 @@ final class PaceForecast
             'left_out' => $tooLong ? 0 : $left,
             'because' => array_keys($because),
             'waits_for' => $firstWaits,
-            'closed_days' => $first === null || $last === null ? [] : self::closedDays($workspace, $now->getTimestamp(), $last),
+            'closed_days' => $first === null || $last === null ? [] : self::closedDays($workspace, max($now->getTimestamp(), min(array_map(fn (array $g): int => $g['at']->getTimestamp(), $groups))), $last),
             'too_long' => $tooLong,
         ];
     }
@@ -311,7 +312,8 @@ final class PaceForecast
     }
 
     /**
-     * Los domingos y festivos del país del negocio que caen entre el inicio y el final, para decirlos (como mucho seis).
+     * Los domingos y festivos del país del negocio que caen entre el inicio y el final, para decirlos (como mucho seis). El inicio es la fecha
+     * elegida, no hoy (0.94.0): una campaña programada para enero no nombra la Navidad.
      *
      * @return list<array{date: string, holiday: string|null}>
      */

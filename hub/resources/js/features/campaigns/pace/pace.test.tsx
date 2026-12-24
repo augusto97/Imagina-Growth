@@ -236,6 +236,13 @@ describe('la página de la campaña', () => {
         expect(screen.queryByRole('button', { name: 'Seguir ya' })).toBeNull();
     });
 
+    it('si solo faltan los del mensaje sin cupón, dice que esperan a Meta y no a los chats', async () => {
+        card({ state: 'plain', forecast: { ...forecast, people: 0, ends_at: null } }, {}, { ...progress, reason: 'plain' });
+        expect(await screen.findByText('A quienes faltan les toca el mensaje sin cupón: sale cuando Meta lo deje enviar.')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Seguir ya' })).toBeNull();
+        expect(screen.queryByText(/termina/)).toBeNull();
+    });
+
     it('detenida por otra cosa, dice también lo de los chats', async () => {
         card({ state: 'paused' }, { status: 'paused', hold: { reason: 'channel_problem', message: '', at: '', auto: true, ready: false } });
         expect(await screen.findByText('Además, 34 chats esperan respuesta: aunque la reanudes, espera a que queden 20.')).toBeTruthy();

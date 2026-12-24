@@ -86,6 +86,9 @@ final class WhatsAppInteractive
      */
     public const LINK = 'cta_url';
 
+    /** El título de texto de un mensaje con botones (0.94.0). */
+    public const HEADER = 60;
+
     /**
      * Botones de respuesta (1 a 3).
      *
@@ -115,6 +118,24 @@ final class WhatsAppInteractive
             'footer' => $footer !== null && trim($footer) !== '' ? ['text' => self::cut($footer, self::FOOTER)] : null,
             'action' => ['buttons' => $out],
         ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * El mismo mensaje con un título o con una foto, un video o un documento arriba (0.94.0).
+     *
+     * @param  array<string, mixed>  $interactive
+     * @param  array{type: string, url: string}|null  $media
+     * @return array<string, mixed>
+     */
+    public static function withHeader(array $interactive, ?string $title, ?array $media = null): array
+    {
+        $header = match (true) {
+            $media !== null => ['type' => $media['type'], $media['type'] => ['link' => $media['url']]],
+            $title !== null && trim($title) !== '' => ['type' => 'text', 'text' => self::cut($title, self::HEADER)],
+            default => null,
+        };
+
+        return $header === null ? $interactive : ['type' => $interactive['type'] ?? '', 'header' => $header] + $interactive;
     }
 
     /**
@@ -295,17 +316,18 @@ final class WhatsAppInteractive
      *
      * @return array<string, mixed>
      */
-    public static function link(string $body, string $button, string $url): array
+    public static function link(string $body, string $button, string $url, ?string $footer = null): array
     {
         if (trim($body) === '' || trim($button) === '' || preg_match('#^https?://#', $url) !== 1) {
             throw new InvalidArgumentException('Un botón con enlace necesita un mensaje, su texto y la dirección.');
         }
 
-        return [
+        return array_filter([
             'type' => self::LINK,
             'body' => ['text' => self::cut($body, self::BUTTONS_BODY)],
+            'footer' => $footer !== null && trim($footer) !== '' ? ['text' => self::cut($footer, self::FOOTER)] : null,
             'action' => ['name' => self::LINK, 'parameters' => ['display_text' => self::cut($button, self::CARD_BUTTON), 'url' => $url]],
-        ];
+        ], fn ($v) => $v !== null);
     }
 
     public static function valid(mixed $interactive): bool

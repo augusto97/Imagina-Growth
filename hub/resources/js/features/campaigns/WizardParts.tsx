@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import type { StepGuardRef } from './stepGuard';
-import type { CampaignDetail, CampaignOptions, VariantKey } from './types';
+import type { CampaignDetail, CampaignOptions, MessageKey } from './types';
 import type { WizardStep } from './wizard';
 
 /* Piezas comunes de los pasos del asistente de campañas (cada paso vive en su propio archivo desde la 0.84.0). */
@@ -18,7 +18,7 @@ export interface StepProps {
     /** El paso al que se va mientras se guarda, o null. */
     moving: WizardStep | null;
     /** Guarda lo que falte y cambia de paso. */
-    onLeave: (step: WizardStep, variant?: VariantKey | null) => void;
+    onLeave: (step: WizardStep, variant?: MessageKey | null) => void;
 }
 
 /** La barra de abajo de un paso: siempre a la vista, también en el celular (antes «Guardar y seguir» quedaba al final de la página). */

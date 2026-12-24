@@ -19,6 +19,10 @@ use Carbon\CarbonImmutable;
  * - `to`: destino explícito (correo o E.164) para avisos al equipo y el modo prueba;
  *   con `to` no se mira el consentimiento del contacto, pero sí la ventana legal.
  * - `secret` (0.90.0): lo que va donde el contenido trae `SecretText::MASK` y no se guarda en `messages`; vale `secretSeconds`.
+ * - `withoutCoupon` (0.94.0): el tipo del cupón que no se le dio a esta persona porque compra sin descuento. El correo, el SMS o el
+ *   WhatsApp de solo texto sale sin lo que habla de él (`WithoutCoupon`).
+ * - `chatWhenOpen` (0.94.0): si al salir la persona tiene el chat abierto, esta plantilla de WhatsApp sale como mensaje del chat
+ *   (`OpenChatMessage`), que cuesta menos.
  */
 final class OutboundMessage
 {
@@ -46,5 +50,7 @@ final class OutboundMessage
         public readonly int $secretSeconds = 600,
         public readonly bool $reminder = false, // 0.93.0: una automatización recuerda un pago; aunque sea un aviso, sin baja y en horario legal (`Flows\Support\MoneyReminder`)
         public readonly ?CarbonImmutable $writtenAt = null, // 0.88.0: la hora del clic, si esperó unos segundos por si lo deshacían (`HeldSends`); con ella queda en el chat
+        public readonly ?string $withoutCoupon = null,
+        public readonly bool $chatWhenOpen = false,
     ) {}
 }

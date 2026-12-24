@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Http;
 
+use App\Domain\Approvals\Http\ApprovalPresenter;
 use App\Domain\Campaigns\Actions\ApproveCampaign;
 use App\Domain\Campaigns\Actions\CampaignSender;
 use App\Domain\Campaigns\Actions\DeleteCampaign;
@@ -28,6 +29,7 @@ use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Campaigns\Support\SendSchedule;
 use App\Domain\Campaigns\Support\SendWindowExplainer;
 use App\Domain\Campaigns\Support\WaRateCard;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ChannelHealth;
@@ -78,10 +80,11 @@ final class CampaignController
         $page = $list->page($data);
         $campaigns = collect($page->items());
         $meta = ['total' => $page->total(), 'page' => $page->currentPage(), 'per_page' => $page->perPage()];
-        if ($basic) {
-            return response()->json(['data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c))->values(), 'meta' => $meta]);
-        }
         $ws = $this->current->get();
+        $approvals = ApprovalPresenter::states($ws, array_values($campaigns->all())); // «Esperando que Laura la apruebe» (0.94.0)
+        if ($basic) {
+            return response()->json(['data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + ['approval' => $approvals[(string) $c->id] ?? null])->values(), 'meta' => $meta]);
+        }
         // Destinatarios, envío, dinero, respuestas y ventas en el chat de las que ya empezaron (M6), en lote.
         $figures = $results->figures($ws, $campaigns);
         // A quién va y el mensaje (0.61.0), para la miniatura.
@@ -90,6 +93,7 @@ final class CampaignController
 
         return response()->json([
             'data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c)
+                + ['approval' => $approvals[(string) $c->id] ?? null]
                 + ($figures[(string) $c->id] ?? ['recipients' => null, 'sent' => null, 'money' => null, 'delivery' => null])
                 + ['progress' => $progress[(string) $c->id] ?? null]
                 + ($described[(string) $c->id] ?? ['audience' => null, 'message' => null]))->values(),
@@ -104,12 +108,22 @@ final class CampaignController
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'channel' => ['required', Rule::in(Campaign::CHANNELS)],
+            // Grupos que ya nacen por fuera: «Dejarlas por fuera de la próxima» en Consumo (0.94.0).
+            'segments_exclude' => ['sometimes', 'array', 'max:20'],
+            'segments_exclude.*' => ['string', 'max:40'],
         ]);
+        $audience = AudienceQuery::normalize(['segments_exclude' => $data['segments_exclude'] ?? []]);
+        $gone = AudienceQuery::missing($audience);
+        if ($gone !== null) {
+            throw ValidationException::withMessages(['segments_exclude' => $gone]);
+        }
         /** @var User $user */
         $user = $request->user();
-        $campaign = Campaign::query()->create($data + [
+        $campaign = Campaign::query()->create([
             'workspace_id' => $this->current->id(),
-            'audience' => ['segments_include' => [], 'segments_exclude' => [], 'all_contacts' => false, 'rules_include' => [], 'rules_exclude' => []],
+            'name' => $data['name'],
+            'channel' => $data['channel'],
+            'audience' => $audience,
             'created_by' => $user->id,
         ]);
         $audit->handle('campaign.created', $campaign, ['name' => $campaign->name, 'channel' => $campaign->channel], $this->current->id());
@@ -213,6 +227,9 @@ final class CampaignController
         if (array_key_exists('coupon', $data)) {
             $data['coupon'] = $this->coupon($data['coupon']);
         }
+        if ((array_key_exists('coupon', $data) && $data['coupon'] === null) || (isset($data['channel']) && $data['channel'] !== $model->channel)) {
+            $data['coupon_need'] = null; // sin cupón no hay a quién dejar de dárselo, y su mensaje era del otro canal (0.94.0)
+        }
         if (array_key_exists('ab_config', $data) && is_array($data['ab_config'])) {
             $data['ab_config'] = ['sample_pct' => (int) ($data['ab_config']['sample_pct'] ?? 20), 'metric' => (string) ($data['ab_config']['metric'] ?? 'clicks'), 'wait_hours' => (int) ($data['ab_config']['wait_hours'] ?? 4)];
         }
@@ -239,6 +256,7 @@ final class CampaignController
             }
             // Cambiar algo invalida la revisión anterior.
             $locked->fill($data)->forceFill(['cost_estimate' => null, 'compliance_check' => null]);
+            $locked->coupon_need = CouponNeed::fresh($locked->coupon_need);
             if ($locked->status === Campaign::AWAITING_META || array_intersect(['channel', 'channel_account_id', 'template_id', 'variants'], array_keys($data)) !== []) {
                 $locked->meta_wait = null; // deja de esperar a Meta, o cambió el contenido que Meta rechazó
             }
@@ -311,7 +329,8 @@ final class CampaignController
         $user = $request->user();
         $copy = DB::transaction(function () use ($model, $user): Campaign {
             $copy = $model->replicate(['status', 'cost_estimate', 'compliance_check', 'stats', 'started_at', 'finished_at', 'winner_variant', 'meta_wait', 'send_until', 'pace_state']);
-            $copy->forceFill(['name' => mb_substr(__('Copia de :name', ['name' => $model->name]), 0, 160), 'status' => Campaign::DRAFT, 'created_by' => $user->id])->save();
+            $copy->forceFill(['name' => mb_substr(__('Copia de :name', ['name' => $model->name]), 0, 160), 'status' => Campaign::DRAFT, 'created_by' => $user->id,
+                'coupon_need' => CouponNeed::fresh($model->coupon_need)])->save();
             // Sus mensajes propios pasan a la copia como mensajes nuevos de ella (0.62.0).
             CampaignMessages::duplicateInto($model, $copy, $user->id);
 
@@ -330,7 +349,8 @@ final class CampaignController
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
         $data = $request->validate([
-            'variant' => ['required', Rule::in(CampaignMessages::VARIANTS)],
+            // `plain`: el mensaje sin cupón (0.94.0).
+            'variant' => ['required', Rule::in([...CampaignMessages::VARIANTS, CouponNeed::PLAIN])],
             'from' => ['required', Rule::in(StartCampaignMessage::FROM)],
             'template_id' => ['required_if:from,template', 'nullable', 'string', 'max:40'],
             'key' => ['required_if:from,design', 'nullable', 'string', 'max:60', 'regex:/^[a-z0-9_]+$/'],
@@ -389,8 +409,8 @@ final class CampaignController
         return response()->json(['cost' => $result['cost'], 'compliance' => CampaignPresenter::compliance($result['compliance']), 'campaign' => CampaignPresenter::make($model->refresh(), true)]);
     }
 
-    /** POST campaigns/{campaign}/schedule: aprueba y programa (o envía ya). */
-    public function schedule(string $campaign, ApproveCampaign $approve): JsonResponse
+    /** POST campaigns/{campaign}/schedule {plain_later?}: aprueba y programa (o envía ya). Con `plain_later`, los del mensaje sin cupón esperan a Meta (0.94.0). */
+    public function schedule(Request $request, string $campaign, ApproveCampaign $approve): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
@@ -398,7 +418,7 @@ final class CampaignController
             throw ValidationException::withMessages(['status' => __('Solo se aprueba una campaña en borrador.')]);
         }
 
-        return response()->json(CampaignPresenter::make($approve->handle($this->current->get(), $model, auth()->id() !== null ? (string) auth()->id() : null), true));
+        return response()->json(CampaignPresenter::make($approve->handle($this->current->get(), $model, auth()->id() !== null ? (string) auth()->id() : null, plainLater: $request->boolean('plain_later')), true));
     }
 
     /**
@@ -495,12 +515,13 @@ final class CampaignController
         $campaigns = Campaign::query()->where(function ($q) use ($from) {
             $q->whereBetween('send_at', [$from, $from->addYear()])->orWhereBetween('started_at', [$from, $from->addYear()]);
         })->whereNotIn('status', [Campaign::CANCELLED])->get();
+        $approvals = ApprovalPresenter::states($ws, array_values($campaigns->all()));
 
         return response()->json([
             'year' => $year,
             'country' => $country,
             'events' => CommercialCalendar::forYear($year, $country),
-            'campaigns' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c))->values(),
+            'campaigns' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + ['approval' => $approvals[(string) $c->id] ?? null])->values(),
         ]);
     }
 

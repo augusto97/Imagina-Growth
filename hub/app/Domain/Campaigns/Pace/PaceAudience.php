@@ -8,6 +8,7 @@ use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Campaigns\Support\SendSchedule;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -19,15 +20,16 @@ use Illuminate\Support\Facades\DB;
  * - Mientras no ha empezado, los de la última revisión (a quienes de verdad les llega, `ReviewCampaign`) o, si todavía no hay una, los que
  *   aceptaron recibir promociones por ese canal, sin el grupo de control.
  * - Cuando ya sale, los que siguen en su lista, y nunca más de los que la revisión dijo que la reciben: la misma cuenta de «Van 200 de 5.000».
+ *   Quienes esperan a que Meta apruebe el mensaje sin cupón no se cuentan: nadie sabe cuándo será (`WithoutCoupon\PlainGroup`).
  *
- * @phpstan-type Group array{country: string, timezone: string|null, at: CarbonImmutable, people: int, held: bool}
+ * @phpstan-type Group array{country: string, timezone: string|null, at: CarbonImmutable, people: int, held: bool, plain: bool}
  */
 final class PaceAudience
 {
     public function __construct(private readonly AudienceQuery $audience) {}
 
     /**
-     * `held`: los que esperan la versión ganadora de la prueba A/B.
+     * `held`: los que esperan la versión ganadora de la prueba A/B. `plain`: los del mensaje sin cupón, que no entran en esa prueba.
      *
      * @return array{groups: list<Group>, people: int, estimated: bool}
      */
@@ -57,7 +59,7 @@ final class PaceAudience
             $groups[] = self::group($workspace, $campaign, $country, $timezone, null, (int) $people, $now, $at === '' ? null : CarbonImmutable::createFromTimestampUTC((int) $at));
         }
 
-        return self::packed(self::sampled($campaign, $groups), (bool) ($compliance['estimated'] ?? false));
+        return self::packed(self::sampled($campaign, $groups, $compliance['coupon_split'] ?? null), (bool) ($compliance['estimated'] ?? false));
     }
 
     /** Desde cuándo le puede llegar a alguien, para juntarlo con los demás: vacío si ya, su minuto o, si es una hora cualquiera, la siguiente en punto. */
@@ -104,26 +106,33 @@ final class PaceAudience
             'at' => $at !== null && $at->greaterThan($now) ? $at : SendSchedule::forContact($campaign, $workspace, $country, $timezone, $hour, $now),
             'people' => $people,
             'held' => false,
+            'plain' => false,
         ];
     }
 
     /**
-     * Con prueba A/B, la parte de cada grupo que va en la muestra y la que espera a la versión ganadora.
+     * Con prueba A/B, la parte de cada grupo que va en la muestra, la que espera a la versión ganadora y la que recibe el mensaje sin cupón
+     * (según la revisión, `$split`): esa no entra en la prueba.
      *
      * @param  list<Group>  $groups
+     * @param  array<string, mixed>|null  $split
      * @return list<Group>
      */
-    private static function sampled(Campaign $campaign, array $groups): array
+    private static function sampled(Campaign $campaign, array $groups, ?array $split = null): array
     {
         if (! $campaign->hasAbTest()) {
             return $groups;
         }
         $counts = array_column($groups, 'people');
-        $sample = self::share($counts, (int) round(array_sum($counts) * max(1, min(100, (int) ($campaign->ab_config['sample_pct'] ?? 20))) / 100));
+        $share = CouponNeed::enabled($campaign) && ($split['people'] ?? 0) > 0 ? $split['plain'] / $split['people'] : 0;
+        $plain = self::share($counts, (int) round(array_sum($counts) * $share));
+        $tested = array_map(fn (int $all, int $out): int => $all - $out, $counts, $plain);
+        $sample = self::share($tested, (int) round(array_sum($tested) * max(1, min(100, (int) ($campaign->ab_config['sample_pct'] ?? 20))) / 100));
         $out = [];
         foreach ($groups as $i => $g) {
             $out[] = ['people' => $sample[$i]] + $g;
-            $out[] = ['people' => $g['people'] - $sample[$i], 'held' => true] + $g;
+            $out[] = ['people' => $plain[$i], 'plain' => true] + $g;
+            $out[] = ['people' => $tested[$i] - $sample[$i], 'held' => true] + $g;
         }
 
         return $out;
@@ -135,23 +144,30 @@ final class PaceAudience
         $rows = DB::table('campaign_recipients as r')->leftJoin('contacts as c', 'c.id', '=', 'r.contact_id')
             ->where('r.workspace_id', $campaign->workspace_id)->where('r.campaign_id', $campaign->id)->where('r.is_holdout', false)
             ->whereIn('r.status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED, CampaignRecipient::HELD])
-            ->selectRaw("c.country AS country, c.timezone AS timezone, r.status = 'held' AS held, CASE WHEN r.scheduled_for > ? THEN r.scheduled_for END AS at, COUNT(*) AS n", [$now->utc()])
-            ->groupBy('country', 'timezone', 'held', 'at')->get();
+            ->selectRaw("c.country AS country, c.timezone AS timezone, r.status = 'held' AS held, COALESCE(r.coupon_group, '') = ? AS plain, CASE WHEN r.scheduled_for > ? THEN r.scheduled_for END AS at, COUNT(*) AS n", [CouponNeed::PLAIN, $now->utc()])
+            ->groupBy('country', 'timezone', 'held', 'plain', 'at')->get();
         $groups = [];
+        $waiting = 0; // esperan a que Meta apruebe el mensaje sin cupón
         foreach ($rows as $row) {
+            if ($row->held && $row->plain) {
+                $waiting += (int) $row->n;
+
+                continue;
+            }
             $groups[] = [
                 'country' => strtoupper((string) ($row->country ?: 'CO')),
                 'timezone' => $row->timezone !== null && $row->timezone !== '' ? (string) $row->timezone : null,
                 'at' => $row->at !== null ? CarbonImmutable::parse((string) $row->at, 'UTC') : $now,
                 'people' => (int) $row->n,
                 'held' => (bool) $row->held,
+                'plain' => (bool) $row->plain,
             ];
         }
         // La lista tiene a todos los elegidos; la revisión ya sabe a cuántos sí se les puede escribir.
         $check = $campaign->compliance_check ?? [];
         $will = is_array($check['waves'] ?? null) ? array_sum($check['waves']) : ($check['will_receive'] ?? null);
         $counts = array_column($groups, 'people');
-        $left = $will === null ? 0 : (int) $will - DB::table('messages')->where('workspace_id', $campaign->workspace_id)->where('campaign_id', $campaign->id)->count();
+        $left = $will === null ? 0 : (int) $will - $waiting - DB::table('messages')->where('workspace_id', $campaign->workspace_id)->where('campaign_id', $campaign->id)->count();
         $shares = $left > 0 && $left < array_sum($counts) ? self::share($counts, $left) : $counts;
 
         return array_values(array_map(fn (array $g, int $people): array => ['people' => $people] + $g, $groups, $shares));

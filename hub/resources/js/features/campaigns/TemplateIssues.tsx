@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { messageLabel } from './message';
 import type { MessageIssue, TemplateIssue } from './types';
 
 /**
@@ -16,7 +17,8 @@ export function TemplateIssues({ issues, workspaceId, onFix, onChangeNumber }: {
     if (issues.length === 0) {
         return null;
     }
-    const many = issues.length > 1;
+    // Con un solo problema no hace falta decir de cuál es, salvo que sea del mensaje sin cupón (0.94.0).
+    const many = issues.length > 1 || issues[0]?.variant === 'plain';
     const number = issues.every((i) => i.code === 'other_number' || i.code === 'number_gone');
 
     return (
@@ -42,7 +44,7 @@ export function TemplateIssues({ issues, workspaceId, onFix, onChangeNumber }: {
             <ul className="igr:space-y-1">
                 {issues.map((issue) => (
                     <li key={issue.variant}>
-                        {many ? <span className="igr:font-medium igr:text-foreground">{t('campaigns.content.variant', { key: issue.variant })}: </span> : null}
+                        {many ? <span className="igr:font-medium igr:text-foreground">{messageLabel(t, issue.variant)}: </span> : null}
                         {issue.message}
                     </li>
                 ))}
@@ -57,7 +59,7 @@ export function MessageIssues({ issues, onFix }: { issues: MessageIssue[]; onFix
     if (issues.length === 0) {
         return null;
     }
-    const many = new Set(issues.map((i) => i.variant)).size > 1;
+    const many = new Set(issues.map((i) => i.variant)).size > 1 || issues[0]?.variant === 'plain';
 
     return (
         <Callout
@@ -74,7 +76,7 @@ export function MessageIssues({ issues, onFix }: { issues: MessageIssue[]; onFix
             <ul className="igr:space-y-1">
                 {issues.map((issue) => (
                     <li key={`${issue.variant}-${issue.code}`}>
-                        {many ? <span className="igr:font-medium igr:text-foreground">{t('campaigns.content.variant', { key: issue.variant })}: </span> : null}
+                        {many ? <span className="igr:font-medium igr:text-foreground">{messageLabel(t, issue.variant)}: </span> : null}
                         {issue.message}
                     </li>
                 ))}

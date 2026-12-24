@@ -1,3 +1,4 @@
+import { couponIfNeeded } from '../catalog';
 import type { Graph, NodeStats } from '../types';
 import { layoutGraph } from './layout';
 
@@ -12,6 +13,8 @@ export interface FunnelStep {
     sent: number;
     /** No se enviaron (sin consentimiento, sin número, falló). */
     notSent: number;
+    /** Un «Cupón» solo para quien lo necesita: cuántas personas siguieron sin él porque compran sin descuento (0.94.0). */
+    spared: number;
     clicked: number;
     converted: number;
 }
@@ -39,6 +42,7 @@ export function stepFunnel(graph: Graph, stats: Record<string, NodeStats> | null
                 share: entered > 0 ? Math.min(1, reached / entered) : null,
                 sent: s ? (s.messages.sent ?? s.outcomes.sent ?? 0) : 0,
                 notSent: s ? (s.outcomes.denied ?? 0) + (s.outcomes.failed ?? 0) : 0,
+                spared: couponIfNeeded(n) ? (s?.outcomes.skipped ?? 0) : 0,
                 clicked: s?.messages.clicked ?? 0,
                 converted: s?.converted ?? 0,
             };

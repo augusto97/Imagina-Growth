@@ -6,6 +6,8 @@ namespace App\Domain\Flows\Engine\Handlers;
 
 use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Commerce\Contracts\CouponIssuer;
+use App\Domain\Commerce\Coupons\BuyingHabits;
+use App\Domain\Commerce\Coupons\NeedRule;
 use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
 use App\Domain\Commerce\Models\CouponIssued;
@@ -26,9 +28,16 @@ use Illuminate\Support\Str;
  *
  * Si la tienda no lo crea, el paso espera y lo intenta otra vez (0.78.0, `RETRY_MINUTES`); después sigue por «failed» (o por
  * la salida normal) como antes, y los resultados del paso lo dicen.
+ *
+ * **Solo para quien lo necesita** (0.94.0, `only_if_needed`, apagado hasta que alguien lo prende): a quien compra sin descuento según la
+ * regla del paso (`NeedRule`) no se le crea cupón. Sigue por «Si compra sin descuento» (o por la salida normal) y el mensaje que sigue le llega
+ * sin lo que habla del cupón (`SendHandler`). Lo que un formulario del sitio ya le prometió se cumple siempre.
  */
 final class CouponHandler implements NodeHandler
 {
+    /** El motivo de quien no llevó cupón porque compra sin descuento. */
+    public const FULL_PRICE = 'buys_full_price';
+
     /** Minutos de espera antes de cada nuevo intento. */
     public const RETRY_MINUTES = [5, 15, 60];
 
@@ -79,6 +88,12 @@ final class CouponHandler implements NodeHandler
                 return Outcome::deferred($state->now->addMinute(), 'widget_coupon');
             }
         }
+        if (($c['only_if_needed'] ?? false) === true && $state->contact !== null && ($widget === null || ! $this->promises($widget)) && $this->buysAtFullPrice($state, $c)) {
+            $state->remember('cupon', null);
+            $state->remember('sin_cupon', $kind);
+
+            return Outcome::next('not_needed', 'skipped', ['reason' => self::FULL_PRICE], fallback: true);
+        }
         try {
             $coupon = app(CouponIssuer::class)->issue(new CouponSpec(
                 kind: $kind,
@@ -123,7 +138,21 @@ final class CouponHandler implements NodeHandler
     private function mayStillArrive(RunState $state, OnsiteWidget $widget, ?WidgetCapture $capture): bool
     {
         return ($capture?->coupon_id !== null || $capture?->prize === null)
-            && (WidgetSchema::givesCoupon($widget) || $widget->kind === 'referral_welcome')
+            && $this->promises($widget)
             && $state->run->started_at->greaterThan($state->now->subMinutes(self::WIDGET_WAIT_MINUTES));
+    }
+
+    /** ¿El formulario del sitio por el que empezó el recorrido le ofreció un cupón? */
+    private function promises(OnsiteWidget $widget): bool
+    {
+        return WidgetSchema::givesCoupon($widget) || $widget->kind === 'referral_welcome';
+    }
+
+    /** @param  array<string, mixed>  $config */
+    private function buysAtFullPrice(RunState $state, array $config): bool
+    {
+        $rule = NeedRule::from(is_array($config['need'] ?? null) ? $config['need'] : null, $state->workspace->id);
+
+        return $rule->buysAtFullPrice(BuyingHabits::one($state->workspace->id, (string) $state->run->contact_id, $state->now));
     }
 }

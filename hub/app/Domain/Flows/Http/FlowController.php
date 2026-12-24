@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Http;
 
 use App\Domain\Campaigns\Support\CampaignCoupon;
+use App\Domain\Commerce\Coupons\NeedRule;
 use App\Domain\Consent\Policy\ChatGuard;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
@@ -539,6 +540,8 @@ final class FlowController
             'threshold_metrics' => DateTriggersCommand::METRICS,
             // «Cuando algo no pasa» (0.93.0): lo que se puede esperar, con sus tiempos y si este negocio lo puede usar.
             'watches' => $this->watches(),
+            // «Dar un cupón» solo a quien lo necesita (0.94.0): la regla con la que empieza.
+            'coupon_need' => NeedRule::forWorkspace($workspaceId)->toArray(),
             // Para «Asignar a una persona», «Crear tarea» y «Mover etapa del lead».
             'team' => $this->current->get()->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name])->values(),
             // Lo que se le puede hacer al chat (0.93.0): a qué equipo pasarlo, con qué resultado cerrarlo, si la IA atiende y si una promoción espera

@@ -24,6 +24,8 @@ import { CHAT_REPLY_MAX, eventLabel, metaOf } from '../catalog';
 import { groupedEvents } from '../eventGroups';
 import { completeGroup } from '../definition';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
+import { CouponNeedConfig } from './nodes/CouponNeedConfig';
+import { OpenChatOption } from './nodes/OpenChatOption';
 import { AssignConfig, ChatStepConfig } from './nodes/ChatStepConfig';
 import { DurationInput, Field, PersonSelect } from './fields';
 import { FilterRows } from './FilterRows';
@@ -279,6 +281,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                                 canSubmit={!readOnly}
                             />
                         ) : null}
+                        {channel === 'whatsapp' ? <OpenChatOption node={node} template={selected} options={options} readOnly={readOnly} onChange={set} /> : null}
                         {kind !== 'marketing' ? (
                             <Field label={t('flows.config.reason')} htmlFor={id('reason')} help={t('flows.config.reasonHelp')}>
                                 <Textarea id={id('reason')} className="igr:min-h-16" maxLength={300} value={str(c.reclassify_reason)} disabled={readOnly} onChange={(e) => set({ reclassify_reason: e.target.value })} />
@@ -318,6 +321,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                                 <MoneyInput id={id('minimum')} currency={workspace.currency} locale={workspace.locale} value={str(c.minimum_amount)} disabled={readOnly} onValueChange={(v) => set({ minimum_amount: v })} />
                             </Field>
                         </div>
+                        <CouponNeedConfig node={node} options={options} graph={graph} readOnly={readOnly} onChange={set} />
                     </>
                 );
                 break;

@@ -4,7 +4,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
-import { branchesOf, metaOf } from '../catalog';
+import { branchesOf, couponIfNeeded, metaOf } from '../catalog';
 import { type FlowCanvasNode, handleOf } from '../graph';
 import { AddStepMenu } from './AddStepMenu';
 import { CATEGORY_TONE } from './categoryTone';
@@ -42,6 +42,8 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
     // Envíos: el estado real de los mensajes si ya hay, si no lo que registró el paso.
     const sent = s ? (s.messages.sent ?? s.outcomes.sent ?? 0) : 0;
     const notSent = s ? (s.outcomes.denied ?? 0) + (s.outcomes.failed ?? 0) : 0;
+    // Un «Cupón» solo para quien lo necesita: quienes siguieron sin él porque compran sin descuento (0.94.0).
+    const spared = couponIfNeeded(node) ? (s?.outcomes.skipped ?? 0) : 0;
     const used = connected?.[id] ?? [];
     // Un paso sin ninguna salida conectada es el final de un camino: su «+» se ve siempre.
     const isEnd = used.length === 0;
@@ -95,6 +97,7 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
                     <Stat label={t('flows.analytics.node.reached')} value={formatNumber(s.reached, locale)} />
                     {sent ? <Stat label={t('flows.analytics.node.sent')} value={formatNumber(sent, locale)} /> : null}
                     {notSent ? <Stat label={t(data.node.type === 'coupon' ? 'flows.analytics.node.noCoupon' : 'flows.analytics.node.notSent')} value={formatNumber(notSent, locale)} /> : null}
+                    {spared ? <Stat label={t('flows.analytics.node.spared')} value={formatNumber(spared, locale)} /> : null}
                     {s.messages.clicked ? <Stat label={t('flows.analytics.node.clicked')} value={formatNumber(s.messages.clicked, locale)} /> : null}
                     {/* Una que espera a que algo no pase casi nunca tiene objetivo: «0 convirtieron» en cada paso no dice nada (0.93.0). */}
                     {trigger.type !== 'watch' || goal !== null || s.converted > 0 ? <Stat label={t('flows.analytics.node.converted')} value={formatNumber(s.converted, locale)} /> : null}
@@ -106,7 +109,8 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
                     {branches.map((branch) => (
                         <span
                             key={handleOf(branch)}
-                            className="igr:min-w-0 igr:flex-1 igr:truncate igr:px-1 igr:text-center igr:text-caption igr:font-medium igr:text-muted-foreground"
+                            // Hasta dos líneas: «Si compra sin descuento» no cabe en un tercio del paso (0.94.0).
+                            className="igr:line-clamp-2 igr:min-w-0 igr:flex-1 igr:px-1 igr:text-center igr:text-caption igr:leading-tight igr:font-medium igr:text-balance igr:text-muted-foreground"
                         >
                             {used.includes(handleOf(branch)) ? '' : branchText(t, node, branch)}
                         </span>

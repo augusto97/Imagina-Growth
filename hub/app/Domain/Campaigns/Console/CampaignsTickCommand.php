@@ -11,6 +11,7 @@ use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Jobs\SendCampaignBatch;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\SendSchedule;
+use App\Domain\Campaigns\WithoutCoupon\PlainGroup;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -87,6 +88,7 @@ final class CampaignsTickCommand extends Command
             return; // sigue preparándose, o alguien la detuvo
         }
         $sender->closeLate($campaign, $now);
+        app(PlainGroup::class)->sync($workspace, $campaign, $now); // ¿Meta ya aprobó el mensaje sin cupón? (0.94.0)
         $sender->pickWinner($workspace, $campaign, $now);
         $hasDue = DB::table('campaign_recipients')->where('campaign_id', $campaign->id)
             ->whereIn('status', ['pending', 'deferred'])->where('scheduled_for', '<=', $now)->exists();

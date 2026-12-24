@@ -67,6 +67,12 @@ final class LinkRewriter
         return $this->text($text);
     }
 
+    /** La dirección de un botón (0.94.0): entera, aunque traiga paréntesis o comillas. */
+    public function url(string $url): string
+    {
+        return $this->track($url);
+    }
+
     /**
      * Parámetros de plantillas de WhatsApp: los de texto con URL se rastrean; el
      * de un botón URL solo si la plantilla apunta a `{links_url}/c/{{1}}` (el

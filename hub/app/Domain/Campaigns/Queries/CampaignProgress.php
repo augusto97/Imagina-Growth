@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
  * «Van 0 de 146» y la revisión, 33. Si nada sale todavía, `next_at` dice cuándo empieza y `reason`, por qué (`scheduled`: su hora).
  *
  * Una por tandas (0.93.0) dice `chats` si espera a que el equipo alcance y `pace` entre una tanda y otra; el detalle es de `Pace\PaceStatus`.
+ * Y `plain` si solo faltan los que esperan a que Meta apruebe el mensaje sin cupón (`WithoutCoupon\PlainGroup`).
  */
 final class CampaignProgress
 {
@@ -32,18 +33,24 @@ final class CampaignProgress
 
     public const PACE = 'pace';
 
+    /** Solo faltan los del mensaje sin cupón, que Meta no deja salir todavía (0.94.0). */
+    public const PLAIN = 'plain';
+
     /**
      * @param  iterable<Campaign>  $campaigns
      * @return array<string, array{sent: int, total: int, waiting: int, reason: string|null, next_at: string|null}>
      */
     public function handle(Workspace $workspace, iterable $campaigns): array
     {
-        $receives = $paced = [];
+        $receives = $paced = $plain = [];
         foreach ($campaigns as $campaign) {
             if (in_array($campaign->status, [Campaign::SENDING, Campaign::PAUSED], true)) {
                 $receives[(string) $campaign->id] = $campaign->compliance_check['will_receive'] ?? null;
                 if ($campaign->pace !== null && $campaign->status === Campaign::SENDING) {
                     $paced[(string) $campaign->id] = $campaign;
+                }
+                if (isset($campaign->coupon_need['wait']) && $campaign->status === Campaign::SENDING) {
+                    $plain[(string) $campaign->id] = true;
                 }
             }
         }
@@ -57,6 +64,7 @@ final class CampaignProgress
             ->groupBy('campaign_id')
             ->selectRaw("campaign_id, COUNT(*) AS n,
                 SUM(CASE WHEN status <> 'held' AND scheduled_for <= ? THEN 1 ELSE 0 END) AS moving,
+                SUM(CASE WHEN status = 'held' AND coupon_group = 'plain' THEN 1 ELSE 0 END) AS plain,
                 MIN(CASE WHEN status <> 'held' AND scheduled_for > ? THEN CONCAT(scheduled_for, '|', COALESCE(reason, ?)) END) AS next", [$now, $now, self::SCHEDULED])
             ->get()->keyBy('campaign_id');
         $messages = DB::table('messages')->where('workspace_id', $workspace->id)->whereIn('campaign_id', $ids)->groupBy('campaign_id')
@@ -81,7 +89,12 @@ final class CampaignProgress
             // El motivo es el de los que siguen primero: unos pueden esperar por el tope de la cuenta y otros por el de la persona.
             $next = array_filter([$row->next ?? null, $rest->next ?? null]);
             $stopped = $next !== [] && (int) ($row->moving ?? 0) === 0 && (int) ($rest->moving ?? 0) === 0;
-            [$at, $reason] = $stopped ? explode('|', (string) min($next), 2) : (isset($paced[$id]) && (int) ($rest->moving ?? 0) > 0 ? self::paced($workspace, $paced[$id], $sent, $now) : [null, null]);
+            [$at, $reason] = match (true) {
+                $stopped => explode('|', (string) min($next), 2),
+                isset($paced[$id]) && (int) ($rest->moving ?? 0) > 0 => self::paced($workspace, $paced[$id], $sent, $now),
+                isset($plain[$id]) && (int) ($row->moving ?? 0) === 0 && (int) ($rest->n ?? 0) === (int) ($rest->plain ?? 0) => [null, self::PLAIN],
+                default => [null, null],
+            };
             $out[$id] = [
                 'sent' => $sent,
                 'total' => $sent + $left,
