@@ -295,7 +295,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 
 - **Solicitudes:** formulario público por espacio de trabajo (`/legal/datos/{ws_…}`, desde la 0.78.0; responde lo mismo exista o no la persona) y registro manual (`data_requests`), con plazo visible (15 días hábiles en Colombia para consultas; los reclamos tienen sus propios plazos) **[validar los plazos por tipo y país]**.
   - **Que ninguna se venza (0.78.0):** la lista muestra quién la pidió, y el equipo recibe un aviso cuando llega y otro tres días antes del plazo (`igr:privacy:remind`). Antes de entregar o borrar, el negocio confirma que quien escribe es la persona: el formulario no lo comprueba.
-- **Acceso o exportación:** un JSON con el perfil, los eventos, los pedidos espejo, los mensajes con su texto, los consentimientos y la fidelización, y desde la 0.78.0 un PDF en español que la persona puede leer (`ContactDataPdf`; se arma al descargarlo, no se guarda otra copia).
+- **Acceso o exportación:** un JSON con el perfil, los eventos, los pedidos espejo, los mensajes con su texto, los consentimientos y la fidelización, y desde la 0.78.0 un PDF en español que la persona puede leer (`ContactDataPdf`; se arma al descargarlo, no se guarda otra copia). Desde la 0.90.0 los dos dicen en qué hojas de Google del negocio está.
 - **Supresión de punta a punta:**
   1. Marcar el contacto y bloquear envíos.
   2. Borrado físico en MariaDB (contacto, identidades, mensajes, consentimientos excepto la evidencia mínima de la revocación).
@@ -446,6 +446,16 @@ El estado de cada persona que atiende (Disponible, En pausa, Almuerzo, En reuni�
 - **Lo ve el equipo que atiende** (al asignar un chat) y quien ve todos los chats (en «Ahora»). Un motivo que revele salud u otro dato sensible no se pide: «En pausa» basta, y no hay un campo para escribirlo.
 - **Si alguien se lo cambia a otra persona**, a ella se le avisa quién fue y eso sí queda en la actividad del negocio, porque es una decisión sobre otra persona.
 - Se borra cuando la persona sale del equipo.
+
+### 10.11 Guardar en una hoja de Google (0.90.0)
+
+La hoja es del negocio y vive en la cuenta de Google que conectó. La app escribe en ella porque el negocio lo pidió, con el permiso más pequeño que da Google (`drive.file`): solo ve las hojas que crea o que se eligen.
+
+- **Quién la enciende:** solo dueño o administrador, y antes de empezar la pantalla dice «La hoja tendrá datos de tus clientes: cuida con quién la compartes». Empezar, cambiar, arreglar y dejar de guardar quedan en la actividad del negocio, sin datos de nadie.
+- **Qué guarda la app de lo que escribió:** de quién es cada fila y una huella para saber si cambió, nunca el dato (`sheet_rows`).
+- **Si una persona pide que borren sus datos,** su fila se vacía en la hoja, también si está en pausa, y queda «Se borró en la app» donde iba el nombre. Sus pedidos y sus cobros se quedan con sus cifras y sin la persona, como en la app. La app no puede borrar lo que el negocio escribió en sus propias columnas, lo que copió a otra parte ni las versiones anteriores que guarda Google: eso le toca al negocio **[validar con abogado]**.
+- **Si ya no se puede escribir** (la cuenta se desconectó o la hoja se borró), la fila queda por vaciar y se vacía al volver a conectar. Al «Dejar de guardar» con filas por vaciar, la app lo intenta una vez más y, si no puede, muestra los códigos para que el negocio las borre a mano.
+- **Google como encargado:** el negocio ya tiene su propia relación con Google por esa cuenta; la plataforma nombra Google Sheets en su política de privacidad (24 de diciembre de 2026), como pide Google para aprobar el permiso.
 
 ## 11. Documentos legales a preparar (con abogado)
 

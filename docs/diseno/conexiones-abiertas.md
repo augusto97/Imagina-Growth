@@ -24,21 +24,35 @@
 
 - **Conexiones → «Google Sheets» → Conectar.** Es la misma pantalla de Google de siempre, con un solo permiso: el que abre **las hojas que cree la app o que la persona elija**, y ninguna otra (`drive.file`, que Google clasifica
   como no sensible). La tarjeta lo dice así: «Solo vemos las hojas que tú elijas». Una cuenta de Google por negocio; se puede cambiar.
-- **Una hoja nueva** la crea la app con un toque, ya con sus títulos, y la abre en otra pestaña. **Una que ya existe** se elige en la ventana de Google (Picker). Esa ventana necesita una clave y el número del proyecto, que pone una vez
-  quien administra la plataforma en **Plataforma → Ajustes → Google**; mientras no estén, solo se ofrece crear la hoja, y a la plataforma le dice qué falta y dónde se saca.
+- **Una hoja nueva** la crea la app con un toque, ya con sus títulos, y queda el botón «Abrir la hoja». *Cambio: el plan era abrirla sola en otra pestaña; el navegador bloquea una ventana que se abre después de esperar a
+  Google, y la persona se quedaría sin ver qué pasó.* **Una que ya existe** se elige en la ventana de Google (Picker). Esa ventana necesita una clave y el número del proyecto, que pone una vez quien administra la plataforma en
+  **Plataforma → Ajustes → Google** (el número casi siempre sale solo del ID de cliente); mientras no estén, solo se ofrece crear la hoja, y a la plataforma le dice qué falta y dónde se saca. En el dominio propio de una agencia
+  tampoco se ofrece: la clave solo sirve en la dirección de la plataforma.
 - El permiso pedido va **sin sumar los otros** de esa cuenta (como el de las copias): la ficha temporal que recibe la ventana de Google solo abre esas hojas.
+- **Cambiar de cuenta o desconectar** dice antes qué deja de llenarse. Al volver a conectar la misma cuenta, todo sigue solo con lo que pasó mientras tanto. Con otra, cada hoja dice de qué cuenta era y ofrece seguir en una
+  nueva: la app ya no puede abrir las de antes.
 
 ### 2.2 «Guardar en una hoja»
 
-- **Qué se puede guardar:** clientes interesados, ventas, citas, cobros por enlace, clientes nuevos y respuestas de un formulario. Cada cosa va a su hoja o a su pestaña.
-- **Se elige qué columnas** van y en qué orden, con las últimas cinco filas de verdad a la vista antes de guardar. «Traer también lo anterior»: nada, 30 días, 90 días o un año.
+- **Qué se puede guardar:** clientes interesados, ventas, citas, cobros por enlace, clientes nuevos y respuestas de un formulario, cada uno con el nombre que usa el negocio (su embudo, su formulario). Solo se ofrece lo que usa.
+  **Siempre en una pestaña que hace la app:** en un archivo que ya existe agrega la suya y no escribe en las de la persona.
+- **Se encuentra donde hace falta:** en Conexiones → Google Sheets y junto a «Descargar» en Leads, Clientes, Cobros, Agenda, el tablero de Ventas, los formularios del sitio, los resultados de una página de captura o de una ventana y
+  los leads de anuncios, con lo de esa lista ya elegido. Solo lo ve quien administra el negocio: la hoja lleva a todos los clientes.
+- **Tres pasos cortos:** qué guardar, en qué hoja (este sale solo si hay otra que elegir) y cómo queda. Se ve cómo queda antes de conectar Google, y al volver de Google sigue donde iba.
+- **Se elige qué columnas** van y en qué orden, con las últimas cinco filas de verdad a la vista antes de guardar. «Traer también lo anterior»: nada, 30 días, 90 días o un año; se trae por detrás y la tarjeta dice cuánto lleva.
+  Después, una columna nueva queda al final y la que se quita se queda allá como está; el orden lo cambia la persona en su hoja.
 - **Una fila por cada uno, y se corrige sola:** si la cita se mueve o el cliente interesado pasa a «Ganado», cambia la misma fila. La primera columna es el código de cada uno; por él se encuentra la fila aunque la persona ordene, filtre o agregue
   filas y columnas suyas. **Lo que la persona escribe en sus columnas nunca se toca.** Una fila que borró no vuelve.
+- **Las cifras son las de la app.** Si hay ventas en otra moneda, el valor va en la del negocio («Valor en COP») y al lado lo que se cobró en la suya. Una venta devuelta queda en cero, con lo devuelto en su columna.
 - **Tarda un minuto.** Lo que cambió se junta y se escribe una vez por minuto en cada hoja (Google deja 300 escrituras por minuto en toda la plataforma).
 - **Es una copia:** cambiar la hoja no cambia nada en la app, y la pantalla lo dice.
-- **Si algo falla** (la hoja se borró, se quitó el permiso, se cambió el título de una columna), se detiene solo esa hoja, no se pierde lo pendiente, y el aviso dice qué pasó y el botón que lo arregla: «Volver a conectar», «Elegir otra hoja»,
-  «Volver a poner la columna».
-- **Datos personales:** antes de prenderla dice «La hoja tendrá datos de tus clientes: cuida con quién la compartes». Si alguien pide que borren sus datos, su fila también se vacía.
+- **Si algo falla** (la hoja se borró, se quitó el permiso, falta una columna), se detiene solo esa hoja, no se pierde lo pendiente, y el aviso dice qué pasó y el botón que lo arregla: «Volver a conectar», «Crear otra hoja», «Elegir otra
+  hoja», «Volver a poner la columna» o «Seguir sin ella». Si lo arreglan en la propia hoja, sigue sola. **Cambiarle el título a una columna no la detiene:** la app la reconoce por lo que tiene escrito y sigue con el título nuevo; solo
+  pregunta si no puede estar segura.
+- **Los avisos** le llegan a quien administra el negocio, uno por problema (cinco hojas sin permiso son un aviso, no cinco). Lo que falla del lado de la plataforma se le dice a la plataforma, no al negocio.
+- **Hasta 20 hojas por negocio y 50.000 filas en cada una.** Al llenarse, «Seguir en una hoja nueva»: la llena sigue corrigiendo lo suyo y lo nuevo va a la otra, sin repetir a nadie.
+- **Datos personales:** antes de prenderla dice «La hoja tendrá datos de tus clientes: cuida con quién la compartes». Si alguien pide que borren sus datos, su fila también se vacía, aunque la hoja esté en pausa; un pedido y un cobro
+  se quedan con sus cifras y sin la persona, como en la app. Lo que el negocio escribió en sus propias columnas lo borra él.
 
 ### 2.3 El agente busca en tu hoja
 
@@ -135,8 +149,8 @@ Se suman ocho herramientas: `list_leads`, `get_lead`, `create_lead`, `update_lea
 
 | Tabla | Para qué |
 |---|---|
-| `sheet_links` (`shl_`) | Una hoja en uso: para qué (`export`, `lookup`, `append`) y de qué, el archivo y la pestaña (por su número, no por su nombre), columnas con su título, filtros, estado (`on`, `off`, `broken`) y qué le pasó, última vez que se usó |
-| `sheet_rows` | Una fila por registro guardado: a quién pertenece, si está pendiente, cuándo se escribió, si la persona la borró. Es la cola: lo pendiente se sabe aunque el proceso se caiga |
+| `sheet_links` (`shl_`) | Una hoja en uso: para qué (`export`, `lookup`, `append`) y de qué, el archivo y la pestaña (por su número, no por su nombre), columnas con su título, filtros, estado (`on`, `off`, `broken`) y qué le pasó, última vez que se usó. En las de guardar, además: dónde está cada columna, desde cuándo entra algo y cuándo se intenta otra vez |
+| `sheet_rows` | Una fila por registro guardado: a quién pertenece, si está pendiente, cuándo se escribió, si la persona la borró y la huella de lo último que se escribió (nunca el dato). Es la cola: lo pendiente se sabe aunque el proceso se caiga |
 | `agent_apps` (`apg_`) | Una app conectada por enlace: nombre, dirección, cómo entra (nada, clave u OAuth), secretos cifrados, versión del protocolo, estado y última revisión |
 | `ai_agent_actions` (cambia) | `type` (`http`, `sheet_lookup`, `sheet_append`, `mcp`) y `permission` (`alone`, `customer`, `team`). «Apagada» no se guarda ahí: es la acción en pausa (`status`), que así recuerda qué permiso tenía. La hoja o la app de cada una vive en su tabla, con la acción apuntando a ella |
 | `web_chat_checks` (`wcc_`) | Un código enviado: chat, contacto (o nadie), canal, el código en huella, intentos, vencimiento y cuándo se comprobó |
@@ -169,10 +183,16 @@ El contrato común queda en la rama base antes de repartir, con sus pruebas (`te
 - `sheet_links` (migración `900002`, `Models\SheetLink`): `broke()` dice si es la primera vez (solo entonces se avisa) y `works()` la arregla sola, salvo que la haya apagado una persona.
 - `GET sheets`, `GET sheets/files/{id}`, `GET sheets/files/{id}/tabs/{n}` y `POST sheets/files`, con `ws.manageWorkspace`; en el panel, `features/sheets/SheetChooser` (hoja y pestaña) y `useSheetPreview` (títulos y primeras filas).
 - Las pruebas usan `Testing\FakeSheets::install()`: hojas en memoria que se comportan como las de verdad (la persona las ordena, les cambia el nombre, las borra) y fallas a pedido.
+- **Lo que agregó la parte A al contrato** (sin cambiar lo que ya usaba otra parte): `glance` (los títulos y una columna entera en una sola lectura), `addColumns` (columnas al final de una pestaña que ya se usa),
+  `SheetChanges::$looks` (cómo se ve cada columna de una fila agregada, también la que hoy va vacía) y `SheetsError::forPerson()` (el texto para quien está en la pantalla y puede tocar el botón otra vez). Una pestaña nace con diez
+  columnas libres para la persona. En el panel, `SheetChooser` conserva sus propiedades y ahora trae «Elegir en tu Google» cuando la plataforma puso la clave.
+- **«Guardar en una hoja»** es `Sheets\Exports`: los modelos avisan (`ExportEvents`), la cola es `sheet_rows` (`ExportQueue`), cada minuto `igr:sheets:write` pone una vuelta por hoja, por turnos entre negocios (`Jobs\WriteSheet`), y `SheetWriter` busca cada
+  fila por su código, escribe hasta 500 de una vez y vuelve a mirar: si en ese segundo alguien ordenó la hoja o movió una columna, lo arregla ahí mismo. Una fila nueva se aparta en la base antes de mandarla, así un corte no la repite. Qué
+  columnas hay y qué dice cada registro lo sabe su `Sources\…Source`; qué se hace cuando algo falla, `ExportProblems` (el texto y los botones) y `Actions\FixExport`. Cada noche `igr:sheets:write --sweep` corrige lo que cambió sin avisar.
 
 | Parte | Qué | Migraciones | Textos |
 |---|---|---|---|
-| **A** | §2.1 y §2.2: conectar Google Sheets, elegir o crear la hoja, «Guardar en una hoja» y sus avisos | `2027_11_21_9001xx` | `sheets.json` (ya existe: agrega lo tuyo) |
+| **A** (hecha) | §2.1 y §2.2: conectar Google Sheets, elegir o crear la hoja, «Guardar en una hoja» y sus avisos | `2027_11_21_9001xx` | `sheets.json` (ya existe: agrega lo tuyo) |
 | **B** | §2.3, §2.4 y §3: el agente con hojas, la lista de acciones y sus plantillas | `2027_11_21_9002xx` | `action-gallery.json` |
 | **C** | §4: el enlace MCP | `2027_11_21_9003xx` | `agent-apps.json` |
 | **D** | §5 y §7: el permiso por cosa, la aprobación del equipo y nuestro conector | `2027_11_21_9004xx` | `action-permission.json` |
