@@ -11,7 +11,8 @@ use App\Domain\Workspaces\Models\Workspace;
 
 /**
  * «Recibirlo por WhatsApp» (0.91.0, docs/diseno/casos-pqr-ayuda.md §5): el mensaje ya escrito que la persona manda desde su teléfono, con el
- * número de su caso en el «(ref: C…)» del final. Que escriba ella es lo que comprueba quién es, y no cuesta un mensaje.
+ * número de su caso en el «(ref: C…)» del final. Que escriba ella es lo que comprueba quién es, y se le contesta sin plantilla. La respuesta es
+ * de servicio: Meta la cobra solo pasadas las gratis de cada mes (docs/cumplimiento.md §5.1).
  *
  * - `proof` lleva una clave que solo muestra la página del caso: quien la manda tenía el enlace. Son 12 caracteres.
  * - `ask` es de quien perdió su enlace y no prueba nada: se le contesta solo si ese WhatsApp es del contacto del caso. Son 10.
