@@ -1,0 +1,152 @@
+# El equipo en orden (0.88.0)
+
+*Aprobado por el dueño el 24 de diciembre de 2026 («sí, haz todo lo que recomiendas»). Sale de `docs/competencia-plataformas-2026-12.md`
+(0.88.0). Los nombres de los archivos son de `hub/`.*
+
+## 1. Qué cambia, en una frase por punto
+
+| | Hoy | Con la 0.88.0 |
+|---|---|---|
+| **Veinte chats piden lo mismo** | Se abren uno por uno | Se eligen y se asignan, etiquetan, cierran o posponen de una vez, con «Deshacer» |
+| **Siempre se hacen los mismos pasos** | Responder, etiquetar y pasar el chat: tres clics cada vez | Una respuesta rápida también etiqueta, pasa el chat, lo pospone o lo cierra |
+| **Hace falta un compañero** | Se le escribe por fuera | «@Laura» en una nota: le llega el aviso y puede abrir ese chat |
+| **¿Por qué no compraron?** | El chat se cierra y no queda nada | Se cierra con un resultado que la app propone: Vendido, Cotizado, Muy caro… |
+| **¿Quién está atendiendo ya mismo?** | Hay que preguntar | «Ahora»: quién espera, quién atiende y quién está lleno |
+| **Alguien sale a almorzar** | Se marca «No disponible» y nadie sabe por qué | En pausa, almuerzo o en reunión, con la hora de regreso |
+| **¿Cómo atiende cada persona?** | Hay una nota por chat, sin decir de quién | La nota de cada asesor, con la frase que la explica y un comentario para ayudarle |
+| **Se fue un mensaje equivocado, o llegó la foto de una cédula** | No hay vuelta atrás | Unos segundos para deshacer el envío, y la foto se borra dejando constancia |
+
+**Quién ve qué no cambia:** quien solo ve sus chats sigue viendo solo los suyos, más los chats donde lo nombraron. Una persona sola en su
+negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por asesor, ni pausas).
+
+## 2. Varios chats a la vez
+
+### 2.1 Qué se ve
+
+- **Elegir:** en el computador, la casilla aparece al pasar por el chat (en el sitio de la foto); en el celular, manteniendo presionado. Con Mayús se
+  elige un tramo, la `X` elige el chat señalado y `Esc` sale. «Elegir todos los de esta vista» llega a 50.
+- **La barra** reemplaza a «Devolver varios a la IA»: **Asignar · Etiquetar · Posponer · Cerrar** y «Más» (Usar una respuesta rápida, Devolver a la IA, Marcar
+  como leídos). En el celular va abajo, al alcance del pulgar.
+- **Al terminar** dice qué pasó y qué no: «Listo: 18 chats. 2 siguen igual: ya estaban cerrados», con «Deshacer» durante 10 segundos.
+
+### 2.2 Reglas
+
+1. Es **lo mismo que hacerlo en cada chat** (las mismas clases, los mismos eventos y permisos). Solo entran los chats que la persona ve; asignar a otra persona es de quien ve
+   todos los chats.
+2. **Un solo aviso:** a quien le asignan 20 chats le llega «Te asignaron 20 chats», no veinte.
+3. **Cerrar varios no manda la encuesta** «¿Cómo te atendimos?» y lo dice antes: quien limpia la bandeja no quiere escribirle a 50 clientes.
+4. **Se queda como está**, con su motivo, el chat cerrado, el que espera que aprueben una respuesta de la IA y el que tomó otra persona mientras se elegía.
+5. **«Deshacer»** devuelve cada chat a como estaba, menos los que alguien ya cambió; dice cuántos no se pudieron.
+6. Posponer usa «Recuérdame»: en 1 hora, esta tarde, mañana, el lunes. El chat vuelve solo a esa hora o si el cliente escribe antes, a nombre de quien lo tiene.
+
+### 2.3 Respuestas rápidas con pasos
+
+- En «Respuestas rápidas», bajo el texto, **«Y además»**: poner o quitar etiquetas, pasar el chat a una persona o a un equipo, posponerlo, cerrarlo y cambiar la etapa. El texto
+  puede ir vacío: entonces es solo una acción.
+- **Con «/» en un chat:** con texto, el texto va al editor (como hoy, para revisarlo) y arriba dice lo que pasará al enviar: «Al enviar: etiqueta Demorado · pasa a Logística», con una ✕
+  para que esta vez no. Los pasos corren **después** de que el mensaje sale y en la misma petición: si no salió, no se hace nada más y se dice. Sin texto, corren de
+  una vez, con «Deshacer».
+- **Con varios chats:** antes de enviar se ve a quién le llega y a quién no, con el motivo («3 no: pasaron las 24 horas de WhatsApp») y cómo le queda al primero, con su nombre.
+  Solo a chats donde el cliente escribió de último y la ventana está abierta. Hasta 50, a un mensaje por segundo por número, con el avance a la vista y «Parar». Dice que para
+  promociones está Campañas.
+- **Si un paso ya no se puede** (la persona salió del equipo, se borró la etiqueta), se hace lo demás y se dice; en la lista de respuestas sale «Revisa esta respuesta: Laura ya no está».
+- Las crea quien administra la bandeja; las usa todo el equipo, aunque la respuesta pase el chat a otra persona (para eso la hizo quien administra).
+
+### 2.4 Datos y código
+
+- `quick_replies.steps` (json, `Support\QuickReplySteps` lo valida y lo dice en palabras) y `body` que puede ir vacío si hay pasos. `Actions\RunQuickReplySteps` los corre con
+  `UpdateConversation`, `AssignConversation`, `ChatReminders` y `ChangeLeadStage`.
+- `POST inbox/bulk {conversations[≤50], action, …}` → `{done, skipped: [{reason, count}], undo}` y `POST inbox/bulk/undo {token}` (`Actions\BulkChats`; lo anterior de cada chat queda 2 minutos
+  en caché, por persona). `give-back` pasa por ahí y conserva su ruta.
+- Para el envío a varios: tabla **`inbox_bulk_sends`** (`ibs_`: quién, qué respuesta, los chats, cuántos salieron, cuántos no y por qué, `status`), un trabajo por chat en su cola con
+  la clave `inbox:{chat}:bulk-{id}` (nunca dos veces) y `POST inbox/bulk-sends/{id}/stop`.
+- `TeamNotice` de varios: `conversation.assigned_many` («Te asignaron 20 chats» → «Mis chats»).
+
+## 3. Nombrar a un compañero
+
+- En una **nota interna**, «@» abre la lista de quienes atienden y de los equipos. Queda como «@Laura Gómez», resaltado. En el mensaje para el cliente «@» sigue siendo para los
+  archivos (0.87.0), y **un nombre nunca sale al cliente**: solo existe en las notas.
+- **Le llega el aviso** (campana y celular): «Ana te nombró en el chat de Carlos: “¿le damos el 10%?”», y abre el chat en esa nota. Si nombran a un equipo, a cada miembro.
+- **Puede abrir ese chat durante 30 días**, aunque solo vea los suyos: leerlo, dejar notas y responder. El chat no cambia de dueño. Si lo vuelven a nombrar, cuentan otros 30.
+- Vista **«Te nombraron»** en la lista, con su número, hasta que abre el chat. Una nota vieja que se edita no vuelve a avisar.
+- Tabla **`conversation_mentions`** (`cmt_`: chat, nota, a quién, quién, `seen_at`). `InboxQuery::visible`, `InboxAlerts::canSee`, `CallRinging` y la búsqueda usan **la misma** regla
+  (`Support\ChatAccess`), sin consulta por fila. Quien sale del equipo pierde el acceso.
+
+## 4. Cerrar con un resultado
+
+- **Al cerrar** se pregunta «¿Cómo terminó?», con los resultados a un toque y uno marcado: el que la app propone. Con el teclado, `E` y `Enter`. «Cerrar sin resultado» siempre está,
+  salvo que el dueño lo vuelva obligatorio. Quien administra tiene ahí mismo «No preguntar más».
+- **De fábrica:** Vendido, Cotizado, Resuelto, Muy caro, No lo tenemos y No respondió. Hasta ocho, con su nombre, su orden y su color de la paleta, en Conversaciones → Ajustes → «Al cerrar un
+  chat»: *Preguntar cómo terminó* (de fábrica), *Cerrar sin preguntar* u *Obligatorio*. Uno que ya se usó se archiva, no se borra: sus cifras quedan.
+- **La propuesta sale primero de los datos:** pagó un pedido o un enlace desde este chat → Vendido; se le mandó una cotización, un carrito o un enlace sin pagar → Cotizado; lo último es
+  nuestro y lleva un día sin responder → No respondió. Si nada de eso aplica y la IA está disponible, la IA lee el chat y propone uno de la lista (función `close_outcome`, económica; se pide al
+  abrir el menú y no hace esperar: la lista ya se puede usar). Nunca inventa uno que no esté en la lista.
+- **Cuando cierra la IA o el cierre por inactividad**, también queda: la IA elige de la lista y la inactividad pone «No respondió».
+- **«Vendido» no suma ventas.** Las ventas salen de los pedidos y los cobros; el resultado es lo que dice la persona, y la pantalla lo aclara.
+- **Para qué sirve:** en Métricas, «Cómo terminaron los chats» (cuántos y qué parte, por persona, canal y periodo, y en la descarga); el filtro en la lista; la condición de grupos «Cómo
+  terminó su último chat» (los de «Muy caro» para una oferta); y la historia del chat: «Laura lo cerró: Cotizado».
+- `conversations.outcome`, `outcome_at`, `outcome_by`; el evento `status` lleva `outcome`. `UpdateConversation::status` sigue siendo la única puerta. «Deshacer» devuelve los dos.
+
+## 5. «Ahora»
+
+- Pestaña nueva en Conversaciones para quien ve todos los chats, si atienden dos personas o más. Arriba, lo que pide actuar: «5 clientes llevan más de 15 minutos», con «Verlos».
+- **Quién espera:** cuántos, desde cuándo el que más, y los diez que más llevan, con quién los tiene. **La regla es `WaitingChats`**: la cifra nunca difiere de la lista.
+- **Quién atiende:** cada persona con su estado, sus chats abiertos y el tope («7 de 10», «Lleno»), cuántos le esperan y desde cuándo. Al tocarla: «Ver sus chats», «Pasar sus chats a otra persona»
+  y «Cambiar su estado» (para quien dejó la app en «Disponible» y se fue).
+- **La IA:** cuántos chats atiende sola ahora, y si está apagada, pausada o sin saldo, se dice con su enlace. **Los equipos:** cuántos esperan en la cola de cada uno, con «Repartir ahora».
+- Se actualiza sola (los avisos en vivo de la bandeja, y cada 30 segundos con la pestaña a la vista).
+- **«Avísame»:** cada quien puede pedir un aviso cuando haya *tantos* clientes esperando más de *tantos* minutos (5 y 15), en el horario de atención y como mucho uno por hora. Apagado
+  de fábrica.
+- `GET inbox/now` (`Queries\InboxNow`: consultas agrupadas, sin una por persona; el resultado se recuerda 5 segundos), `POST inbox/now/people/{u}/hand-over {to}` por tandas en la cola, y el
+  filtro `assignee` en la lista de chats. `igr:inbox:queue-watch` cada 5 minutos solo mira los negocios donde alguien pidió el aviso.
+
+## 6. Estados con motivo y hora de regreso
+
+- El interruptor «Disponible» pasa a un menú: **Disponible · En pausa · Almuerzo · En reunión · No disponible**. Los tres del medio piden hasta cuándo: 15 o 30 minutos, 1 hora o una hora
+  propia; con un toque basta (el almuerzo propone una hora).
+- **Fuera de «Disponible»** no le llegan chats nuevos ni le suenan llamadas. Los suyos siguen a su nombre. El equipo ve por qué y hasta cuándo al asignarle uno: «Laura · Almuerzo, vuelve a las 2:00».
+- **A la hora de volver** la app pregunta: «¿Ya volviste?» (Sí, disponible · 15 minutos más), y le llega al celular. No se pone disponible sola: llegarían chats a quien sigue en la reunión.
+- **Vale para todos sus aparatos.** El estado se guarda en el hub: una pausa en el computador también apaga el celular que quedó abierto.
+- **Ausente si deja de responder** (apagado de fábrica, junto al tiempo máximo de respuesta): si 3 chats seguidos de una persona pasan el tiempo máximo sin que escriba en ninguno, queda «Ausente» y
+  deja de recibir. Se le avisa a ella y a quienes administran. Vuelve con un toque.
+- **No se guarda cuánto dura cada pausa** ni hay un informe de eso: el estado se reemplaza. Lo único que se mide es lo de siempre, las horas conectadas.
+- Tabla **`inbox_statuses`** (una fila por persona y negocio: `status`, `back_at`, `set_by`, `since`). `InboxPresence` la mira antes de dar a alguien por disponible; el latido la devuelve y cada
+  aparato se pone al día.
+
+## 7. Calidad por asesor
+
+- La IA ya califica los chats del equipo (0.18.0). Ahora cada nota queda a nombre de **quien más escribió** en ese tramo (`ai_conversation_scores.user_id`); si lo atendió solo la IA, a nombre de nadie.
+- **Conversaciones → Métricas → Calidad:** una tarjeta por persona, **en orden alfabético y sin puestos**: su promedio (desde 5 chats calificados), qué le sale bien y en qué ayudarle (los temas
+  con notas bajas), y sus chats con **la frase que explica la nota** y «Ver en el chat».
+- **Comentario para esa persona** en cada chat: le llega un aviso, lo lee en el chat y puede contestar en una línea. Lo ven quien lo escribió, esa persona y quienes administran.
+- **La IA se puede equivocar:** «Esta nota no cuenta» la saca de los promedios (con quién la quitó), y la persona puede pedir que la revisen. La pantalla lo dice: «Sirve para ayudar, no para comparar».
+- **Cada quien ve lo suyo** solo si el dueño lo prende («Que cada persona vea su calidad», apagado). Un comentario siempre le llega.
+- La frase es un mensaje real del chat que la IA señala por su número (nunca la escribe), sin datos personales. `evidence_message_id`, `comment` (cifrado), `commented_by`, `reply` (cifrado), `excluded_by`.
+  Las notas viejas se completan por tandas (`igr:quality:people`, cada noche hasta terminar).
+
+## 8. Tres detalles del chat
+
+- **Buscar en este chat** (lupa en «Más» y Ctrl/⌘ F con el chat a la vista; la segunda vez abre la del navegador): mensajes, notas, nombres de archivos y lo que se entendió de audios y fotos, sin importar tildes ni mayúsculas. Salta al mensaje y resalta la
+  palabra, con «3 de 12» y las flechas. El hub lee ese chat (está cifrado) por tandas, hasta 5.000 mensajes; más atrás, lo dice.
+- **Deshacer un envío:** durante 5 segundos el mensaje dice «Enviando… Deshacer»; al deshacer, el texto y el archivo vuelven al editor. **Lo guarda el hub**, no el navegador: la pantalla lo suelta a los 5
+  segundos y, si se cerró la pestaña o se fue la señal, lo suelta el hub unos segundos después. Nunca se pierde ni sale dos veces. Los mensajes conservan su orden, la IA no contesta en ese rato y el tiempo de respuesta cuenta desde el clic. En «Preferencias»: no esperar, 5 o 10 segundos. No aplica a plantillas, cobros, cupones ni
+  llamadas. `Ctrl/⌘ Z` lo deshace con el editor vacío.
+- **Borrar una foto o un archivo del cliente** (cédula, tarjeta): «Borrar este archivo» pide el motivo, lo quita del disco y de donde la IA lo leyó, y deja en el chat «Laura borró una foto: documento de identidad» y en Actividad
+  quién y cuándo. No se recupera, y dice que en el celular del cliente y en WhatsApp sigue. Un comprobante de un pago por revisar no se borra hasta resolver el pago. Puede hacerlo quien ve
+  el chat; si no administra, a quienes administran les llega un aviso.
+
+## 9. Lo que no entra
+
+Buscar en todos los chats a la vez (están cifrados: necesita su propio diseño), tablas de posiciones, medir las pausas y mover solo la etapa del embudo según el resultado.
+
+## 10. Quién construye qué
+
+| Parte | Qué | Migraciones | Textos | Lo que toca de los demás |
+|---|---|---|---|---|
+| **A** | §2 completo | `2027_11_19_8801xx` | `inbox-bulk.json` | `ConversationListPane` (elegir), `QuickReplies`, `Composer` (línea «Al enviar») |
+| **B** | §3 y §4 | `2027_11_19_8802xx` | `inbox-team.json` | `InboxQuery::visible`, `UpdateConversation::status`, `Composer` (notas), `StatusMenu`, `MetricsTab` (un bloque) |
+| **C** | §5 y §6 | `2027_11_19_8803xx` | `inbox-now.json` | `InboxPage` (pestaña y menú de estado), `InboxPresence`, `InboxQuery::list` (filtro `assignee`) |
+| **D** | §7 y §8 | `2027_11_19_8804xx` | `inbox-quality.json` | `MetricsTab` (una pestaña), `ChatMessages`, `Bubble`, `sending.ts`, `SendInboxMessage` |
+
+Cada parte pone sus endpoints en un controlador propio y sus rutas en un bloque aparte de `routes/api/inbox.php`. «Cerrar con un resultado» dentro de una respuesta rápida (A con B) y «Pasar sus chats» con la barra de A
+(C con A) se terminan al unir las ramas.
