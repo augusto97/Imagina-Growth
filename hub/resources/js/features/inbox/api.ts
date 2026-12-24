@@ -2,18 +2,20 @@ import { hashKey, keepPreviousData, type QueryClient, type QueryKey, useInfinite
 import { wsPath } from '@/api/queries';
 import { api, isApiError } from '@/lib/api';
 import { isRealtimeConnected, usePollInterval } from '@/lib/realtime';
-import { useEffect, useState } from 'react';
-import { addHistoryPage, type ChatHistory, eventTouchesList, type ListPages, mergeListPages, withFirstPage } from './lib';
+import { useEffect } from 'react';
+import { beingSaved } from './held';
+import { eventTouchesList, type ListPages, mergeListPages, withFirstPage } from './lib';
 import type { StartChatBody } from './newChat';
 import { confirmSending, endSending, startSending } from './sending';
 import type { AutoReplyBody } from './autoReply';
 import type { ConfirmPaymentBody, ConfirmPaymentResult } from './chatPayment';
+import type { SavedNote } from './mentions/types';
 import type { AccessLink } from '@/features/agenda/types';
+import { noticeKeys } from '@/features/notices/api';
 import type {
     AiMode,
     AiMemory,
     ChatActions,
-    ChatHistoryPage,
     ChatQuestionSet,
     ContactPanelData,
     ConversationDetail,
@@ -81,8 +83,25 @@ export interface ListFilters {
     team?: string;
     /** «No leídos» (0.59.1): solo los chats con mensajes sin leer, con cualquier vista y filtro. */
     unread?: boolean;
-    /** Buscar pasó el estado de «Abiertas» a «Todas» (0.78.0): al borrar la búsqueda vuelve, y no cuenta como un filtro puesto. */
+    /** Buscar, o pedir cómo terminaron (0.88.0), pasó el estado de «Abiertas» a «Todas» (0.78.0): al quitarlo vuelve, y no cuenta como un filtro puesto. */
     widened?: boolean;
+    /** De una cifra de «Ahora» (0.88.0): los de una persona (`usr_…`; `assigneeName` es para mostrarlo) o los que no tiene nadie (`none`). */
+    assignee?: string;
+    assigneeName?: string;
+    /** El nombre del `team`, si se llegó por la cola de un equipo. */
+    teamName?: string;
+    /** Los que esperan a una persona hace más de tantos minutos. */
+    waited?: number;
+    /** Los que la IA atiende sola en este momento. */
+    ai_alone?: boolean;
+    /** «Cómo terminó» (0.88.0): la clave de un resultado, o `none` los que se cerraron sin decirlo (`outcomeName` es para mostrarlo). */
+    outcome?: string;
+    outcomeName?: string;
+    /** De una cifra de «Cómo terminaron los chats»: quién los cerró (`usr_…`, `ai` o `system`) y entre qué días, con los dos incluidos. */
+    closed_by?: string;
+    closedByName?: string;
+    closed_from?: string;
+    closed_to?: string;
 }
 
 export const inboxKeys = {
@@ -91,6 +110,7 @@ export const inboxKeys = {
     list: (ws: string, f: ListFilters) => ['ws', ws, 'inbox', 'list', f] as const,
     details: (ws: string) => ['ws', ws, 'inbox', 'conversation'] as const,
     detail: (ws: string, id: string) => ['ws', ws, 'inbox', 'conversation', id] as const,
+    panels: (ws: string) => ['ws', ws, 'inbox', 'panel'] as const,
     panel: (ws: string, id: string) => ['ws', ws, 'inbox', 'panel', id] as const,
     replies: (ws: string) => ['ws', ws, 'inbox', 'replies'] as const,
     templates: (ws: string, conversationId?: string) => ['ws', ws, 'inbox', 'templates', ...(conversationId ? [conversationId] : [])] as const,
@@ -109,6 +129,9 @@ export const inboxKeys = {
     questionSets: (ws: string) => ['ws', ws, 'inbox', 'question-sets'] as const,
     blocked: (ws: string) => ['ws', ws, 'inbox', 'blocked'] as const,
     libraryFiles: (ws: string) => ['ws', ws, 'inbox', 'library-files'] as const,
+    /** Mi estado (0.88.0, `myStatus.ts`) y la pestaña «Ahora» (`now/api.ts`). */
+    status: (ws: string) => ['ws', ws, 'inbox', 'status'] as const,
+    now: (ws: string) => ['ws', ws, 'inbox', 'now'] as const,
 };
 
 /** Lo que va en «Tomar el chat»: a quién se veía asignado; sin el chat en la caché, nada (el hub no lo compara). */
@@ -171,6 +194,13 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.team) p.set('team', f.team);
     if (f.unread) p.set('unread', '1');
     if (f.sort === 'waiting') p.set('sort', 'waiting');
+    if (f.assignee) p.set('assignee', f.assignee);
+    if (f.waited) p.set('waited', String(f.waited));
+    if (f.ai_alone) p.set('ai_alone', '1');
+    if (f.outcome) p.set('outcome', f.outcome);
+    if (f.closed_by) p.set('closed_by', f.closed_by);
+    if (f.closed_from) p.set('closed_from', f.closed_from);
+    if (f.closed_to) p.set('closed_to', f.closed_to);
     if (before) p.set('before', before);
     return `?${p.toString()}`;
 }
@@ -224,34 +254,6 @@ export function useConversation(ws: string, id: string | undefined) {
         enabled: id !== undefined,
         refetchInterval: every,
     });
-}
-
-/**
- * «Ver mensajes anteriores» (E2, 0.26.1): cada página llega con `GET …/history?before=` desde el `next_before` del chat (o
- * de la página anterior) y se junta con lo que el chat tenía a la vista (`addHistoryPage`). Vive mientras el chat está
- * abierto (el chat se monta de nuevo al cambiar de conversación).
- */
-export function useChatHistory(ws: string, chat: ConversationDetail) {
-    const [history, setHistory] = useState<ChatHistory | null>(null);
-    const cursor = history ? history.next : (chat.next_before ?? null);
-    const load = useMutation({
-        // `shown`: el chat tal como estaba al pedir la página (si llega un mensaje mientras tanto, no queda un hueco).
-        mutationFn: ({ before }: { before: string; shown: ConversationDetail }) =>
-            api.get<ChatHistoryPage>(`${wsPath(ws)}/inbox/conversations/${chat.id}/history?before=${encodeURIComponent(before)}`),
-        onSuccess: (page, { shown }) => setHistory((prev) => addHistoryPage(prev, shown, page)),
-    });
-    return {
-        history,
-        /** Hay más por cargar y se sabe desde dónde. */
-        canLoad: (history ? history.hasMore : chat.has_more) && cursor !== null,
-        loading: load.isPending,
-        error: load.error,
-        /** Desde dónde se carga la página siguiente. */
-        cursor,
-        loadOlder: () => {
-            if (cursor !== null && !load.isPending) load.mutate({ before: cursor, shown: chat });
-        },
-    };
 }
 
 /**
@@ -534,26 +536,6 @@ export function createEventBatcher(flush: (batch: InboxEventBatch) => void, wait
  * Acciones sobre una conversación. La que devuelve el chat lo deja en la caché tal cual (sin volver a pedirlo) y
  * refresca la lista; enviar un mensaje o una nota pide de nuevo solo ese chat.
  */
-/** Chats por petición de «Devolver varios a la IA» (el tope del hub). */
-const GIVE_BACK_MAX = 50;
-
-/** «Devolver a la IA» varios chats a la vez (0.77.0): cuántos volvieron y cuántos se quedaron como estaban. */
-export function useGiveBackMany(ws: string) {
-    const qc = useQueryClient();
-    return useMutation({
-        mutationFn: async (ids: string[]) => {
-            const total = { returned: 0, skipped: 0 };
-            for (let i = 0; i < ids.length; i += GIVE_BACK_MAX) {
-                const done = await api.post<{ returned: number; skipped: number }>(`${wsPath(ws)}/inbox/conversations/give-back`, { conversations: ids.slice(i, i + GIVE_BACK_MAX) });
-                total.returned += done.returned;
-                total.skipped += done.skipped;
-            }
-            return total;
-        },
-        onSettled: () => void qc.invalidateQueries({ queryKey: inboxKeys.all(ws) }),
-    });
-}
-
 export function useConversationActions(ws: string, id: string) {
     const qc = useQueryClient();
     const base = `${wsPath(ws)}/inbox/conversations/${id}`;
@@ -571,7 +553,11 @@ export function useConversationActions(ws: string, id: string) {
          */
         send: useMutation({
             scope: { id: `inbox-send:${id}` },
-            mutationFn: (body: SendBody) => api.post<SendResult>(`${base}/messages`, body),
+            mutationFn: (body: SendBody) => {
+                const post = () => api.post<SendResult>(`${base}/messages`, body);
+                // Lo que se escribió antes y todavía se puede deshacer llega primero al hub: así sale en su orden (0.88.0).
+                return beingSaved(id)?.then(post) ?? post();
+            },
             onMutate: (body: SendBody) => {
                 if (body.type === 'text' && body.text) startSending(id, { clientId: body.client_id, text: body.text, replyTo: body.reply_to ?? null });
             },
@@ -628,9 +614,9 @@ export function useConversationActions(ws: string, id: string) {
                 lists();
             },
         }),
-        /** Nota interna o, con `for_ai`, instrucción para la IA en este chat (0.16.0, hasta 500 caracteres). */
+        /** Nota interna o, con `for_ai`, instrucción para la IA en este chat (0.16.0, hasta 500 caracteres). `mentions` (0.88.0): a quién se eligió con «@». */
         note: useMutation({
-            mutationFn: (note: string | { body: string; for_ai?: boolean }) => api.post<{ id: string }>(`${base}/notes`, typeof note === 'string' ? { body: note } : note),
+            mutationFn: (note: string | { body: string; for_ai?: boolean; mentions?: string[] }) => api.post<SavedNote>(`${base}/notes`, typeof note === 'string' ? { body: note } : note),
             onSuccess: chat,
         }),
         /** «Quitar» una instrucción para la IA: deja de regir en este chat (la nota queda en la historia). */
@@ -659,6 +645,16 @@ export function useConversationActions(ws: string, id: string) {
             // Lo decide el hub: si el chat es de otra persona, sigue sin leer para ella (0.78.0).
             mutationFn: () => api.post<{ ok: boolean; read?: boolean }>(`${base}/read`),
             onSuccess: (r) => (r.read === false ? undefined : lists()),
+        }),
+        /** A quien nombraron en una nota (0.88.0) ya tiene el chat a la vista: deja de contar en «Te nombraron» y su aviso de la campana queda leído. */
+        named: useMutation({
+            mutationFn: () => api.post<{ ok: boolean }>(`${base}/mentions/seen`),
+            onSuccess: () => {
+                qc.setQueryData<ConversationDetail>(inboxKeys.detail(ws, id), (now) => (now?.mention ? { ...now, mention: { ...now.mention, seen: true } } : now));
+                lists();
+                void qc.invalidateQueries({ queryKey: noticeKeys.list(ws) });
+                void qc.invalidateQueries({ queryKey: noticeKeys.unread(ws) });
+            },
         }),
         /** «Marcar como no leído» (0.78.0). */
         unread: useMutation({
@@ -701,8 +697,8 @@ export function useQuickReplies(ws: string) {
     });
 }
 
-/** Lo que se guarda de una respuesta rápida; el archivo va aparte (`attach`). */
-export type QuickReplyInput = Pick<QuickReply, 'shortcut' | 'title' | 'body'> & { location: QuickReplyPlace | null };
+/** Lo que se guarda de una respuesta rápida; el archivo va aparte (`attach`). Sin `steps` (0.88.0), los que tenía siguen igual. */
+export type QuickReplyInput = Pick<QuickReply, 'shortcut' | 'title' | 'body' | 'steps'> & { location: QuickReplyPlace | null };
 
 export function useQuickReplyActions(ws: string) {
     const qc = useQueryClient();
@@ -722,6 +718,7 @@ export function useQuickReplyActions(ws: string) {
                         if (value !== null && value !== undefined) form.append(`location[${key}]`, String(value));
                     }
                 }
+                if (r.steps) form.append('steps', JSON.stringify(r.steps));
                 form.append('file', file);
                 return api.post<QuickReply>(base, form);
             },
@@ -842,15 +839,6 @@ export function useInboxAgents(ws: string, poll = true) {
         queryKey: inboxKeys.agents(ws),
         queryFn: ({ signal }) => api.get<{ data: InboxAgent[] }>(`${wsPath(ws)}/inbox/agents`, signal),
         refetchInterval: poll ? 60_000 : false,
-    });
-}
-
-export function usePresence(ws: string) {
-    return useMutation({
-        mutationFn: (available: boolean) =>
-            api.post<{ ok: boolean }>(`${wsPath(ws)}/inbox/presence`, {
-                available,
-            }),
     });
 }
 
