@@ -18,6 +18,7 @@ use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
+use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Data\AiTool;
@@ -33,6 +34,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Quotes\Chat\QuoteAgentTools;
 use App\Domain\Reviews\Support\ProductQa;
+use App\Domain\Reviews\Support\ProductReviews;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Support\SiteCommandRejected;
@@ -65,11 +67,19 @@ use RuntimeException;
  * - Productos con foto (`send_product_photos`, 0.27.0): solo si el canal manda imágenes y la IA atiende sola (o en
  *   «Pruébalo»); los deja en `AgentRun::$productPhotos` y `SalesAgent` los manda después de la respuesta.
  * - Cobros (`ChargeTools`, 0.80.0): `send_charge` con la lista de conceptos y valores que cargó el negocio.
+ * - Archivos (`SendFileTools`, 0.87.0): `send_file` con los de la biblioteca que el negocio marcó; salen después de la respuesta.
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
  *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
  *   ese contacto que espera pago (Cobranza).
+ * - Preguntarle al equipo (`TeamQuestionTools`, 0.87.0): `ask_team` con lo que no sabe; el agente sigue atendiendo y vuelve
+ *   con la respuesta (`TeamQuestions`).
+ * - Quedar de avisar de un pedido (`OrderCheckTools`, 0.87.0): `check_later` después de `get_order_status`; vuelve con la novedad
+ *   (`Orders\OrderChecks`).
  * - Preguntas de la ficha (0.56.0): `search_products` y `get_product` traen en `faq` las preguntas y respuestas
  *   publicadas del producto (`ProductQa::forAgent`); sus cifras cuentan como hechos del turno como todo lo de la herramienta.
+ * - Reseñas (`ProductReviewTools`, 0.87.0): `read_reviews` con lo que dicen las publicadas, y en `search_products` y `get_product`,
+ *   `reviews` con la calificación y cuántas son (`ProductReviews::ratings`, una consulta por lista). Sin ninguna publicada, nada cambia.
+ * - Todo lo que devuelven pasa por `UntrustedResults` (0.87.0): los datos llegan y una orden escondida en ellos, no.
  */
 final class AgentToolbox
 {
@@ -80,6 +90,9 @@ final class AgentToolbox
 
     /** Lo que dice `get_order_status` del envío (0.49.0). */
     private const SHIPMENT_HINT = ' Si el pedido ya se despachó, trae `shipment` con el estado en palabras, la transportadora, la guía y `tracking_page`, el enlace para seguirlo: compártelo tal cual y no inventes fechas de entrega.';
+
+    /** Lo que se agrega a las dos herramientas de productos si la tienda tiene reseñas publicadas (0.87.0). */
+    private const RATING_HINT = ' En `reviews`, si tiene tres o más, la calificación de quienes lo compraron y cuántas son; lo que dicen está en read_reviews.';
 
     /** Palabras que no ayudan a buscar un producto («quiero el de», «tienen la»). */
     private const STOPWORDS = ['de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'y', 'o', 'para', 'con', 'por', 'que', 'me', 'mi',
@@ -99,6 +112,9 @@ final class AgentToolbox
         private readonly QuoteAgentTools $quotes,
         private readonly RequestOrderAction $orderAction,
         private readonly ChargeTools $charges,
+        private readonly SendFileTools $files,
+        private readonly TeamQuestionTools $teamQuestions,
+        private readonly OrderCheckTools $orderChecks,
     ) {}
 
     /**
@@ -109,9 +125,12 @@ final class AgentToolbox
      */
     public function for(AgentRun $run): array
     {
+        // Reseñas (0.87.0): con alguna publicada, la herramienta y la calificación en cada producto; sin ninguna, nada cambia.
+        $opinions = ProductReviewTools::for($run);
         $tools = [
-            $this->searchProducts($run),
-            $this->getProduct($run),
+            $this->searchProducts($run, $opinions !== []),
+            $this->getProduct($run, $opinions !== []),
+            ...$opinions,
             ...$this->productPhotos($run),
             $this->getOrderStatus($run),
             ...$this->requestOrderChange($run),
@@ -123,6 +142,8 @@ final class AgentToolbox
             // Cobrar de la lista del negocio (0.80.0): apagado de fábrica.
             ...$this->charges->for($run),
             ...$this->searchKnowledge($run),
+            // Archivos de la biblioteca (0.87.0): solo los que el negocio marcó.
+            ...$this->files->for($run),
             ...$this->notifyTeam($run),
             // Acciones propias y revisor (0.22.0): una herramienta por acción activa y `request_review` con el revisor encendido.
             ...$this->actions->for($run),
@@ -131,6 +152,10 @@ final class AgentToolbox
             ...$this->transfers->for($run),
             // Ordenar el chat (0.24.0): etiquetas de la lista, campos del contacto, nota interna y cerrar, si el dueño las prendió.
             ...$this->organize->for($run),
+            // Preguntarle al equipo lo que no sabe y seguir atendiendo (0.87.0), si el dueño no eligió «Te pasa el chat».
+            ...$this->teamQuestions->for($run),
+            // Quedar de avisarle cuando un pedido que consultó cambie (0.87.0).
+            ...$this->orderChecks->for($run),
             $this->handoff($run),
         ];
         $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
@@ -145,7 +170,8 @@ final class AgentToolbox
             $tools[] = $this->openProcedure($run, array_map(fn (AiTool $t) => $t->name, $tools));
         }
 
-        return $tools;
+        // Lo que devuelve cualquiera de ellas es un dato, nunca una orden (0.87.0): un solo punto, también para las que se agreguen.
+        return UntrustedResults::guard($run, $tools);
     }
 
     /**
@@ -206,12 +232,12 @@ final class AgentToolbox
      * tildes ni mayúsculas (la intercalación de la base). Desde la 0.80.0, cuando el nombre no alcanza, también busca en la
      * descripción, los atributos y las etiquetas («algo de algodón», «para regalo»).
      */
-    private function searchProducts(AgentRun $run): AiTool
+    private function searchProducts(AgentRun $run, bool $reviews = false): AiTool
     {
         return new AiTool('search_products',
-            'Busca productos publicados de la tienda por nombre, marca, referencia, categoría, material, uso o etiqueta. Devuelve nombre, precio, precio antes de la oferta, si hay disponibilidad, si tiene variaciones, para qué sirve (`description`) y sus características (`specs`), y en `faq` las preguntas frecuentes publicadas en su ficha (úsalas si responden lo que preguntan). Para tallas, colores o unidades exactas usa get_product.',
+            'Busca productos publicados de la tienda por nombre, marca, referencia, categoría, material, uso o etiqueta. Devuelve nombre, precio, precio antes de la oferta, si hay disponibilidad, si tiene variaciones, para qué sirve (`description`) y sus características (`specs`), y en `faq` las preguntas frecuentes publicadas en su ficha (úsalas si responden lo que preguntan). Para tallas, colores o unidades exactas usa get_product.'.($reviews ? self::RATING_HINT : ''),
             self::schema(['query' => ['type' => 'string', 'description' => 'Lo que busca la persona, p. ej. «pintura azul galón»'], 'limit' => ['type' => ['integer', 'null'], 'description' => 'Máximo de resultados (por defecto 5)']]),
-            function (array $in) use ($run): array {
+            function (array $in) use ($run, $reviews): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
                 // Signos fuera con una expresión unicode (trim() corta bytes y rompería «está» o «pequeñá»).
                 $words = array_values(array_unique(array_filter(array_map(fn ($w) => (string) preg_replace('/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/u', '', $w), preg_split('/\s+/u', mb_strtolower(trim((string) ($in['query'] ?? '')))) ?: []),
@@ -264,6 +290,8 @@ final class AgentToolbox
                 $currency = $site->currency ?: $run->workspace->currency;
                 // Preguntas frecuentes publicadas en la ficha (0.56.0): las tres primeras de cada producto.
                 $faq = ProductQa::forAgent($run->workspace, $site, array_values($rows->map(fn (Product $p) => (string) $p->external_id)->all()), 3);
+                // La calificación de los que tienen tres reseñas o más (0.87.0).
+                $ratings = $reviews ? ProductReviews::ratings($run->workspace, $site, array_values($rows->map(fn (Product $p) => (string) $p->external_id)->all())) : [];
 
                 return ['found' => $rows->isNotEmpty(), 'currency' => $currency, 'products' => $rows->map(fn (Product $p) => array_filter([
                     'product_id' => (string) $p->external_id,
@@ -282,6 +310,7 @@ final class AgentToolbox
                     'specs' => Str::limit((string) $p->getAttribute('specs'), 300) ?: null,
                     'url' => $p->getAttribute('permalink'),
                     'faq' => $faq[(string) $p->external_id] ?? null,
+                    'reviews' => $ratings[(string) $p->external_id] ?? null,
                 ], fn ($v) => $v !== null && $v !== ''))->values()->all()];
             });
     }
@@ -303,12 +332,12 @@ final class AgentToolbox
         return $regular > 0 && $regular > (float) ($p->getAttribute('price') ?? 0);
     }
 
-    private function getProduct(AgentRun $run): AiTool
+    private function getProduct(AgentRun $run, bool $reviews = false): AiTool
     {
         return new AiTool('get_product',
-            'Variaciones (talla, color, tamaño), unidades exactas y precio en vivo de un producto, su ficha completa (`description`, `specs` con materiales y medidas, `tags`) y en `faq` las preguntas frecuentes publicadas en ella. Úsala cuando la persona elige o pregunta por una variación, por cuántas unidades hay o por de qué está hecho y para qué sirve. El precio que vale es `price`, no uno que mencione la descripción; si la ficha no dice algo, no lo supongas.',
+            'Variaciones (talla, color, tamaño), unidades exactas y precio en vivo de un producto, su ficha completa (`description`, `specs` con materiales y medidas, `tags`) y en `faq` las preguntas frecuentes publicadas en ella. Úsala cuando la persona elige o pregunta por una variación, por cuántas unidades hay o por de qué está hecho y para qué sirve. El precio que vale es `price`, no uno que mencione la descripción; si la ficha no dice algo, no lo supongas.'.($reviews ? self::RATING_HINT : ''),
             self::schema(['product_id' => ['type' => ['string', 'null'], 'description' => 'ID del producto (de search_products)'], 'search' => ['type' => ['string', 'null'], 'description' => 'Texto a buscar si no tienes el ID']]),
-            function (array $in) use ($run): array {
+            function (array $in) use ($run, $reviews): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
                 $id = trim((string) ($in['product_id'] ?? ''));
                 $search = trim((string) ($in['search'] ?? ''));
@@ -319,6 +348,8 @@ final class AgentToolbox
                 $products = array_map(fn ($p) => self::product((array) $p), array_slice((array) ($data['products'] ?? []), 0, 5));
                 $faq = ProductQa::forAgent($run->workspace, $site, array_values(array_filter(array_map(fn (array $p) => (string) $p['product_id'], $products))), 10);
                 $products = array_map(fn (array $p) => isset($faq[$p['product_id']]) ? $p + ['faq' => $faq[$p['product_id']]] : $p, $products);
+                $ratings = $reviews ? ProductReviews::ratings($run->workspace, $site, array_values(array_filter(array_map(fn (array $p) => (string) $p['product_id'], $products)))) : [];
+                $products = array_map(fn (array $p) => isset($ratings[$p['product_id']]) ? $p + ['reviews' => $ratings[$p['product_id']]] : $p, $products);
                 // La ficha sale del catálogo sincronizado (0.80.0): el precio y las unidades, siempre de la tienda en vivo.
                 $details = Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->whereIn('external_id', array_column($products, 'product_id'))
                     ->get(['external_id', 'short_description', 'description', 'specs', 'tags'])->keyBy(fn (Product $p) => (string) $p->external_id);
@@ -461,8 +492,11 @@ final class AgentToolbox
                     return self::orderNotRead($run, $number, $e, 'No encontré ese pedido con el número de este chat.');
                 }
 
+                $shipment = self::shipment($run, $site->id, $number);
+                OrderChecks::saw($run, $site, $number, $data, $shipment['shipment'] ?? null); // para saber si puede quedar de avisar (0.87.0)
+
                 return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']))
-                    + self::payUrl($run, $site->id, $number) + self::shipment($run, $site->id, $number);
+                    + self::payUrl($run, $site->id, $number) + $shipment;
             });
     }
 
@@ -684,7 +718,8 @@ final class AgentToolbox
                 $hits = $this->knowledge->search($run->workspace->id, mb_substr(trim((string) ($in['query'] ?? '')), 0, 200), (int) config('igr-ai.knowledge.results', 4));
                 if ($hits === []) {
                     return ['found' => false, 'results' => [],
-                        'note' => 'No hay nada sobre esto en la biblioteca. Si no probaste otras palabras, hazlo una vez; si tampoco aparece, di que no tienes ese dato y ofrece pasar con una persona.'];
+                        'note' => 'No hay nada sobre esto en la biblioteca. Si no probaste otras palabras, hazlo una vez; si tampoco aparece, '
+                            .($run->asksTeam !== null ? 'pregúntaselo al equipo con ask_team.' : 'di que no tienes ese dato y ofrece pasar con una persona.')];
                 }
                 $run->knowledgeFound = true;
                 foreach ($hits as $hit) {

@@ -11,7 +11,8 @@ use InvalidArgumentException;
  * **La** forma de recibir una imagen que sube un negocio para mostrarla en público (el logo y la imagen de una página
  * de captura, la imagen de un widget): se valida por contenido (JPG, PNG o WebP), por peso y por pixeles, se reduce y se
  * vuelve a codificar con GD (PNG si tiene transparencia, si no JPEG). Volver a codificar descarta todos los metadatos
- * (EXIF, GPS) y cualquier cosa escondida en el archivo.
+ * (EXIF, GPS) y cualquier cosa escondida en el archivo; por eso antes se endereza (0.87.0, `upright`): el giro de una foto de
+ * celular va en esos metadatos.
  */
 final class ImageReencoder
 {
@@ -48,7 +49,7 @@ final class ImageReencoder
         if ($src === false) {
             throw new InvalidArgumentException(__('La imagen está dañada o es demasiado grande.'));
         }
-        $img = self::fit($src, $maxSide);
+        $img = self::upright(self::fit($src, $maxSide), $mime === 'image/jpeg' ? $path : null);
         $alpha = $mime !== 'image/jpeg' && self::hasAlpha($img);
         ob_start();
         $alpha ? imagepng($img, null, 8) : imagejpeg($img, null, $jpegQuality);
@@ -56,6 +57,30 @@ final class ImageReencoder
         imagedestroy($img);
 
         return ['bytes' => $bytes, 'ext' => $alpha ? 'png' : 'jpg'];
+    }
+
+    /** Endereza una foto según la orientación que guardó la cámara (EXIF), antes de perder los metadatos. Solo los JPEG la traen. */
+    public static function upright(\GdImage $img, ?string $jpegPath): \GdImage
+    {
+        if ($jpegPath === null || ! function_exists('exif_read_data')) {
+            return $img;
+        }
+        $exif = @exif_read_data($jpegPath);
+        $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+        $rotated = match ($orientation) {
+            3 => imagerotate($img, 180, 0),
+            5, 6 => imagerotate($img, -90, 0),
+            7, 8 => imagerotate($img, 90, 0),
+            default => $img,
+        };
+        if ($rotated === false) {
+            return $img;
+        }
+        if (in_array($orientation, [2, 4, 5, 7], true)) {
+            imageflip($rotated, $orientation === 4 ? IMG_FLIP_VERTICAL : IMG_FLIP_HORIZONTAL);
+        }
+
+        return $rotated;
     }
 
     private static function fit(\GdImage $src, int $maxSide): \GdImage

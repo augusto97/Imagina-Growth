@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { postMultipart } from '@/features/contacts/api';
@@ -46,14 +46,18 @@ export function useSaveProfile(ws: string) {
 function sourceForm(input: SourceInput): FormData {
     const form = new FormData();
     form.append('kind', input.kind);
-    for (const key of ['title', 'question', 'body', 'url'] as const) {
+    for (const key of ['title', 'question', 'body', 'url', 'send_when', 'send_name'] as const) {
         const value = input[key];
         if (value !== undefined) form.append(key, value);
     }
+    if (input.sendable !== undefined) form.append('sendable', input.sendable ? '1' : '0');
     if (input.file) form.append('file', input.file);
     for (const ref of input.replaces ?? []) form.append('replaces[]', ref);
     return form;
 }
+
+/** Los archivos que ofrece «@» en la bandeja (0.87.0) salen de aquí: al cambiar la biblioteca se vuelven a pedir. */
+const libraryChanged = (qc: QueryClient, ws: string) => void qc.invalidateQueries({ queryKey: ['ws', ws, 'inbox', 'library-files'] });
 
 /** Crea (sin `id`) o cambia una fuente; va en multipart por el archivo. */
 export function useSaveSource(ws: string) {
@@ -62,7 +66,10 @@ export function useSaveSource(ws: string) {
         mutationFn: ({ id, input }: { id?: string; input: SourceInput }) =>
             postMultipart<{ source: KnowledgeSource }>(`${wsPath(ws)}/agent/knowledge/sources${id ? `/${id}` : ''}`, sourceForm(input)),
         // Si reemplazó algo (0.14.0), también cambian las reglas y lo que propone ordenar.
-        onSuccess: (_d, { input }) => void qc.invalidateQueries({ queryKey: (input.replaces ?? []).length > 0 ? agentKeys.all(ws) : knowledgeKeys.all(ws) }),
+        onSuccess: (_d, { input }) => {
+            void qc.invalidateQueries({ queryKey: (input.replaces ?? []).length > 0 ? agentKeys.all(ws) : knowledgeKeys.all(ws) });
+            libraryChanged(qc, ws);
+        },
     });
 }
 
@@ -78,7 +85,10 @@ export function useDeleteSource(ws: string) {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (id: string) => api.delete(`${wsPath(ws)}/agent/knowledge/sources/${id}`),
-        onSuccess: () => void qc.invalidateQueries({ queryKey: knowledgeKeys.all(ws) }),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: knowledgeKeys.all(ws) });
+            libraryChanged(qc, ws);
+        },
     });
 }
 
