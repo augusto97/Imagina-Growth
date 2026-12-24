@@ -21,7 +21,7 @@ export interface BriefPoint {
     dismissible: boolean;
     /** Esta persona ya lo vio hoy. */
     seen: boolean;
-    /** Quién lo dejó para aprobación. */
+    /** Quién se lo dejó a quien administra. */
     requested_by: string | null;
 }
 

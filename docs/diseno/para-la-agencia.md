@@ -39,6 +39,26 @@
 - No se ve a ninguna persona de la lista: solo cuántas son.
 - Se puede exigir siempre: «En este cliente toda campaña necesita aprobación».
 
+### 3.1 Cómo quedó y por qué
+
+- **Quién puede responder.** Sin la regla de «siempre», solo la persona a la que se le pidió: si se eligió a Laura, el sí es de Laura. Con la regla, además los dueños del negocio y quien se elija. **El dueño que entra por la agencia no aprueba por el cliente:** si pudiera, la prueba no probaría nada. Si no
+  queda nadie que pueda darla, se le puede pedir a cualquiera, para que el negocio no se quede sin poder enviar.
+- **Aprobar de verdad.** Abrir el enlace no cambia nada; hay que tocar «Aprobar», y vale solo para lo que esa persona tenía en la pantalla (su huella viaja con el botón). A los programas que visitan los enlaces (la vista previa de WhatsApp, el antivirus del correo) se les da una portada sin el contenido.
+- **Qué se aprueba.** El mensaje ya armado, el asunto, las versiones, por dónde sale, a quién, cuándo —con hasta cuándo, los límites por día y el ritmo por tandas (0.93.0)—, el cupón y el mensaje para quien se quede sin cupón. No cuentan el nombre interno, cuántas personas son hoy ni con cuántos chats esperando
+  se detiene: eso solo la hace salir más despacio.
+- **Un grupo que creció.** Vuelve a preguntar si al salir hay más de una cuarta parte y más de 50 personas por encima de las que se aprobaron, o si cuesta esa parte más. Con menos no vale la pena detenerla; con menos personas, tampoco. Se dice con las dos cifras: «Laura aprobó unas 1.200 personas y ahora son
+  unas 2.600».
+- **La hora.** Se puede responder hasta dos minutos antes. Un solo recordatorio, el día antes y de 8:00 a 20:00 del negocio, y solo si se pidió con más de dos horas de anticipación a esa hora; si no alcanza a haberlo, se dice al pedirla. Sin fecha, el enlace dura 30 días. Las que vencen casi juntas van en el
+  mismo recordatorio.
+- **Por WhatsApp no sale nada del negocio.** El mensaje listo lo manda quien la pide, desde su propio WhatsApp: es quien conoce al cliente, no gasta un mensaje pagado ni necesita que Meta apruebe una plantilla. Por correo sí escribe la plataforma, y si el cliente contesta ese correo le llega a quien la pidió.
+- **Meta y el cliente a la vez.** Una campaña de WhatsApp espera las dos cosas y sale cuando están. Si Meta contesta después de la fecha que se aprobó, no sale en otra: se pide de nuevo.
+- **Varias en un enlace** (hasta 20): cada una se revisa igual que si fuera sola; las que no se pueden pedir quedan por fuera, con su motivo. Aprobar dos y pedir un cambio en otra es normal: cada una sigue su camino.
+- **Si la app frena una ya aprobada** (se apagó el canal, se acabó el cupo), lo sabe quien la pidió, no quien aprobó: ya hizo lo suyo. Se arregla y se programa sin volver a pedirla, mientras no cambie.
+- **Quien aprobó no puede echarse atrás desde el enlace:** la campaña pudo haber empezado. Se lo dice a quien se la pidió, que la puede pausar o cancelar.
+- **Lo que ya estaba listo antes de prender la regla** sale como estaba. Prenderla no detiene nada, y lo dice.
+- **La regla vive en Privacidad y consentimiento → Reglas de envío,** con las demás reglas de lo que puede salir, y no en los ajustes de la agencia: es del negocio, la ve su dueño y sirve también a quien no tiene agencia.
+- **«Dejarla para aprobación», de «Para hoy» (0.89.0), pasó a llamarse «Dejársela a quien administra».** Era pasarle un arreglo a un compañero. Con dos cosas distintas llamadas igual, nadie sabría qué le pidieron.
+
 ## 4. Cuánto costó cada cita, y cada persona que llegó
 
 - En **Anuncios y conversiones → Del anuncio a la venta**, por campaña y por anuncio: lo que se gastó, cuántos escribieron o dejaron sus datos, cuántas **citas** salieron de ahí, cuántas personas **llegaron**, lo que vendieron, y **cuánto costó cada una**.
@@ -71,11 +91,12 @@
 | `agency_template_versions` | Cada versión de una plantilla de la agencia, con lo que cambió en palabras |
 | `agency_installs` (`agi_`) | Qué versión tiene cada cliente, de qué pieza es y la huella de como quedó, para saber si la cambiaron |
 | `agency_rollouts` (`aro_`) | Una mejora que se llevó: a quién, qué pasó en cada uno y lo de antes, para deshacer |
-| `approval_requests` (`apq_`) | A quién se le pidió, qué campañas, la huella de lo que vio, la respuesta y su comentario |
+| `approval_requests` (`apq_`) | A quién se le pidió, por dónde, hasta cuándo sirve su enlace y qué pasa al aprobar |
+| `approval_items` (`aqi_`) | Cada campaña de ese pedido: la copia de lo que esa persona vio y su huella, su respuesta, su comentario y qué pasó después. Va aparte porque en un mismo enlace una se aprueba, otra vuelve con un cambio y otra vence |
 | `agency_client_prices` | Lo que la agencia le cobra a cada cliente |
 
 - Las copias que ya existen no se enlazan solas: la primera vez, la app compara y dice cuáles son iguales a la plantilla.
-- El nombre y el contacto de quien aprueba van cifrados y se borran con la campaña.
+- El nombre y el contacto de quien aprueba van cifrados y se borran con la campaña. El contacto, además, a los 90 días de vencer el enlace; la prueba dura lo que los mensajes (`cumplimiento.md` §10.18).
 - La atribución de una cita no guarda nada nuevo: se calcula con lo que ya hay, en la caché de los tableros.
 
 ## 8. Quién construye qué
