@@ -32,6 +32,9 @@ final class FakeSheets implements SheetsApi
     /** @var array<string, array{name: string, tabs: array<int, array{name: string, rows: list<list<string>>}>}> */
     private array $files = [];
 
+    /** @var array<string, array<int, true>> por archivo, las pestañas que la persona ocultó */
+    private array $hidden = [];
+
     /** @var array{reason: string, times: int}|null */
     private ?array $failure = null;
 
@@ -150,6 +153,11 @@ final class FakeSheets implements SheetsApi
     public function renameTab(string $fileId, string $from, string $to): void
     {
         $this->files[$fileId]['tabs'][$this->tabId($fileId, $from)]['name'] = $to;
+    }
+
+    public function hideTab(string $fileId, string $name): void
+    {
+        $this->hidden[$fileId][$this->tabId($fileId, $name)] = true;
     }
 
     public function renameFile(string $fileId, string $to): void
@@ -309,12 +317,12 @@ final class FakeSheets implements SheetsApi
 
     private function present(string $id): SheetFile
     {
-        $tabs = [];
+        $tabs = [[], []];
         foreach ($this->files[$id]['tabs'] as $tabId => $tab) {
-            $tabs[] = new SheetTab($tabId, $tab['name'], max(1000, count($tab['rows'])), max(26, ...array_map('count', $tab['rows']), ...[0]));
+            $tabs[(int) isset($this->hidden[$id][$tabId])][] = new SheetTab($tabId, $tab['name'], max(1000, count($tab['rows'])), max(26, ...array_map('count', $tab['rows']), ...[0]));
         }
 
-        return new SheetFile($id, $this->files[$id]['name'], 'https://docs.google.com/spreadsheets/d/'.$id.'/edit', $tabs);
+        return new SheetFile($id, $this->files[$id]['name'], 'https://docs.google.com/spreadsheets/d/'.$id.'/edit', ...$tabs);
     }
 
     /** Como se ve en la hoja. */

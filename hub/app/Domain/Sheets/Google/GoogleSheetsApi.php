@@ -74,7 +74,7 @@ final class GoogleSheetsApi implements SheetsApi
             $file = self::file($this->send($workspaceId, 'write', 'POST', '', $body, ['fields' => self::FILE_FIELDS]));
         } catch (SheetsError $e) {
             if ($e->reason !== 'rejected') {
-                throw $e;
+                throw new SheetsError($e->reason, $e->retryAfter, true);
             }
         }
         if ($file === null) {
@@ -102,7 +102,8 @@ final class GoogleSheetsApi implements SheetsApi
 
     public function addTab(string $workspaceId, string $fileId, string $name, array $columns): SheetTab
     {
-        $taken = array_map(fn (SheetTab $t): string => mb_strtolower($t->name), $this->open($workspaceId, $fileId)->tabs);
+        $file = $this->open($workspaceId, $fileId);
+        $taken = array_map(fn (SheetTab $t): string => mb_strtolower($t->name), [...$file->tabs, ...$file->hidden]);
         $title = $base = self::title($name);
         for ($n = 2; in_array(mb_strtolower($title), $taken, true); $n++) {
             $title = self::title($base, self::TITLE_MAX - 4).' '.$n;
@@ -342,17 +343,18 @@ final class GoogleSheetsApi implements SheetsApi
     /** @param array<string, mixed> $answer */
     private static function file(array $answer): SheetFile
     {
-        $tabs = [];
+        [$tabs, $hidden] = [[], []];
         foreach ((array) ($answer['sheets'] ?? []) as $sheet) {
             $p = (array) ($sheet['properties'] ?? []);
             // Un gráfico en su propia pestaña o una conexión de datos no tienen celdas.
-            if (($p['sheetType'] ?? 'GRID') === 'GRID' && ($p['hidden'] ?? false) !== true) {
-                $tabs[] = new SheetTab((int) ($p['sheetId'] ?? 0), (string) ($p['title'] ?? ''), (int) ($p['gridProperties']['rowCount'] ?? 0), (int) ($p['gridProperties']['columnCount'] ?? 0));
+            if (($p['sheetType'] ?? 'GRID') === 'GRID') {
+                $tab = new SheetTab((int) ($p['sheetId'] ?? 0), (string) ($p['title'] ?? ''), (int) ($p['gridProperties']['rowCount'] ?? 0), (int) ($p['gridProperties']['columnCount'] ?? 0));
+                ($p['hidden'] ?? false) === true ? $hidden[] = $tab : $tabs[] = $tab;
             }
         }
         $id = (string) ($answer['spreadsheetId'] ?? '');
 
-        return new SheetFile($id, (string) ($answer['properties']['title'] ?? ''), (string) ($answer['spreadsheetUrl'] ?? 'https://docs.google.com/spreadsheets/d/'.$id.'/edit'), $tabs);
+        return new SheetFile($id, (string) ($answer['properties']['title'] ?? ''), (string) ($answer['spreadsheetUrl'] ?? 'https://docs.google.com/spreadsheets/d/'.$id.'/edit'), $tabs, $hidden);
     }
 
     /** El id va en la dirección: uno con otra forma no se llama. */

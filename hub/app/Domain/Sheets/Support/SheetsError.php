@@ -28,10 +28,15 @@ final class SheetsError extends RuntimeException
     /** Los que no se arreglan esperando: hace falta que alguien haga algo. */
     public const NEEDS_SOMEONE = ['auth', 'gone', 'tab', 'forbidden', 'setup'];
 
-    /** @param int|null $retryAfter segundos que hay que esperar (`busy`) */
-    public function __construct(public readonly string $reason, public readonly ?int $retryAfter = null)
+    /**
+     * @param  int|null  $retryAfter  segundos que hay que esperar (`busy`)
+     * @param  bool  $creating  se estaba creando una hoja nueva: no hay ninguna que elegir ni a la que dar permiso
+     */
+    public function __construct(public readonly string $reason, public readonly ?int $retryAfter = null, bool $creating = false)
     {
-        parent::__construct(self::text($reason));
+        parent::__construct($creating && $reason === 'forbidden'
+            ? __('Google no nos dejó crear la hoja con la cuenta conectada. Puede que no tenga espacio, o que tu empresa no lo permita: revísalo en Google y vuelve a intentarlo.')
+            : self::text($reason));
     }
 
     public function needsSomeone(): bool

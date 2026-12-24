@@ -82,6 +82,12 @@ it('si Google no tiene el español de ese país, la crea sin él', function () {
     expect($this->api->create($this->ws->id, 'Mis clientes', 'Clientes', [new SheetColumn('Nombre')])->name)->toBe('Mis clientes')->and($this->sent)->toHaveCount(2);
 });
 
+it('si Google no deja crear la hoja no habla de una que no existe', function () {
+    $this->answers = ['POST ' => fn () => ($this->google)(403, 'PERMISSION_DENIED')];
+    $error = ($this->fails)(fn () => $this->api->create($this->ws->id, 'Mis clientes', 'Clientes', [new SheetColumn('Nombre')]));
+    expect($error->reason)->toBe('forbidden')->and($error->forPerson())->toContain('crear la hoja')->not->toContain('esa hoja');
+});
+
 it('una hoja que ya quedó creada no se pierde porque falle el formato', function () {
     $this->answers = ['POST ' => fn () => ($this->book)()];
     expect($this->api->create($this->ws->id, 'Mis clientes', 'Clientes', [new SheetColumn('Fecha', 'date')])->id)->toBe(SHEET);
@@ -92,11 +98,14 @@ it('abre una: dice cómo se llama ahora y sus pestañas con celdas que se ven', 
     $file = $this->api->open($this->ws->id, SHEET);
     expect(array_map(fn ($t) => [$t->id, $t->name, $t->rows, $t->columns], $file->tabs))->toBe([[0, 'Lista', 40, 6], [99, 'Precios', 12, 4]])
         ->and($file->tab(99)?->name)->toBe('Precios')->and($file->tab(77))->toBeNull()
+        // La que está oculta no se ofrece para elegir, pero sigue ahí: lo que ya se guardaba en ella no se da por perdido.
+        ->and($file->tab(88)?->name)->toBe('Vieja')
         ->and($this->sent[0]->url)->toContain('fields=');
 });
 
 it('agrega una pestaña con otro nombre si ya hay una igual, en una sola llamada', function () {
-    $this->answers = ['GET /'.SHEET => fn () => ($this->book)([[0, 'interesados', 40, 6], [9, 'Interesados 2', 40, 6]]), 'POST /'.SHEET.':batchUpdate' => fn () => Http::response(['spreadsheetId' => SHEET])];
+    // También cuenta la que está oculta: para Google el nombre ya está usado.
+    $this->answers = ['GET /'.SHEET => fn () => ($this->book)([[0, 'interesados', 40, 6], [9, 'Interesados 2', 40, 6, 'GRID', true]]), 'POST /'.SHEET.':batchUpdate' => fn () => Http::response(['spreadsheetId' => SHEET])];
     $tab = $this->api->addTab($this->ws->id, SHEET, 'Interesados', [new SheetColumn('Código'), new SheetColumn('Valor', 'money', 2)]);
     $requests = $this->sent[1]->body['requests'];
     expect($tab->name)->toBe('Interesados 3')->and($requests)->toHaveCount(3)

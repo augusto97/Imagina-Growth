@@ -33,7 +33,7 @@ interface SheetsApi
     public function create(string $workspaceId, string $name, string $tab, array $columns): SheetFile;
 
     /**
-     * Cómo se llama ahora y qué pestañas tiene (las que tienen celdas y no están ocultas).
+     * Cómo se llama ahora y qué pestañas tiene: las que tienen celdas, con las ocultas aparte (`SheetFile::$hidden`).
      *
      * @throws SheetsError
      */
