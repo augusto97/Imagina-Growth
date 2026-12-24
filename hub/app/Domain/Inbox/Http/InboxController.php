@@ -268,6 +268,8 @@ final class InboxController
             // Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los últimos enlaces de la persona.
             $contact = Contact::query()->find($c->contact_id);
             $data['charges'] = $contact !== null ? PaymentLinks::panel($contact) : null;
+            // Todas sus cotizaciones (0.92.0): la franja de arriba lleva solo las que piden algo.
+            $data['sales_quotes'] = app(QuoteStrip::class)->all($contact?->id);
             // «Sumar compra en el local» (0.56.0): con el programa activo y la opción encendida; null si no.
             $data['in_store'] = $contact !== null ? InStore::panel(LoyaltyProgram::query()->first(), $contact, $this->current->get()) : null;
         }

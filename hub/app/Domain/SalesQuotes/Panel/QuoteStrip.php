@@ -54,12 +54,16 @@ final class QuoteStrip
     }
 
     /**
-     * Las últimas de esa persona, con cualquier estado: para su perfil.
+     * Las últimas de esa persona, con cualquier estado: para su perfil. Vacío si quien mira no usa el embudo.
      *
      * @return list<array<string, mixed>>
      */
-    public function all(string $contactId): array
+    public function all(?string $contactId): array
     {
+        if ($contactId === null || ! Gate::allows('ws.useLeads')) {
+            return [];
+        }
+
         return $this->show->rows(array_values(QuoteAccess::visible()->where('contact_id', $contactId)->orderByDesc('id')->limit(30)->get()->all()));
     }
 }

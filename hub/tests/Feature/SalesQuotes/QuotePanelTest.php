@@ -134,6 +134,8 @@ it('la plantilla sirve para otra persona, se corrige y se borra; una enviada no 
 
     // Quien solo atiende sus chats la usa, pero no le cambia ni le borra al equipo la que hizo otra persona.
     $agent = sqpAgent($this);
+    expect(sqpCall($this, 'GET', 'templates', as: $agent)->assertOk()->json('data'))->toHaveCount(1);
+    sqpCall($this, 'GET', 'templates')->assertJsonPath('data.0.title', 'Casa por fuera')->assertJsonPath('data.0.can.edit', true);
     sqpCall($this, 'GET', $template['id'], as: $agent)->assertOk()->assertJsonPath('quote.can.edit', false);
     sqpCall($this, 'DELETE', $template['id'], as: $agent)->assertForbidden();
     sqpCall($this, 'DELETE', $template['id'])->assertOk();

@@ -31,6 +31,9 @@ final class QuoteController
     /** Hasta cuándo se ofrece seguir con el borrador que quedó a medias. */
     private const DRAFT_DAYS = 14;
 
+    /** Cuántas plantillas se ofrecen. */
+    private const TEMPLATES = 60;
+
     public function __construct(private readonly CurrentWorkspace $current, private readonly QuoteDesk $desk, private readonly QuotePresenter $show) {}
 
     /** GET sales-quotes/start?chat=|lead=|contact= — para quién es, con qué empieza, las plantillas y el borrador que quedó a medias. */
@@ -40,8 +43,8 @@ final class QuoteController
         $for = QuoteTarget::from($request);
         $draft = QuoteAccess::visible()->where('contact_id', $for->contact->id)->where('status', 'draft')->where('created_by', QuoteAccess::userId())
             ->where('updated_at', '>=', now()->subDays(self::DRAFT_DAYS))->orderByDesc('updated_at')->first();
-        $templates = SalesQuote::query()->where('is_template', true)->orderByDesc('updated_at')->limit(30)->get()->all();
-        $rows = $this->show->rows([...array_values($templates), ...($draft !== null ? [$draft] : [])]);
+        $templates = $this->savedTemplates();
+        $rows = $this->show->rows([...$templates, ...($draft !== null ? [$draft] : [])]);
 
         return response()->json([
             'person' => ['id' => $for->contact->publicId(), 'name' => $for->contact->displayName() !== '' ? $for->contact->displayName() : null],
@@ -52,6 +55,14 @@ final class QuoteController
             'templates' => array_slice($rows, 0, count($templates)),
             'draft' => $draft !== null ? $rows[count($templates)] : null,
         ]);
+    }
+
+    /** GET sales-quotes/templates — las del negocio, la última que se cambió primero. */
+    public function templates(): JsonResponse
+    {
+        Gate::authorize('ws.useLeads');
+
+        return response()->json(['data' => $this->show->rows($this->savedTemplates())]);
     }
 
     /**
@@ -174,6 +185,12 @@ final class QuoteController
         }
 
         return QuoteTexts::changes(QuoteContent::changes($before, $after), $quote->currency, QuoteDesk::timezoneOf($this->current->get()));
+    }
+
+    /** @return list<SalesQuote> */
+    private function savedTemplates(): array
+    {
+        return array_values(SalesQuote::query()->where('is_template', true)->orderByDesc('updated_at')->limit(self::TEMPLATES)->get()->all());
     }
 
     /** @param callable(): SalesQuote $do */

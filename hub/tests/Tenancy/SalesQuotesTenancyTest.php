@@ -92,7 +92,7 @@ it('no se cotiza a una persona, un chat ni un lead de otro negocio, ni se parte 
 it('la lista, las plantillas, los ajustes, la franja del chat y los resultados son de cada negocio', function () {
     $b = "/api/w/{$this->b->ws->publicId()}";
     $as = $this->actingAs($this->b->owner);
-    foreach (['/sales-quotes?state=all&period=all', '/sales-quotes?state=all&q=100000', '/sales-quotes/start?contact='.$this->b->contact->publicId(), '/contacts/'.$this->b->contact->publicId().'/sales-quotes',
+    foreach (['/sales-quotes?state=all&period=all', '/sales-quotes/templates', '/sales-quotes?state=all&q=100000', '/sales-quotes/start?contact='.$this->b->contact->publicId(), '/contacts/'.$this->b->contact->publicId().'/sales-quotes',
         '/inbox/conversations/'.$this->b->chat->publicId()] as $path) {
         expect($as->getJson($b.$path)->assertOk()->getContent())->not->toContain($this->a->quote->publicId())->not->toContain($this->a->template->publicId())->not->toContain('Trabajo a')->not->toContain('Plantilla a');
     }

@@ -25,6 +25,7 @@ Route::prefix('sales-quotes')->group(function (): void {
     });
     Route::controller(QuoteController::class)->group(function (): void {
         Route::get('start', 'start');
+        Route::get('templates', 'templates');
         Route::post('', 'store')->middleware([RequirePlanModule::class.':services,sales_quotes', 'throttle:60,1']);
     });
     Route::controller(QuoteItemController::class)->group(function (): void {

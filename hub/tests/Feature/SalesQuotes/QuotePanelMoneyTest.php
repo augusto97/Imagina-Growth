@@ -97,4 +97,9 @@ it('en el detalle del chat van las suyas, en una sola consulta si no tiene ningu
     $agent = sqpAgent($this);
     sqpIn($this, fn () => Conversation::query()->whereKey($chat->id)->update(['assignee_id' => $agent->id]));
     expect($open($agent)->json('quotes'))->toHaveCount(3);
+
+    // Al lado del chat salen todas, también las que ya no se mueven: con la respuesta del perfil, sin otra petición.
+    sqtDo($this, fn (QuoteDesk $d) => $d->cancel($sent, $this->owner->id));
+    $side = sqpCall($this, 'GET', '/inbox/conversations/'.$chat->publicId().'/panel')->assertOk()->json('sales_quotes');
+    expect(array_column($side, 'title'))->toBe(['Patio', 'Cocina', 'Borrador'])->and(array_column($open()->json('quotes'), 'title'))->toBe(['Borrador', 'Patio']);
 });
