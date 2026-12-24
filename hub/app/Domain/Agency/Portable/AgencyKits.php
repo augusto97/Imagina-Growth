@@ -97,14 +97,15 @@ final class AgencyKits
         foreach ((array) ($payload['strategies'] ?? []) as $package) {
             $package = (array) $package;
             try {
-                $result = $this->strategies->import($target, $package, $user, $kit->name);
+                $result = $this->strategies->import($target, $package, $user);
                 $items[] = ['kind' => 'strategy', 'name' => $result['name']];
                 $warnings = [...$warnings, ...$result['warnings']];
             } catch (ValidationException $e) {
                 $warnings[] = __('«:name» no se copió: :reason', ['name' => (string) ($package['name'] ?? ''), 'reason' => (string) collect($e->errors())->flatten()->first()]);
             }
         }
-        $this->audit->handle('agency.kit_applied', $kit, ['kit' => $kit->name, 'items' => count($items)], $target->id, (string) $target->account_id, $user->id);
+        // El nombre del kit lo puso la agencia y puede nombrar a otro cliente: en el registro de este queda qué recibió (0.94.0).
+        $this->audit->handle('agency.kit_applied', null, ['items' => count($items)], $target->id, (string) $target->account_id, $user->id);
 
         return ['name' => $kit->name, 'items' => $items, 'warnings' => array_values(array_unique($warnings))];
     }

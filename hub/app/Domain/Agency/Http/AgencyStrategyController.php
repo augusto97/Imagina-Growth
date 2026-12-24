@@ -56,7 +56,7 @@ final class AgencyStrategyController
         $results = [];
         foreach ($targets as $target) {
             try {
-                $results[] = ['workspace_id' => $target->publicId(), 'workspace' => $target->name, 'ok' => true] + $strategies->import($target, $package, $user, $source->name);
+                $results[] = ['workspace_id' => $target->publicId(), 'workspace' => $target->name, 'ok' => true] + $strategies->import($target, $package, $user);
             } catch (ValidationException $e) {
                 $results[] = ['workspace_id' => $target->publicId(), 'workspace' => $target->name, 'ok' => false, 'error' => collect($e->errors())->flatten()->first()];
             }

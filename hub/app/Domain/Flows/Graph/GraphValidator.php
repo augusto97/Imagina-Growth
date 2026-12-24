@@ -27,6 +27,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Ids\PrefixedId;
 use App\Support\Net\SafeUrl;
+use App\Support\Text\PendingMarks;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -81,6 +82,9 @@ final class GraphValidator
                 continue;
             }
             $this->config($id, $node['type'], $node['config'], $workspaceId);
+            if (($missing = PendingMarks::message($node['config'])) !== null) {
+                $this->add($id, $missing); // llegó de otro negocio y falta lo de este (0.94.0)
+            }
         }
 
         $this->edges($graph);
