@@ -22,7 +22,10 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 final class EditLead
 {
-    /** @param array<string, mixed> $changes solo lo que cambia: `owner_id` (`usr_…` o null), `value`, `service`, `next_step`, `next_step_at` */
+    /**
+     * @param  array<string, mixed>  $changes  solo lo que cambia: `owner_id` (`usr_…` o null), `value`, `service`, `next_step`, `next_step_at` y, en uno
+     *                                         que ya se perdió, `lost_reason`
+     */
     public function handle(Workspace $workspace, LeadViewer $who, Lead $lead, array $changes): Lead
     {
         if (array_key_exists('owner_id', $changes)) {
@@ -49,6 +52,10 @@ final class EditLead
         }
         if (array_key_exists('next_step_at', $changes)) {
             $lead->next_step_at = $changes['next_step_at'] !== null ? NextStep::at($workspace, (string) $changes['next_step_at']) : null;
+        }
+        if (array_key_exists('lost_reason', $changes) && $lead->lost_at !== null) {
+            $reason = trim((string) ($changes['lost_reason'] ?? ''));
+            $lead->lost_reason = $reason !== '' ? mb_substr($reason, 0, 120) : null;
         }
         $lead->save();
 

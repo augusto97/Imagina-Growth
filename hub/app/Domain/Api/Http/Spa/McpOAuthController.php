@@ -14,7 +14,6 @@ use App\Support\Tenancy\CurrentWorkspace;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Laravel\Passport\Bridge\Client as BridgeClient;
 use Laravel\Passport\Bridge\Scope as BridgeScope;
 use Laravel\Passport\Bridge\User as BridgeUser;
@@ -24,9 +23,9 @@ use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 
 /**
- * La pantalla para conectar Claude con OAuth (`/conectar-mcp`, 0.34.0, A14; docs/api-publica.md §11). El GET de
+ * La pantalla para conectar Claude o ChatGPT con OAuth (`/conectar-mcp`, 0.34.0, A14; docs/api-publica.md §11). El GET de
  * /oauth/authorize deja la solicitud en la sesión; aquí la SPA la lee, la persona elige el negocio y aprueba (o
- * cancela) y el navegador vuelve a Claude con el código.
+ * cancela) y el navegador vuelve a esa app con el código.
  */
 final class McpOAuthController
 {
@@ -40,7 +39,7 @@ final class McpOAuthController
         $token = $request->session()->get('authToken');
         $authRequest = self::pending($request);
         if (! is_string($token) || $authRequest === null) {
-            return new JsonResponse(['error' => 'not_found', 'message' => __('No hay una conexión pendiente. Vuelve a empezar desde Claude.')], 404);
+            return new JsonResponse(['error' => 'not_found', 'message' => __('No hay una conexión pendiente. Vuelve a empezar desde Claude o ChatGPT.')], 404);
         }
         $redirect = $authRequest->getRedirectUri() ?? (array) $authRequest->getClient()->getRedirectUri();
 
@@ -54,40 +53,36 @@ final class McpOAuthController
     /** POST /api/w/{ws}/mcp/oauth/approve — conecta en este negocio y devuelve la URL de vuelta con el código. */
     public function approve(Request $request, CurrentWorkspace $current, Entitlements $entitlements, ConnectMcpOAuth $connect, AuthorizationServer $server): JsonResponse
     {
-        Gate::authorize('ws.viewDashboards');
+        // 0.90.0: lo que esa persona podrá hacer desde ahí sale de su rol; un asesor también tiene lo suyo (sus leads y sus tareas).
+        $role = $current->role();
+        $scopes = $role !== null ? McpOAuthScopes::forRole($role) : [];
+        abort_if($scopes === [], 403);
         $request->validate(['auth_token' => ['required', 'string', 'max:100']]);
         $workspace = $current->get();
         /** @var User $actor */
         $actor = $request->user();
-        // 0.67.0 (D6): desde el soporte de la plataforma no se conecta Claude a un negocio ajeno.
+        // 0.67.0 (D6): desde el soporte de la plataforma no se conecta un asistente a un negocio ajeno.
         PlatformSupport::denyNewAccess($actor, $workspace);
-        $role = $current->role();
         if (! $entitlements->allows($workspace, 'mcp')) {
             return new JsonResponse(['error' => 'plan_required', 'message' => __('El plan de este negocio no incluye el servidor MCP.')], 402);
         }
         $authRequest = self::pull($request);
         if ($authRequest === null) {
-            return new JsonResponse(['error' => 'expired', 'message' => __('La solicitud venció. Vuelve a conectar desde Claude.')], 422);
+            return new JsonResponse(['error' => 'expired', 'message' => __('La solicitud venció. Vuelve a conectar desde Claude o ChatGPT.')], 422);
         }
-        $scopes = $role !== null ? McpOAuthScopes::forRole($role) : [];
-        if ($scopes === []) {
-            abort(403);
-        }
-        /** @var User $user */
-        $user = $request->user();
-        $connect->handle($workspace, $user, $authRequest->getClient()->getIdentifier(), $authRequest->getClient()->getName(), $scopes);
+        $connect->handle($workspace, $actor, $authRequest->getClient()->getIdentifier(), $authRequest->getClient()->getName(), $scopes);
         $authRequest->setAuthorizationApproved(true);
 
         return new JsonResponse(['redirect_url' => $server->completeAuthorizationRequest($authRequest, new PsrResponse)->getHeaderLine('Location')]);
     }
 
-    /** POST /api/mcp/oauth/deny — vuelve a Claude con `error=access_denied`. */
+    /** POST /api/mcp/oauth/deny — vuelve a la app con `error=access_denied`. */
     public function deny(Request $request, AuthorizationServer $server): JsonResponse
     {
         $request->validate(['auth_token' => ['required', 'string', 'max:100']]);
         $authRequest = self::pull($request);
         if ($authRequest === null) {
-            return new JsonResponse(['error' => 'expired', 'message' => __('La solicitud venció. Vuelve a conectar desde Claude.')], 422);
+            return new JsonResponse(['error' => 'expired', 'message' => __('La solicitud venció. Vuelve a conectar desde Claude o ChatGPT.')], 422);
         }
         $authRequest->setAuthorizationApproved(false);
         try {

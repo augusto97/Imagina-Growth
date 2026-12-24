@@ -10,18 +10,24 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[Title('Revisar qué está conectado')]
 #[Description('Cómo está configurado el negocio: tipo de negocio y plan, la web conectada, cada canal (WhatsApp oficial o no oficial, correo, SMS, Messenger, Instagram) con su estado, anuncios, agenda, el asistente de configuración, las estrategias prendidas y recomendadas con lo que les falta, la lista «missing» de lo que falta en orden de importancia y señales de operación (último trabajo de cola, latido del programador, correo de la plataforma configurado) que explican por qué no salen avisos. Solo hechos: nunca claves ni datos de contactos.')]
 #[IsReadOnly]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 final class GetSetupStatusTool extends Tool
 {
     protected string $name = 'get_setup_status';
 
     public function handle(Request $request): Response
     {
-        if (($denied = McpContext::deny('mcp')) !== null) {
+        if (($denied = McpContext::denyBusiness()) !== null) {
             return $denied;
         }
 

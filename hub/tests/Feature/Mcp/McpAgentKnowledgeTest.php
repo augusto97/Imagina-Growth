@@ -148,5 +148,6 @@ it('Claude conectado con OAuth tiene agent:read y agent:write solo si el rol ati
     expect(McpOAuthScopes::forRole(WorkspaceRole::Owner))->toContain('agent:read', 'agent:write')
         ->and(McpOAuthScopes::forRole(WorkspaceRole::Marketing))->toContain('agent:read', 'agent:write')
         ->and(McpOAuthScopes::forRole(WorkspaceRole::Viewer))->not->toContain('agent:read')
-        ->and(McpOAuthScopes::forRole(WorkspaceRole::Agent))->toBe([]);
+        // 0.90.0: un asesor también puede conectarlo; lo que propone cambiar queda por revisar, como en «Entrenar».
+        ->and(McpOAuthScopes::forRole(WorkspaceRole::Agent))->toContain('agent:read', 'agent:write');
 });

@@ -479,7 +479,7 @@ return [
         'api_token.created' => 'Creó un token de la API',
         'api_token.updated' => 'Cambió un token de la API',
         'api_token.revoked' => 'Revocó un token de la API',
-        'mcp.oauth_connected' => 'Conectó Claude (MCP) con su cuenta',
+        'mcp.oauth_connected' => 'Conectó un asistente (Claude o ChatGPT) con su cuenta',
         'integration.ecosystem_authorized' => 'Autorizó un producto de Imagina',
         'integration.ecosystem_connected' => 'Conectó un producto de Imagina',
         'integration.ecosystem_disconnected' => 'Desconectó un producto de Imagina',

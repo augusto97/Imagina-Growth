@@ -15,11 +15,17 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Title;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[Title('Ver a un cliente')]
 #[Description('Resumen de un contacto: datos (enmascarados salvo que el token tenga contacts:pii), compras, segmento RFM, predicciones, últimos pedidos y leads abiertos. Búscalo por contact_id (ct_…), correo o teléfono exactos.')]
 #[IsReadOnly]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 final class GetContactSummaryTool extends Tool
 {
     protected string $name = 'get_contact_summary';
