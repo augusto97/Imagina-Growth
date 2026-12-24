@@ -82,10 +82,12 @@ las acciones no se encadenan solas (una acción por paso del modelo, con el tope
   `last_used_at`, `created_by`, `updated_by` y cómo va (0.87.0, §3.5): `fail_streak`, `fail_error`, `fail_status`,
   `failed_at`, `down_since` y `down_until`. Tope por espacio de trabajo: `Entitlements::limit('agent_actions')` o
   `igr-ai.actions.max_per_workspace` (20). Desde la 0.90.0 también `type` (quién la hace: `http`, `sheet_lookup`,
-  `sheet_append` o `mcp`) y `permission` (§3.6).
+  `sheet_append` o `mcp`) y `permission` (§3.6); y, si salió de la lista, `template`, `template_setup`, `hidden_url` y
+  `fail_hint` (modelo-de-datos.md).
 - `Actions\SaveAgentAction`: valida todo lo de arriba; la URL con `SafeUrl::problem()` (HTTPS pública; las `{{campo}}`
   solo en la ruta y la consulta, nunca en el host); los `{{…}}` del cuerpo, de la URL y de las plantillas solo pueden
-  nombrar campos de la acción, `contacto.*`, `conversacion.id` o, en `done_template`, `respuesta.<label>`; cambiar la
+  nombrar campos de la acción, `contacto.*`, `conversacion.id`, `conversacion.enlace` y `fecha.hoy` (0.90.0) o, en
+  `done_template`, `respuesta.<label>`; cambiar la
   llamada recalcula `version_hash` y una acción `active` con la llamada cambiada vuelve a `draft` hasta probarla.
   Auditoría `agent.action_saved` / `agent.action_deleted` (sin el secreto). Borrar es suave para el historial: la fila
   queda `deleted_at` y sus ejecuciones conservan el nombre.
@@ -94,7 +96,8 @@ las acciones no se encadenan solas (una acción por paso del modelo, con el tope
 - `Support\ActionCaller`: **la** llamada. `SafeHttp::for($url)` (DNS revisado, sin redirecciones), tiempo máximo
   `igr-ai.actions.timeout_seconds` (8), respuesta ≤ 256 KB, `Accept: application/json`, `User-Agent: ImaginaGrowth-Agent`,
   `X-IGR-Action: <key>` y `Idempotency-Key: <id de la ejecución>` (las que cambian algo). Éxito = 2xx. Lee JSON (o
-  texto ≤ 2.000 caracteres) y saca `response_fields` con rutas de puntos e índices (`items.0.estado`); sin rutas, el JSON
+  texto ≤ 2.000 caracteres) y saca `response_fields` con rutas de puntos e índices (`items.0.estado`; desde la 0.90.0 una
+  parte puede llevar espacios y signos, como la columna «Precio de venta»); sin rutas, el JSON
   aplanado con hasta 40 hojas. Devuelve `ActionOutcome` (`ok`, `http_status`, `ms`, `values` {label: valor}, `error`
   con la clave del motivo: `timeout`, `unsafe_url`, `http_4xx`, `http_5xx`, `not_json`, `too_large`, `connection`).
   Nunca escribe en logs la URL con valores, el cuerpo ni la respuesta (`Pii::mask` en lo que haga falta).
@@ -205,7 +208,9 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, probar, a
 - `GET agent/actions` → `{actions: [{id, key, name, kind, status, when, fields, request (sin secreto), auth_type,
   auth_header, auth_configured, auth_hint, response_fields, confirm_template, done_template, tested_at, test_result,
   tested_current, uses_30d, last_used_at, down}], limits: {max, used}, variables: ['contacto.nombre', …]}`. `down` (0.87.0,
-  §3.5) es null o `{since, until, retrying, error, http_status, check}`.
+  §3.5) es null o `{since, until, retrying, error, http_status, check}`. Desde la 0.90.0, también `type`, `permission`, `mode`,
+  `system` y `detail` (lo propio de su tipo: la hoja y sus columnas, o la app de la lista con lo que se eligió, nunca una clave). Las
+  rutas de las hojas y de la lista están en `conexiones-abiertas.md` §10.
 - `POST agent/actions`, `PUT agent/actions/{id}` (`auth_secret` solo si cambia; `null` lo quita), `DELETE agent/actions/{id}`.
 - `POST agent/actions/{id}/test {values, use_test_url?}` → `{ok, http_status, ms, values, error, error_text, preview, action}`.
   Sin `use_test_url` se llama a la dirección de prueba si la hay; la SPA lo manda siempre (0.87.0: antes, quitar la marca
@@ -243,6 +248,10 @@ el agente seguía llamándolo en cada chat y nadie se enteraba.
   les llega un aviso con qué revisar según el error («Mis avisos» → Conexiones, `agent.action_down`), que abre esa acción
   en la prueba. `status` no cambia: es lo que decidió una persona. En el chat, el agente sabe qué no puede hacer ahora
   (`ActionHealth::lines`): lo dice con honestidad, sin prometer a qué hora vuelve, y ofrece intentarlo más tarde o a una persona.
+- **Una que no se arregla esperando se pausa a la primera (0.90.0):** la columna que ya no está, la clave que venció, el Zap apagado
+  (`ActionOutcome::$sure`). Otras dos fallas no dirían nada nuevo, y cada una es un cliente sin respuesta. `fail_hint` guarda qué fue
+  exactamente, y el aviso, la tarjeta y el historial lo dicen con las palabras de esa hoja o de esa app. Si «Leer ahora» encuentra la hoja
+  rota, se pausa ahí mismo.
 - **Se recupera sola:** pasada la media hora se vuelve a ofrecer con el siguiente cliente que la necesite. Si falla, otra
   media hora sin otro aviso; si funciona, se quita solo y avisa que volvió (`agent.action_back`). No se llama al sistema del
   negocio «para ver si ya volvió»: solo cuando un cliente la necesita o alguien la prueba.
@@ -267,6 +276,12 @@ el agente seguía llamándolo en cada chat y nadie se enteraba.
   línea al terminar, y la misma acción con los mismos datos en ese chat no se repite en 24 horas (la IA recibe `already_done` con lo que
   contestó la primera). Si no se supo el resultado, la IA no puede decir que quedó hecho ni intentarlo otra vez, y `igr:agent:actions-expire`
   le pasa el chat a una persona, como siempre.
+- **«Nueva acción» es una lista** (`conexiones-abiertas.md` §2.3, §2.4 y §3): buscar y anotar en una hoja de Google, y las apps de
+  `resources/actions`. El editor de cinco pasos de §2 sigue igual y es «Tu propio sistema»; también abre una de la lista si la cambian toda.
+- **Probar antes de guardar:** en las de la lista la prueba va antes. `Support\TriedActions` recuerda una hora la huella de lo que se probó, y con
+  esa misma huella se guarda ya probada. Cambiarle el nombre, cuándo usarla o un texto no pide otra prueba.
+- **Lo que ya quedó hecho no se vuelve a preguntar:** quien la hace puede decir que eso mismo ya estaba (`Runners\DoneOnce`), y la IA lo dice
+  sin pedir otra confirmación.
 - **Quién la hace** es un `Runners\ActionRunner` por `type`. `HttpRunner` es la llamada de siempre; las hojas y las otras apps traen el suyo.
 
 ## 4. Pruebas (criterios de «listo»)

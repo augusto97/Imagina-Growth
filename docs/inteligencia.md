@@ -723,6 +723,13 @@ antes de que salga. Diseño completo en `docs/diseno/acciones-revisor.md`; en el
   una prueba que pasó con la llamada de ahora** (`version_hash` = `tested_hash`; cambiar la llamada o el secreto la
   devuelve a borrador). Topes: `Entitlements::limit('agent_actions')` o `igr-ai.actions.max_per_workspace` (20), 20
   pruebas por hora.
+- **La hoja y las apps de la lista (0.90.0, `docs/diseno/conexiones-abiertas.md` §2.3, §2.4 y §3):** «Nueva acción» abre una lista. **Buscar en una
+  hoja** (`SheetLookupRunner`): la IA dice qué busca y el código lo encuentra (`SheetSearch`); recibe hasta 5 filas con las columnas marcadas y, si no
+  está, los nombres parecidos sin su precio. Una columna sin marcar no le llega nunca, ni a la prueba, ni al historial, ni a un error. Una celda con órdenes
+  para la IA se quita (`UntrustedText`, §6.24). Si Google no contesta, usa la copia de hace menos de una hora y lo dice. 60 búsquedas por chat y hora,
+  aparte del tope de las demás. **Anotar en una hoja** (`SheetAppendRunner`): una fila por pedido, con su código; lo mismo de la misma persona en 24
+  horas no se repite, y solo se dice «quedó anotado» cuando ya está escrito. **Las apps** (`resources/actions/*.json`, `ActionGallery`) son acciones
+  `http` con la llamada ya armada y qué revisar según lo que contesta cada una. Variables nuevas del chat: `conversacion.enlace` y `fecha.hoy`.
 - **La llamada** (`ActionCaller`, **la** única): `SafeHttp` (DNS revisado en ese momento, solo IP públicas, sin
   redirecciones), 8 s, respuesta de hasta 256 KB, `Accept: application/json`, `User-Agent: ImaginaGrowth-Agent`,
   `X-IGR-Action` y, en las que cambian algo, `Idempotency-Key` = el id de la ejecución. Éxito = 2xx; el error queda con

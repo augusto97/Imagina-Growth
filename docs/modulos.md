@@ -1161,6 +1161,16 @@ crecía sin fin. Ahora el mensaje es **de la campaña** y Plantillas guarda solo
     correcta de la llamada actual; cambiarla la devuelve a borrador. Cada acción tiene su historial (las últimas 100
     ejecuciones) y los procedimientos la pueden nombrar (`action_<clave>`). Ver, quien atiende la bandeja; crear,
     probar y activar, dueño y administradores.
+  - **«Nueva acción» es una lista con buscador (0.90.0, `docs/diseno/conexiones-abiertas.md` §3):** Google Sheets, Zapier, Make, n8n, Slack, Airtable,
+    HubSpot, Notion y Trello, cada una con los pasos para sacar su clave (con el nombre de cada botón), la llamada ya armada, una prueba con datos de
+    ejemplo y, si falla, qué revisar según lo que contestó esa app. Al final, «Otra app» y «Tu propio sistema» (la de siempre). Todo se puede cambiar
+    después, también con el editor de siempre.
+  - **Buscar en una hoja (0.90.0, §2.3):** el agente contesta con la lista de precios del negocio. Se elige la hoja, por qué columna busca y qué columnas
+    puede decir, viendo las primeras filas: las que no se marcan salen tachadas y el agente no las conoce. Se prueba ahí mismo. Un cambio en la hoja se ve
+    en cinco minutos, o al tocar «Leer ahora».
+  - **Anotar en una hoja (0.90.0, §2.4):** un pedido o un reclamo queda en una fila con la fecha, el nombre, el teléfono y el enlace del chat, una sola vez
+    aunque el cliente repita. La prueba escribe una fila marcada y ofrece quitarla, o la muestra sin escribirla.
+  - **Si la hoja o la app cambia (0.90.0):** la acción se pausa a la primera y la tarjeta dice qué pasó, con el botón que lleva al paso donde se arregla.
   - **Si el sistema del negocio falla (0.87.0):** con tres fallas seguidas en los chats la acción queda «Pausada porque
     falló»: el agente deja de ofrecerla y la vuelve a intentar cada media hora; a dueños y administradores les llega un
     aviso con qué revisar según el error y otro cuando vuelve. La tarjeta lo dice, con «Probar ahora» para recuperarla al
