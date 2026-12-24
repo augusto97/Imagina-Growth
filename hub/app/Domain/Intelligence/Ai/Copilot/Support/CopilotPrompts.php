@@ -78,6 +78,7 @@ Disparador (trigger_json), uno de:
 - {"type":"segment","system_key":"rfm_at_risk" o "segment_id":"sg_…","on":"entered|exited"}
 - {"type":"date","attribute":"birthday|first_order_anniversary|expected_next_order_at|second_purchase_due|points_expiring_at","offset_days":-60..60,"hour":0..23}
 - {"type":"threshold","metric":"orders_count|revenue_total_ws|aov_ws|engagement_score|predicted_clv_12m_ws|churn_risk","operator":"gte|gt|lte|lt","value":número}
+- {"type":"says","phrase":"pide que le devuelvan el dinero"} cuando un cliente dice algo en el chat, con sus palabras (hasta 120 letras, una sola idea). Úsalo si el pedido habla de lo que dicen o piden los clientes. Nunca para saber algo de su salud, su religión, sus ideas políticas o su vida íntima.
 - Cuando algo NO pasa: {"type":"watch","moment":"clave de `momentos`","for":{"value":N,"unit":"minutes|hours|days"},"business_hours":true|false,"settings":{}}. Úsalo siempre que el pedido hable de algo que no pasó o que está por vencerse: «si nadie contesta en media hora», «si no paga en un día», «si no confirma la cita», «si el cliente deja de escribir», «si el pedido no ha salido», «antes de que se renueve». Nunca lo armes con un evento y una espera.
   Elige solo entre los `momentos` que te dan, con un tiempo entre su mínimo y su máximo. `business_hours` en true cuenta solo las horas en que el negocio está abierto; ponlo en los que tienen `solo_horario` cuando el tiempo es de minutos u horas y le toca al equipo. En `settings`, solo los campos de `elegir` y sus IDs; si no piden uno en particular, déjalo vacío: quiere decir todos.
   Se detiene sola en cuanto pasa (contestan, pagan, confirman): no agregues condiciones ni metas para revisarlo. Con ella, reentry_mode es "always".
@@ -87,6 +88,7 @@ Nodos (config):
 - wait: {"mode":"duration","duration":{"value":N,"unit":"minutes|hours|days"}}
 - wait_event: {"event":"order.paid","timeout":{"value":N,"unit":"hours|days"},"filters":[]} ramas "event" y "timeout"
 - condition: {"mode":"segment","definition":{árbol de segmento}} ramas "yes" y "no"
+- condition por lo que dijo el cliente en el chat: {"mode":"says","phrase":"dice que el producto llegó roto"} ramas "yes" y "no"
 - channel_split: {"channels":["whatsapp","email"]} ramas con el nombre de cada canal
 - ab_split: {"variants":[{"key":"a","weight":50},{"key":"b","weight":50}]} ramas "a", "b"
 - send_whatsapp | send_email | send_sms: {"template_key":"clave","kind":"marketing"} rama normal y "failed"

@@ -160,6 +160,7 @@ describe('la lógica', () => {
         expect(say({ kind: 'own', name: 'Cancelar una cita', state: 'confirm' })).toBe('Le pidió confirmación al cliente: «Cancelar una cita»');
         expect(say({ kind: 'own', name: 'Mover una cita', state: 'ok' })).toBe('Usó «Mover una cita»');
         expect(say({ kind: 'team_decision', name: 'Reservar mesa: 4 personas' })).toBe('Tuvo en cuenta lo que tu equipo decidió sobre: Reservar mesa: 4 personas');
+        expect(say({ kind: 'moment', name: 'Hoy cerramos a las 3' })).toBe('Tuvo en cuenta el aviso del momento: Hoy cerramos a las 3');
     });
 
     it('lo que este panel todavía no conoce, o llega sin nombre, no se muestra', () => {
@@ -170,7 +171,7 @@ describe('la lógica', () => {
 
     it('cada tipo que manda el hub tiene su frase, en singular y en plural', () => {
         const kinds = ['follow_up', 'source', 'not_found', 'search', 'product', 'photos', 'order', 'order_change', 'cart', 'points', 'system', 'own', 'team_decision', 'services', 'slots', 'appointments', 'appointment_cancelled', 'balance',
-            'packages', 'packages_for_sale', 'package_link', 'quote', 'sales_quote', 'sales_quotes', 'charge', 'qualification', 'reviews', 'file', 'asked_team', 'team_answer', 'later', 'identity', 'procedure', 'team', 'forms', 'catalog_order', 'media', 'ad'];
+            'packages', 'packages_for_sale', 'package_link', 'quote', 'sales_quote', 'sales_quotes', 'charge', 'qualification', 'reviews', 'file', 'asked_team', 'team_answer', 'moment', 'later', 'identity', 'procedure', 'team', 'forms', 'catalog_order', 'media', 'ad'];
         for (const kind of kinds) {
             for (const state of [undefined, 'ok', 'failed', 'missing', 'confirm', 'team'] as const) {
                 for (const count of [undefined, 0, 1, 2]) {

@@ -103,6 +103,8 @@ export interface ListFilters {
     closedByName?: string;
     closed_from?: string;
     closed_to?: string;
+    /** «Ver los chats» de un problema por el que escriben muchos (0.93.0, `inc_…`): lo dice `incidents/IncidentHead`. */
+    incident?: string;
 }
 
 export const inboxKeys = {
@@ -133,6 +135,9 @@ export const inboxKeys = {
     /** Mi estado (0.88.0, `myStatus.ts`) y la pestaña «Ahora» (`now/api.ts`). */
     status: (ws: string) => ['ws', ws, 'inbox', 'status'] as const,
     now: (ws: string) => ['ws', ws, 'inbox', 'now'] as const,
+    /** Muchos escriben por lo mismo (0.93.0, `incidents/api.ts`). */
+    incidents: (ws: string) => ['ws', ws, 'inbox', 'incidents'] as const,
+    incident: (ws: string, id: string) => ['ws', ws, 'inbox', 'incidents', id] as const,
 };
 
 /** Lo que va en «Tomar el chat»: a quién se veía asignado; sin el chat en la caché, nada (el hub no lo compara). */
@@ -190,6 +195,7 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.waited) p.set('waited', String(f.waited));
     if (f.ai_alone) p.set('ai_alone', '1');
     if (f.outcome) p.set('outcome', f.outcome);
+    if (f.incident) p.set('incident', f.incident);
     if (f.closed_by) p.set('closed_by', f.closed_by);
     if (f.closed_from) p.set('closed_from', f.closed_from);
     if (f.closed_to) p.set('closed_to', f.closed_to);

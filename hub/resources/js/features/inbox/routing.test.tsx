@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { eventLine } from './lib';
 import { RoutingCard, TeamsCard } from './Routing';
@@ -66,7 +66,7 @@ describe('la lógica del reparto', () => {
     it('agrega y quita condiciones en orden', () => {
         expect(usedConditions({ intent: 'complaint', channel: 'web', from_ad: true })).toEqual(['channel', 'intent', 'from_ad']);
         expect(nextCondition({ channel: 'web' })).toBe('account');
-        expect(nextCondition({ channel: 'web', account: 'cha_1', intent: 'purchase', label: 'x', from_ad: true, hours: 'in' })).toBeNull();
+        expect(nextCondition({ channel: 'web', account: 'cha_1', intent: 'purchase', says: 'pide una cotización', label: 'x', from_ad: true, hours: 'in' })).toBeNull();
         expect(conditionDefault('account', [{ id: 'cha_9', name: 'Tienda', channel: 'whatsapp' }])).toEqual({ account: 'cha_9' });
         expect(conditionDefault('account', [])).toEqual({});
         expect(conditionDefault('hours', [])).toEqual({ hours: 'out' });
@@ -126,6 +126,10 @@ describe('la historia del chat dice por qué le llegó', () => {
         expect(line({ data: { user: 'Dueña', via: 'turns' } })).toBe('Asignado a Dueña por turnos');
         expect(line({ data: { user: 'Dueña' } })).toBe('Asignado a Dueña');
         expect(line({ kind: 'team', data: { team: 'Soporte' } })).toBe('El chat llegó a Soporte');
+        // «Si el cliente dice…» (0.93.0): con la idea del negocio, nunca con lo que escribió la persona.
+        expect(line({ data: { user: 'Dueña', via: 'rule', says: 'pide una cotización' } })).toBe('Asignado a Dueña: el cliente pide una cotización');
+        expect(line({ kind: 'team', data: { team: 'Soporte', says: 'pide una cotización' } })).toBe('El chat llegó a Soporte: el cliente pide una cotización');
+        expect(line({ kind: 'team', data: { team: 'Soporte', says: 'garantía' } })).toBe('El chat llegó a Soporte: el cliente dijo «garantía»');
         expect(line({ kind: 'team', actor: { kind: 'user', name: 'Camilo' }, data: { team: 'Soporte' } })).toBe('Camilo pasó el chat a Soporte');
         expect(line({ kind: 'team', actor: { kind: 'user', name: 'Camilo' }, data: {} })).toBe('El chat salió del equipo');
     });
@@ -252,6 +256,28 @@ describe('equipos y reparto en Ajustes de la bandeja', () => {
             ],
             routing: { method: 'least_busy', max_open: 8, sticky: true, reopen_offline: false },
         });
+    });
+
+    it('una regla con lo que dice el cliente, y una con la etiqueta, se pueden escribir (0.93.0)', async () => {
+        const put = vi.spyOn(api, 'put').mockRejectedValueOnce(new ApiError(422, 'validation', 'no', { 'rules.0.when.says': 'Escribe una idea completa.' })).mockResolvedValue(settings);
+        renderCards();
+        await screen.findByText('Regla 1');
+        const add = (value: string) => fireEvent.change(screen.getByLabelText('Agregar condición'), { target: { value } });
+        add('says');
+        const field = await screen.findByLabelText('Qué dice el cliente');
+        expect(screen.getByText('Escribe qué tendría que decir el cliente.')).toBeTruthy();
+        add('label');
+        fireEvent.change(screen.getByLabelText('Tiene la etiqueta'), { target: { value: 'mayorista' } });
+        expect(screen.getByRole('button', { name: 'Guardar el reparto' })).toBeDisabled();
+        fireEvent.change(field, { target: { value: ' pide una cotización ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar el reparto' }));
+        // Lo que dice el hub de la idea sale en su campo.
+        expect(await screen.findByText('Escribe una idea completa.')).toBeTruthy();
+        expect(put.mock.calls[0]?.[1]).toMatchObject({ rules: [{ when: { from_ad: true, says: 'pide una cotización', label: 'mayorista' }, to: { team: 'itm_1' } }] });
+        fireEvent.change(field, { target: { value: 'pide una cotización con envío' } });
+        expect(screen.queryByText('Escribe una idea completa.')).toBeNull();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Quitar condición' }).at(-1) as HTMLElement);
+        expect(screen.queryByLabelText('Qué dice el cliente')).toBeNull();
     });
 
     it('con el reparto apagado, lo que depende de él se apaga con el motivo y no pierde lo elegido (0.85.0)', async () => {

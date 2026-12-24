@@ -31,7 +31,7 @@ const chat: LibraryFlow = {
 
 const PREVIEW: Record<string, Partial<LibraryFlowPreview>> = {
     payment_link_unpaid: {
-        goal: { event: 'payment_link.paid', filters: [], window_days: 7 },
+        goal: { event: 'payment_link.paid', filters: [] },
         graph: { nodes: [{ id: 'trigger', type: 'trigger', config: {} }, { id: 'wa', type: 'send_whatsapp', config: {} }], edges: [{ from: 'trigger', to: 'wa' }] },
         messages: [{ node_id: 'wa', channel: 'whatsapp', template_key: 'wa_payment_link_unpaid', name: 'Enlace de pago', kind: 'utility', subject: null, preheader: null, text: 'Hola Laura, te recordamos el pago.', buttons: ['Pagar ahora'], in_library: true, coupon: false }],
         needs_approval: true,

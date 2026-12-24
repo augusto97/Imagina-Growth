@@ -9,6 +9,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadEvents;
 use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Models\Workspace;
@@ -19,7 +20,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Un lead abierto que lleva días en la misma etapa (0.93.0). Cuenta desde que llegó a ella (`leads.stage_changed_at`), como la marca «quieto»
- * del embudo (`StageRules::since`): moverlo a otra vuelve a contar. El ganado y el perdido ya no esperan nada.
+ * del embudo (`StageRules::since`): moverlo a otra vuelve a contar. El ganado y el perdido ya no esperan nada, y el que vino en un archivo de otro
+ * programa empieza a contar cuando alguien lo mueve aquí (`BroughtLeads::movedHere`).
  */
 final class LeadInStage implements WatchedMoment
 {
@@ -109,6 +111,7 @@ final class LeadInStage implements WatchedMoment
     {
         $query = DB::table('leads')->where('leads.workspace_id', $workspace->id)->whereNull('leads.won_at')->whereNull('leads.lost_at')->whereNotNull('leads.stage_changed_at');
         ContactRelationship::onlyBusiness($query, 'leads.contact_id');
+        BroughtLeads::movedHere($query);
         $chosen = array_filter((array) ($settings['stages'] ?? []), is_string(...));
         $pipelines = self::open($workspace);
         $groups = $keys = [];

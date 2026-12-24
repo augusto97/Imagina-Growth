@@ -67,7 +67,7 @@ const services = {
 
 const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
 
-function show(data: SummaryData, businessType: 'store' | 'services') {
+function show(data: SummaryData, businessType: 'store' | 'services', results: Partial<ServicesResults> = {}) {
     vi.stubGlobal(
         'fetch',
         vi.fn((input: RequestInfo | URL) => {
@@ -82,7 +82,7 @@ function show(data: SummaryData, businessType: 'store' | 'services') {
                     took_ms: 1,
                 });
             }
-            return json(url.includes('/services/results') ? { data: services, ...services } : {});
+            return json(url.includes('/services/results') ? { data: { ...services, ...results }, ...services, ...results } : {});
         }),
     );
     const workspace = {
@@ -96,7 +96,7 @@ function show(data: SummaryData, businessType: 'store' | 'services') {
         status: 'active',
         role: 'owner',
         business_type: businessType,
-        abilities: ['viewDashboards', 'useInbox', 'manageMarketing', 'viewAllContacts'],
+        abilities: ['viewDashboards', 'useInbox', 'manageMarketing', 'viewAllContacts', 'useLeads'],
     } as unknown as Workspace;
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -130,6 +130,28 @@ describe('el orden de Resultados', () => {
         const order = headings();
         expect(order.indexOf('Qué hacer ahora')).toBe(1);
         expect(order.indexOf('Qué hacer ahora')).toBeLessThan(order.indexOf('Ventas por tus chats'));
+    });
+
+    it('las cotizaciones dicen cuántas se hicieron aquí y llevan a ellas (0.92.0)', async () => {
+        const none = { sent: 0, from_calculator: 0, proposals: 0, made: 0, accepted: 0, accepted_value: '0', acceptance_rate: null, stages: [] };
+        show(summary({ business_type: 'services' }), 'services', { quotes: none });
+        expect(await screen.findByRole('link', { name: 'Hacer una cotización' })).toHaveAttribute('href', '/w/ws_1/leads?tab=cotizaciones&cotizar=nueva');
+        expect(screen.getByRole('link', { name: 'Configurar el cotizador' })).toBeInTheDocument();
+        cleanup();
+
+        show(summary({ business_type: 'services' }), 'services', { quotes: { ...none, sent: 4, made: 4, accepted: 1, accepted_value: '2000000', acceptance_rate: 0.25 } });
+        const strip = await screen.findByLabelText('Cotizaciones');
+        expect(strip).toHaveTextContent(/Enviadas4Hechas aquí4Aceptadas1Aceptación25/);
+        expect(within(strip).getByRole('link', { name: /Hechas aquí/ })).toHaveAttribute('href', '/w/ws_1/leads?tab=cotizaciones&estado=all');
+        cleanup();
+
+        show(summary({ business_type: 'services' }), 'services', { quotes: { ...none, sent: 5, from_calculator: 3, made: 2 } });
+        expect(await screen.findByLabelText('Cotizaciones')).toHaveTextContent(/Enviadas5Hechas aquí2Del cotizador3/);
+        cleanup();
+
+        // Sin ninguna hecha aquí, como siempre.
+        show(summary({ business_type: 'services' }), 'services', { quotes: { ...none, sent: 5, from_calculator: 5 } });
+        expect(await screen.findByLabelText('Cotizaciones')).not.toHaveTextContent('Hechas aquí');
     });
 
     it('cada canal dice cuánto fue por tus chats, sin otra fila que se sume dos veces (0.84.0, M3)', async () => {

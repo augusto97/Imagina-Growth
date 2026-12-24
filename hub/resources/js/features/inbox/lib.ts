@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { itemVisible, navContext } from '@/components/layout/nav';
 import { conceptOf } from '@/features/payments/payments';
+import { phraseText } from '@/features/says/phrase';
 import { formatMoney, parseApiDate } from '@/lib/format';
 import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
 import { recall, remember } from '@/lib/tabMemory';
@@ -367,6 +368,12 @@ function chatTaskLine(e: ChatEvent): { key: string; values: Record<string, strin
     return { key: `inbox.timeline.task.ended.${TASK_ENDS.includes(reason) ? reason : 'other'}`, values: {} };
 }
 
+/** «Si el cliente dice…» (0.93.0): la idea del negocio que mandó el chat a esta persona o a este equipo. */
+function saidLine(text: string, says: string, to: Record<string, string>): { key: string; values: Record<string, string> } {
+    const [key, values] = phraseText(text, says);
+    return { key, values: { ...to, ...values } };
+}
+
 /** «La automatización «Nadie contesta» puso las etiquetas: Demorado; y quitó: VIP» (0.93.0). */
 function flowLabels(e: ChatEvent, name: string): { key: string; values: Record<string, string> } | null {
     const { labels: added = '', labels_removed: removed = '' } = e.data;
@@ -392,6 +399,7 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'assigned':
             if (!e.data.user) return null;
             if (e.actor.kind === 'user' && e.actor.name === e.data.user) return { key: 'inbox.timeline.took', values: { name: e.data.user } };
+            if (e.data.says) return saidLine('inbox.timeline.saidTo', e.data.says, { name: e.data.user });
             // Se lo pasó una automatización (0.93.0): cuál fue dice más que por qué turno le tocó.
             if (e.actor.flow) return { key: 'inbox.timeline.flowAssigned', values: { name: who, user: e.data.user } };
             // Reparto (0.39.0): por qué le llegó.
@@ -404,6 +412,7 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return { key: 'inbox.timeline.assigned', values: { name: e.data.user } };
         case 'team':
             if (!e.data.team) return { key: 'inbox.timeline.teamLeft', values: {} };
+            if (e.data.says) return saidLine('inbox.timeline.saidToTeam', e.data.says, { team: e.data.team });
             return e.actor.kind === 'user' && e.actor.name
                 ? { key: 'inbox.timeline.teamPassed', values: { name: e.actor.name, team: e.data.team } }
                 : { key: 'inbox.timeline.teamRouted', values: { team: e.data.team } };

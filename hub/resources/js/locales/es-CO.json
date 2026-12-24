@@ -515,6 +515,7 @@
             "booking": "Nueva cita",
             "chat": "Nuevo chat",
             "charge": "Cobrar",
+            "quote": "Nueva cotización",
             "case": "Abrir un caso",
             "campaign": "Nueva campaña"
         },
@@ -523,6 +524,7 @@
             "booking": "nuevo agendar reservar crear reserva turno",
             "chat": "nueva conversación escribir mensaje whatsapp crear",
             "charge": "nuevo nueva cobro crear enlace de pago link pagar anticipo",
+            "quote": "cotizar nuevo crear presupuesto propuesta precio",
             "case": "nuevo crear radicar queja reclamo pqr petición solicitud devolución cambio garantía",
             "campaign": "nuevo crear envío promoción mensaje masivo difusión"
         },

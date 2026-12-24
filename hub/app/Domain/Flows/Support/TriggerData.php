@@ -6,6 +6,7 @@ namespace App\Domain\Flows\Support;
 
 use App\Domain\Flows\Graph\Graph;
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Watches\WatchedMoments;
 use App\Domain\Flows\Watches\WatchRule;
 use App\Domain\Templates\Support\TemplateNeeds;
@@ -36,7 +37,7 @@ final class TriggerData
         return match ($trigger['type'] ?? null) {
             'event' => str_starts_with((string) ($trigger['event'] ?? ''), 'custom.') ? null : (self::events()[(string) ($trigger['event'] ?? '')] ?? []),
             'date' => self::dates()[(string) ($trigger['attribute'] ?? '')] ?? [],
-            'segment', 'threshold', 'manual' => [],
+            'segment', 'threshold', 'manual', FlowPhrases::TYPE => [],
             WatchRule::TYPE => app(WatchedMoments::class)->get((string) ($trigger['moment'] ?? ''))?->data() ?? [],
             default => null,
         };

@@ -15,9 +15,14 @@ use App\Domain\Flows\Jobs\ActivateWaitingFlowsJob;
 use App\Domain\Flows\Jobs\WarnTemplateDownJob;
 use App\Domain\Flows\Listeners\RouteFlowTriggers;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Says\EnterBySaying;
+use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Watches\WatchedMoments;
 use App\Domain\Flows\Watches\WatchList;
 use App\Domain\Home\Brief\BriefSource;
+use App\Domain\Inbox\Says\Events\SaysRead;
+use App\Domain\Inbox\Says\PhraseList;
+use App\Domain\Inbox\Says\PhraseUser;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Ingest\Events\EventIngested;
 use Illuminate\Console\Scheduling\Schedule;
@@ -38,6 +43,7 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         $this->app->tag([FlowBriefSource::class], BriefSource::TAG); // «Para hoy» (0.89.0)
         $this->app->singleton(WatchedMoments::class); // «Cuando algo no pasa» (0.93.0): cada módulo registra los suyos
+        $this->app->tag([FlowPhrases::class], PhraseUser::TAG); // «Si el cliente dice…» (0.93.0): las ideas de las encendidas
     }
 
     public function boot(): void
@@ -57,6 +63,15 @@ final class ModuleServiceProvider extends ServiceProvider
             }
         });
         Flow::deleted(fn (Flow $flow) => WatchList::forget($flow));
+
+        // «Si el cliente dice…» (0.93.0): qué ideas están en uso cambia al encender, pausar, publicar o borrar.
+        Event::listen(SaysRead::class, EnterBySaying::class);
+        Flow::saved(function (Flow $flow): void {
+            if ($flow->wasRecentlyCreated || $flow->wasChanged(['status', 'trigger', 'current_version_id'])) {
+                $this->app->make(PhraseList::class)->sync($flow->workspace_id);
+            }
+        });
+        Flow::deleted(fn (Flow $flow) => $this->app->make(PhraseList::class)->sync($flow->workspace_id));
 
         if ($this->app->runningInConsole()) {
             $this->commands([TickFlowsCommand::class, DateTriggersCommand::class, WaitingFlowsCommand::class]);

@@ -9,6 +9,7 @@ import {
     CreditCard,
     FileText,
     Gift,
+    Hourglass,
     Image,
     ListChecks,
     type LucideIcon,
@@ -118,6 +119,7 @@ const ICONS: Record<string, LucideIcon> = {
     ad: Megaphone,
     follow_up: Repeat,
     later: Repeat,
+    moment: Hourglass,
 };
 
 /** Una línea por cosa, con el enlace a donde se cambia para quien administra el agente. */

@@ -95,6 +95,7 @@ export function RunsDialog({ flowId, open, onOpenChange, nodes, options }: { flo
                                             {/* «Cuando algo no pasa» (0.93.0): por qué entró, antes de cuándo. */}
                                             {r.watch?.why ? <p className="igr:text-caption">{r.watch.why}</p> : null}
                                             <p className="igr:text-caption igr:text-muted-foreground">{t('flows.runs.enteredOn', { date: date(r.started_at) })}</p>
+                                            {r.said ? <p className="igr:text-caption igr:text-pretty igr:break-words igr:text-muted-foreground">{t('says.run.said', { quote: r.said })}</p> : null}
                                         </div>
                                         <div className="igr:min-w-0">
                                             <p className="igr:text-pretty">{ended ?? [t(`flows.runs.statuses.${r.status}`), reason].filter(Boolean).join(' · ')}</p>

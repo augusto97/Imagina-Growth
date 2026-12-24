@@ -35,6 +35,7 @@ import {
 import type { TFunction } from 'i18next';
 import { formatNumber } from '@/lib/format';
 import { PUSH_NODE_DEFAULTS } from '@/features/onsite/push/push';
+import { phraseText } from '@/features/says/phrase';
 import { messageExcerpt } from './builder/messagePreview';
 import { AI_REACTIVATE_DEFAULTS, aiReactivateSummary } from './builder/nodes/AiReactivateConfig';
 import type { FlowOptions, GraphNode, Trigger } from './types';
@@ -185,6 +186,9 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
             }
             if (c.mode === 'context') {
                 return t('flows.summary.contextCondition', { path: s(c.path), value: s(c.value) });
+            }
+            if (c.mode === 'says') {
+                return s(c.phrase) === '' ? t('flows.canvas.summary.pickCondition') : t(...phraseText('flows.summary.saysCondition', s(c.phrase)));
             }
             return t('flows.summary.segmentCondition', { count: Array.isArray((c.definition as { conditions?: unknown[] } | undefined)?.conditions) ? (c.definition as { conditions: unknown[] }).conditions.length : 0 });
         case 'ab_split':
@@ -337,6 +341,8 @@ export function triggerText(t: TFunction, trigger: Trigger, options?: FlowOption
             return trigger.metric ? t('flows.triggerText.threshold', { metric: t(`flows.metrics.${trigger.metric}`), operator: t(`flows.operators.${trigger.operator}`), value: trigger.value ?? '' }) : t('flows.triggerText.pick');
         case 'watch':
             return trigger.moment ? [watchSay(t, trigger, durationText(t, trigger.for), options), ...watchExtras(t, trigger, options)].join(', ') : t('flows.triggerText.pick');
+        case 'says':
+            return trigger.phrase.trim() !== '' ? t(...phraseText('flows.triggerText.says', trigger.phrase)) : t('flows.triggerText.pick');
         case 'manual':
             return t('flows.triggerText.manual');
         case 'webhook':

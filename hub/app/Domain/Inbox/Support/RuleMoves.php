@@ -21,7 +21,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Un chat no cambia de manos por reglas más de tres veces en el día del negocio (0.93.0, docs/diseno/reglas-y-ritmo.md §2.2): dos reglas que se
  * lo devuelven no lo tienen dando vueltas mientras el cliente espera. **La única puerta** por la que una regla se lo quita a quien lo tiene:
- * las automatizaciones (`AssignAgentHandler`) y «al que lleva mucho esperando, pásalo a otra persona» (`AssignConversation::reassignLate`).
+ * las automatizaciones (`AssignAgentHandler`), «al que lleva mucho esperando, pásalo a otra persona» (`AssignConversation::reassignLate`) y la
+ * regla del reparto que mira lo que dijo el cliente (`AssignConversation::bySaying`).
  *
  * A la tercera se queda donde está y le llega un aviso, uno por chat y por día, a quienes administran la bandeja, con las reglas que lo
  * pasaron. Darle dueño a un chat que no tenía ni persona ni equipo no cuenta, y lo que mueve una persona tampoco.
@@ -36,7 +37,7 @@ final class RuleMoves
     /**
      * @template T
      *
-     * @param  string  $rule  quién lo pasa: `ChatActor::flow` o `late` (pasó el tiempo máximo de respuesta)
+     * @param  string  $rule  quién lo pasa: `ChatActor::flow`, `late` (pasó el tiempo máximo de respuesta) o `says` (lo que dijo el cliente)
      * @param  callable(Conversation): T  $move  lo pasa, por `AssignConversation`
      * @return array{0: bool, 1: T|null} si se pudo intentar, y lo que devolvió; `false`, si hoy ya lo pasaron las que son
      */
@@ -84,7 +85,11 @@ final class RuleMoves
         $moves = self::today($chat)->orderBy('id')->get(['actor', 'data']);
         $flows = Flow::query()->whereIn('id', $moves->map(fn (ConversationEvent $e): ?string => PrefixedId::decode(Flow::ID_PREFIX, is_string($e->data['flow'] ?? null) ? $e->data['flow'] : null))->filter()->unique()->all())
             ->get(['id', 'name'])->mapWithKeys(fn (Flow $f): array => [$f->publicId() => $f->name]);
-        $rules = array_values($moves->map(fn (ConversationEvent $e): string => isset($e->data['flow']) ? '«'.($flows[$e->data['flow']] ?? __('una automatización')).'»' : (string) __('el tiempo máximo de respuesta'))->unique()->all());
+        $rules = array_values($moves->map(fn (ConversationEvent $e): string => match (true) {
+            isset($e->data['flow']) => '«'.($flows[$e->data['flow']] ?? __('una automatización')).'»',
+            ($e->data['via'] ?? null) === 'says' => (string) __('la regla del reparto por lo que dice el cliente'),
+            default => (string) __('el tiempo máximo de respuesta'),
+        })->unique()->all());
         $owner = $chat->assignee_id !== null ? User::query()->whereKey($chat->assignee_id)->first()?->name : null;
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'conversation.rule_moves', group: 'conversations', title: __('El chat de :name cambió de manos :max veces hoy', ['name' => ChatPreview::name($chat), 'max' => self::MAX]),

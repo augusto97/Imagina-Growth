@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
+import { SaysField } from '@/features/says/SaysField';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { businessGroups, businessKind } from '../business';
 import type { Filter, FlowOptions, Goal, ReentryPolicy, Trigger } from '../types';
@@ -40,7 +41,7 @@ interface Props {
     onChange: (next: FlowSettings) => void;
 }
 
-const TRIGGER_TYPES = ['event', 'segment', 'date', 'threshold', 'manual', 'webhook'] as const;
+const TRIGGER_TYPES = ['event', 'says', 'segment', 'date', 'threshold', 'manual', 'webhook'] as const;
 
 /** «Cuando algo no pasa» (0.93.0) va en la misma lista, cada cosa con su nombre: `watch:<clave>`. */
 const WATCH = 'watch:';
@@ -50,6 +51,8 @@ const MONEY_METRICS = ['revenue_total_ws', 'aov_ws', 'predicted_clv_12m_ws'];
 
 function defaultTrigger(type: (typeof TRIGGER_TYPES)[number]): Trigger {
     switch (type) {
+        case 'says':
+            return { type: 'says', phrase: '' };
         case 'event':
             return { type: 'event', event: null, filters: [] };
         case 'segment':
@@ -74,8 +77,11 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, proble
     const pickType = (type: string) => {
         const moment = type.startsWith(WATCH) ? type.slice(WATCH.length) : null;
         const next = moment !== null ? newWatch(options.watches?.find((w) => w.key === moment)) : defaultTrigger(type as (typeof TRIGGER_TYPES)[number]);
-        const reentry = moment !== null ? (trigger.type === 'watch' ? null : 'always') : trigger.type === 'watch' ? 'once' : null;
-        set({ trigger: next, ...(reentry ? { reentry_policy: { mode: reentry } } : {}) });
+        // Cada comienzo trae su «¿puede volver a entrar?»; entre dos «Cuando algo no pasa» se queda lo que ya eligieron. «Si el cliente dice…», una
+        // vez al día por persona: quien lo repite en tres mensajes seguidos entra una sola vez.
+        const fresh: ReentryPolicy | null = ['watch', 'says'].includes(trigger.type ?? '') ? { mode: 'once' } : null;
+        const reentry: ReentryPolicy | null = moment !== null ? (trigger.type === 'watch' ? null : { mode: 'always' }) : type === 'says' ? { mode: 'every_days', days: 1 } : fresh;
+        set({ trigger: next, ...(reentry ? { reentry_policy: reentry } : {}) });
     };
     // Lo que este negocio puede usar; lo que ya estaba elegido se queda en la lista aunque hoy no lo use.
     const watches = (options.watches ?? []).filter((w) => w.available || (trigger.type === 'watch' && w.key === trigger.moment));
@@ -96,9 +102,9 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, proble
                                 {t('flows.settings.pickTrigger')}
                             </option>
                         ) : null}
-                        {TRIGGER_TYPES.map((type, i) => (
+                        {TRIGGER_TYPES.map((type) => (
                             <Fragment key={type}>
-                                {i === 1 && watches.length > 0 ? (
+                                {type === 'segment' && watches.length > 0 ? (
                                     <optgroup label={t('flowsWaiting.group')}>
                                         {watches.map((w) => (
                                             <option key={w.key} value={`${WATCH}${w.key}`}>
@@ -126,6 +132,7 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, proble
                     </>
                 ) : null}
                 {trigger.type === 'watch' ? <WatchFields flowId={flowId} trigger={trigger} options={options} readOnly={readOnly} errors={errors} problems={problems} onChange={(next) => set({ trigger: next })} /> : null}
+                {trigger.type === 'says' ? <SaysField id="flow-set-says" value={trigger.phrase} path={`flujos/${flowId}`} readOnly={readOnly} error={err('trigger.phrase')} hint={`${t('says.hint')} ${t('flows.settings.saysHelp')}`} onChange={(phrase) => set({ trigger: { type: 'says', phrase } })} /> : null}
                 {trigger.type === 'segment' ? (
                     <div className="igr:grid igr:grid-cols-[1fr_auto] igr:gap-2">
                         <Field label={t('flows.settings.segment')} htmlFor="flow-set-segment">

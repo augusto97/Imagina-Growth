@@ -122,3 +122,13 @@ it('una tabla a la vista es la compartida: se desliza con el teclado y dice que 
     const raw = Object.keys(screens).filter((file) => !own.some((name) => file.endsWith(name)) && /<table(?![^>]*igr:sr-only)/.test(screens[file] ?? ''));
     expect(raw).toEqual([]);
 });
+
+it('un enlace a un archivo propio (PDF, foto, copia) deja saber desde dónde se abre: sin eso el hub no reconoce la sesión', () => {
+    const screens = import.meta.glob<string>(['/resources/js/{features,components}/**/*.tsx', '!**/*.test.tsx'], { query: '?raw', import: 'default', eager: true });
+    // Las direcciones propias se arman con el negocio: `informePdfUrl(workspace.id, …)`. Con `noreferrer`, Sanctum responde 401.
+    const links = Object.entries(screens).flatMap(([file, source]) =>
+        [...source.matchAll(/href=\{\w+\(workspace\.id\b/g)].map(({ index }) => ({ file, tag: source.slice(source.lastIndexOf('<', index), source.indexOf('<', index)) })),
+    );
+    expect(links.length).toBeGreaterThan(15);
+    expect(links.filter(({ tag }) => tag.includes('noreferrer')).map(({ file }) => file)).toEqual([]);
+});

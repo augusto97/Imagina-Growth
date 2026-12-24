@@ -7,10 +7,9 @@ namespace App\Domain\Cases\Support;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
-use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Notices\Support\PlatformMail;
 use App\Domain\Templates\Models\Template;
-use App\Domain\Templates\Support\WhatsAppApproval;
+use App\Domain\Templates\Support\NoticeTemplate;
 use App\Domain\Workspaces\Models\Workspace;
 
 /**
@@ -29,32 +28,10 @@ final class CaseNews
         return ['whatsapp' => self::whatsApp($workspace), 'email' => self::email($workspace)];
     }
 
-    /**
-     * `none`: no hay WhatsApp; `unofficial`: sale como un mensaje normal, sin aprobar nada; `missing`: falta pedir la aprobación; `pending`,
-     * `approved`, `rejected`, `paused` y `disabled`: lo que dijo Meta; `other_number`: está aprobada en un número que ya no está.
-     *
-     * @return array{status: string, number: string|null, template: array{id: string, name: string}|null, reason: string|null, advice: string|null}
-     */
+    /** @return array{status: string, number: string|null, template: array{id: string, name: string}|null, reason: string|null, advice: string|null} como `NoticeTemplate::status` */
     public static function whatsApp(Workspace $workspace): array
     {
-        $number = ChannelAccount::defaultFor(Channel::WhatsApp);
-        $template = $number !== null && ! $number->isUnofficial() ? self::template($workspace) : null;
-        $issue = $template !== null ? WhatsAppApproval::issue($workspace->id, $template->id) : null;
-        $status = match (true) {
-            $number === null => 'none',
-            $number->isUnofficial() => 'unofficial',
-            $template === null, ($issue['code'] ?? null) === WhatsAppApproval::NOT_LINKED => 'missing',
-            default => $issue['code'] ?? 'approved',
-        };
-        $code = $status === WhatsAppApproval::REJECTED ? (string) WaTemplate::query()->whereKey($template?->wa_template_id)->value('rejected_reason') : null;
-
-        return [
-            'status' => $status,
-            'number' => $number?->identity,
-            'template' => $template !== null ? ['id' => $template->publicId(), 'name' => $template->name] : null,
-            'reason' => $code !== null ? WhatsAppApproval::reason($code) : null,
-            'advice' => $code !== null ? WhatsAppApproval::advice($code) : null,
-        ];
+        return NoticeTemplate::status($workspace, self::template($workspace));
     }
 
     /** La elegida en los ajustes de los casos, si sigue en Plantillas. */

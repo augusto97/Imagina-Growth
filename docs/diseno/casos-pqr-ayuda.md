@@ -126,7 +126,7 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
 
 ## 3. El agente y los casos
 
-**Se publica en la 0.92.0** (así la 0.91.0, que ya sirve completa sin esto, no lo espera).
+**Se publica en la 0.93.0** (la 0.91.0 y la 0.92.0, que ya sirven completas sin esto, no lo esperan).
 
 - **«Abrir casos» es una habilidad más**, apagada al actualizar. Al prenderla se escribe cuándo («Cuando reclama por algo que no se puede resolver en el chat: algo dañado, un cobro equivocado, un servicio mal hecho») y a quién le llega.
 - **Primero intenta ayudar.** Si toca abrirlo, pregunta lo que falte (qué pasó, qué pedido, una foto), dice el resumen y pide un sí. **Nunca dice que lo abrió si no quedó abierto**, y no promete reembolsos, cambios ni compensaciones: dice que el equipo lo revisa y para cuándo.

@@ -38,6 +38,9 @@ use App\Domain\Messaging\Support\LongText;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Actions\ExportContactData;
+use App\Domain\SalesQuotes\Models\SalesQuote;
+use App\Domain\SalesQuotes\Support\QuoteLink;
+use App\Domain\SalesQuotes\Support\QuoteVars;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\DemoSite;
@@ -47,6 +50,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\RedisKey;
+use App\Support\Tenancy\WorkspaceLocale;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\Cache;
@@ -173,6 +177,8 @@ final class SendInboxMessage
             'call_permission' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             // Un formulario de WhatsApp (0.52.0): solo desde `SendChatForm`, que ya armó el mensaje (la bandeja no acepta este tipo).
             'form' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
+            // Una cotización (0.92.0): solo desde `QuoteMessenger`, que ya vio por dónde sale (la bandeja no acepta este tipo).
+            'quote' => $this->quoteText($conversation, $input),
             default => throw new InvalidArgumentException(__('Tipo de envío desconocido.')),
         };
         if ($templateId === null && ($text === null || $text === '') && $upload === null) {
@@ -180,7 +186,7 @@ final class SendInboxMessage
         }
         [$first, $more] = ['', []];
         if ($templateId === null) {
-            [$first, $more] = in_array($type, ['call_permission', 'form'], true) ? [(string) $text, []] : $this->parts->split($account, (string) $text, $upload['kind'] ?? null);
+            [$first, $more] = in_array($type, ['call_permission', 'form', 'quote'], true) ? [(string) $text, []] : $this->parts->split($account, (string) $text, $upload['kind'] ?? null);
             $context = ['text' => $first];
             if ($type === 'location') {
                 $context['location'] = self::place($input);
@@ -191,6 +197,9 @@ final class SendInboxMessage
             if ($type === 'form') {
                 $context['interactive'] = WhatsAppInteractive::valid($input['interactive'] ?? null) && ($input['interactive']['type'] ?? null) === WhatsAppInteractive::FLOW
                     ? (array) $input['interactive'] : throw new InvalidArgumentException(__('El formulario no está listo.'));
+            }
+            if ($type === 'quote') {
+                $context['interactive'] = $this->quoteButton;
             }
             if ($upload !== null) {
                 $context['media'] = ['type' => $upload['kind'], 'url' => InboxMedia::publicUrl($upload['path'], $upload['name']), 'filename' => $upload['name']]
@@ -229,6 +238,7 @@ final class SendInboxMessage
                 'payment_link' => ['kind' => 'payment'],
                 'pending_payment' => ['kind' => 'pending_payment', 'order' => $this->pendingOrderId],
                 'charge' => ['kind' => 'charge', 'link' => $this->chargeLinkId],
+                'quote' => ['kind' => 'quote', 'quote' => $this->quoteId],
                 default => null,
             };
             if ($sell !== null) {
@@ -836,6 +846,38 @@ final class SendInboxMessage
             ? __('Aquí puedes pagar el anticipo de :concept (:amount):', ['concept' => $link->concept, 'amount' => $amount])
             : __('Aquí puedes pagar :concept (:amount):', ['concept' => $link->concept, 'amount' => $amount]))
             ."\n".$link->url;
+    }
+
+    /** La cotización que se mandó (0.92.0), para que la burbuja diga si la abrió o la aceptó, y su botón. */
+    private ?string $quoteId = null;
+
+    /** @var array<string, mixed>|null */
+    private ?array $quoteButton = null;
+
+    /**
+     * Una cotización ya mandada (`QuoteDesk::sent`) de la persona del chat: el texto con su enlace, que en WhatsApp oficial es un botón, o la plantilla
+     * aprobada con sus datos.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{0: MessageKind, 1: string|null, 2: array<string, mixed>, 3: string|null}
+     */
+    private function quoteText(Conversation $conversation, array $input): array
+    {
+        $quote = SalesQuote::findByPublicId((string) ($input['quote_id'] ?? ''));
+        if ($quote === null || $quote->sent_at === null || $quote->contact_id !== $conversation->contact_id) {
+            throw new InvalidArgumentException(__('Esa cotización no es de esta persona.'));
+        }
+        $this->quoteId = $quote->id;
+        $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
+        if (isset($input['template_id'])) {
+            [, $template] = $this->template($input);
+
+            return [MessageKind::Utility, $template, ['cotizacion' => WorkspaceLocale::run($workspace, fn (): array => QuoteVars::of($workspace, $quote))], null];
+        }
+        [$text, $url] = [trim((string) ($input['text'] ?? '')), QuoteLink::url($workspace, $quote)];
+        $this->quoteButton = $text !== '' ? WhatsAppInteractive::link($text, (string) WorkspaceLocale::run($workspace, fn () => __('Ver la cotización')), $url) : null;
+
+        return [MessageKind::Service, null, [], trim($text."\n".$url)];
     }
 
     /**

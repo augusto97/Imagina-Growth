@@ -29,7 +29,7 @@ use Symfony\Component\HttpFoundation\Response;
  * otro, una página dice a qué sitio lleva y la persona sigue con un toque. Así el dominio de los enlaces, que es de todos
  * los clientes, no sirve para disfrazar phishing.
  *
- * El enlace de un caso (0.91.0) y el de una cotización (0.93.0) llevan aquí su propia clave (`CaseLink`, `QuoteLink`): no están guardados y no se
+ * El enlace de un caso (0.91.0) y el de una cotización (0.92.0) llevan aquí su propia clave (`CaseLink`, `QuoteLink`): no están guardados y no se
  * cuenta el clic.
  */
 final class TrackedLinkController

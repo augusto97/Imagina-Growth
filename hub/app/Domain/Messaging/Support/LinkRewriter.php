@@ -13,8 +13,8 @@ use App\Domain\SalesQuotes\Support\QuoteLink;
  * Cambia cada URL http(s) del contenido por un enlace rastreado
  * `{links_url}/c/{code}` (hub/CLAUDE.md §8). No toca mailto:, tel:, anclas ni
  * los enlaces de baja, de preferencias y el personal de la agenda. La misma URL dentro de un mensaje usa un
- * solo código. El de un caso (0.91.0) y el de una cotización (0.93.0) son una clave: salen por `/c/` con ella misma, sin guardarla ni
- * contar el clic.
+ * solo código. El de un caso (0.91.0) y el de una cotización (0.92.0) son una clave: salen por `/c/` con ella misma, sin
+ * guardarla ni contar el clic.
  */
 final class LinkRewriter
 {
@@ -58,7 +58,7 @@ final class LinkRewriter
         $size = fn (string $s): int => $bytes ? strlen($s) : mb_strlen($s);
         if ($text !== null && $size($text) <= $max && preg_match_all(self::URLS, $text, $found) > 0) {
             $base = strlen(ContactLinkToken::base().'/c/');
-            $grows = array_sum(array_map(fn (string $url): int => self::excluded($url) ? 0 : $base + strlen(self::key($url) ?? str_repeat('x', LinkCode::LENGTH)) - $size($url), $found[0]));
+            $grows = array_sum(array_map(fn (string $url): int => self::excluded($url) ? 0 : $base + strlen(self::ownKey($url) ?? str_repeat('x', LinkCode::LENGTH)) - $size($url), $found[0]));
             if ($size($text) + $grows > $max) {
                 return $text;
             }
@@ -116,8 +116,8 @@ final class LinkRewriter
             || preg_match(BookingAccessLinks::URL_PATTERN, $url) === 1;
     }
 
-    /** La clave del enlace de un caso o de una cotización (0.93.0). */
-    private static function key(string $url): ?string
+    /** La clave de una página que ya es una credencial, la de un caso (0.91.0) o la de una cotización (0.92.0): sale corta con ella y no se guarda. */
+    private static function ownKey(string $url): ?string
     {
         return CaseLink::tokenIn($url) ?? QuoteLink::tokenIn($url);
     }
@@ -127,7 +127,7 @@ final class LinkRewriter
         if (self::excluded($url)) {
             return $url;
         }
-        $key = self::key($url);
+        $key = self::ownKey($url);
         if ($key !== null) {
             return $key;
         }

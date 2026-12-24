@@ -1,7 +1,7 @@
 # Contrato de eventos y datos que se recogen
 
 > Fuente de verdad del dato. El hub valida cada evento contra su JSON Schema en `hub/resources/schemas/events/<evento>.json`. El connector y el tracker tienen pruebas de contrato contra esos mismos esquemas.
-> `schema_version` actual: **25** (el hub acepta de la 1 a la 25; ver §8)
+> `schema_version` actual: **26** (el hub acepta de la 1 a la 26; ver §8)
 
 ---
 

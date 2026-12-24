@@ -69,7 +69,7 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
     switch (node.type) {
         case 'trigger': {
             const trigger = ctx.trigger;
-            const missing = !trigger || trigger.type === null || (trigger.type === 'event' && !trigger.event) || (trigger.type === 'segment' && !trigger.segment_id);
+            const missing = !trigger || trigger.type === null || (trigger.type === 'event' && !trigger.event) || (trigger.type === 'segment' && !trigger.segment_id) || (trigger.type === 'says' && trigger.phrase.trim() === '');
             const details = ctx.goal ? [t('flows.canvas.details.goal', { event: eventLabel(t, ctx.goal.event) })] : [t('flows.canvas.details.noGoal')];
             // «Cuando algo no pasa» (0.93.0): lo principal arriba; en qué horario, canales y equipos, en el renglón de apoyo.
             if (trigger?.type === 'watch') {
@@ -106,6 +106,9 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
             if (c.mode === 'date') {
                 const missing = c.anchor === 'prop' && str(c.path) === '';
                 return base(summarize(t, node, ctx.options), missing);
+            }
+            if (c.mode === 'says') {
+                return base(summarize(t, node, ctx.options), str(c.phrase).trim() === '', c.exit_if_no === true ? [t('flows.canvas.details.exitIfNo')] : []);
             }
             const { text, incomplete } = conditionText(t, c, ctx.options);
             return base(text, incomplete, c.exit_if_no === true ? [t('flows.canvas.details.exitIfNo')] : []);

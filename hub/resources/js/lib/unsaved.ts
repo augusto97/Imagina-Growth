@@ -39,9 +39,12 @@ function changed() {
 export function holdUnsaved(entry: Unsaved): () => void {
     held.add(entry);
     changed();
-    return () => {
-        if (held.delete(entry)) changed();
-    };
+    return () => letGo(entry);
+}
+
+/** Suelta lo de un solo formulario: lo que haya escrito en la pantalla de atrás (una hoja se abre encima) se sigue cuidando. */
+export function letGo(entry: Unsaved): void {
+    if (held.delete(entry)) changed();
 }
 
 /** Ya no hay nada que perder (se guardó o se borró): se llama justo antes de que la pantalla navegue por su cuenta. */

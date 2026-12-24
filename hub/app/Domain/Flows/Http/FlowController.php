@@ -31,6 +31,7 @@ use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Queries\FlowAnalytics;
 use App\Domain\Flows\Queries\FlowListResults;
 use App\Domain\Flows\Queries\UndoneSteps;
+use App\Domain\Flows\Says\SaidQuotes;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
@@ -320,10 +321,12 @@ final class FlowController
         $visible = Contact::query()->whereKey(collect($page->items())->pluck('contact_id')->unique()->all());
         ContactAccess::scope($visible);
         $contacts = $visible->get()->keyBy('id');
+        // «Si el cliente dice…» (0.93.0): con qué frase entró, solo de quien se puede ver.
+        $said = SaidQuotes::of(collect($page->items())->filter(fn (FlowRun $run): bool => $contacts->has($run->contact_id))->mapWithKeys(fn (FlowRun $run): array => [$run->id => ($run->context ?? [])['said'] ?? null])->all());
         $undone = UndoneSteps::of(array_values(array_map(fn (FlowRun $run): string => $run->id, $page->items())));
 
         return response()->json([
-            'data' => collect($page->items())->map(function (FlowRun $run) use ($contacts, $undone) {
+            'data' => collect($page->items())->map(function (FlowRun $run) use ($contacts, $said, $undone) {
                 $contact = $contacts->get($run->contact_id);
 
                 return [
@@ -333,6 +336,7 @@ final class FlowController
                     'current_node_id' => $run->current_node_id,
                     'is_holdout' => $run->is_holdout,
                     'exit_reason' => $run->exit_reason,
+                    'said' => $said[$run->id] ?? null,
                     'next_run_at' => $run->next_run_at?->toIso8601String(),
                     'started_at' => $run->started_at->toIso8601String(),
                     'ended_at' => $run->ended_at?->toIso8601String(),

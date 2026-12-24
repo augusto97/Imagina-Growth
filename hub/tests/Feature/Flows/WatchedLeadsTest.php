@@ -65,6 +65,19 @@ it('no entra el que se ganó o se perdió, ni el de un proveedor', function () {
     expect($this->entered())->toBe([]);
 });
 
+it('el que vino en un archivo de otro programa empieza a contar cuando alguien lo mueve aquí', function () {
+    $this->waitingFlow($this->watchOf('lead_in_stage', 3, 'days'));
+    $brought = wldLead($this);
+    $this->inside(fn () => Lead::query()->whereKey($brought->id)->update(['imported_at' => $brought->stage_changed_at])); // como lo deja «Traer mi embudo»
+
+    $this->later(5 * 1440);
+    expect($this->entered())->toBe([]);
+
+    wldMove($this, $brought, 'contacted');
+    $this->later(3 * 1440 + 20);
+    expect($this->entered())->toBe([$brought->id]);
+});
+
 it('solo mira las etapas que se eligieron, cada una con su embudo', function () {
     $other = $this->inside(fn () => LeadPipeline::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Obras', 'is_default' => false,
         'stages' => [['key' => 'proposal', 'label' => 'Visita', 'kind' => 'open'], ['key' => 'won', 'label' => 'Ganado', 'kind' => 'won'], ['key' => 'lost', 'label' => 'Perdido', 'kind' => 'lost']]]));

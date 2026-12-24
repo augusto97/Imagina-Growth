@@ -60,6 +60,10 @@ final class ReplyBasis
         foreach (array_slice($run->chatInstructions, -self::EACH_MAX) as $text) {
             $items[] = self::named('team', $text);
         }
+        // El aviso que tenía puesto al responder (0.93.0): por qué dijo «hoy cerramos a las 3».
+        foreach ($run->moments as $moment) {
+            $items[] = self::named('moment', $moment['text']);
+        }
         $items[] = $run->formAnswers !== [] ? self::item('forms') : null;
         $items[] = $run->catalogOrder !== null ? self::item('catalog_order') : null;
         $items[] = $run->mediaFacts !== [] || $run->productPhoto !== null ? self::item('media') : null;

@@ -154,6 +154,14 @@ $config['features'] += [
 ];
 
 /*
+ * Con qué empieza una cotización (0.92.0, docs/diseno/venta-en-el-chat.md §2.1): lee el chat y dice qué pidió y cuánto (`quote_items`), nunca un precio.
+ * Económica, dentro de la petición del panel y solo cuando una persona abre «Cotizar».
+ */
+$config['features'] += [
+    'quote_items' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 1500],
+];
+
+/*
  * El agente ordena lo que sabe (0.14.0, inteligencia.md §6.11): revisa todo su conocimiento junto (ficha, preguntas
  * frecuentes, textos, reglas, instrucciones y los trozos de documentos que tocan los mismos temas) y propone arreglar lo
  * que choca, se repite o está en el lugar equivocado (`agent_knowledge_review`, del grupo principal: razona sobre mucho
@@ -475,6 +483,23 @@ $config['features'] += [
 $config['features'] += [
     'case_intake' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 600],
     'case_answer' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],
+];
+
+/*
+ * «Si el cliente dice…» (0.93.0, docs/diseno/reglas-y-ritmo.md §3): cuáles de las ideas del negocio dice el cliente en lo que acaba de
+ * escribir (`chat_says`, económica, salida estructurada con las palabras del cliente en las que se apoya; el código comprueba que estén).
+ * Una pregunta por mensaje con todas las ideas juntas, y solo si hay alguna en uso. También revisa una vez si una idea es delicada.
+ */
+$config['features'] += [
+    'chat_says' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 500],
+];
+
+/*
+ * «Muchos escriben por lo mismo» (0.93.0, docs/diseno/reglas-y-ritmo.md §4): solo le pone nombre a lo que tienen en común varios mensajes de la
+ * última hora (`chat_incidents`, económica, salida estructurada), una vez por problema y nunca por chat. La cuenta la hace el código.
+ */
+$config['features'] += [
+    'chat_incidents' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 200],
 ];
 
 foreach (array_keys($config['features']) as $feature) {

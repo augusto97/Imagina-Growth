@@ -13,6 +13,9 @@ import { Kbd } from './kbd';
 /** La tecla que lleva a los avisos desde cualquier parte (la misma de otras apps). */
 const REACH_KEY = 'F8';
 
+/** Lo que tarda en cerrarse un menú. */
+const MENU_CLOSES_MS = 250;
+
 const TONES = {
     success: { icon: CircleCheck, color: 'igr:text-success-icon' },
     error: { icon: CircleAlert, color: 'igr:text-destructive-icon' },
@@ -78,8 +81,13 @@ export function Toaster() {
             if (node && desktop) node.style.setProperty('--igr-lift', `${liftToClear(node)}px`);
         };
         place();
+        // Lo que se elige en un menú avisa antes de que el menú se cierre, y mientras tanto lo de atrás no recibe el puntero ni se deja medir.
+        const later = window.setTimeout(place, MENU_CLOSES_MS);
         window.addEventListener('resize', place);
-        return () => window.removeEventListener('resize', place);
+        return () => {
+            window.clearTimeout(later);
+            window.removeEventListener('resize', place);
+        };
     }, [toasts, desktop]);
 
     return (

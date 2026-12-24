@@ -9,6 +9,7 @@ use App\Domain\Flows\Engine\FlowEngine;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowRunStep;
+use App\Domain\Flows\Says\SaidQuotes;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TriggerData;
 use App\Domain\Flows\Watches\WatchRule;
@@ -50,9 +51,11 @@ final class StartTestRun
             throw new InvalidFlow(['graph' => [__('Agrega el primer paso para poder probarla.')]]);
         }
         $this->engine->advance($run->id);
-        $steps = FlowRunStep::query()->where('run_id', $run->id)->orderBy('id')->get()
-            ->map(fn (FlowRunStep $s) => ['node_id' => $s->node_id, 'outcome' => $s->outcome, 'details' => array_intersect_key((array) $s->details, array_flip(['branch', 'reason', 'channel', 'variant', 'result', 'message_id', 'code', 'error']))])
-            ->all();
+        $done = FlowRunStep::query()->where('run_id', $run->id)->orderBy('id')->get();
+        // «Si el cliente dice…» (0.93.0): la frase en la que se apoyó, leída de su mensaje.
+        $quotes = SaidQuotes::of($done->mapWithKeys(fn (FlowRunStep $s): array => [$s->id => ((array) $s->details)['said'] ?? null])->all());
+        $steps = $done->map(fn (FlowRunStep $s) => ['node_id' => $s->node_id, 'outcome' => $s->outcome, 'details' => array_intersect_key((array) $s->details,
+            array_flip(['branch', 'reason', 'channel', 'variant', 'result', 'message_id', 'code', 'error', 'says', 'ai_reason'])) + (isset($quotes[$s->id]) ? ['quote' => $quotes[$s->id]] : [])])->all();
 
         return ['run' => $run->refresh(), 'steps' => array_values($steps)];
     }

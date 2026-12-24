@@ -15,9 +15,8 @@ use Illuminate\Support\Str;
  * con una firma de la app: no se guarda, no se adivina y no sirve en otro negocio. `/cotizacion/` no se escribe en los registros del
  * servidor (`infra/caddy/Caddyfile`).
  *
- * Quien lo tenga puede verla, así que la página no muestra el teléfono, el correo ni nada más de la persona. Y en el mensaje de una
- * automatización o una campaña (0.93.0) no se cambia por un enlace rastreado, que la guardaría en claro: sale corto con esta misma clave,
- * `/c/{clave}` (`LinkRewriter`, `follow`), igual que el de un caso.
+ * Quien lo tenga puede verla, así que la página no muestra el teléfono, el correo ni nada más de la persona. Y en un mensaje no se cambia por un
+ * enlace rastreado, que lo guardaría en claro: sale corto con esta misma clave, `/c/{clave}`, como el de un caso (`LinkRewriter`, `follow`).
  */
 final class QuoteLink
 {
@@ -58,7 +57,7 @@ final class QuoteLink
         return preg_match(self::IN_URL, $url, $m) === 1 ? $m[1] : null;
     }
 
-    /** A dónde lleva `/c/{clave}`; null si no es de ninguna cotización o el cliente no la puede ver. */
+    /** A dónde lleva `/c/{clave}`; null si no es de ninguna que el cliente pueda ver. */
     public static function follow(string $token): ?string
     {
         $quote = SalesQuote::withoutWorkspaceScope()->find(substr($token, 0, 26));

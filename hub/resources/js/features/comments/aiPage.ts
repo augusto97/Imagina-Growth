@@ -138,7 +138,7 @@ export interface TryResult {
     reason: string | null;
     /** Lo que saldría solo, sin que nadie lo apruebe. */
     sends: { public: boolean; private: boolean };
-    sources: { kind: 'post' | 'instructions' | 'profile' | 'library' | 'product'; name: string | null }[];
+    sources: { kind: 'post' | 'instructions' | 'profile' | 'library' | 'product' | 'moment'; name: string | null }[];
     /** La IA está apagada en esa cuenta: se probó como si la encendieran. */
     assumed: boolean;
 }
