@@ -174,7 +174,8 @@ describe('una cita que debe el saldo', () => {
         await user.click(form.getByRole('radio', { name: 'Transferencia' }));
         await user.type(form.getByLabelText('Nota para tu equipo (opcional)'), 'Recibo 14');
         await user.click(form.getByRole('button', { name: 'Anotar el pago' }));
-        expect(await form.findByRole('alert')).toBeInTheDocument();
+        await waitFor(() => expect(amount).toHaveAccessibleDescription(/conexión/i));
+        expect(amount).toBeInvalid();
         await user.click(form.getByRole('button', { name: 'Anotar el pago' }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
         expect(post.mock.calls[0]).toEqual([`${BASE}/balance-paid`, expect.objectContaining({ amount: '56000', method: 'transfer', note: 'Recibo 14' })]);
