@@ -38,7 +38,7 @@ export function pageFromPath(pathname: string, base: string): AssistantPage {
 
 /** Las preguntas sugeridas en cada pantalla (claves de `assistant.suggestions.<tipo>`). */
 export const SUGGESTION_KEYS: Record<AssistantKind, readonly string[]> = {
-    home: ['week', 'best', 'today'],
+    home: ['today', 'week', 'best'],
     contact: ['who', 'next', 'risk'],
     segment: ['size', 'message', 'value'],
     campaign: ['result', 'improve', 'next'],

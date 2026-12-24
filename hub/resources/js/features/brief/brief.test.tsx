@@ -8,7 +8,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { dropUnsaved, hasUnsaved } from '@/lib/unsaved';
-import { fixHref, inWorkspace } from './api';
+import { inWorkspace, opensFix, pointPath } from './api';
 import type { FixResult, FixSheetData, Prepared } from './fix';
 import { FixHost } from './FixHost';
 import type { BriefPoint } from './types';
@@ -143,7 +143,9 @@ afterEach(() => {
 
 describe('a dónde lleva un punto', () => {
     it('lo que se arregla en una hoja va al Inicio con su punto; lo demás, a su pantalla', () => {
-        expect(fixHref('/w/ws_1', 'insight:ins_1')).toBe('/w/ws_1?punto=insight%3Ains_1');
+        expect(pointPath(point())).toBe('?punto=insight%3Ains_1');
+        expect(pointPath(point({ fix: { kind: 'link', to: 'cobros?estado=revisar' } }))).toBe('cobros?estado=revisar');
+        expect([opensFix('?punto=a'), opensFix('cobros')]).toEqual([true, false]);
         expect(inWorkspace('/w/ws_1', 'cobros?estado=revisar')).toBe('/w/ws_1/cobros?estado=revisar');
         // Lo que manda el asistente y el aviso para abrir un arreglo empieza por «?».
         expect(inWorkspace('/w/ws_1', '?punto=insight%3Ains_1')).toBe('/w/ws_1?punto=insight%3Ains_1');

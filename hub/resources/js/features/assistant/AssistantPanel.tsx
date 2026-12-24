@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Textarea } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Delayed, Skeleton } from '@/components/ui/skeleton';
+import { useUnseen } from '@/features/brief/unseen';
 import { useBusiness } from '@/features/contacts/business';
 import { CopilotDialog } from '@/features/copilot/CopilotDialog';
 import { useSaveAnswer } from '@/features/intelligence/api';
@@ -17,6 +19,7 @@ import { type AssistantAction, type AssistantAnswer, type AssistantStep, useAssi
 import { SUGGESTION_KEYS, historyFor, pageFromPath, useAssistant } from './model';
 import { pagePath } from './pages';
 import { suggestionKey } from './suggestions';
+import { TodayAnswer, TodayFirst } from './Today';
 
 /** Una vuelta de la conversación del panel: la pregunta y, cuando llega, la respuesta. */
 interface Turn {
@@ -30,12 +33,13 @@ interface Turn {
  * «Pregúntale a la IA» (inteligencia.md §6.3): un panel lateral que se abre desde cualquier pantalla (botón de la barra,
  * ⌘J / Ctrl+J o ⌘K). Sabe en qué pantalla está la persona (`pageFromPath`) y sugiere preguntas para esa pantalla; las
  * cifras de las respuestas salen de los datos (el hub las valida) y los pasos que propone abren el copiloto o una
- * pantalla: nada se crea ni se envía sin que la persona lo revise. La conversación dura lo que dura la visita.
+ * pantalla: nada se crea ni se envía sin que la persona lo revise. La conversación dura lo que dura la visita. Desde la 0.89.0 empieza la IA:
+ * si hay algo de «Para hoy» que la persona no ha visto, abre con eso.
  */
 export function AssistantPanel() {
     const { t } = useTranslation();
     const { workspace, me } = useWorkspace();
-    const { open, setOpen, takePending } = useAssistant();
+    const { open, setOpen, pending, takePending } = useAssistant();
     const location = useLocation();
     const base = `/w/${workspace.id}`;
     const page = useMemo(() => pageFromPath(location.pathname, base), [location.pathname, base]);
@@ -47,6 +51,8 @@ export function AssistantPanel() {
     const counter = useRef(0);
     const end = useRef<HTMLDivElement>(null);
     const canUse = useCan('useAi');
+    const canHome = useCan('viewDashboards');
+    const today = useUnseen(workspace.id, open && canUse && canHome && turns.length === 0 && pending === null);
 
     const send = (text: string) => {
         const q = text.trim();
@@ -76,8 +82,8 @@ export function AssistantPanel() {
     // Lo que se escribió en ⌘K («Preguntar a la IA: …») se pregunta al abrir.
     useEffect(() => {
         if (!open) return;
-        const pending = takePending();
-        if (pending !== null) send(pending);
+        const typed = takePending();
+        if (typed !== null) send(typed);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir
     }, [open]);
 
@@ -105,22 +111,18 @@ export function AssistantPanel() {
                             </Callout>
                         ) : turns.length === 0 ? (
                             <div className="igr:space-y-3">
-                                <p className="igr:text-support igr:text-muted-foreground">{t('assistant.intro')}</p>
-                                <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('assistant.try')}</p>
-                                <ul className="igr:space-y-1.5">
-                                    {suggestions.map((s) => (
-                                        <li key={s}>
-                                            <button
-                                                type="button"
-                                                onClick={() => send(s)}
-                                                className="igr:flex igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-left igr:text-support igr:hover:bg-muted igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:outline-none"
-                                            >
-                                                <ArrowRight className="igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
-                                                {s}
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
+                                {today.points.length > 0 ? (
+                                    <TodayFirst points={today.points} more={today.more} base={base} onOpen={() => setOpen(false)} />
+                                ) : (
+                                    <p className="igr:text-support igr:text-muted-foreground">{t('assistant.intro')}</p>
+                                )}
+                                {today.waiting ? (
+                                    <Delayed>
+                                        <Skeleton className="igr:h-32 igr:rounded-lg" />
+                                    </Delayed>
+                                ) : (
+                                    <Suggestions questions={suggestions} onAsk={send} />
+                                )}
                             </div>
                         ) : (
                             <ol className="igr:space-y-4" aria-live="polite">
@@ -189,6 +191,30 @@ export function AssistantPanel() {
                 </SheetContent>
             </Sheet>
             {copilot !== null ? <CopilotDialog kind={copilot.kind} initialPrompt={copilot.prompt} onClose={() => setCopilot(null)} /> : null}
+        </>
+    );
+}
+
+/** Las preguntas de esa pantalla, de un toque. */
+function Suggestions({ questions, onAsk }: { questions: string[]; onAsk: (question: string) => void }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('assistant.try')}</p>
+            <ul className="igr:space-y-1.5">
+                {questions.map((s) => (
+                    <li key={s}>
+                        <button
+                            type="button"
+                            onClick={() => onAsk(s)}
+                            className="igr:flex igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-left igr:text-support igr:hover:bg-muted igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:outline-none"
+                        >
+                            <ArrowRight className="igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
+                            {s}
+                        </button>
+                    </li>
+                ))}
+            </ul>
         </>
     );
 }
@@ -344,9 +370,13 @@ function AnswerView({
         <div className="igr:space-y-2.5 igr:rounded-2xl igr:rounded-bl-sm igr:border igr:bg-card igr:p-3">
             <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
                 <p className="igr:text-support igr:whitespace-pre-line">{answer.answer}</p>
-                <SourceBadge source={answer.source} reason={answer.fallback_reason ?? undefined} />
+                {answer.source === 'today' ? null : <SourceBadge source={answer.source} reason={answer.fallback_reason ?? undefined} />}
             </div>
-            <StepList steps={answer.steps ?? []} onNavigate={onNavigate} />
+            {answer.source === 'today' ? (
+                <TodayAnswer steps={answer.steps ?? []} base={`/w/${workspace.id}`} onOpen={onNavigate} />
+            ) : (
+                <StepList steps={answer.steps ?? []} onNavigate={onNavigate} />
+            )}
             {answer.result ? (
                 <div className="igr:min-w-0 igr:overflow-x-auto">
                     <AnswerResult result={answer.result} granularity={answer.query?.granularity} />

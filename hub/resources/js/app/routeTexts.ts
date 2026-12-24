@@ -12,7 +12,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     agent: ['agent', 'allow-visits', 'analytics', 'business', 'comments', 'contacts', 'guides', 'inbox', 'qualification', 'strategy-steps'],
     'ai-settings': ['ai-settings', 'contacts', 'guides', 'platform-settings'],
     analytics: ['allow-visits', 'analytics', 'contacts', 'home', 'insights', 'regions'],
-    assistant: ['agent', 'analytics', 'assistant', 'contacts', 'copilot', 'intelligence'],
+    assistant: ['agent', 'analytics', 'assistant', 'contacts', 'copilot', 'home-brief', 'intelligence'],
     audit: ['activity'],
     boards: ['agent', 'boards', 'business', 'contacts', 'inbox', 'qualification'],
     brief: ['agent', 'business', 'contacts', 'discount', 'home-brief', 'strategies', 'templates'],

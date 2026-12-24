@@ -32,7 +32,8 @@ Lo que no tiene nada que decir, no aparece.
 - **El botón de una recomendación** lleva a la pantalla donde se arregla; si se arregla fuera de la app o con un clic que está en ella, dice «Ver la recomendación».
 - **En el correo, en WhatsApp y en el celular** llegan los mismos puntos en el resumen de cada mañana, después de lo de ayer. Al tocar uno se abre el Inicio en ese punto; en el correo, que trae el botón de cada uno, lo que se
   arregla en su propia pantalla va directo.
-- **«Pregúntale a la IA»** abre con esos puntos y sus botones si todavía no se han visto; y «¿qué hago hoy?» responde lo mismo, nunca otra lista.
+- **«Pregúntale a la IA»** abre con esos puntos y sus botones, encima de las preguntas de siempre, si esa persona no los ha visto hoy (en el Inicio o ahí mismo); a quien llega con una pregunta escrita le responde
+  sin ponerle nada delante. «¿Qué hago hoy?» es la primera pregunta sugerida del Inicio y responde lo mismo, nunca otra lista: cada punto con su porqué y su botón, sin pasar por la IA.
 - «Tu agente necesita» y «Te conviene prender» dejan de ser tarjetas del Inicio: entran como puntos. La tarjeta de estrategias queda con las que están prendidas.
 
 ### 2.2 Cuándo calla
