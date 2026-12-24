@@ -283,7 +283,8 @@
                 "lead_ads": "Entra a Leads de anuncios para ver qué pasó y volver a recibirlos.",
                 "low_balance": "Recárgalo en tu proveedor para que tus SMS no se detengan.",
                 "other_assistant": "Tu agente y tus automatizaciones no responden los chats que atiende.",
-                "sheet": "Lo nuevo espera y no se pierde: al arreglarla llega todo."
+                "sheet": "Lo nuevo espera y no se pierde: al arreglarla llega todo.",
+                "sheetsAccount": "Tus hojas dejaron de ponerse al día. Lo nuevo espera y no se pierde: al volver a conectar llega todo."
             },
             "fix": "Revisar",
             "several": "{{count}} conexiones necesitan atención"

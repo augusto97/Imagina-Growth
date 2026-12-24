@@ -1,5 +1,5 @@
 import { CalendarDays, ClipboardList, CreditCard, ExternalLink, type LucideIcon, ShoppingBag, Target, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,7 @@ import { ServiceMark } from '@/components/ui/service-mark';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useStepFocus } from '@/hooks/useStepFocus';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
 import { sheetMessage, type SheetsOverview, useConnectSheets, useSheets } from './api';
 import {
@@ -35,6 +36,7 @@ import {
     savedAs,
     type SheetExport,
     type SheetSubject,
+    targetOf,
     useExportActions,
     useExportChoices,
     useExportPreview,
@@ -124,7 +126,8 @@ function Steps({ target: given, draft, onDirty, onClose, overview, choices, save
     // Sin otra hoja que ofrecer no se pregunta: se crea una nueva.
     const steps: Step[] = overview.connected && (files.length > 0 || overview.picker) ? ['what', 'where', 'how'] : ['what', 'how'];
     const asked = knownTarget(draft?.target ?? given, choices);
-    const [step, setStep] = useState<Step>(!isComplete(asked) ? 'what' : draft ? 'how' : (steps[1] ?? 'how'));
+    const [began] = useState<Step>(!isComplete(asked) ? 'what' : draft ? 'how' : (steps[1] ?? 'how'));
+    const [step, setStep] = useState(began);
     const [target, setTarget] = useState<SaveTarget | null>(asked ?? firstTarget(choices, saved));
     const [where, setWhere] = useState<Where>(NEW);
     const [picked, setPicked] = useState<string[] | null>(draft?.columns ?? null);
@@ -188,7 +191,8 @@ function Steps({ target: given, draft, onDirty, onClose, overview, choices, save
                 steps={steps.map((s, i) => ({ key: s, title: t(`sheets.save.steps.${s}`), status: i === here ? 'current' : i < here ? 'done' : 'todo' }))}
             />
             <div ref={box} className="igr:space-y-4">
-                {step !== 'what' && already ? <Already sheet={already} /> : null}
+                {/* En «Qué guardar» lo dice cada opción; en los demás, solo donde se empezó: quien siguió ya lo leyó. */}
+                {step !== 'what' && step === began && already ? <Already sheet={already} /> : null}
                 {step === 'what' ? <WhatStep choices={choices} saved={saved} target={target} onChange={change} missing={missing} /> : null}
                 {step === 'where' ? <WhereStep overview={overview} fileName={known?.file} where={where} onChange={setWhere} missing={missing} onPicked={() => setMissing(false)} /> : null}
                 {step === 'how' ? (
@@ -199,7 +203,8 @@ function Steps({ target: given, draft, onDirty, onClose, overview, choices, save
                             <div>
                                 <h3 className="igr:text-heading igr:font-semibold">{t('sheets.save.how.title')}</h3>
                                 <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">
-                                    {where.kind === 'new' ? t('sheets.save.how.inNew', { what: known.what, file: known.file }) : t('sheets.save.how.inFile', { what: known.what, file: where.name })}
+                                    {where.kind === 'new' ? t('sheets.save.how.inNew', { what: known.what, file: known.file }) : t('sheets.save.how.inFile', { what: known.what, file: where.name })}{' '}
+                                    {t('sheets.save.how.copy')}
                                 </p>
                             </div>
                             <div>
@@ -226,9 +231,6 @@ function Steps({ target: given, draft, onDirty, onClose, overview, choices, save
                                     {(known.counts[days] ?? 0) > 0 ? t('sheets.save.how.sinceSome', { count: known.counts[days] }) : t('sheets.save.how.sinceNone')}
                                 </p>
                             </div>
-                            <Callout tone="neutral" title={t('sheets.save.how.care')}>
-                                {t('sheets.save.how.copy')}
-                            </Callout>
                         </>
                     ) : (
                         <Skeleton className="igr:h-64 igr:w-full" />
@@ -241,7 +243,12 @@ function Steps({ target: given, draft, onDirty, onClose, overview, choices, save
                 ) : null}
             </div>
             <DialogFooter className="igr:items-center">
-                {step === 'how' && !overview.connected ? <p className="igr:mr-auto igr:min-w-0 igr:flex-1 igr:basis-64 igr:text-caption igr:text-muted-foreground">{t('sheets.save.connectNote')}</p> : null}
+                {/* Pegado al botón, que es lo único que siempre se ve: qué lleva la hoja o, si falta la cuenta, qué va a pasar. */}
+                {step === 'how' ? (
+                    <p className={cn('igr:mr-auto igr:min-w-0 igr:flex-1 igr:basis-64', overview.connected ? 'igr:text-support' : 'igr:text-caption igr:text-muted-foreground')}>
+                        {t(overview.connected ? 'sheets.save.how.care' : 'sheets.save.connectNote')}
+                    </p>
+                ) : null}
                 {here > 0 ? (
                     <Button type="button" variant="ghost" onClick={() => go(steps[here - 1])}>
                         {t('common.back')}
@@ -298,11 +305,13 @@ function WhatStep({ choices, saved, target, onChange, missing }: { choices: Expo
     const { t } = useTranslation();
     const chosen = choices.subjects.find((s) => s.subject === target?.subject);
     const kinds = (['site', 'landing', 'widget', 'ad'] as const).filter((kind) => choices.forms.some((f) => f.form === kind));
-    const start = (subject: SheetSubject): SaveTarget => {
-        const only = choices.forms.length === 1 ? choices.forms[0] : undefined;
-        return subject === 'form' && only ? { subject, form: only.form, form_id: only.form_id, form_key: only.form_key } : { subject };
-    };
     const already = target ? savedAs(saved, target) : undefined;
+    // Cuál formulario hay que decirlo, y esa pregunta queda debajo de todo: en el celular, por fuera de lo que se ve.
+    const which = useRef<HTMLDivElement>(null);
+    const chose = useRef(false);
+    useEffect(() => {
+        if (chose.current && target?.subject === 'form') (which.current as Partial<HTMLElement> | null)?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }, [target?.subject]);
     return (
         <>
             <fieldset className="igr:min-w-0">
@@ -315,7 +324,10 @@ function WhatStep({ choices, saved, target, onChange, missing }: { choices: Expo
                             value={subject}
                             size="sm"
                             checked={target?.subject === subject}
-                            onChange={() => onChange(start(subject))}
+                            onChange={() => {
+                                chose.current = true;
+                                onChange(targetOf(subject, choices));
+                            }}
                             title={name}
                             description={t(`sheets.save.what.${subject}`)}
                             {...SUBJECTS[subject]}
@@ -324,48 +336,50 @@ function WhatStep({ choices, saved, target, onChange, missing }: { choices: Expo
                     ))}
                 </div>
             </fieldset>
-            {target && chosen && chosen.pipelines.length > 0 ? (
-                <Field label={t('sheets.save.what.pipeline')}>
-                    {(field) => (
-                        <Select {...field} value={target.pipeline_id ?? ''} onChange={(e) => onChange({ subject: target.subject, pipeline_id: e.target.value === '' ? null : e.target.value })}>
-                            <option value="">{t('sheets.save.what.allPipelines')}</option>
-                            {chosen.pipelines.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                    {p.name}
-                                </option>
-                            ))}
-                        </Select>
-                    )}
-                </Field>
-            ) : null}
-            {target?.subject === 'form' ? (
-                <Field label={t('sheets.save.what.whichForm')} error={missing ? t('sheets.save.what.formNeeded') : undefined}>
-                    {(field) => (
-                        <Select
-                            {...field}
-                            value={formValue(target)}
-                            onChange={(e) => {
-                                const form = choices.forms.find((f) => formValue(f) === e.target.value);
-                                onChange(form ? { subject: 'form', form: form.form, form_id: form.form_id, form_key: form.form_key } : { subject: 'form' });
-                            }}
-                        >
-                            <option value="">{t('sheets.save.what.pickForm')}</option>
-                            {kinds.map((kind) => (
-                                <optgroup key={kind} label={t(`sheets.save.forms.${kind}`)}>
-                                    {choices.forms
-                                        .filter((f) => f.form === kind)
-                                        .map((f) => (
-                                            <option key={formValue(f)} value={formValue(f)}>
-                                                {f.where ? `${f.name} · ${f.where}` : f.name}
-                                            </option>
-                                        ))}
-                                </optgroup>
-                            ))}
-                        </Select>
-                    )}
-                </Field>
-            ) : null}
-            {already ? <Already sheet={already} /> : null}
+            <div ref={which} className="igr:scroll-mb-24 igr:space-y-4 igr:empty:hidden">
+                {target && chosen && chosen.pipelines.length > 0 ? (
+                    <Field label={t('sheets.save.what.pipeline')}>
+                        {(field) => (
+                            <Select {...field} value={target.pipeline_id ?? ''} onChange={(e) => onChange({ subject: target.subject, pipeline_id: e.target.value === '' ? null : e.target.value })}>
+                                <option value="">{t('sheets.save.what.allPipelines')}</option>
+                                {chosen.pipelines.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.name}
+                                    </option>
+                                ))}
+                            </Select>
+                        )}
+                    </Field>
+                ) : null}
+                {target?.subject === 'form' ? (
+                    <Field label={t('sheets.save.what.whichForm')} error={missing ? t('sheets.save.what.formNeeded') : undefined}>
+                        {(field) => (
+                            <Select
+                                {...field}
+                                value={formValue(target)}
+                                onChange={(e) => {
+                                    const form = choices.forms.find((f) => formValue(f) === e.target.value);
+                                    onChange(form ? { subject: 'form', form: form.form, form_id: form.form_id, form_key: form.form_key } : { subject: 'form' });
+                                }}
+                            >
+                                <option value="">{t('sheets.save.what.pickForm')}</option>
+                                {kinds.map((kind) => (
+                                    <optgroup key={kind} label={t(`sheets.save.forms.${kind}`)}>
+                                        {choices.forms
+                                            .filter((f) => f.form === kind)
+                                            .map((f) => (
+                                                <option key={formValue(f)} value={formValue(f)}>
+                                                    {f.where ? `${f.name} · ${f.where}` : f.name}
+                                                </option>
+                                            ))}
+                                    </optgroup>
+                                ))}
+                            </Select>
+                        )}
+                    </Field>
+                ) : null}
+                {already ? <Already sheet={already} /> : null}
+            </div>
         </>
     );
 }

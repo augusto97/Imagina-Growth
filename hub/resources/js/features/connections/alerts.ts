@@ -102,5 +102,6 @@ export function alertBody(t: TFunction, alert: ConnectionAlert): string {
     if ((alert.state === 'disconnected' || alert.state === 'ai_key' || needsReview(alert)) && alert.message) {
         return alert.message;
     }
+    if (alert.subject === 'sheets' && alert.kind !== 'sheet') return t('connections.alerts.body.sheetsAccount');
     return t(`connections.alerts.body.${alert.state}`);
 }

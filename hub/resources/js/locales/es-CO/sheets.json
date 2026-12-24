@@ -100,7 +100,7 @@
                 "sinceSome_other": "De una vez llegan {{count}} filas. Lo nuevo entra solo.",
                 "sinceNone": "La hoja empieza vacía y lo nuevo entra solo.",
                 "care": "La hoja tendrá datos de tus clientes: cuida con quién la compartes.",
-                "copy": "Es una copia: cambiar la hoja no cambia nada en la app."
+                "copy": "Es una copia: cambiarla no cambia nada en la app."
             },
             "connect": "Conectar con Google",
             "reconnect": "Volver a conectar con Google",
@@ -157,7 +157,7 @@
             "columns": {
                 "open": "Cambiar columnas",
                 "title": "Columnas de {{what}}",
-                "description": "Una nueva queda al final de la hoja. Una que quites se queda allá como está y deja de actualizarse. El orden lo cambias en la hoja: la seguimos.",
+                "description": "Una nueva queda al final de la hoja. La que quites se queda allá como está y deja de actualizarse. Para cambiar el orden, mueve las columnas en la hoja.",
                 "saved": "Listo: la hoja se pone al día en un minuto."
             },
             "other": {

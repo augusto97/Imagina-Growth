@@ -110,11 +110,17 @@ export function knownTarget(target: SaveTarget | null, choices: ExportChoices): 
     return { subject: target.subject, pipeline_id: subject.pipelines.some((p) => p.id === target.pipeline_id) ? target.pipeline_id : null };
 }
 
+/** Lo de ese tipo. Con un solo formulario no hace falta preguntar cuál. */
+export function targetOf(subject: SheetSubject, choices: ExportChoices): SaveTarget {
+    const [only, more] = subject === 'form' ? choices.forms : [];
+    return only && !more ? { subject, form: only.form, form_id: only.form_id, form_key: only.form_key } : { subject };
+}
+
 /** Con qué se empieza si nadie dijo qué guardar: lo primero que todavía no se guarda. */
 export function firstTarget(choices: ExportChoices, saved: readonly SheetExport[]): SaveTarget | null {
-    const plain = choices.subjects.filter((s) => s.subject !== 'form');
-    const first = plain.find((s) => savedAs(saved, { subject: s.subject }) === undefined) ?? plain[0] ?? choices.subjects[0];
-    return first ? { subject: first.subject } : null;
+    const all = choices.subjects.map((s) => targetOf(s.subject, choices));
+    const free = (one: SaveTarget) => (one.subject === 'form' && !isComplete(one) ? choices.forms.some((f) => savedAs(saved, { subject: 'form', ...f }) === undefined) : savedAs(saved, one) === undefined);
+    return all.find(free) ?? all[0] ?? null;
 }
 
 /** Cambia de lugar una columna con su vecina. */

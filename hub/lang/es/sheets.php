@@ -14,6 +14,7 @@ return [
         'contacts' => 'Clientes nuevos',
         'form' => 'Respuestas',
     ],
+    'forms' => 'Formularios',
     'columns' => [
         'arrived_at' => 'Llegó el',
         'name' => 'Nombre',

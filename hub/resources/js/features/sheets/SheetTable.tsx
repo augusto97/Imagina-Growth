@@ -73,7 +73,12 @@ export function SheetTable({ preview, columns, onChange, fixedOrder = false }: {
                         {preview.rows.map((row, r) => (
                             <tr key={preview.codes[r] ?? r} className="igr:last:[&>*]:border-b-0">
                                 <RowNumber n={r + 2} />
-                                <td className={cn(CELL, 'igr:py-2 igr:whitespace-nowrap igr:text-muted-foreground')}>{preview.codes[r]}</td>
+                                {/* El código es largo y no le dice nada a nadie: recortado, lo que se ve son los datos. */}
+                                <td className={cn(CELL, 'igr:py-2 igr:text-muted-foreground')}>
+                                    <span className="igr:block igr:w-20 igr:truncate" title={preview.codes[r]}>
+                                        {preview.codes[r]}
+                                    </span>
+                                </td>
                                 {shown.map((column) => (
                                     <td key={column.key} className={cn(CELL, 'igr:py-2', isFigure(column) && 'igr:text-right igr:tabular-nums')}>
                                         <span className="igr:block igr:max-w-52 igr:truncate" title={row[at.get(column.key) ?? -1]}>

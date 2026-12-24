@@ -169,6 +169,10 @@ describe('«Guardar en una hoja» en cada lista', () => {
         await press(t('sheets.save.more'));
         await pick();
         expect(await target()).toEqual({ subject: 'appointments' });
+        // Donde sobra espacio va completo: tres puntos solos no dicen nada.
+        cleanup();
+        show(<SiteFormsCard />, { phone: true });
+        expect(await screen.findByRole('button', { name: t('sheets.save.open') })).toBeInTheDocument();
     });
 
     it('a quien no administra el negocio, o si la plataforma no tiene Google, no se le ofrece en ninguna', async () => {

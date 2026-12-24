@@ -60,7 +60,7 @@ it('ofrece lo que el negocio usa, con sus palabras, sus embudos y sus formulario
     });
     $choices = $this->getJson("{$this->url}/choices")->assertOk()->json();
     // Con un solo embudo, «clientes interesados» se llama como el negocio lo llama.
-    expect(array_column($choices['subjects'], 'name', 'subject'))->toBe(['leads' => 'Pacientes', 'sales' => 'Ventas', 'appointments' => 'Citas', 'charges' => 'Cobros por enlace', 'contacts' => 'Clientes nuevos', 'form' => 'Respuestas'])
+    expect(array_column($choices['subjects'], 'name', 'subject'))->toBe(['leads' => 'Pacientes', 'sales' => 'Ventas', 'appointments' => 'Citas', 'charges' => 'Cobros por enlace', 'contacts' => 'Clientes nuevos', 'form' => 'Formularios'])
         ->and($choices['subjects'][0]['pipelines'])->toBe([])
         ->and(array_map(fn (array $f): array => [$f['form'], $f['name']], $choices['forms']))->toBe([['site', 'Cotización'], ['landing', 'Promo de mayo'], ['landing', 'Feria pasada'], ['widget', 'Bienvenida'], ['ad', 'Pide tu cotización'], ['ad', 'Formulario form_b']])
         ->and($choices['forms'][4])->toMatchArray(['form_key' => 'form_a', 'where' => 'Pinturas La 14']);

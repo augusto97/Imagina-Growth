@@ -85,7 +85,6 @@ export function AgendaPage() {
                 className="igr:mb-3"
                 actions={
                     <>
-                        {tab === 'calendario' && (bookings.data?.services.length ?? 0) > 0 ? sheet.button : null}
                         {bookings.data && pageOpens(bookings.data.services) ? (
                             <Button variant="outline" size="sm" asChild>
                                 <a href={bookings.data.page_url} target="_blank" rel="noreferrer">
@@ -98,6 +97,7 @@ export function AgendaPage() {
                                 </a>
                             </Button>
                         ) : null}
+                        {tab === 'calendario' && (bookings.data?.services.length ?? 0) > 0 ? sheet.button : null}
                     </>
                 }
             />

@@ -23,7 +23,7 @@ const choices = {
     subjects: [
         { subject: 'leads', name: 'Pacientes', pipelines: [{ id: 'lpl_a', name: 'Consultas' }, { id: 'lpl_b', name: 'Cirugías' }] },
         { subject: 'appointments', name: 'Citas', pipelines: [] },
-        { subject: 'form', name: 'Respuestas', pipelines: [] },
+        { subject: 'form', name: 'Formularios', pipelines: [] },
     ],
     forms: [
         { form: 'landing', form_id: 'lnd_1', form_key: null, name: 'Valoración gratis', where: null },
@@ -113,9 +113,10 @@ describe('Guardar en una hoja', () => {
         expect(screen.getByText(/Pacientes, en la hoja nueva «Pacientes · Clínica Sol»/)).toBeTruthy();
         expect(screen.getByRole<HTMLInputElement>('radio', { name: '30 días' }).getAttribute('aria-checked')).toBe('true');
         expect(screen.getByText('De una vez llegan 42 filas. Lo nuevo entra solo.')).toBeTruthy();
-        // Antes de empezar se dice qué lleva la hoja.
-        expect(screen.getByText(t('sheets.save.how.care'))).toBeTruthy();
-        expect(screen.getByText(t('sheets.save.how.copy'))).toBeTruthy();
+        // Antes de empezar se dice qué lleva la hoja, junto al botón: en el celular lo de arriba queda por fuera.
+        const start = screen.getByRole('button', { name: t('sheets.save.start') });
+        expect(start.parentElement?.textContent).toContain(t('sheets.save.how.care'));
+        expect(screen.getByText(new RegExp(t('sheets.save.how.copy')))).toBeTruthy();
         await press(t('sheets.save.start'));
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/sheets/exports', { subject: 'leads', days: 30, columns: ['arrived_at', 'name', 'value'] });
         // Listo: la hoja a un toque y dónde se ve después.
@@ -150,7 +151,7 @@ describe('Guardar en una hoja', () => {
     it('un formulario tiene que decir cuál', async () => {
         const get = answers();
         show();
-        await userEvent.click(await screen.findByRole('radio', { name: /Respuestas/ }));
+        await userEvent.click(await screen.findByRole('radio', { name: /Formularios/ }));
         await press(t('common.continue'));
         expect(await screen.findByText(t('sheets.save.what.formNeeded'))).toBeTruthy();
         await userEvent.selectOptions(screen.getByLabelText(t('sheets.save.what.whichForm')), 'las_1/998');
@@ -206,6 +207,14 @@ describe('Guardar en una hoja', () => {
         show({ target: { subject: 'leads' } });
         expect(await screen.findByText(t('sheets.save.taken', { file: 'Mis pacientes' }))).toBeTruthy();
         expect(screen.getByRole('link', { name: t('sheets.open') }).getAttribute('href')).toBe(made.url);
+        // Quien sigue ya lo leyó: no se repite en cada paso.
+        cleanup();
+        answers({ overview: { files: [{ id: 'x', name: 'Mis pacientes' }] }, saved: [{ ...made, id: 'shl_1', file: { id: 'x', name: 'Mis pacientes' } }] });
+        show({ target: { subject: 'leads' } });
+        expect(await screen.findByText(t('sheets.save.taken', { file: 'Mis pacientes' }))).toBeTruthy();
+        await press(t('common.continue'));
+        await screen.findByText('Marta Ruiz');
+        expect(screen.queryByText(t('sheets.save.taken', { file: 'Mis pacientes' }))).toBeNull();
     });
 
     it('sin datos todavía se ven los títulos y se dice qué va a llegar ahí', async () => {

@@ -100,5 +100,7 @@ describe('aviso de conexiones por vencer o caídas', () => {
         expect(isUrgent(account)).toBe(false);
         // No es la conexión de los anuncios: abrir esa pediría otros permisos.
         expect(reconnectAction(account)).toEqual({ kind: 'sheets' });
+        // Lo que se guarda espera: decir solo «no funciona» asusta sin motivo.
+        expect(alertBody(t, account)).toBe('Tus hojas dejaron de ponerse al día. Lo nuevo espera y no se pierde: al volver a conectar llega todo.');
     });
 });

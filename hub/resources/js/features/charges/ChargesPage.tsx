@@ -67,7 +67,7 @@ export function ChargesPage() {
     const filters: ChargeFilters = { state: parseState(params.get('estado')), days: parsePeriod(params.get('dias')), q };
     const list = useCharges(workspace.id, filters, allowed);
     // 0.90.0: solo quien administra el negocio.
-    const sheet = useSaveToSheet({ subject: 'charges' });
+    const sheet = useSaveToSheet({ subject: 'charges' }, 'md');
 
     const set = (next: Partial<ChargeFilters>) => {
         const merged = { ...filters, ...next };

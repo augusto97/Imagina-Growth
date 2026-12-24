@@ -35,7 +35,8 @@ final class ExportChoices
         return [
             'subjects' => array_map(fn (string $subject): array => [
                 'subject' => $subject,
-                'name' => ExportNames::of($scope($subject)),
+                // Aquí se elige entre todos: «Respuestas» es cómo se llama la hoja de uno que no tiene nombre.
+                'name' => $subject === 'form' ? (string) __('sheets.forms') : ExportNames::of($scope($subject)),
                 // Con un solo embudo no hay nada que elegir.
                 'pipelines' => $subject === 'leads' && $pipelines->count() > 1 ? array_values($pipelines->map(fn (LeadPipeline $p): array => ['id' => $p->publicId(), 'name' => $p->name])->all()) : [],
             ], array_keys(array_filter($uses))),

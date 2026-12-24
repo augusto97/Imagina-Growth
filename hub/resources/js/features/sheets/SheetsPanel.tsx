@@ -82,7 +82,7 @@ function Panel({ overview, highlight }: { overview: SheetsOverview; highlight: s
                 <Callout
                     tone="warning"
                     title={t(`sheets.panel.again.${overview.status === 'none' ? 'none' : 'expired'}`)}
-                    className="igr:mb-5"
+                    className="igr:my-5"
                     action={
                         <Button type="button" size="sm" onClick={connect.open} loading={connect.opening}>
                             {connect.opening ? null : <LogIn aria-hidden />}
@@ -94,7 +94,18 @@ function Panel({ overview, highlight }: { overview: SheetsOverview; highlight: s
                 </Callout>
             ) : null}
             {!first ? (
-                <SheetSection title={t('sheets.panel.saved')}>
+                <SheetSection
+                    title={t('sheets.panel.saved')}
+                    action={
+                        // Con varias hojas, arriba: al final de la lista parecería parte de la última.
+                        sheets.length > 0 && !full ? (
+                            <Button type="button" size="sm" variant="outline" onClick={start} aria-haspopup="dialog">
+                                <Plus aria-hidden />
+                                {t('sheets.panel.another')}
+                            </Button>
+                        ) : undefined
+                    }
+                >
                     <StaleLine query={saved} />
                     {blockedByError(saved) ? (
                         <ErrorState error={saved.error} onRetry={() => void saved.refetch()} />
@@ -111,14 +122,13 @@ function Panel({ overview, highlight }: { overview: SheetsOverview; highlight: s
                             ) : (
                                 <p className="igr:text-support igr:text-muted-foreground">{t('sheets.panel.empty')}</p>
                             )}
-                            {full ? (
-                                <p className="igr:text-support igr:text-muted-foreground">{t('sheets.panel.full', { count: max })}</p>
-                            ) : (
-                                <Button type="button" variant={active && sheets.length === 0 ? 'default' : 'outline'} onClick={start} aria-haspopup="dialog">
+                            {full ? <p className="igr:text-support igr:text-muted-foreground">{t('sheets.panel.full', { count: max })}</p> : null}
+                            {sheets.length === 0 ? (
+                                <Button type="button" variant={active ? 'default' : 'outline'} onClick={start} aria-haspopup="dialog">
                                     <Plus aria-hidden />
-                                    {t(sheets.length === 0 ? 'sheets.save.open' : 'sheets.panel.another')}
+                                    {t('sheets.save.open')}
                                 </Button>
-                            )}
+                            ) : null}
                         </>
                     )}
                 </SheetSection>

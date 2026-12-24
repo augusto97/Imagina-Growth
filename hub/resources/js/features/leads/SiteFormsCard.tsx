@@ -59,7 +59,7 @@ function SiteFormRow({ form }: { form: SiteForm }) {
                     </label>
                 ))}
             </fieldset>
-            {sheet.button ? <div className="igr:mt-3">{sheet.button}</div> : null}
+            {sheet.wide ? <div className="igr:mt-3">{sheet.wide}</div> : null}
             {sheet.dialog}
         </BoxFold>
     );

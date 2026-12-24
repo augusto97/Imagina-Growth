@@ -30,7 +30,7 @@ const choices: ExportChoices = {
     subjects: [
         { subject: 'leads', name: 'Clientes interesados', pipelines: [{ id: 'lpl_a', name: 'Ventas' }, { id: 'lpl_b', name: 'Soporte' }] },
         { subject: 'sales', name: 'Ventas', pipelines: [] },
-        { subject: 'form', name: 'Respuestas', pipelines: [] },
+        { subject: 'form', name: 'Formularios', pipelines: [] },
     ],
     forms: [{ form: 'ad', form_id: 'las_1', form_key: '998', name: 'Cotiza', where: null }],
 };
@@ -43,10 +43,15 @@ describe('lo elegido de fábrica', () => {
         expect(defaultDays({})).toBe(0);
     });
 
-    it('empieza por lo primero que todavía no se guarda, y nunca por un formulario sin decir cuál', () => {
+    it('empieza por lo primero que todavía no se guarda; los formularios, al final porque hay que decir cuál', () => {
+        const [leads, sales] = [one(), one({ subject: 'sales' })];
         expect(firstTarget(choices, [])).toEqual({ subject: 'leads' });
-        expect(firstTarget(choices, [one()])).toEqual({ subject: 'sales' });
-        expect(firstTarget(choices, [one(), one({ subject: 'sales' })])).toEqual({ subject: 'leads' });
+        expect(firstTarget(choices, [leads])).toEqual({ subject: 'sales' });
+        // Con uno solo no hay nada que preguntar; con varios, se pregunta.
+        expect(firstTarget(choices, [leads, sales])).toEqual({ subject: 'form', form: 'ad', form_id: 'las_1', form_key: '998' });
+        expect(firstTarget({ ...choices, forms: choices.forms.flatMap((f) => [f, { ...f, form_key: '999' }]) }, [leads, sales])).toEqual({ subject: 'form' });
+        // Ya se guarda todo: lo primero, que dice en qué hoja está.
+        expect(firstTarget(choices, [leads, sales, one({ subject: 'form', form: 'ad', form_id: 'las_1', form_key: '998' })])).toEqual({ subject: 'leads' });
         expect(firstTarget({ subjects: [], forms: [] }, [])).toBeNull();
     });
 });
