@@ -2087,14 +2087,14 @@
             "undone": "Listo: el agente volvió a lo de antes (versión {{number}})."
         },
         "actions": {
-            "title": "Acciones",
+            "title": "Tus acciones",
             "help": {
                 "key": "Así la nombran los procedimientos. Solo minúsculas, números y guion bajo.",
                 "keyFixed": "No cambia después de crearla: así la nombran los procedimientos.",
                 "kind_read": "Solo consulta y responde con el dato. Se ejecuta en el momento.",
-                "kind_write": "Crea o cambia algo en tu sistema. El agente le muestra al cliente lo que va a hacer y solo lo hace si confirma.",
+                "kind_write": "Crea o cambia algo en tu sistema. Tú eliges si antes le pregunta al cliente o a tu equipo.",
                 "when": "Lo lee el agente para decidir cuándo usarla. Di la situación y qué datos debe tener antes.",
-                "confirm": "Lo que el agente le muestra al cliente antes de hacerlo, con los datos (usa {{example}}). El cliente confirma con dos botones.",
+                "confirm": "Lo que lee quien lo confirma antes de hacerlo, el cliente o tu equipo, con los datos (usa {{example}}).",
                 "fields": "Los datos que el agente necesita para hacer la llamada (hasta 8). Si un dato es obligatorio, el agente se lo pide al cliente antes de usar la acción.",
                 "options": "Sepáralas con comas (hasta {{max}}).",
                 "fromCustomer": "El valor tiene que aparecer en lo que escribió el cliente (como una guía o un número de pedido): así el agente no lo inventa.",
@@ -2106,10 +2106,10 @@
                 "done": "Lo que el agente le dice al cliente cuando quedó hecho. Puedes usar lo que leyó de la respuesta, como {{example}}.",
                 "testUrl": "Si tu sistema tiene un ambiente de pruebas, ponlo aquí: las pruebas lo usan en lugar del real."
             },
-            "intro": "Conecta el agente con tus sistemas: tu transportadora, tu software de reservas, tu sistema de garantías. Consulta datos al momento y, con la confirmación del cliente, hace cambios.",
+            "intro": "Conecta el agente con tus sistemas: tu transportadora, tu software de reservas, tu sistema de garantías. Consulta datos y hace cambios, con el permiso que elijas en cada una.",
             "skill": "Usar acciones en el chat",
-            "skillOn": "El agente usa las acciones activas cuando hace falta.",
-            "skillOff": "Apagado: el agente no usa ninguna acción, aunque esté activa.",
+            "skillOn": "El agente usa tus acciones cuando hace falta, cada una con su permiso.",
+            "skillOff": "Apagado: el agente no usa ninguna de tus acciones.",
             "limits": "{{used}} de {{max}} acciones",
             "full": "Llegaste al máximo de {{max}} acciones. Borra una que no uses para crear otra.",
             "onlyAdmins": "Solo quien administra el espacio de trabajo crea o cambia acciones, porque conectan tus sistemas con sus claves.",
@@ -2119,7 +2119,7 @@
             "emptyBody": "Tu agente puede consultar y hacer cosas en tus propios sistemas mientras atiende: sin código y sin que el cliente espere a tu equipo.",
             "emptyExampleRead": "«Consultar mi envío»: el cliente da su número de guía y el agente le dice en qué va, con el dato de tu transportadora.",
             "emptyExampleWrite": "«Crear garantía»: el agente arma la solicitud, el cliente la confirma con un botón y queda creada en tu sistema.",
-            "emptySafe": "Lo que cambia algo siempre pide la confirmación del cliente, y nada se activa sin una prueba correcta.",
+            "emptySafe": "Tú eliges si hace cada cambio en el momento o si antes le pregunta al cliente o a tu equipo. Ninguna empieza sin una prueba correcta.",
             "kinds": {
                 "read": "Consultar",
                 "write": "Cambia algo"
@@ -2127,7 +2127,7 @@
             "status": {
                 "draft": "Borrador",
                 "active": "Activa",
-                "paused": "Pausada"
+                "paused": "Apagada"
             },
             "down": {
                 "badge": "Pausada porque falló",
@@ -2145,7 +2145,7 @@
             "edit": "Editar",
             "view": "Ver",
             "unsaved": "Sin guardar",
-            "sheetHelp": "Cinco pasos cortos. Nada llega a tus clientes hasta que la pruebes y la actives.",
+            "sheetHelp": "Cinco pasos cortos. Nada llega a tus clientes hasta que la pruebes y elijas cómo la usa tu agente.",
             "steps": {
                 "label": "Pasos de la acción",
                 "what": "Qué hace",
@@ -2160,7 +2160,7 @@
                 "key": "Nombre interno",
                 "kind": "Qué hace",
                 "when": "Úsala cuando…",
-                "confirm": "Lo que el cliente confirma",
+                "confirm": "Qué va a hacer, en una frase",
                 "fieldLabel": "Nombre del dato",
                 "fieldType": "Tipo",
                 "options": "Opciones",
@@ -2255,13 +2255,13 @@
             "savedBackToDraft": "Guardada. Como cambió la llamada, quedó en borrador hasta probarla otra vez.",
             "fixFirst": "Revisa lo marcado antes de guardar.",
             "activate": "Activar",
-            "pause": "Pausar",
+            "pause": "Apagar",
             "activated": "Acción activa: el agente ya puede usarla.",
-            "paused": "Acción pausada: el agente no la usa.",
+            "paused": "Acción apagada: el agente no la usa.",
             "block": {
-                "unsaved": "Guarda los cambios y pruébala antes de activarla.",
-                "untested": "Pruébala antes de activarla: la última prueba no es de esta versión.",
-                "failed": "La última prueba falló. Corrígela y pruébala otra vez para activarla."
+                "unsaved": "Guarda los cambios y pruébala: después eliges cómo la usa.",
+                "untested": "Pruébala como está ahora: después eliges cómo la usa.",
+                "failed": "La última prueba falló. Corrígela y pruébala otra vez: después eliges cómo la usa."
             },
             "delete": "Borrar",
             "deleteTitle": "¿Borrar «{{name}}»?",
@@ -2485,7 +2485,7 @@
             "noDiscount": "Ofrecer descuentos solo aplica con una tienda conectada.",
             "noActions": "Todavía no tienes acciones activas. Créalas en «Cómo atiende» → «Acciones» del principal.",
             "actionsTitle": "Acciones que puede usar",
-            "actionsWhere": "Las acciones se crean y se prueban en el principal; aquí eliges cuáles puede usar este agente.",
+            "actionsWhere": "Las acciones se crean y se prueban en el principal, y ahí se elige cómo las usa: vale para todos tus agentes. Aquí eliges cuáles tiene este.",
             "proceduresOf": "Ves los procedimientos que usa {{name}}: los suyos y los de todos los agentes.",
             "procedureAgents": "Qué agentes lo usan",
             "procedureAll": "Todos los agentes",
