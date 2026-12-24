@@ -251,6 +251,11 @@ describe('«/» en el editor', () => {
         expect(screen.queryByRole('listbox')).toBeNull();
         expect(box()).toHaveProperty('value', '/');
 
+        // Si lo borran y vuelven a escribir «/», la lista se abre otra vez.
+        await user.clear(box());
+        await user.type(box(), '/');
+        expect(await screen.findByRole('listbox')).toBeTruthy();
+
         await user.type(box(), 'agendar{Enter}');
         expect(await screen.findByRole('dialog', { name: 'Agendar una cita' })).toBeTruthy();
         expect(document.querySelector('textarea')).toHaveProperty('value', '');

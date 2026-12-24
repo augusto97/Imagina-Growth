@@ -174,7 +174,9 @@ export function Composer({
     // Cobros (0.51.0): con Mercado Pago o Wompi conectado, «Cobrar» manda un enlace de pago o anticipo.
     const charges = workspace.connections?.payments === true;
     const mediaTypes = c.account?.media_types ?? [];
-    const canAttach = !note && open && mediaTypes.length > 0;
+    // Un archivo sale donde sale un texto: también el de una persona en Messenger e Instagram después de 24 horas (0.87.0).
+    const writes = open || mode === 'human';
+    const canAttach = !note && writes && mediaTypes.length > 0;
     // Lo que deja grabar el navegador (HTTPS, micrófono y MediaRecorder), una vez.
     const voiceBrowser = useMemo(() => browserVoice(), []);
     const instruction = note && forAi && agentOn;
@@ -594,7 +596,7 @@ export function Composer({
 
     const canSend =
         canType && !busy && !recording && !files.uploading && !quick.loading && !library.loading && left >= 0 && !tooLong && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
-    const voiceBlock = voiceBlocked({ note, open, mediaTypes, busy: busy || files.files.length > 0, browser: voiceBrowser });
+    const voiceBlock = voiceBlocked({ note, open: writes, mediaTypes, busy: busy || files.files.length > 0, browser: voiceBrowser });
     const firstFile = files.files[0];
     // «Enviar más tarde» programa un mensaje: con un archivo ya subido o solo el texto.
     const canSchedule = !tooLong && files.files.length <= 1 && !files.uploading && firstFile?.status !== 'failed' && canScheduleDraft({ note, canType, text, hasFile: firstFile !== undefined });

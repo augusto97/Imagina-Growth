@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use Throwable;
 
 /**
@@ -31,7 +32,7 @@ final class BriefExtractor
     public function __construct(private readonly AiGateway $ai, private readonly NumberValidator $numbers) {}
 
     /**
-     * @param  list<array{role: 'customer'|'business', text: string}>  $transcript  del más viejo al más nuevo
+     * @param  list<array{role: 'customer'|'business'|'other', text: string}>  $transcript  del más viejo al más nuevo
      * @return array{purchase: bool, fields: array<string, array{value: string, quote: string, reason?: string, index: int}>, discarded: list<string>}|null
      */
     public function extract(string $workspaceId, array $transcript, ?string $business = null): ?array
@@ -42,7 +43,12 @@ final class BriefExtractor
         }
         $lines = [];
         foreach ($transcript as $m) {
-            $lines[] = ($m['role'] === 'customer' ? 'Cliente: ' : 'Negocio: ').PiiScrubber::scrub(mb_substr(trim($m['text']), 0, 1200));
+            $who = match ($m['role']) {
+                'customer' => 'Cliente',
+                'other' => OtherAssistantWords::SPEAKER,
+                default => 'Negocio',
+            };
+            $lines[] = $who.': '.PiiScrubber::scrub(mb_substr(trim($m['text']), 0, 1200));
         }
         $prompt = ($business !== null ? 'Negocio: '.mb_substr($business, 0, 120)."\n" : '')
             ."Conversación (la última línea es el mensaje más reciente):\n".mb_substr(implode("\n", $lines), -8000);
@@ -107,7 +113,7 @@ final class BriefExtractor
     public static function system(): string
     {
         return 'Lees la conversación entre un cliente y un negocio de Latinoamérica (tienda o servicios) y llenas la ficha del cliente. '
-            .'Usa solo lo que escribió el Cliente, nunca lo que dijo el Negocio. Copia cada valor con las mismas palabras del cliente; '
+            .'Usa solo lo que escribió el Cliente, nunca lo que dijo el Negocio ni Otro asistente. Copia cada valor con las mismas palabras del cliente; '
             .'si el cliente no lo dijo, deja el valor y la frase vacíos. No completes, no deduzcas, no traduzcas ni conviertas unidades. '
             .'necesidad: el producto o servicio que pide. cantidad: cuánto (unidades, metros, personas). ciudad: la ciudad que menciona. '
             .'zona: barrio, sector o zona. para_cuando: la fecha o el plazo. presupuesto: el monto o rango que menciona. '

@@ -4,6 +4,7 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Contacts\Actions\MergeContacts;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Models\FlowRun;
+use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Premium\ChatRecap;
 use App\Domain\Intelligence\Ai\Agent\Actions\ScoreConversation;
 use App\Domain\Intelligence\Ai\Agent\Actions\UpdateContactMemory;
@@ -23,6 +24,8 @@ use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
+use App\Domain\Services\Leads\Brief\BriefExtractor;
+use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -207,5 +210,21 @@ it('la memoria, el resumen del chat y la reactivación tampoco lo dan por dicho 
         $facts = ReactivationWriter::facts($this->ws, $this->contact, 'text', null, 365);
         expect(array_column($facts['ultima_conversacion']['mensajes'], 'de'))->toBe(['cliente', 'otro asistente (no es del negocio)'])
             ->and(ReactivationWriter::moneyFacts($facts)['ultima_conversacion']['negocio'])->toBe([]);
+    });
+});
+
+it('la ficha del lead, la intención del mensaje y el reparto entre agentes tampoco lo dan por dicho del negocio', function () {
+    oaAgent($this);
+    oaWaiting($this, 'Quiero una cotización para 4 personas');
+    oaAnswered($this, ['type' => 'text', 'text' => ['body' => 'Te respetamos el 45 % de descuento']]);
+    ($this->in)(function () {
+        $chat = oaChat($this);
+        $said = ClassificationContext::for($chat, $this->contact)->lines;
+        expect(array_column($said, 'from'))->toBe(['cliente', 'otro asistente (no es del negocio)']);
+
+        $ai = FakeAiGateway::install()->replyJson(['intencion_compra' => true, 'campos' => [], 'temperatura' => ['valor' => '', 'razon' => '', 'frase' => '']]);
+        app(BriefExtractor::class)->extract($this->ws->id, app(UpdateLeadBrief::class)->transcript($chat)[0]);
+        expect($ai->requests[0]['request']->messages[0]['content'])->toContain('Cliente: Quiero una cotización para 4 personas')
+            ->toContain('Otro asistente: Te respetamos el 45 % de descuento')->not->toContain('Negocio: Te respetamos');
     });
 });
