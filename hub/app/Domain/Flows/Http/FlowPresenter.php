@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Http;
 
 use App\Domain\Flows\Actions\SaveFlow;
+use App\Domain\Flows\Health\FlowHealth;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\FlowSecrets;
 use App\Domain\Flows\Support\WaitingForMeta;
+use App\Support\Tenancy\CurrentWorkspace;
 
 /** Forma JSON de un flujo para la SPA. Los IDs internos de exclusiones salen como públicos. */
 final class FlowPresenter
@@ -70,6 +72,8 @@ final class FlowPresenter
                 ? ['url' => rtrim((string) config('app.url'), '/').'/webhooks/flows/'.FlowSecrets::inboundToken($flow)]
                 : null,
             'webhook_secret' => $canManage ? FlowSecrets::webhookSecret($flow) : null,
+            // Encendida, su estado en palabras: lo mismo que dice la lista (0.89.0).
+            'health' => FlowHealth::single(app(CurrentWorkspace::class)->get(), $flow),
         ];
     }
 }

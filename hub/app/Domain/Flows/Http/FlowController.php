@@ -17,6 +17,7 @@ use App\Domain\Flows\Actions\StartTestRun;
 use App\Domain\Flows\Console\DateTriggersCommand;
 use App\Domain\Flows\Engine\Handlers\SendPushHandler;
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Health\FlowHealth;
 use App\Domain\Flows\Library\FlowLibrary;
 use App\Domain\Flows\Library\LibraryAdapter;
 use App\Domain\Flows\Library\LibraryCatalog;
@@ -27,7 +28,6 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Queries\FlowAnalytics;
 use App\Domain\Flows\Queries\FlowListResults;
-use App\Domain\Flows\Support\FlowAttention;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
@@ -71,7 +71,8 @@ final class FlowController
     /**
      * GET flows: la lista con lo que hizo cada uno (los últimos 30 días: entraron, en curso, lograron la meta) y su
      * resultado del mes (dinero generado, metas, mensajes, el grupo de control y la minigráfica: FlowListResults), más la
-     * estrategia que lo usa si viene de la biblioteca y, desde la 0.61.0, sus canales y cuántos pasos tiene.
+     * estrategia que lo usa si viene de la biblioteca y, desde la 0.61.0, sus canales y cuántos pasos tiene. Las activas llevan su
+     * estado en palabras (0.89.0, FlowHealth); si la última revisión tiene más de diez minutos, se pide otra en la cola.
      */
     public function index(FlowListResults $results): JsonResponse
     {
@@ -80,7 +81,7 @@ final class FlowController
         $stats = DB::table('flow_runs')->where('workspace_id', $this->current->id())->whereIn('flow_id', $flows->pluck('id'))
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
             ->where('started_at', '>=', now()->subDays(30))
-            ->selectRaw("flow_id, COUNT(*) AS entered, SUM(status IN ('active', 'waiting')) AS live, SUM(exit_reason = 'goal_reached' AND is_holdout = 0) AS converted")
+            ->selectRaw("flow_id, COUNT(*) AS entered, SUM(status IN ('active', 'waiting')) AS live, SUM(exit_reason = 'goal_reached' AND is_holdout = 0) AS converted, ".FlowHealth::PEOPLE, [now()->subDays(7)])
             ->groupBy('flow_id')->get()->keyBy('flow_id');
         $archived = Flow::query()->where('status', Flow::ARCHIVED)->count();
         $ws = $this->current->get();
@@ -90,11 +91,11 @@ final class FlowController
             ->whereRaw('version = (SELECT MAX(v2.version) FROM flow_versions v2 WHERE v2.flow_id = flow_versions.flow_id)')
             ->get(['flow_id', 'graph'])->keyBy('flow_id');
         // Las activas que se quedaron sin un canal (0.78.0): lo que está enviando es la versión publicada, no el borrador.
-        $active = $flows->where('status', Flow::ACTIVE)->pluck('current_version_id')->filter();
-        $published = $active->isEmpty() ? collect() : FlowVersion::query()->whereIn('id', $active)->get(['id', 'flow_id', 'graph'])->keyBy('flow_id');
+        $active = $flows->where('status', Flow::ACTIVE)->whereNotNull('current_version_id')->values();
+        $published = FlowHealth::versions($active);
         $connected = FlowChannels::connected();
-        // Y las que no están enviando porque Meta pausó su plantilla o la conexión tiene un problema (0.84.0): «Revisar».
-        $attention = FlowAttention::of($ws, $published->map(fn (FlowVersion $v): ?array => self::graphOf($v))->all());
+        $health = FlowHealth::of($ws, $active, $published, $connected, $stats->map(fn ($s): array => ['week' => (int) $s->week, 'month' => (int) $s->month])->all());
+        FlowHealth::refresh($ws);
 
         return response()->json([
             'data' => $flows->map(fn (Flow $f) => FlowPresenter::summary($f, [
@@ -106,7 +107,7 @@ final class FlowController
                 'strategy' => $f->template_key !== null ? LibraryCatalog::strategy((string) $f->template_key) : null,
                 'channels' => LibraryCatalog::channels(self::graphOf($graphs->get($f->id))),
                 'missing_channels' => $connected->missing(self::graphOf($published->get($f->id))),
-                'attention' => $attention[(string) $f->id] ?? null,
+                'health' => $health[(string) $f->id] ?? null,
                 'steps' => max(0, count((array) (self::graphOf($graphs->get($f->id))['nodes'] ?? [])) - 1),
             ])->values(),
             'archived_count' => $archived,

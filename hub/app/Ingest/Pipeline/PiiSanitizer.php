@@ -18,6 +18,29 @@ final class PiiSanitizer
         'answers', // las respuestas de un formulario (v17): solo cifradas en form_submissions
     ];
 
+    private const REVIEWS = ['review.submitted', 'review.updated'];
+
+    /** De los campos de un formulario, los que no dicen quién es. */
+    private const FORM_FIELDS = ['city', 'service', 'budget'];
+
+    /** El texto de una reseña y quién la firmó (v19): solo en `reviews`. */
+    private const REVIEW_TEXT = ['body', 'author_name'];
+
+    /**
+     * ¿Ese dato queda guardado con el evento? (0.89.0) Lo que no queda no se puede volver a comprobar: la revisión de las
+     * automatizaciones (`Flows\Health\FlowSilence`) no puede decir que nadie cumple una condición sobre él.
+     *
+     * @param  string  $path  ruta con puntos dentro de `properties`
+     */
+    public function keeps(string $event, string $path): bool
+    {
+        $parts = explode('.', $path);
+
+        return array_intersect($parts, self::DROP) === []
+            && ! ($event === 'form.submitted' && $parts[0] === 'fields' && isset($parts[1]) && ! in_array($parts[1], self::FORM_FIELDS, true))
+            && ! (in_array($event, self::REVIEWS, true) && in_array($parts[0], self::REVIEW_TEXT, true));
+    }
+
     /**
      * @param  array<string, mixed>  $properties
      * @return array<string, mixed>
@@ -27,11 +50,11 @@ final class PiiSanitizer
         $clean = $this->walk($properties);
         if ($event === 'form.submitted' && isset($clean['fields']) && is_array($clean['fields'])) {
             // Campos libres de formularios: solo se conservan los mapeados no personales.
-            $clean['fields'] = array_intersect_key($clean['fields'], array_flip(['city', 'service', 'budget']));
+            $clean['fields'] = array_intersect_key($clean['fields'], array_flip(self::FORM_FIELDS));
         }
 
-        if (in_array($event, ['review.submitted', 'review.updated'], true)) {
-            unset($clean['body'], $clean['author_name']); // v19: el texto y quién la firmó, solo en `reviews`
+        if (in_array($event, self::REVIEWS, true)) {
+            $clean = array_diff_key($clean, array_flip(self::REVIEW_TEXT));
         }
 
         if ($event === 'catalog.product_upserted') {

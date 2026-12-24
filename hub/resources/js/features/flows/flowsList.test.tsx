@@ -363,39 +363,6 @@ describe('Automatizaciones (M8)', () => {
     });
 });
 
-describe('una automatización activa que se quedó sin canal (0.78.0)', () => {
-    it('lo dice en su fila', async () => {
-        mockHub([flow({ missing_channels: ['whatsapp'] }), flow({ id: 'flw_2', name: 'Bienvenida', missing_channels: [] })]);
-        render(wrap(<FlowsPage />));
-        const badge = await screen.findByText('Le falta WhatsApp');
-        expect(badge.closest('li')?.textContent).toContain('Carrito abandonado');
-        expect(screen.getAllByText('Le falta WhatsApp')).toHaveLength(1);
-    });
-});
-
-describe('una automatización activa que no está enviando algo (0.84.0)', () => {
-    it('dice «Revisar», por qué y dónde se arregla', async () => {
-        mockHub([
-            flow({ attention: { kind: 'template', waiting: false, message: 'Meta pausó la plantilla «Carrito» por quejas o baja calidad.', path: 'plantillas/tpl_1' } }),
-            flow({ id: 'flw_2', name: 'Bienvenida', attention: null }),
-        ]);
-        render(wrap(<FlowsPage />));
-        const row = (await screen.findByText('Revisar')).closest('li') as HTMLElement;
-        expect(row.textContent).toContain('Carrito abandonado');
-        expect(within(row).getByText(/Meta pausó la plantilla/)).toBeInTheDocument();
-        expect(within(row).getByRole('link', { name: 'Revisar la plantilla' })).toHaveAttribute('href', '/w/ws_1/plantillas/tpl_1');
-        expect(screen.getAllByText('Revisar')).toHaveLength(1);
-    });
-
-    it('si solo falta que Meta la revise, nadie tiene que hacer nada', async () => {
-        mockHub([flow({ attention: { kind: 'template', waiting: true, message: 'Meta está revisando la plantilla «Carrito».', path: 'plantillas/tpl_1' } })]);
-        render(wrap(<FlowsPage />));
-        expect(await screen.findByText('Esperando a Meta')).toBeInTheDocument();
-        expect(screen.queryByText('Revisar')).not.toBeInTheDocument();
-        expect(screen.queryByRole('link', { name: 'Revisar la plantilla' })).not.toBeInTheDocument();
-    });
-});
-
 describe('duplicar y recuperar (0.81.0)', () => {
     it('«Duplicar» desde «Más» crea la copia', async () => {
         const user = userEvent.setup();

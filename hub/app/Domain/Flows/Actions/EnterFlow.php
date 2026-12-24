@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Actions;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Health\FlowHealth;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
@@ -89,6 +90,7 @@ final class EnterFlow
         }
 
         if (! $test) {
+            FlowHealth::entered($flow, $triggerKey);
             $workspace = Workspace::query()->find($flow->workspace_id);
             if ($workspace !== null) {
                 try {
