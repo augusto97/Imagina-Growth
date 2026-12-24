@@ -26,7 +26,7 @@ de motivos se prenden.
 - **Los renglones vienen propuestos** con lo que la persona pidió: la IA lee el chat y busca en el catálogo y en los servicios de la agenda. Cada uno trae **el precio de hoy**. Lo que no está en el catálogo queda con el precio en blanco, señalado, y no se puede mandar así.
 - **Cada renglón:** nombre, detalle, cantidad (también 2,5), unidad si hace falta (m², hora), precio y descuento. Se agregan buscando, se ordenan arrastrando y se escriben a mano. Puede ser **opcional**: el cliente lo marca en la página y el total cambia.
 - **Arriba, tres cosas:** hasta cuándo vale (15 días si no se cambia), el anticipo (ninguno, un porcentaje o un valor) y las condiciones. Se recuerdan de la anterior.
-- **Impuestos:** «los precios ya los incluyen», «se suman aparte» con su porcentaje, o ninguno. Se elige una vez en los ajustes. El documento se llama **cotización** y dice que no es una factura.
+- **Impuestos:** «los precios ya los incluyen», «se suman aparte» con su porcentaje, o ninguno. Se elige una vez en los ajustes; un renglón puede llevar otro porcentaje o no llevar («Más» en el renglón), porque un mismo negocio vende cosas con IVA y sin IVA. El documento se llama **cotización** y dice que no es una factura.
 - **Guardar como plantilla** y **duplicar**, para lo que se cotiza siempre igual.
 - El total lo calcula el hub con aritmética exacta, y es el mismo en el panel, en la página y en el PDF.
 
@@ -127,6 +127,14 @@ de motivos se prenden.
 ## 11. Quién construye qué
 
 Antes de empezar, el contrato común en la rama: las tablas, los modelos, `QuoteTotals` (la única que suma) y `QuoteDesk` (crear, cambiar, mandar, abrir, aceptar, rechazar, renovar y vencer, con su historia y sus eventos), con sus pruebas.
+
+**Las cuentas** (`app/Domain/SalesQuotes/Totals`): `QuoteTotals::of($renglones, $condiciones)`. El panel hace la misma cuenta mientras se escribe (`features/sales-quotes/totals.ts`) y las dos pasan los mismos casos (`tests/fixtures/sales-quotes/totals.json`): una regla nueva empieza por un caso. La página del cliente le pregunta al hub. Lo que no se ve a simple vista:
+
+- Cada renglón se redondea a la moneda y el subtotal es la suma de los renglones que se ven. El precio de cada uno **no** se redondea: mil volantes a $85,50 valen $85.500; si el precio lleva decimales, se muestran.
+- El impuesto se calcula sobre la suma de los renglones con el mismo porcentaje. «Ya incluidos» sin porcentaje solo dice que lo están.
+- El anticipo va hacia arriba, como en las citas, y nunca pasa del total.
+- `price: null` es «falta el precio» (no se puede mandar) y `0` es «sin costo».
+- En un opcional, `change` es lo que de verdad cambia el total al marcarlo, con su impuesto: es la cifra que ve el cliente junto a la casilla.
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|
