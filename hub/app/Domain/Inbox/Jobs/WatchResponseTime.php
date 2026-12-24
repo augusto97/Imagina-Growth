@@ -72,6 +72,12 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
         self::dispatch($workspace->id, $conversation->id, $since->getTimestamp())->delay($due);
     }
 
+    /** Una espera que no empezó con un mensaje (0.88.0): una llamada perdida o el chat que devuelve otro asistente. */
+    public static function begin(Conversation $chat, ?CarbonInterface $from = null): void
+    {
+        self::schedule(Workspace::query()->findOrFail($chat->workspace_id), $chat, AgentSettings::current($chat->workspace_id), $from);
+    }
+
     public function workspaceId(): string
     {
         return $this->workspaceIdValue;

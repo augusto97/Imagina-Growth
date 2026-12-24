@@ -10,6 +10,7 @@ use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
@@ -170,7 +171,7 @@ final class BoardView
         foreach (array_chunk($contactIds, 500) as $chunk) {
             $rows = $this->inbox->visible(Conversation::query(), $userId, InboxAccess::seesAll())
                 ->whereIn('contact_id', $chunk)->orderByDesc('last_message_at')
-                ->get(['id', 'contact_id', 'channel_account_id', 'status', 'last_message_at', 'awaiting_since', 'unread_count', 'assignee_id']);
+                ->get(['id', 'contact_id', 'channel_account_id', 'status', 'last_message_at', 'awaiting_since', 'person_since', 'ai_hold', 'unread_count', 'assignee_id']);
             $accounts = DB::table('channel_accounts')->where('workspace_id', app(CurrentWorkspace::class)->id())->whereIn('id', $rows->pluck('channel_account_id')->unique()->values()->all())->pluck('channel', 'id')->all();
             foreach ($rows as $c) {
                 if (isset($out[$c->contact_id])) {
@@ -181,7 +182,7 @@ final class BoardView
                     'channel' => isset($accounts[$c->channel_account_id]) ? (string) $accounts[$c->channel_account_id] : null,
                     'status' => (string) $c->status,
                     'last_message_at' => $c->last_message_at?->toIso8601String(),
-                    'awaiting' => $c->awaiting_since !== null,
+                    'awaiting' => WaitingChats::clock($c) !== null,
                     'unread' => (int) $c->unread_count,
                     'assignee_id' => $c->assignee_id,
                 ];
