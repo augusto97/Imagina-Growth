@@ -203,6 +203,12 @@ final class PluginRelease
     /** El plugin que reconoce también Cookie Notice, GDPR Cookie Compliance, Borlabs, iubenda y WP Cookie Consent (0.84.0). */
     public const COOKIE_BANNERS = '0.1.30';
 
+    /**
+     * El plugin trae la página de ayuda y el formulario de peticiones, quejas y reclamos en un bloque, un shortcode y un widget de Elementor, el
+     * botón «Tengo un problema con este pedido» y abre el chat con `#igr-chat` (0.91.0, api-connector.md §7.2).
+     */
+    public const HELP_PAGE = '0.1.32';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

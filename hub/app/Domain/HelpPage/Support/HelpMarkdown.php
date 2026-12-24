@@ -15,6 +15,7 @@ use League\CommonMark\Extension\ExternalLink\ExternalLinkExtension;
 use League\CommonMark\Extension\Strikethrough\StrikethroughExtension;
 use League\CommonMark\Extension\Table\TableExtension;
 use League\CommonMark\MarkdownConverter;
+use League\CommonMark\Node\Node;
 use League\CommonMark\Node\StringContainerHelper;
 
 /**
@@ -85,7 +86,11 @@ final class HelpMarkdown
             $first->detach();
         }
         $used = [];
-        foreach (iterator_to_array($document->iterator(), false) as $node) {
+        $nodes = iterator_to_array($document->iterator(), false);
+        $levels = array_map(fn (Node $n): int => $n instanceof Heading ? $n->getLevel() : 7, $nodes);
+        // El título de la página es el único de primer nivel, y los de adentro empiezan en el segundo aunque el texto empiece en el tercero.
+        $shift = 2 - min([7, ...$levels]);
+        foreach ($nodes as $node) {
             if ($node instanceof Link) {
                 self::link($node);
             } elseif ($node instanceof Heading) {
@@ -95,7 +100,7 @@ final class HelpMarkdown
 
                     continue;
                 }
-                $node->setLevel(min(6, $node->getLevel() + 1)); // el título de la página es el único de primer nivel
+                $node->setLevel(max(2, min(6, $node->getLevel() + $shift)));
                 $id = $base = HelpSlug::from($title);
                 for ($n = 2; isset($used[$id]); $n++) {
                     $id = $base.'-'.$n;

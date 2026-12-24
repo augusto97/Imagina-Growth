@@ -26,7 +26,7 @@ final class RecordKnowledgeGap
         if ($terms === []) {
             return null;
         }
-        $hash = sha1(KnowledgeText::normalize($clean));
+        $hash = self::hash($clean);
 
         return DB::transaction(function () use ($workspaceId, $clean, $hash) {
             $gap = KnowledgeGap::query()->where('workspace_id', $workspaceId)->where('question_hash', $hash)->lockForUpdate()->first();
@@ -40,5 +40,11 @@ final class RecordKnowledgeGap
                 'workspace_id' => $workspaceId, 'question' => $clean, 'question_hash' => $hash, 'times' => 1, 'last_asked_at' => now(), 'status' => 'open',
             ]);
         });
+    }
+
+    /** La huella de una pregunta ya sin correos ni teléfonos. */
+    public static function hash(string $question): string
+    {
+        return sha1(KnowledgeText::normalize($question));
     }
 }

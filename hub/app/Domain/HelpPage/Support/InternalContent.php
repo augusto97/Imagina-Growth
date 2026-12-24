@@ -21,9 +21,6 @@ final class InternalContent
     /** Los motivos, del que más importa al que menos. `chat` no sale del texto: lo pone `HelpItems` a lo que se aprendió de un chat. */
     public const KINDS = ['secret', 'cost', 'hidden', 'internal', 'supplier', 'team_email', 'email', 'account', 'phone', 'instruction', 'blank', 'chat'];
 
-    /** Cuántos se muestran de un mismo texto. */
-    public const MAX = 8;
-
     private const SNIPPET = 90;
 
     /** Sobre el texto en minúsculas y sin tildes. */
@@ -32,7 +29,7 @@ final class InternalContent
             '\bnuestros? costos?\b(?!\s+(?:de|del|por)\s+(?:el\s+|la\s+)?(?:envio|domicilio|entrega|despacho|flete|transporte|instalacion|servicio|consulta|cita|visita|matricula|inscripcion))',
             '\b(?:precio|valor) (?:de|al) costo\b',
             '\bcostos? (?:real(?:es)?|internos?|netos?|unitarios?|de (?:compra|produccion|fabrica(?:cion)?|importacion|adquisicion|la mercancia|proveedor(?:es)?))\b',
-            '\bnos (?:cuesta|costo|sale (?:en|a|por))\b[^.\n]{0,40}',
+            '\bnos (?:cuestan?|costo|costaron|salen? (?:en|a|por)|salio (?:en|a|por))\b[^.\n]{0,40}',
             '\bmargen(?:es)?\b(?! de error)[^.\n]{0,25}\d\s?%',
             '\bmargen(?:es)? (?:de (?:ganancia|utilidad|contribucion|venta)|brutos?|netos?)\b',
             '\butilidad(?:es)? (?:brutas?|netas?|por (?:venta|unidad|producto))\b[^.\n]{0,25}',
@@ -91,11 +88,16 @@ final class InternalContent
         $plain = self::plain($text);
         $found = [];
         foreach (self::PHRASES as $kind => $patterns) {
+            $taken = [];
             foreach ($patterns as $pattern) {
                 // Lo que sigue de la frase llega hasta el punto, pero no se corta en el de «8.500».
-                if (preg_match('/'.str_replace('[^.\n]', '(?:[^.\n]|\.(?=\d))', $pattern).'/u', $plain, $m, PREG_OFFSET_CAPTURE) === 1) {
-                    $found[] = [$kind, $m[0][1], self::finding($kind, $text, $plain, $m[0][0], $m[0][1], self::words($m[0][0]))];
-                    break; // con uno basta para decir por qué
+                preg_match_all('/'.str_replace('[^.\n]', '(?:[^.\n]|\.(?=\d))', $pattern).'/u', $plain, $m, PREG_OFFSET_CAPTURE);
+                foreach ($m[0] as [$match, $at]) {
+                    // Todas, no la primera: si mañana aparece otra, la que alguien ya leyó no la tapa. La misma frase no sale por dos patrones.
+                    if (array_filter($taken, fn (array $t): bool => $at < $t[1] && $at + strlen($match) > $t[0]) === []) {
+                        $taken[] = [$at, $at + strlen($match)];
+                        $found[] = [$kind, $at, self::finding($kind, $text, $plain, $match, $at, self::words($match))];
+                    }
                 }
             }
         }
@@ -106,7 +108,7 @@ final class InternalContent
         $rank = array_flip(self::KINDS);
         usort($found, fn (array $a, array $b): int => [$rank[$a[0]], $a[1]] <=> [$rank[$b[0]], $b[1]]);
 
-        return array_slice(array_map(fn (array $f): array => $f[2], $found), 0, self::MAX);
+        return array_values(array_column(array_column($found, 2), null, 'mark'));
     }
 
     /** Lo que se dice de cada motivo en la pantalla. */
@@ -151,7 +153,7 @@ final class InternalContent
         foreach (self::emails($text) as $email) {
             if (! in_array($email, $own->emails, true)) {
                 $kind = in_array($email, $own->team, true) ? 'team_email' : 'email';
-                $out[] = [$kind, (int) stripos($text, $email), ['kind' => $kind, 'text' => $email, 'mark' => self::mark($kind, $email)]];
+                $out[] = [$kind, (int) stripos($text, $email), ['kind' => $kind, 'text' => $email, 'mark' => self::mark('email', $email)]];
             }
         }
         preg_match_all(self::ACCOUNT, $plain, $m, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);

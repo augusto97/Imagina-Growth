@@ -47,7 +47,7 @@ final class OwnContacts
         }
 
         return new self(array_values(array_unique($emails)), array_values(array_unique($phones)),
-            $workspace->users()->pluck('email')->map(fn ($email): string => mb_strtolower((string) $email))->values()->all(), $country);
+            array_values($workspace->users()->pluck('email')->map(fn ($email): string => mb_strtolower((string) $email))->all()), $country);
     }
 
     /** Los dígitos con el indicativo, o null si no es un teléfono. */

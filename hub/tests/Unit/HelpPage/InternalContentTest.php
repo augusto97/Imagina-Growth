@@ -116,6 +116,17 @@ it('dice qué encontró, con el pedazo del texto, y la misma cosa tiene siempre 
         ->and($marks('Llama a Ana al 311 555 6677.'))->not->toBe($marks('Llama a Ana al 311 555 6688.'));
 });
 
+it('si después aparece otra cosa del mismo tipo, también la ve', function () {
+    $own = new OwnContacts;
+    $before = array_column(InternalContent::find('A nosotros nos cuestan 8.500.', $own), 'mark');
+    $after = InternalContent::find('A nosotros nos cuestan 8.500. Puedes bajarle hasta el 10 %. Ah, y el grande nos costó 12.000.', $own);
+    expect($before)->toHaveCount(1)
+        ->and(array_column($after, 'text'))->toBe(['nos cuestan 8.500', 'Puedes bajarle hasta el 10 %', 'nos costó 12.000'])
+        ->and($after[0]['mark'])->toBe($before[0])
+        // La misma frase dos veces es una sola.
+        ->and(InternalContent::find("Nos cuesta 8.500.\nNos cuesta 8.500.", $own))->toHaveCount(1);
+});
+
 it('un texto larguísimo no se queda pensando', function () {
     $start = microtime(true);
     InternalContent::find(str_repeat('El envío tarda de 2 a 5 días hábiles y no tiene costo desde 100.000 pesos. ', 2700), new OwnContacts);

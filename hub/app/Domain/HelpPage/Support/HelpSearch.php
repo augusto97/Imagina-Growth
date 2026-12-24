@@ -66,12 +66,51 @@ final class HelpSearch
      */
     public static function find(array $entries, string $query): array
     {
-        $terms = KnowledgeText::terms(mb_substr($query, 0, self::QUERY_MAX));
-        if ($terms === [] || $entries === []) {
+        [$scores, $matched, $terms] = self::score($entries, $query);
+        if ($scores === [] || $matched === []) {
             return [];
         }
+        $best = max($matched);
+        foreach ($scores as $i => $score) {
+            // Con varias palabras, una que solo comparte la más común no acompaña a las que comparten más.
+            if ($matched[$i] < $best - 1 || $terms > $matched[$i] * 2) {
+                unset($scores[$i]);
+            } else {
+                $scores[$i] = $score * $matched[$i];
+            }
+        }
+        arsort($scores);
+
+        return array_values(array_map(fn (int $i): array => $entries[$i], array_slice(array_keys($scores), 0, self::MAX)));
+    }
+
+    /**
+     * La que tiene todas las palabras de esa búsqueda, o null: con una así, el agente ya lo sabe.
+     *
+     * @param  list<Entry>  $entries
+     * @return Entry|null
+     */
+    public static function covers(array $entries, string $query): ?array
+    {
+        [$scores, $matched, $terms] = self::score($entries, $query);
+        $all = array_filter($scores, fn (int $i): bool => $matched[$i] === $terms, ARRAY_FILTER_USE_KEY);
+        arsort($all);
+        $first = array_key_first($all);
+
+        return $first !== null ? $entries[$first] : null;
+    }
+
+    /**
+     * El puntaje de cada respuesta que tiene alguna de las palabras, cuántas tiene y cuántas eran.
+     *
+     * @param  list<Entry>  $entries
+     * @return array{0: array<int, float>, 1: array<int, int>, 2: int}
+     */
+    private static function score(array $entries, string $query): array
+    {
+        $terms = KnowledgeText::terms(mb_substr($query, 0, self::QUERY_MAX));
         $scores = $matched = [];
-        foreach ($terms as $term) {
+        foreach ($entries === [] ? [] : $terms as $term) {
             $hits = self::hits($entries, (string) $term);
             if ($hits === []) {
                 continue;
@@ -82,21 +121,8 @@ final class HelpSearch
                 $matched[$i] = ($matched[$i] ?? 0) + 1;
             }
         }
-        if ($scores === []) {
-            return [];
-        }
-        $best = max($matched);
-        foreach ($scores as $i => $score) {
-            // Con varias palabras, una que solo comparte la más común no acompaña a las que comparten más.
-            if ($matched[$i] < $best - 1 || count($terms) > $matched[$i] * 2) {
-                unset($scores[$i]);
-            } else {
-                $scores[$i] = $score * $matched[$i];
-            }
-        }
-        arsort($scores);
 
-        return array_values(array_map(fn (int $i): array => $entries[$i], array_slice(array_keys($scores), 0, self::MAX)));
+        return [$scores, $matched, count($terms)];
     }
 
     /**

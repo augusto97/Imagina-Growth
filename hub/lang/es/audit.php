@@ -144,6 +144,12 @@ return [
         'agent.taught' => 'Le enseñó al agente desde una respuesta',
         'agent.knowledge_replaced' => 'Reemplazó algo que sabía el agente',
         'agent.file_shared' => 'Dejó que el agente les mande un archivo a los clientes',
+        // La página de ayuda (0.91.0).
+        'agent.help_published' => 'Publicó la página de ayuda',
+        'agent.help_unpublished' => 'Apagó la página de ayuda',
+        'agent.help_settings' => 'Cambió la página de ayuda',
+        'agent.help_shown' => 'Mostró respuestas en la página de ayuda',
+        'agent.help_hidden' => 'Quitó respuestas de la página de ayuda',
         'agent.file_unshared' => 'Quitó un archivo de los que manda el agente',
         'agent.question_answered' => 'Respondió una pregunta del agente',
         'agent.question_dismissed' => 'Descartó una pregunta del agente',

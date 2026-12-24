@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Knowledge\Http;
 
+use App\Domain\HelpPage\Support\HelpItems;
+use App\Domain\HelpPage\Support\SourceHelp;
 use App\Domain\Intelligence\Ai\Agent\Actions\RetireKnowledge;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
@@ -56,10 +58,12 @@ final class KnowledgeController
         $sources = KnowledgeSource::query()->orderByDesc('created_at')->orderByDesc('id')->get();
         // Las que traen un texto que le da órdenes al agente y nadie ha revisado (0.87.0).
         $ordering = self::ordering($ws->id, $sources->all());
+        // Cuáles están en la página de ayuda (0.91.0).
+        $help = HelpItems::brief($ws, $sources);
 
         return response()->json([
             'profile' => self::profile($settings),
-            'sources' => $sources->map(fn (KnowledgeSource $s) => self::source($s) + ['hidden_order' => isset($ordering[$s->publicId()])])->values(),
+            'sources' => $sources->map(fn (KnowledgeSource $s) => self::source($s) + ['hidden_order' => isset($ordering[$s->publicId()]), 'help' => $help[$s->publicId()] ?? null])->values(),
             'usage' => $this->limits->usage($ws),
             'gaps_open' => KnowledgeGap::query()->where('status', 'open')->count(),
             'limits' => [
@@ -137,7 +141,7 @@ final class KnowledgeController
         $chunks = KnowledgeChunk::query()->where('source_id', $model->id)->orderBy('position')->limit(50)->get(['position', 'heading', 'text', 'tokens']);
 
         return response()->json([
-            'source' => self::source($model, true) + ['hidden_order' => self::ordering($model->workspace_id, [$model]) !== []],
+            'source' => self::source($model, true) + ['hidden_order' => self::ordering($model->workspace_id, [$model]) !== []] + SourceHelp::of($this->current->get(), $model),
             'chunks' => $chunks->map(fn (KnowledgeChunk $c) => ['position' => $c->position, 'heading' => $c->heading, 'text' => mb_substr($c->text, 0, 600), 'tokens' => $c->tokens])->values(),
         ]);
     }
@@ -152,6 +156,8 @@ final class KnowledgeController
         if (! $this->limits->canAddSources($ws)) {
             throw ValidationException::withMessages(['kind' => self::sourcesLimitMessage($this->limits->maxSources($ws))]);
         }
+        $help = SourceHelp::read($request);
+        SourceHelp::check($ws, $help, (string) ($data['question'] ?? $data['title'] ?? ''), (string) ($data['body'] ?? ''));
         $file = $request->file('file');
         $user = (string) $request->user()?->getAuthIdentifier();
         try {
@@ -160,8 +166,9 @@ final class KnowledgeController
             throw ValidationException::withMessages(['file' => $e->getMessage()]);
         }
         $retire->handle($ws, $replaces, $user, [$source->publicId()]);
+        SourceHelp::apply($ws, $help, $source->refresh(), $user);
 
-        return response()->json(['source' => self::source($source->refresh())], 201);
+        return response()->json(['source' => self::source($source) + SourceHelp::of($ws, $source)], 201);
     }
 
     public function update(Request $request, string $source, SaveKnowledgeSource $save, RetireKnowledge $retire): JsonResponse
@@ -170,6 +177,8 @@ final class KnowledgeController
         $model = self::find($source);
         $data = $this->validateSource($request, $model->kind, false, $model);
         $replaces = self::replaces($request);
+        $help = SourceHelp::read($request);
+        SourceHelp::check($this->current->get(), $help, (string) ($data[$model->kind === 'faq' ? 'question' : 'title'] ?? ($model->kind === 'faq' ? $model->question : $model->title)), (string) ($data['body'] ?? $model->body), $model);
         $file = $request->file('file');
         $user = (string) $request->user()?->getAuthIdentifier();
         try {
@@ -178,8 +187,9 @@ final class KnowledgeController
             throw ValidationException::withMessages(['file' => $e->getMessage()]);
         }
         $retire->handle($this->current->get(), $replaces, $user, [$model->publicId()]);
+        SourceHelp::apply($this->current->get(), $help, $model->refresh(), $user);
 
-        return response()->json(['source' => self::source($model->refresh())]);
+        return response()->json(['source' => self::source($model) + SourceHelp::of($this->current->get(), $model)]);
     }
 
     public function resync(string $source, SaveKnowledgeSource $save): JsonResponse
@@ -302,7 +312,7 @@ final class KnowledgeController
         }
         $question = trim((string) ($data['question'] ?? '')) ?: $model->question;
         $user = (string) $request->user()?->getAuthIdentifier();
-        $source = $save->create($ws, 'faq', ['question' => $question, 'body' => $data['answer']], null, $user);
+        $source = $save->create($ws, 'faq', ['question' => $question, 'body' => $data['answer'], 'from_chat' => true], null, $user);
         $model->forceFill(['status' => 'answered', 'source_id' => $source->id])->save();
         $retire->handle($ws, $replaces, $user, [$source->publicId()]);
 

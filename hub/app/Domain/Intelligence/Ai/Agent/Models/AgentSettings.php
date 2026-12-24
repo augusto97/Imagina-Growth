@@ -49,6 +49,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $organize lo que ordena en el chat (0.24.0, `organizeRules()`): etiquetas, campos, notas, cerrar y la etapa del lead (0.46.0); entra en el borrador
  * @property array<string, mixed>|null $charges lo que puede cobrar (0.80.0, `chargeRules()`): una lista del negocio, apagada de fábrica; entra en el borrador
  * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
+ * @property array<string, array<string, mixed>>|null $public_profile qué políticas de la ficha se muestran en la página de ayuda (0.91.0, `HelpPage\Support\HelpItems`)
  * @property int $max_steps
  * @property string|null $updated_by
  */
@@ -169,6 +170,7 @@ class AgentSettings extends Model
             'charges' => 'array',
             'draft' => 'array',
             'discount_rules' => 'array',
+            'public_profile' => 'array',
             'max_steps' => 'integer',
         ];
     }

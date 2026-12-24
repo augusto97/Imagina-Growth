@@ -62,7 +62,8 @@ it('los títulos quedan debajo del de la página y uno largo trae su lista', fun
     $long = HelpMarkdown::render("# Envíos\nA\n## Medellín\nB\n## Bogotá\nC\n## Bogotá\nD");
     expect($long['html'])->toContain('<h2 id="envios">Envíos</h2>')->toContain('<h3 id="medellin">Medellín</h3>')->toContain('<h3 id="bogota">')->toContain('<h3 id="bogota-2">')->not->toContain('<h1');
     expect($long['toc'])->toBe([['id' => 'envios', 'text' => 'Envíos', 'level' => 2], ['id' => 'medellin', 'text' => 'Medellín', 'level' => 3], ['id' => 'bogota', 'text' => 'Bogotá', 'level' => 3], ['id' => 'bogota-2', 'text' => 'Bogotá', 'level' => 3]]);
-    expect(HelpMarkdown::render("## Uno\nA")['toc'])->toBe([])->and(HelpMarkdown::render("## Uno\n## Dos\n## Tres")['toc'])->toHaveCount(3)->and(HelpMarkdown::render('Otra')['toc'])->toBe([]);
+    expect(HelpMarkdown::render("## Uno\nA")['toc'])->toBe([])->and(array_column(HelpMarkdown::render("## Uno\n### Uno y medio\n## Dos")['toc'], 'level'))->toBe([2, 3, 2])
+        ->and(HelpMarkdown::render("### Uno\nA")['html'])->toStartWith('<h2 id="uno">')->and(HelpMarkdown::render('Otra')['toc'])->toBe([]);
 });
 
 it('el texto de una respuesta, sin marcas, para los resultados y para Google', function () {
