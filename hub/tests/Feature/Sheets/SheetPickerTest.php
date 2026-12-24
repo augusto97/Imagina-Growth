@@ -8,7 +8,7 @@ use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\Http;
 
 /*
- * «Elegir una de tu Google» (0.90.0, docs/diseno/conexiones-abiertas.md §2.1): la ventana de Google para escoger un archivo. Sin la clave de
+ * «Elegir en tu Google» (0.90.0, docs/diseno/conexiones-abiertas.md §2.1): la ventana de Google para escoger un archivo. Sin la clave de
  * la plataforma no se ofrece; la ficha que recibe el navegador es la de las hojas, dura lo que dure la ventana y no se guarda.
  */
 

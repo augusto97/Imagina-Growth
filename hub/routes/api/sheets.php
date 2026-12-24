@@ -19,7 +19,7 @@ Route::delete('sheets/connection', [SheetsConnectionController::class, 'destroy'
 Route::post('sheets/files', [SheetsController::class, 'store'])->middleware('throttle:20,1');
 Route::get('sheets/files/{file}', [SheetsController::class, 'show'])->where('file', $file)->middleware('throttle:60,1');
 Route::get('sheets/files/{file}/tabs/{tab}', [SheetsController::class, 'tab'])->where(['file' => $file, 'tab' => '[0-9]{1,12}'])->middleware('throttle:60,1');
-// La ficha para abrir la ventana «Elegir una de tu Google»: dura lo que dure la ventana y no se guarda.
+// La ficha para abrir la ventana «Elegir en tu Google»: dura lo que dure la ventana y no se guarda.
 Route::post('sheets/picker', [SheetPickerController::class, 'store'])->middleware('throttle:20,1');
 
 // «Guardar en una hoja» (§2.2).

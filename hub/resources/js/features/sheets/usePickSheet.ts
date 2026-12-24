@@ -5,7 +5,7 @@ import { toast } from '@/stores/toast';
 import { sheetMessage, sheetsRoot } from './api';
 import { openPicker, type PickedFile, type PickerAccess, PickerBlocked } from './picker';
 
-/** «Elegir una de tu Google» (0.90.0): abre la ventana de Google y entrega la hoja elegida, o nada si la cerró o no se pudo abrir (y dice por qué). */
+/** «Elegir en tu Google» (0.90.0): abre la ventana de Google y entrega la hoja elegida, o nada si la cerró o no se pudo abrir (y dice por qué). */
 export function usePickSheet(ws: string): { pick: () => Promise<PickedFile | null>; picking: boolean } {
     const { t } = useTranslation();
     const [picking, setPicking] = useState(false);

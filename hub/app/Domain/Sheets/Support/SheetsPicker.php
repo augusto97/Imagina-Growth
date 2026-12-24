@@ -8,7 +8,7 @@ use App\Domain\Connections\Support\GoogleProject;
 use Illuminate\Http\Request;
 
 /**
- * «Elegir una de tu Google» (0.90.0): la ventana de Google para escoger un archivo (Google Picker). Hace falta una clave de API de la
+ * «Elegir en tu Google» (0.90.0): la ventana de Google para escoger un archivo (Google Picker). Hace falta una clave de API de la
  * plataforma (Plataforma → Ajustes → Google) y el número del proyecto, que casi siempre es el del ID de cliente. Mientras falte, al negocio
  * se le ofrece crear la hoja y no se le habla de esto. Tampoco en el dominio propio de una agencia: la clave solo sirve en las direcciones
  * que la plataforma le puso (`sites`), y la ventana de Google diría que no es válida.

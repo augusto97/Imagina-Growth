@@ -461,7 +461,7 @@
                     "sheets": {
                         "title": "Google Sheets: que también puedan elegir una hoja que ya tienen (opcional)",
                         "body": [
-                            "Con «Google Sheets API» activada, los negocios ya guardan en hojas nuevas. Este paso agrega «Elegir una de tu Google».",
+                            "Con «Google Sheets API» activada, los negocios ya guardan en hojas nuevas. Este paso les deja elegir también una que ya tienen en su Google.",
                             "En la biblioteca de API busca «Google Picker API» y pulsa «Habilitar».",
                             "En APIs y servicios → Credenciales pulsa «Crear credenciales» → «Clave de API». Cópiala y pégala abajo en «Clave de API para elegir una hoja».",
                             "Abre esa clave y protégela. En «Restricciones de aplicaciones» elige «Sitios web» y agrega las dos direcciones de abajo: sin la de docs.google.com, la ventana de Google no abre. En «Restricciones de API» elige «Restringir clave», marca «Google Picker API» y guarda.",
@@ -1555,7 +1555,7 @@
                     {
                         "id": "sheets_missing",
                         "problem": "Una hoja que ya tengo no aparece para elegirla",
-                        "fix": "Solo vemos las hojas que tú elijas. Las que hiciste en Google las buscas con «Elegir en tu Google», cuando ese botón aparece. Si no aparece, usa una hoja nueva."
+                        "fix": "Solo vemos las hojas que tú elijas. Una que hiciste en Google la buscas al elegir en qué hoja guardar, si esa opción aparece. Si no aparece, usa una hoja nueva."
                     }
                 ]
             },
