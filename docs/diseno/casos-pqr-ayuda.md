@@ -88,7 +88,7 @@ una campaña dice cuántas personas quedan por fuera por esto.
 - **La hoja y la lista se ponen al día solas** (`case.updated`) cuando otra persona, el cliente o el agente lo mueven.
 
 **La lista y las cifras**
-- El título sale de lo que se escribió o, si no, de «Qué pasó» sin el saludo («Hola, buenos días»). «Nuevo» es el que llegó por la página y nadie ha abierto; «Agregó algo», el que tiene algo sin leer.
+- El título sale de lo que se escribió o, si no, de «Qué pasó» sin el saludo («Hola, buenos días»). «Nuevo» es el que llegó solo (por la página, por el agente o desde otro sistema) y nadie ha abierto; «Agregó algo», el que tiene algo sin leer.
 - Un número que escribió la persona y no se encontró se llama «ref.», no «pedido».
 - Los días que tardan son hábiles y se guardan al resolver (`took`): si después cambia el país o un festivo, la cifra no se mueve. Si todos se resolvieron el día en que llegaron, dice «El mismo día».
 

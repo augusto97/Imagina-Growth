@@ -168,8 +168,8 @@ final class CaseList
                 'received_at' => $c->received_at->toIso8601String(), 'due_at' => $c->due_at->toIso8601String(), 'due_on' => CaseDeadline::local($ws, $c->due_at)->toDateString(),
                 'tone' => CaseDeadline::tone($ws, $c), 'left' => $c->isOpen() ? CaseDeadline::left($ws, $c->due_at) : null,
                 'resolved_at' => $c->resolved_at?->toIso8601String(), 'took' => $c->took, 'on_time' => $c->onTime(), 'rating' => $c->rating, 'reopened' => $c->reopened,
-                // Uno que llegó por la página y nadie ha abierto, o lo que el cliente agregó después.
-                'news' => $c->news_at === null ? null : ($c->created_via === 'form' && $c->news_at->lte($c->created_at?->copy()->addSeconds(2)) ? 'new' : 'added'),
+                // Uno que llegó solo y nadie ha abierto, o lo que el cliente agregó después.
+                'news' => $c->news_at === null ? null : (! in_array($c->created_via, ['chat', 'team'], true) && $c->news_at->lte($c->created_at?->copy()->addSeconds(2)) ? 'new' : 'added'),
                 'order' => $orders[$c->order_id ?? ''] ?? null,
                 'reference' => isset($orders[$c->order_id ?? '']) ? null : $c->reference, // lo que escribió, si no se encontró el pedido
                 'steps' => $steps !== [] ? ['done' => count(array_filter(array_column($steps, 'done_at'))), 'total' => count($steps)] : null,

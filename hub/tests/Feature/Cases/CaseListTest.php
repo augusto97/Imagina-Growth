@@ -81,6 +81,13 @@ it('uno que nadie ha abierto dice «Nuevo»; si el cliente escribió después, �
     expect(cslPage($this)['data'][0]['news'])->toBe('added');
 });
 
+it('el que llegó solo es nuevo hasta que alguien lo abre, también si lo abrió el agente con el cliente o vino de otro sistema', function (string $via) {
+    $case = casOpen($this, ['via' => $via, 'by' => null]);
+    expect(cslPage($this)['data'][0]['news'])->toBe('new');
+    casDo($this, fn (CaseDesk $d) => $d->seen($case, $this->owner->id));
+    expect(cslPage($this)['data'][0]['news'])->toBeNull();
+})->with(['form', 'agent', 'api']);
+
 it('sin asunto, el título no empieza por el saludo: en una lista no dice de qué es', function (string $what, string $title) {
     casOpen($this, ['what' => $what]);
     expect(cslPage($this)['data'][0]['title'])->toBe($title);

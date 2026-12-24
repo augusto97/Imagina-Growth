@@ -42,7 +42,7 @@ export interface CaseRow {
     on_time: boolean | null;
     rating: number | null;
     reopened: number;
-    /** Lo que nadie del equipo ha visto: `new`, llegó por la página y nadie lo ha abierto; `added`, el cliente agregó algo después. */
+    /** Lo que nadie del equipo ha visto: `new`, llegó solo (por la página, por el agente o desde otro sistema) y nadie lo ha abierto; `added`, el cliente agregó algo después. */
     news: 'new' | 'added' | null;
     /** El número del pedido. */
     order: string | null;

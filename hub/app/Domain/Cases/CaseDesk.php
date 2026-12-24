@@ -121,8 +121,8 @@ final class CaseDesk
                     'created_via' => $via, 'created_by' => $userId, 'owner_id' => $owner, 'team_id' => $team, 'received_at' => $received, 'days' => $rule['days'],
                     'due_at' => CaseDeadline::due($ws, $received, $rule['days']), 'steps' => CaseSettings::steps($ws, $input->kind), 'client_id' => $clientId,
                 ]);
-                // Lo escribió la persona y nadie del equipo lo ha visto.
-                $case->forceFill(['news_at' => $actor === 'customer' ? now() : null])->save();
+                // Llegó solo (por la página, por el agente o desde otro sistema) y nadie del equipo lo ha visto.
+                $case->forceFill(['news_at' => $actor !== 'team' ? now() : null])->save();
                 $event = $this->log($case, 'opened', $actor, $userId, visible: true, data: ['via' => $via, 'days' => $rule['days']], tell: $input->tell);
                 CaseFiles::keep($case, $event, $files, $actor === 'app' ? 'team' : $actor, $userId, visible: true);
                 CaseEvents::opened($ws, $case);

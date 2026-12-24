@@ -54,7 +54,7 @@ use Illuminate\Support\Str;
  * @property string|null $cancel_reason cifrado
  * @property int|null $rating de 1 a 5
  * @property CarbonInterface|null $rated_at
- * @property CarbonInterface|null $news_at el cliente agregó algo y nadie del equipo lo ha visto
+ * @property CarbonInterface|null $news_at llegó solo, o el cliente agregó algo, y nadie del equipo lo ha visto
  * @property string|null $client_id
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
