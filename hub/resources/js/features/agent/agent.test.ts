@@ -109,7 +109,7 @@ describe('agente de ventas', () => {
         const codes = [
             'team_first', 'superseded', 'follow_up_skipped', 'follow_up_unverified', 'follow_up_denied', 'agent_loop', 'review_timeout', 'action_failed', 'ai_failed',
             'unreadable_media', 'unreadable_audio', 'unreadable_image', 'unreadable_document', 'agent:cobranza', 'intent:complaint', 'pide_humano', 'discount',
-            'no_team_answer', 'answer_not_sent', 'promise_pending', 'manipulation',
+            'no_team_answer', 'answer_not_sent', 'identity_answer', 'promise_pending', 'manipulation',
         ];
         for (const code of codes) {
             const text = reasonLabel(t, code);

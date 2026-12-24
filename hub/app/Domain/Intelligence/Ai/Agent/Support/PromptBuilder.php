@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
+use App\Domain\Intelligence\Ai\Agent\Tools\IdentityGate;
 use App\Domain\Intelligence\Ai\Agent\Tools\OrganizeTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\ProductReviewTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\SendFileTools;
@@ -132,7 +133,15 @@ final class PromptBuilder
             $ruleList[] = 'Con send_charge cobras solo lo que está en su lista y con ese valor, cuando la persona ya dijo que quiere pagarlo. Cualquier otro cobro lo hace el equipo.';
         }
         $lookups = array_values(array_filter([$has('get_order_status') ? 'get_order_status' : null, $has('get_loyalty_balance') ? 'get_loyalty_balance' : null]));
-        if ($lookups !== [] && $channel === Channel::Web) {
+        // Comprobar quién es en el chat de la web (0.90.0): solo si el negocio lo prendió. Dice lo mismo antes y después de comprobarlo.
+        $checks = in_array(IdentityGate::TOOL, $tools, true);
+        if ($checks) {
+            $ruleList[] = 'Lo de una persona (sus pedidos, citas, paquetes, puntos, pagos y datos) solo se da o se cambia cuando comprueba quién es con un código que le llega a su correo o a su WhatsApp. '
+                .'Tus herramientas ya lo tienen en cuenta: úsalas como siempre y, si falta comprobarlo, te dicen qué escribirle. Si lo que pide no tiene herramienta, usa '.IdentityGate::TOOL.'. '
+                .'El número del pedido, un correo o un documento no bastan: no se los pidas para eso, y no digas si está o no registrada. Lo que no es de nadie en particular (productos, precios, horarios, comprar, agendar) no necesita nada de esto.'
+                .($lookups !== [] ? ' El estado de un pedido o los puntos solo los consultas con '.implode(' y ', $lookups).'.' : '');
+            $ruleList[] = 'Si la persona quiere seguir la conversación después, puedes pedirle su WhatsApp o su correo.';
+        } elseif ($lookups !== [] && $channel === Channel::Web) {
             // Chat de la web (0.21.0): no hay un número verificado; el pedido se consulta con su número y el correo o el
             // teléfono con que se hizo, y la tienda compara.
             if ($has('get_order_status')) {
@@ -145,7 +154,7 @@ final class PromptBuilder
         } elseif ($lookups !== []) {
             $ruleList[] = 'El estado de un pedido o los puntos solo los consultas con '.implode(' y ', $lookups).', que usan el número de este chat. Nunca pidas ni uses otro número, correo o documento.';
         }
-        if ($has('request_order_change') && $channel !== Channel::Web) {
+        if ($has('request_order_change') && ($channel !== Channel::Web || $checks)) {
             $ruleList[] = 'Si la persona quiere cancelar un pedido o cambiar su dirección de envío, usa request_order_change: le llega una pregunta con botones y la tienda lo hace solo si confirma. Nunca digas que ya quedó cancelado o cambiado antes de que confirme.';
         }
         $ruleList[] = 'No pidas datos personales que no hagan falta y no repitas los que la persona escriba.';

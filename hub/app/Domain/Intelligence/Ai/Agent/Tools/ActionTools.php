@@ -109,7 +109,7 @@ final class ActionTools
         if (($limited = $this->limited($run, $runner instanceof AnswersFromCopy)) !== null) {
             return ['ok' => false, 'note' => $limited];
         }
-        $call = $run->isTest ? ActionCall::sample($action, $values) : ActionCall::for($action, $values, $run->contact, $run->conversation);
+        $call = $run->isTest ? ActionCall::sample($action, $values) : ActionCall::for($action, $values, $run->contact, $run->conversation, profile: ! $run->hidesProfile());
         if (($refused = $runner->refuses($call)) !== null) {
             $this->record($run, $action, 'rejected', $values, ['error' => $refused]);
 

@@ -201,6 +201,25 @@ En WhatsApp el número dice quién es. En la web, no.
 - Por correo funciona con el canal de correo del negocio. Por WhatsApp hace falta una plantilla de autenticación aprobada por Meta; la pantalla la pide y dice cuánto cuesta cada código.
 - Con esto prendido, el número del pedido y el correo ya no bastan para ver un pedido; apagado, sigue como hoy.
 
+**Lo que se decidió al construirlo** (el detalle técnico, en `docs/diseno/chat-web.md` §10):
+
+- **Qué espera el código:** ver o cambiar pedidos, citas, paquetes, puntos y lo que falta por pagar; lo que la IA recuerda de esa persona, y las acciones propias que consultan con el correo o el teléfono de su ficha. El dueño puede marcar otras, como
+  «Cancelar mi plan». Una función nueva del agente que nadie haya clasificado también espera: el descuido deja de más, no de menos.
+- **Qué no:** precios, productos, horarios, comprar, cotizar y agendar. Tampoco lo que nació en ese mismo chat (la cita que acaba de agendar, el paquete que acaba de comprar): ahí ya recibió su enlace.
+- **Entrar con la cuenta de la tienda no basta, ni llegar por un enlace de un correo.** Cualquiera puede abrir una cuenta con el correo de otra persona, y un correo se reenvía. El equipo sí ve con qué cuenta entró.
+- **A un correo que no es de nadie no se le manda nada.** Así el chat no sirve para llenarle el correo a otra persona. Al visitante se le contesta lo mismo y en el mismo tiempo, porque buscar de quién es pasa después, en la cola. El equipo lo ve («Escribió
+  j•••@correo.co y ningún contacto tiene ese dato») para ayudarle.
+- **Un correo que está en varias fichas** abre la de la persona a la que le llegan sus pedidos, y el equipo ve que conviene confirmar con quién habla. No se une a nadie solo.
+- **El chat pasa a su perfil y los perfiles no se unen.** En un mismo computador escribe más de una persona, así que solo pasa esta visita: lo que se escribió sin una pausa de más de 30 minutos. Lo de otro día se queda con el visitante. Si ya tenía un
+  chat en esa web, se juntan en uno.
+- **Desde ese momento el chat es suyo.** Solo lo abre el navegador donde lo comprobó. A las 24 horas deja de verse hasta que lo compruebe otra vez, y «Salir de este chat» lo cierra antes, para un computador prestado.
+- **El equipo también lo pide** desde «Acciones» → «Comprobar quién es», con la IA apagada o en pausa: le llega un mensaje suyo con la tarjeta y se le avisa cuando termina. El perfil de al lado cambia solo al de esa persona.
+- **Sin correo ni WhatsApp por donde mandarlo,** el agente dice que por ahí no puede dar esos datos y pasa el chat. La pantalla lo advierte al prenderlo, con el botón para conectar lo que falta.
+- **Sin correo propio, el código sale por el de la plataforma con el nombre del negocio,** como las citas (`docs/avisos.md` §1): así casi cualquier negocio lo puede prender el mismo día.
+- **La plantilla de WhatsApp se crea con un clic del dueño, nunca sola,** porque cada código cuesta. El texto lo escribe Meta. El formato es el de su documentación de plantillas de autenticación **[verificar con Meta]** con un número de verdad.
+- **Con un plugin anterior al 0.1.31** no hay tarjeta: la persona escribe su correo y el código en el mensaje. Funciona igual y el código se tapa antes de guardarlo.
+- **Actualizar no lo prende.**
+
 ## 7. Nuestro conector para Claude y ChatGPT
 
 Se suman ocho herramientas: `list_leads`, `get_lead`, `create_lead`, `update_lead` (etapa, valor, responsable, ganado o perdido con motivo), `add_lead_note`, `list_tasks`, `create_task` y `complete_task`.
@@ -227,7 +246,7 @@ Se suman ocho herramientas: `list_leads`, `get_lead`, `create_lead`, `update_lea
 | `agent_apps` (`apg_`) | Una app conectada por enlace: nombre, de qué sitio es, cómo entra (nada, clave o cuenta), el enlace y las claves cifrados, versión del protocolo, la lista de lo que sabe hacer, estado (`on`, `login`, `down`), qué le pasa y cuándo se revisó. Solo lo que se prende tiene fila en `ai_agent_actions`, que apunta aquí con `agent_app_id` |
 | `ai_agent_actions` (cambia) | `type` (`http`, `sheet_lookup`, `sheet_append`, `mcp`) y `permission` (`alone`, `customer`, `team`). «Apagada» no se guarda ahí: es la acción en pausa (`status`), que así recuerda qué permiso tenía. La hoja o la app de cada una vive en su tabla, con la acción apuntando a ella. De una de la lista: `template` (cuál), `template_setup` (lo que eligió la persona, sin claves), `hidden_url` (la dirección que es una clave, cifrada) y `fail_hint` (qué contestó la app, para decir qué revisar) |
 | `ai_agent_sheet_rows` (0.90.0) | Lo que el agente anotó en una hoja: de quién, en cuál, su código y la huella de lo que se escribió (nunca el dato). Con eso no se anota dos veces y se encuentra la fila si esa persona pide que la borren |
-| `web_chat_checks` (`wcc_`) | Un código enviado: chat, contacto (o nadie), canal, el código en huella, intentos, vencimiento y cuándo se comprobó |
+| `web_chat_checks` (`wcc_`) | Cada vez que se pide comprobar quién es y cada código: chat, contacto (o nadie), canal, el código en huella, intentos, vencimiento, cuándo se comprobó, hasta cuándo vale y desde qué mensaje ve el chat ese navegador |
 
 Todas entran en la exportación, la unión y el borrado de una persona donde corresponda (`ContactTables`, `MoveContactData`, `DeleteContactData`), y sus claves nunca salen en una respuesta ni en un registro.
 

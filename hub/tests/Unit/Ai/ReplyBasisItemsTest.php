@@ -57,6 +57,9 @@ it('cada herramienta se dice con un nombre que se entiende', function (string $t
     'vuelve con la novedad de un pedido' => ['order_update', ['order_number' => '10683'], ['news' => 'Pedido 10683: ya salió', 'status' => 'completed'], [['kind' => 'order', 'name' => '10683']]],
     'quedó de avisar de un pedido' => ['check_later', ['order_number' => '#10683', 'waiting_for' => 'shipment'], ['scheduled' => true, 'next' => 'x'], [['kind' => 'later', 'name' => '10683']]],
     'no quedó de avisar porque no había nada que esperar' => ['check_later', ['order_number' => '10683'], ['scheduled' => false, 'note' => 'x'], []],
+    'le pidió comprobar quién es: no consultó el pedido' => ['get_order_status', ['order_number' => '1045'], ['needs_identity' => true, 'message' => 'x'], [['kind' => 'identity', 'state' => 'missing']]],
+    'le pidió comprobar quién es para lo que no tiene otra herramienta' => ['check_identity', [], ['needs_identity' => true, 'message' => 'x'], [['kind' => 'identity', 'state' => 'missing']]],
+    'ya había comprobado quién es' => ['check_identity', [], ['verified' => true, 'message' => 'x'], [['kind' => 'identity']]],
     'ordenar el chat no se dice' => ['add_label', ['label' => 'VIP'], ['ok' => true], []],
     'una herramienta desconocida no se muestra' => ['clave_interna', ['x' => 1], ['ok' => true], []],
 ]);

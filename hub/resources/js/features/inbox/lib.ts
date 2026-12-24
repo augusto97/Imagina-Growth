@@ -7,6 +7,7 @@ import { recall, remember } from '@/lib/tabMemory';
 import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
 import { chatFormLine } from './chatForms';
+import { identityEventLine } from './chatIdentity';
 import type {
     ConversationAccount,
     ChatEvent,
@@ -314,6 +315,8 @@ const HANDOFF_REASONS = [
     'no_team_answer',
     'answer_not_sent',
     'promise_pending',
+    // 0.90.0: en el chat de la web comprobó quién es y la IA no pudo contestarle lo que había preguntado.
+    'identity_answer',
 ] as const;
 
 /** La clave del motivo de un traspaso (`intent:complaint` → `complaint`; uno desconocido → `other`). */
@@ -494,6 +497,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Otro asistente en el número (0.87.0): se quedó con el chat, volvió a llegar aquí o nos lo pasó.
         case 'other_assistant':
             return e.data.state === 'taken' || e.data.state === 'returned' || e.data.state === 'passed' ? { key: `otherAssistant.timeline.${e.data.state}`, values: {} } : null;
+        // Comprobar quién es en el chat de la web (0.90.0).
+        case 'identity_check':
+            return identityEventLine(e);
         // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
         case 'follow_up':
             return {

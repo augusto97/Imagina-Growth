@@ -200,7 +200,7 @@ final class ContactFieldSuggestions
      */
     private static function customerMessages(Conversation $conversation): array
     {
-        $rows = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')
+        $rows = Message::query()->where('conversation_id', $conversation->id)->asked()
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $out = [];
         foreach ($rows as $m) {

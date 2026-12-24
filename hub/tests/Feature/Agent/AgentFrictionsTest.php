@@ -97,7 +97,7 @@ it('cuando todos pasaron al equipo, lo dice así', function () {
         ->and($this->brief($this->ws, $this->owner)->find('agent_friction:'.$q->publicId())?->title)->toBe('3 chats pasaron a tu equipo porque la IA no sabe tus tiempos de entrega');
 });
 
-it('un turno que sí respondió con el catálogo, o que no pudo leer la tienda, no es algo que no sepa', function () {
+it('un turno que sí respondió con el catálogo, que no pudo leer la tienda o que pidió comprobar quién es no es algo que no sepa', function () {
     for ($i = 0; $i < 3; $i++) {
         // Buscó en la biblioteca y no encontró, pero el catálogo tenía la respuesta.
         $this->turnIn($this->chatOf(), '¿Cuánto vale la pintura azul?', [], [['search_knowledge', ['query' => 'pintura azul'], ['found' => false]], ['search_products', ['query' => 'pintura azul'], ['products' => [['name' => 'Azul']]]]]);
@@ -107,6 +107,8 @@ it('un turno que sí respondió con el catálogo, o que no pudo leer la tienda, 
         $this->turnIn($this->chatOf(), '¿Cómo va mi pedido?', ['status' => 'handoff', 'handoff_reason' => 'needs_person'], [['get_order_status', ['order_number' => '10'], ['checked' => false, 'order_number' => '10']]]);
         // Una acción del negocio que falló: tampoco.
         $this->turnIn($this->chatOf(), '¿Tengo garantía vigente?', ['status' => 'handoff', 'handoff_reason' => 'needs_person'], [['action_garantia', ['serial' => '1'], ['ok' => false, 'error' => 'timeout']]]);
+        // En el chat de la web, faltaba que comprobara quién es (0.90.0): sus citas sí se saben.
+        $this->turnIn($this->chatOf(), '¿Cuándo es mi cita?', ['status' => 'handoff', 'handoff_reason' => 'needs_person'], [['find_appointments', [], ['needs_identity' => true, 'message' => 'Pídele que lo compruebe.']]]);
     }
     $ai = FakeAiGateway::install();
     $this->group();

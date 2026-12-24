@@ -183,6 +183,10 @@ final class ReplyBasis
     {
         $down = $failed ? ['state' => 'failed'] : [];
         $done = ($out['ok'] ?? false) === true;
+        // En el chat de la web todavía no sabía quién era (0.90.0, `IdentityGate`): no consultó nada, le pidió comprobarlo.
+        if (($out['needs_identity'] ?? false) === true) {
+            return [self::item('identity', ['state' => 'missing'])];
+        }
         $names = fn (string $list): array => array_values(array_filter(array_map(fn (mixed $row): string => is_array($row) ? (string) ($row['name'] ?? '') : '', (array) ($out[$list] ?? []))));
         if (str_starts_with($tool, AgentAction::TOOL_PREFIX)) {
             $state = match (true) {
@@ -228,6 +232,7 @@ final class ReplyBasis
                 ($out['answered'] ?? false) === true => self::named('team_answer', $in['question'] ?? null),
                 default => null,
             }],
+            'check_identity' => [($out['verified'] ?? false) === true ? self::item('identity') : null],
             'check_later' => [($out['scheduled'] ?? false) === true ? self::order('later', $in['order_number'] ?? null) : null],
             // Con lo que vuelve al chat sin que lo consulte: lo que contestó el equipo y la novedad de un pedido.
             'team_answer' => [self::named('team_answer', $in['question'] ?? null)],

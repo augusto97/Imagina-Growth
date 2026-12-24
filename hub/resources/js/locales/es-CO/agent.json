@@ -86,9 +86,11 @@
             "manipulation": "intentó varias veces darle órdenes a la IA",
             "no_team_answer": "nadie contestó a tiempo lo que le preguntó a tu equipo",
             "answer_not_sent": "no pudo dar la respuesta de tu equipo",
+            "identity_answer": "no pudo contestarle después de comprobar quién es",
             "promise_pending": "quedó de avisar algo de un pedido"
         },
         "tools": {
+            "check_identity": "Pedirle que compruebe quién es",
             "search_products": "Buscar productos",
             "get_product": "Precio y stock en vivo",
             "send_product_photos": "Enviar productos con foto",

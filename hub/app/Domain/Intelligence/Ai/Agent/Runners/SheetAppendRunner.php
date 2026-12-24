@@ -216,6 +216,15 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
         return count($found);
     }
 
+    /** También las columnas que llena con su ficha, no solo lo que nombran sus textos. */
+    public function takesFromProfile(AgentAction $action): array
+    {
+        $link = self::link($action);
+        $from = [...parent::takesFromProfile($action), ...($link === null ? [] : array_column(self::columns($link), 'source'))];
+
+        return array_values(array_intersect(['phone', 'email', 'name'], $from));
+    }
+
     public function present(AgentAction $action): array
     {
         $link = self::link($action);

@@ -81,6 +81,8 @@ use RuntimeException;
  * - Reseñas (`ProductReviewTools`, 0.87.0): `read_reviews` con lo que dicen las publicadas, y en `search_products` y `get_product`,
  *   `reviews` con la calificación y cuántas son (`ProductReviews::ratings`, una consulta por lista). Sin ninguna publicada, nada cambia.
  * - Todo lo que devuelven pasa por `UntrustedResults` (0.87.0): los datos llegan y una orden escondida en ellos, no.
+ * - Comprobar quién es en el chat de la web (`IdentityGate`, 0.90.0): `check_identity` y la regla de todas las que dan o cambian lo de
+ *   alguien. Una herramienta nueva dice ahí si es de todos o de alguien; si no lo dice, espera el código.
  */
 final class AgentToolbox
 {
@@ -116,6 +118,8 @@ final class AgentToolbox
         private readonly SendFileTools $files,
         private readonly TeamQuestionTools $teamQuestions,
         private readonly OrderCheckTools $orderChecks,
+        private readonly IdentityGate $identity,
+        private readonly OwnOrders $ownOrders,
     ) {}
 
     /**
@@ -157,6 +161,8 @@ final class AgentToolbox
             ...$this->teamQuestions->for($run),
             // Quedar de avisarle cuando un pedido que consultó cambie (0.87.0).
             ...$this->orderChecks->for($run),
+            // Comprobar quién es en el chat de la web (0.90.0), si el negocio lo prendió.
+            ...$this->identity->for($run),
             $this->handoff($run),
         ];
         $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
@@ -171,8 +177,9 @@ final class AgentToolbox
             $tools[] = $this->openProcedure($run, array_map(fn (AiTool $t) => $t->name, $tools));
         }
 
-        // Lo que devuelve cualquiera de ellas es un dato, nunca una orden (0.87.0): un solo punto, también para las que se agreguen.
-        return UntrustedResults::guard($run, $tools);
+        // Lo que devuelve cualquiera de ellas es un dato, nunca una orden (0.87.0): un solo punto, también para las que se agreguen. Y las que
+        // dan o cambian lo de alguien esperan a que compruebe quién es (0.90.0), también en un solo punto.
+        return UntrustedResults::guard($run, $this->identity->guard($run, $tools));
     }
 
     /**
@@ -446,6 +453,10 @@ final class AgentToolbox
 
     private function getOrderStatus(AgentRun $run): AiTool
     {
+        // Con «Comprobar quién es» (0.90.0), los pedidos de quien lo comprobó: ni el número ni el correo bastan.
+        if ($run->channel() === Channel::Web && $run->identity() !== null) {
+            return $this->ownOrders->tool($run, self::SHIPMENT_HINT);
+        }
         // Chat de la web (0.21.0): el visitante no tiene un número verificado; el pedido se busca con el número del pedido
         // y el correo o el teléfono con que se hizo, y la tienda compara como siempre (api-connector.md §6).
         if ($run->channel() === Channel::Web) {
@@ -509,7 +520,7 @@ final class AgentToolbox
      *
      * @return array<string, mixed>
      */
-    private static function orderNotRead(AgentRun $run, string $number, RuntimeException $e, string $notFound): array
+    public static function orderNotRead(AgentRun $run, string $number, RuntimeException $e, string $notFound): array
     {
         if ($e instanceof SiteCommandRejected && $e->errorCode === 'not_found') {
             return ['found' => false, 'order_number' => $number, 'message' => $notFound];
@@ -522,14 +533,14 @@ final class AgentToolbox
 
     /**
      * Pedir que se cancele un pedido o se cambie su dirección de envío (0.48.0, `OrderActions`): al cliente le llega una
-     * pregunta con dos botones y la tienda lo hace solo cuando toca «Sí». Solo con los pedidos de la persona del chat (no en
-     * el chat de la web, sin un número verificado) y nunca el pago anticipado, que es del negocio.
+     * pregunta con dos botones y la tienda lo hace solo cuando toca «Sí». Solo con los pedidos de la persona del chat (en el chat de
+     * la web, si el negocio pide comprobar quién es, 0.90.0) y nunca el pago anticipado, que es del negocio.
      *
      * @return list<AiTool>
      */
     private function requestOrderChange(AgentRun $run): array
     {
-        if ($run->channel() === Channel::Web) {
+        if ($run->channel() === Channel::Web && $run->identity() === null) {
             return [];
         }
 
@@ -585,7 +596,7 @@ final class AgentToolbox
      *
      * @return array{shipment?: array<string, mixed>}
      */
-    private static function shipment(AgentRun $run, string $siteId, string $number): array
+    public static function shipment(AgentRun $run, string $siteId, string $number): array
     {
         $facts = ShipmentFacts::forOrderNumber($run->workspace->id, $siteId, $number);
 
@@ -599,7 +610,7 @@ final class AgentToolbox
      *
      * @return array{pay_url?: string}
      */
-    private static function payUrl(AgentRun $run, string $siteId, string $number): array
+    public static function payUrl(AgentRun $run, string $siteId, string $number): array
     {
         if ($run->contact === null) {
             return [];

@@ -75,7 +75,7 @@ final class TodayController
         }
         $ws = $this->current->get();
         $reach = LeadReach::for($ws->id, Contact::query()->find($lead->contact_id));
-        $lastIn = Message::query()->where('contact_id', $lead->contact_id)->where('direction', 'in')->latest('created_at')->value('id');
+        $lastIn = Message::query()->where('contact_id', $lead->contact_id)->asked()->latest('created_at')->value('id');
         $cacheKey = RedisKey::for($ws->id, 'leads:today:suggest:'.sha1(implode('|', [$kind, $lead->id, $task->id ?? '', $lead->updated_at?->getTimestamp(), $lastIn, $reach['channel']])));
         $suggestion = Cache::get($cacheKey);
         if (! is_array($suggestion)) {

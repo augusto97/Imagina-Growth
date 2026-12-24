@@ -196,6 +196,7 @@ const REASONS = [
     'manipulation',
     'no_team_answer',
     'answer_not_sent',
+    'identity_answer',
     'promise_pending',
 ];
 /** Los que llegan con más detalle: «intent:complaint», «unreadable_audio», «agent:cobranza» (0.84.0: antes se leía el código). */

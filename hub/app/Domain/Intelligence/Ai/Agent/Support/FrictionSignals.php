@@ -278,13 +278,15 @@ final class FrictionSignals
     }
 
     /**
-     * No respondió la tienda o una acción del negocio, o no había espacio en la agenda: eso no se arregla contestando una pregunta.
+     * No respondió la tienda o una acción del negocio, no había espacio en la agenda, o falta que la persona compruebe quién es en el
+     * chat de la web (0.90.0): eso no se arregla contestando una pregunta.
      *
      * @param  array<string, mixed>  $out
      */
     private static function notItsFault(string $tool, array $out): bool
     {
         return match (true) {
+            ($out['needs_identity'] ?? false) === true => true,
             str_starts_with($tool, AgentAction::TOOL_PREFIX) => ($out['ok'] ?? null) === false && isset($out['error']),
             $tool === 'get_order_status' => ($out['checked'] ?? true) === false,
             $tool === 'offer_appointment_slots' => FrictionSlots::full($out),

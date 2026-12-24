@@ -84,6 +84,8 @@
             "asked_team": "Le preguntó a tu equipo: {{name}}",
             "team_answer": "Tuvo en cuenta lo que tu equipo contestó a: {{name}}",
             "later": "Quedó de avisarle cuando haya novedad del pedido {{name}}",
+            "identity": "Ya había comprobado quién es",
+            "identityMissing": "Le pidió comprobar quién es antes de darle sus datos",
             "procedure": "Siguió el procedimiento {{name}}",
             "team": "Tu equipo le pidió: {{name}}",
             "forms": "Leyó lo que la persona respondió en un formulario",

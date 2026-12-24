@@ -22,6 +22,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\LooseSchema;
 use App\Domain\Intelligence\Ai\Agent\Runners\SaysWhyRefused;
+use App\Domain\Intelligence\Ai\Agent\Runners\TakesFromProfile;
 use App\Domain\Intelligence\Ai\Agent\Support\HiddenOrders;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Str;
@@ -34,7 +35,7 @@ use Throwable;
  * Una falla no apaga la app aquí: pide que la revisen (`AppCheck::soon`). Si también falla la revisión, `AppState` pausa todo lo de esa app y avisa
  * una vez; si contesta, la cuenta de fallas es de esta acción (`ActionHealth`).
  */
-final class McpRunner implements ActionRunner, LooseSchema, SaysWhyRefused
+final class McpRunner implements ActionRunner, LooseSchema, SaysWhyRefused, TakesFromProfile
 {
     /** Lo que se espera por la lista cuando la app no aceptó la llamada: hay que saber si cambió. */
     private const LOOK_SECONDS = 5;
@@ -50,6 +51,12 @@ final class McpRunner implements ActionRunner, LooseSchema, SaysWhyRefused
     public function type(): string
     {
         return 'mcp';
+    }
+
+    /** Lo que pone la ficha del cliente: en el chat de la web espera a que compruebe quién es. */
+    public function takesFromProfile(AgentAction $action): array
+    {
+        return array_values(array_intersect(['phone', 'email', 'name'], array_column(AppTool::of($action)->fill, 'from')));
     }
 
     public function schema(AgentAction $action): array

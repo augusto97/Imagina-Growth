@@ -1,7 +1,7 @@
 import { Archive, Copy, Monitor, MoreHorizontal, Pause, Play, Smartphone, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { SaveBar } from '@/components/SaveBar';
 import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
@@ -42,7 +42,7 @@ import { pluginNotice } from './popup';
 import { CHAT_STATES, Preview, type PreviewDevice, type PreviewState } from './Preview';
 import { StatsPanel } from './StatsPanel';
 import { isConversion } from './store';
-import type { OnsiteOptions, WidgetDetail, WidgetDraft, WidgetKind } from './types';
+import type { OnsiteOptions, WidgetContent, WidgetDetail, WidgetDraft, WidgetKind } from './types';
 import { waOldSites } from './waButton';
 import { WhereItAppears } from './WhereItAppears';
 import { MissingOrError } from './Missing';
@@ -104,7 +104,10 @@ function Editor({ widget }: { widget: WidgetDetail }) {
         setFrom(initial);
         setDraft(initial);
     }
-    const [tab, setTab] = useState(widget.status === 'draft' ? 'content' : 'stats');
+    // El enlace a una parte del chat (`?parte=quien`, desde «Acciones» en la bandeja, 0.90.0) la abre de una vez.
+    const [params] = useSearchParams();
+    const linked = widget.kind === 'web_chat' && params.get('parte') === 'quien' ? 'who' : null;
+    const [tab, setTab] = useState(widget.status === 'draft' || linked !== null ? 'content' : 'stats');
     const [variant, setVariant] = useState(0);
     // En el celular la vista previa abre en celular: la página de computador saldría en miniatura (0.84.0).
     const phone = useMedia(PHONE_QUERY);
@@ -115,9 +118,9 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     // Los de conversión en la tienda (0.55.0): sin campos, consentimiento ni cupón, y con su vista previa de ejemplo.
     const conversion = isConversion(widget.kind);
     // Los momentos solo son del chat: los demás widgets se usan en la vista previa como en la tienda (W1, 0.30.0).
-    const [state, setState] = useState<PreviewState>('chat_home');
+    const [state, setState] = useState<PreviewState>(linked !== null ? SECTION_STATE[linked] : 'chat_home');
     // La parte del editor del chat (0.59.0): al cambiarla, la vista previa muestra su momento.
-    const [chatSection, setChatSection] = useState<ChatSection>('look');
+    const [chatSection, setChatSection] = useState<ChatSection>(linked ?? 'look');
     const goSection = (next: ChatSection) => {
         setChatSection(next);
         setState(SECTION_STATE[next]);
@@ -145,8 +148,9 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     // «Ya se muestra» solo si es cierto: con un plugin anterior o sin sitio conectado, se dice qué falta (0.84.0).
     const turnOn = () => actions.activate.mutate(undefined, { onSuccess: (w) => sayActivated(t, w, options.data) });
     const activate = () => (dirty ? save(turnOn) : turnOn());
-    // «Fuera de horario» solo si el chat dice «en línea» según el horario (0.59.0).
-    const states: PreviewState[] = chat ? CHAT_STATES.filter((st) => st !== 'chat_away' || Boolean(current?.content.status_hours)) : [];
+    // «Fuera de horario» solo si el chat dice «en línea» según el horario (0.59.0); «Comprobar quién es», encendido o en su parte (0.90.0).
+    const shown: Partial<Record<PreviewState, boolean>> = { chat_away: Boolean(current?.content.status_hours), chat_check: Boolean(current?.content.verify) || chatSection === 'who' };
+    const states: PreviewState[] = chat ? CHAT_STATES.filter((st) => shown[st] !== false) : [];
 
     // Un solo aviso del plugin, junto a la vista previa: dice por qué en la web se ve distinto (0.84.0).
     const notice = <EditorNotice kind={widget.kind} current={current} options={options.data} siteId={draft.site_id} />;
@@ -368,7 +372,9 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                     state={states.includes(state) ? state : 'chat_home'}
                                     chat={{ agentName: options.data?.web_chat?.agent_name || workspace.name, live: true }}
                                 />
-                                <p className="igr:text-support igr:text-muted-foreground">{t(canTryChat ? 'onsite.preview.noteChat' : 'onsite.preview.noteChatNoTry')}</p>
+                                <p className="igr:text-support igr:text-muted-foreground">
+                                    {t(state === 'chat_check' && states.includes(state) ? 'chatVerify.preview.note' : canTryChat ? 'onsite.preview.noteChat' : 'onsite.preview.noteChatNoTry')}
+                                </p>
                             </>
                         ) : conversion ? (
                             <Preview
@@ -398,8 +404,8 @@ function Editor({ widget }: { widget: WidgetDetail }) {
 function EditorNotice({ kind, current, options, siteId }: { kind: WidgetKind; current: WidgetDraft['variants'][number] | undefined; options: OnsiteOptions | undefined; siteId: string | null }) {
     if (isConversion(kind)) return <StoreOldPlugin options={options} siteId={siteId} />;
     if (kind === 'web_chat') {
-        return chatPlugin(options, siteId) ? (
-            <OutdatedPlugin options={options} siteId={siteId} />
+        return chatPlugin(options, siteId, current?.content) ? (
+            <OutdatedPlugin options={options} siteId={siteId} content={current?.content} />
         ) : (
             <LauncherOldPlugin kind={kind} design={current?.design} content={current?.content} options={options} siteId={siteId} />
         );
@@ -429,31 +435,33 @@ function OldStorePlugin({ kind, options, siteId }: { kind: WidgetKind; options: 
 
 /**
  * El chat llega con el plugin 0.1.6 (docs/diseno/chat-web.md §3.5): los sitios con uno anterior no lo muestran. Desde la 0.26.0
- * (§7.8), los del 0.1.6 o el 0.1.7 muestran el chat de antes, y los de antes de las fotos y la voz, sin eso. Con un sitio elegido
- * solo cuenta ese; para todos los sitios, cualquiera desactualizado.
+ * (§7.8), los del 0.1.6 o el 0.1.7 muestran el chat de antes, y los de antes de las fotos y la voz, sin eso. Con «Comprobar quién
+ * es» encendido (0.90.0), la tarjeta pide el plugin más nuevo de todos: va antes que los demás. Con un sitio elegido solo cuenta ese;
+ * para todos los sitios, cualquiera desactualizado.
  */
-function chatPlugin(options: OnsiteOptions | undefined, siteId: string | null) {
+function chatPlugin(options: OnsiteOptions | undefined, siteId: string | null, content: WidgetContent | undefined) {
     const info = options?.web_chat;
     if (!info) return null;
     const mine = (s: { id: string }) => siteId === null || s.id === siteId;
     const cases = [
-        { key: 'outdated', sites: (info.outdated_sites).filter(mine), version: info.min_plugin },
-        { key: 'oldChat', sites: (info.old_chat_sites ?? []).filter(mine), version: info.redesign_plugin },
-        { key: 'noMedia', sites: (info.no_media_sites ?? []).filter(mine), version: info.media_plugin },
+        { key: 'onsite.webChat.outdated', sites: (info.outdated_sites).filter(mine), version: info.min_plugin },
+        { key: 'chatVerify.plugin', sites: content?.verify ? (info.check?.old_sites ?? []).filter(mine) : [], version: info.check?.plugin },
+        { key: 'onsite.webChat.oldChat', sites: (info.old_chat_sites ?? []).filter(mine), version: info.redesign_plugin },
+        { key: 'onsite.webChat.noMedia', sites: (info.no_media_sites ?? []).filter(mine), version: info.media_plugin },
     ] as const;
     return cases.find((c) => c.sites.length > 0) ?? null;
 }
 
-function OutdatedPlugin({ options, siteId }: { options: OnsiteOptions | undefined; siteId: string | null }) {
+function OutdatedPlugin({ options, siteId, content }: { options: OnsiteOptions | undefined; siteId: string | null; content: WidgetContent | undefined }) {
     const { t } = useTranslation();
-    const found = chatPlugin(options, siteId);
+    const found = chatPlugin(options, siteId, content);
     if (!found) return null;
     const { key, sites, version } = found;
-    const text = { title: t(`onsite.webChat.${key}.title`, { version }), sites };
+    const text = { title: t(`${key}.title`, { version }), sites };
     // Con el chat sin mostrarse, lo que pasa se lee de una vez; si solo cambia cómo se ve, va plegado.
-    return key === 'outdated' ? (
+    return key === 'onsite.webChat.outdated' ? (
         <PluginNotice {...text} tone="warning" lead={t('onsite.webChat.outdated.body', { count: sites.length })} />
     ) : (
-        <PluginNotice {...text} detail={t(`onsite.webChat.${key}.body`, { count: sites.length })} />
+        <PluginNotice {...text} detail={t(`${key}.body`, { count: sites.length })} />
     );
 }

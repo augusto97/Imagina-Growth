@@ -17,7 +17,6 @@ use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Data\AiTool;
-use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Support\Ids\PrefixedId;
@@ -29,7 +28,7 @@ use Illuminate\Support\Facades\Cache;
  * Los paquetes de sesiones para el agente (0.83.0, docs/diseno/paquetes-sesiones.md §4), solo si el negocio los usa:
  *
  * - `my_packages`: los de esta persona, con lo que lleva y lo que le queda. En el chat de la web pudo escribir los datos de otra persona:
- *   solo los que compró en ese mismo chat, con el criterio de `pay_appointment_balance`.
+ *   solo los que compró en ese mismo chat, con el criterio de `pay_appointment_balance`, o todos si comprobó quién es (0.90.0).
  * - `list_packages`: los que se venden por el chat, con su precio y cuándo ofrecerlos.
  * - `send_package_link`: el enlace para pagar uno. Solo si el negocio dejó que la IA mande cobros (`chargeRules`, 0.80.0), con sus
  *   mismos topes y cuando la IA atiende sola (`AgentRun::$organizing`). Si no, sigue una persona.
@@ -75,7 +74,7 @@ final class PackageAgentTools
     {
         return new AiTool(self::MINE, 'Los paquetes de sesiones de la persona de este chat (solo los suyos): cuántas trae (total), cuántas usó (used), cuántas le quedan (available), hasta cuándo sirven y para qué servicios.', self::schema([]),
             function (array $in) use ($run): array {
-                $web = $run->channel() === Channel::Web;
+                $web = ! $run->knowsWho();
                 $rows = $run->contact === null ? [] : array_slice(array_values(array_filter($this->present->forContact($run->workspace, $run->contact, withPending: true),
                     fn (array $p): bool => $p['status'] !== 'refunded' && ($p['status'] !== 'pending' || ($p['link']['status'] ?? null) === 'pending') && (! $web || self::boughtHere($run, $p['id'])))), 0, self::MAX_MINE);
 
@@ -154,7 +153,7 @@ final class PackageAgentTools
     /** El enlace que ya tenía por ese paquete o uno nuevo; un texto si no se puede. */
     private function link(AgentRun $run, BookingPackage $package, Contact $contact, Conversation $chat): PaymentLink|string
     {
-        $web = $run->channel() === Channel::Web;
+        $web = ! $run->knowsWho();
         $pending = PackagePurchase::query()->where('contact_id', $contact->id)->where('package_id', $package->id)->where('status', 'pending')->orderByDesc('id')->get();
         if ($web) {
             // Pudo escribir los datos de otra persona: solo se repite el enlace que nació en este chat.

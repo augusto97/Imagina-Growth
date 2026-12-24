@@ -143,6 +143,7 @@ describe('chat de la web', () => {
             client_id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
             text: 'Hola, ¿tienen envío a Cali?',
             page: { url: 'https://tienda.co/', title: document.title, type: 'home', product_id: null },
+            v: 5,
         });
         expect(stored()).toEqual({ token: 'tok_1', cursor: 'msg_1', unread: 0 });
 
@@ -150,9 +151,10 @@ describe('chat de la web', () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(gets(calls)).toHaveLength(1);
         const q = gets(calls)[0]?.url.searchParams;
-        // `v=4`: las opciones aparte del texto, las tarjetas (chat-web.md §7.3), las fotos y los PDF del negocio en `media`
-        // (`v=3`) y la conexión abierta (0.72.0); sin él, el hub manda el texto como antes (con el enlace del archivo dentro).
-        expect([q?.get('t'), q?.get('after'), q?.get('seen'), q?.get('v')]).toEqual(['tok_1', 'msg_1', '1', '4']);
+        // `v`: las opciones aparte del texto, las tarjetas (chat-web.md §7.3), las fotos y los PDF del negocio en `media`
+        // (`v=3`), la conexión abierta (0.72.0) y, con `v=5`, lo que hay que comprobar (0.90.0); sin él, el hub manda el texto como
+        // antes (con el enlace del archivo dentro).
+        expect([q?.get('t'), q?.get('after'), q?.get('seen'), q?.get('v')]).toEqual(['tok_1', 'msg_1', '1', '5']);
         expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', 'Hola, ¿tienen envío a Cali?', 'Sí, enviamos a Cali en 2 días.']);
         // Ya no es el inicio: sin sugeridas ni la tarjeta de WhatsApp, y la hora en cada mensaje.
         expect($(root, '.p').classList.contains('hm')).toBe(false);
