@@ -96,12 +96,25 @@ de motivos se prenden.
 ## 8. Traer el embudo de otro CRM
 
 - **Embudo → Más acciones → «Traer mi embudo»:** se sube el archivo que baja Kommo, HubSpot, Pipedrive, Clientify, Bitrix24 o una hoja propia. En la pantalla, los pasos para bajarlo de cada uno, tal como están en su documentación.
+- **Uno o dos archivos.** Varios programas bajan los negocios sin el teléfono de la persona: se puede subir también el archivo de contactos, y se unen por lo que traigan en común (el identificador del contacto, el correo o el nombre). Si dos personas se llaman igual y no hay otra seña, no se adivina: queda en la lista de revisar. HubSpot manda los grandes en un ZIP con varios archivos: también se abre.
 - **Las columnas se reconocen por su nombre** en español, inglés y portugués, y se confirman. Los programas las cambian según el idioma y lo que cada quien eligió, así que nada se da por hecho.
 - **Las etapas se emparejan una por una:** cada etapa del archivo con una de aquí, o «crear esta etapa». Igual con los responsables y los motivos de pérdida.
 - **Antes de traer nada**, una muestra de cómo quedan las primeras filas y un resumen: cuántas personas nuevas, cuántas ya estaban, cuántas ventas abiertas, ganadas y perdidas, y qué filas tienen problemas.
 - **Entra en silencio:** sin avisos, sin bienvenidas, sin automatizaciones, sin webhooks y sin mandarles conversiones a los anuncios. Las ventas ganadas antes quedan en la historia de cada persona con su fecha, y **no se suman** a lo que generó la app.
 - **Nadie queda con permiso** para recibir promociones por venir en el archivo.
 - **Deshacer** durante 7 días: quita lo que trajo y nadie tocó.
+
+**Cómo baja su embudo cada programa** (leído de sus páginas el 24 de diciembre de 2026; los nombres van como los da cada una):
+
+| Programa | Dónde | Lo que hay que advertir |
+|---|---|---|
+| [Kommo](https://support.kommo.com/docs/data-export) | «Pipelines» → un embudo o «All leads» → los tres puntos → «Export» | Hace falta el permiso para exportar. No dice si trae el teléfono y el correo |
+| [HubSpot](https://knowledge.hubspot.com/es/import-and-export/export-records) | «CRM» → «Negocios» → la configuración de la vista → «Compartir» → «Exportar» → «Personalizar» → «Todas las propiedades y asociaciones de los registros» | Llega un enlace por correo que vence a los 30 días. Se elige el idioma de los títulos; los valores no se traducen |
+| [Pipedrive](https://support.pipedrive.com/es/article/exporting-data-from-pipedrive) | La lista de negocios → el filtro → el engranaje para elegir columnas (también las de la persona) → «...» → «Exportar resultados de filtro» | Solo quien tiene el permiso, y sale lo que esa persona puede ver. Queda 28 días en «Exportaciones generadas» |
+| [Bitrix24](https://helpdesk.bitrix24.com/open/19804796/) | «Deals» en vista de lista → «Settings» → el formato → «Export all deal fields» y «Export all contact and company fields» → «Run» | Cada embudo se baja aparte. Su ayuda está en inglés |
+| [Clientify](https://ayuda.clientify.com/es/articles/11138173-new-como-exportar-oportunidades) | «Ventas» → «Procesos de venta» → el proceso → la casilla de arriba (todas las páginas) → «Exportar» | Con más de 100 llega por correo |
+
+Ninguno dice los nombres exactos de sus columnas ni cómo escribe las fechas y los valores: por eso se reconocen por parecido, y las fechas se deducen de toda la columna o se preguntan.
 
 ## 9. Lo que no entra
 
