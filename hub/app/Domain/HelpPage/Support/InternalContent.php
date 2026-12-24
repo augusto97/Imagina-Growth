@@ -197,7 +197,7 @@ final class InternalContent
         $length = mb_strlen(rtrim($match));
         // Con lo que sigue hasta el punto: «Nuestro costo» solo no dice qué hay que mirar. Si es larga, unas palabras y «…».
         preg_match('/^(?:[^.\n;]|\.(?=\d))*/u', mb_substr($text, $at + $length, self::SNIPPET), $rest);
-        $phrase = trim((string) preg_replace('/\s+/u', ' ', mb_substr($text, $at, $length).($rest[0] ?? '')));
+        $phrase = trim((string) preg_replace(['/^[\s:;,]+/u', '/\s+/u'], ['', ' '], mb_substr($text, $at, $length).($rest[0] ?? '')));
         if (mb_strlen($phrase) > self::SNIPPET) {
             $phrase = preg_replace('/[\s,:(–-]+\S*$/u', '', mb_substr($phrase, 0, self::SNIPPET)).'…';
         }

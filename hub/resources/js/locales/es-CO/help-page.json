@@ -162,7 +162,7 @@
             "last": "la última, {{when}}",
             "known": "Tu agente ya lo sabe: «{{title}}».",
             "show": "Mostrarla",
-            "showLabel": "Mostrar «{{title}}»",
+            "showLabel": "Mostrarla: {{title}}",
             "answer": "Responder",
             "answerLabel": "Responder a «{{query}}»",
             "dismiss": "Descartar",

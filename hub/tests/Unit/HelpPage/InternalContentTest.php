@@ -138,6 +138,7 @@ it('muestra la frase completa, y si es muy larga la corta en una palabra y lo di
     $text = fn (string $t): string => InternalContent::find($t, new OwnContacts)[0]['text'];
     expect($text('Se vende en 90.000. Nuestro costo es 40.000 y no se dice. Llega en dos días.'))->toBe('Nuestro costo es 40.000 y no se dice')
         ->and($text("Nos cuesta\n8.500\ny ya."))->toBe('Nos cuesta')
+        ->and($text('Brochas: proveedor de Medellín.'))->toBe('proveedor de Medellín')
         ->and($text('A nosotros nos cuesta 8.500 con el transporte desde Barranquilla, la descarga en la bodega de Itagüí y el seguro.'))
         ->toBe('nos cuesta 8.500 con el transporte desde Barranquilla, la descarga en la bodega de Itagüí…');
 });

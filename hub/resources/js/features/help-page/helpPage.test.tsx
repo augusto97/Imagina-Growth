@@ -250,6 +250,7 @@ describe('lo que se muestra', () => {
         expect(screen.getByText('Le sirvió a 8 de 10 personas')).toBeTruthy();
         expect(screen.getByText('Le sirvió a 1 de 4 personas')).toBeTruthy();
         expect(screen.getByText('Buscaban: pagar en cuotas')).toBeTruthy();
+        expect(pagos.textContent).toMatch(/^Pagos \d/);
         // Lo que hay que mirar se ve aunque el tema esté cerrado.
         expect(pagos.textContent).toContain('1 sirve poco');
         expect(screen.getByRole('button', { name: /^Envíos/ }).textContent).not.toContain('sirve poco');
@@ -416,7 +417,7 @@ describe('lo que buscaron y no encontraron', () => {
         expect(screen.getByText(/4 veces/)).toBeTruthy();
         expect(screen.getByText('Tu agente ya lo sabe: «¿Cuánto tarda un envío?».')).toBeTruthy();
         const put = mockChoose();
-        await user.click(screen.getByRole('button', { name: 'Mostrar «¿Cuánto tarda un envío?»' }));
+        await user.click(screen.getByRole('button', { name: 'Mostrarla: ¿Cuánto tarda un envío?' }));
         await waitFor(() => expect(put).toHaveBeenCalledWith(`${base}/items`, { items: [{ id: 'kns_envio', show: true }] }));
     });
 
@@ -424,7 +425,7 @@ describe('lo que buscaron y no encontraron', () => {
         const user = userEvent.setup();
         state.searches = [{ id: 'ccc', query: 'por mayor', times: 2, last_at: null, known: { id: 'kns_mayor', title: 'Precio al por mayor' } }];
         show();
-        await user.click(await screen.findByRole('button', { name: 'Mostrar «Precio al por mayor»' }));
+        await user.click(await screen.findByRole('button', { name: 'Mostrarla: Precio al por mayor' }));
         expect(await screen.findByRole('button', { name: 'Mostrarla así' })).toBeTruthy();
     });
 

@@ -197,7 +197,7 @@ function TopicRow({
                     >
                         <ChevronRight className={cn('igr:size-4 igr:shrink-0 igr:text-muted-foreground igr:transition-transform', open && 'igr:rotate-90')} aria-hidden />
                         <span className="igr:min-w-0 igr:flex-1">
-                            <span className="igr:mr-2 igr:font-medium igr:break-words">{name}</span>
+                            <span className="igr:mr-1 igr:font-medium igr:break-words">{name}</span>{' '}
                             <span className="igr:text-caption igr:text-muted-foreground igr:max-sm:block">
                                 {t('helpPage.shown.count', { count: group.items.length })}
                                 {/* Lo que hay que mirar se ve sin abrir el tema. */}
