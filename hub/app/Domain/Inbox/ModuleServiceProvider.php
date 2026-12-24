@@ -8,6 +8,7 @@ use App\Domain\Inbox\Console\InboxFinishInboundCommand;
 use App\Domain\Inbox\Console\InboxIdleCommand;
 use App\Domain\Inbox\Console\InboxLaterCommand;
 use App\Domain\Inbox\Console\InboxRecoverMediaCommand;
+use App\Domain\Inbox\Console\ReleaseHeldSendsCommand;
 use App\Domain\Inbox\Console\VapidKeysCommand;
 use App\Domain\Inbox\Console\WatchQueueCommand;
 use App\Domain\Inbox\Contracts\ConversationAgent;
@@ -49,7 +50,8 @@ final class ModuleServiceProvider extends ServiceProvider
         // Acciones del chat (0.79.0): lo que responde la persona mientras corre una.
         Event::listen(InboundMessageReceived::class, ChatTaskInbound::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class, InboxFinishInboundCommand::class, WatchQueueCommand::class]);
+            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class, InboxFinishInboundCommand::class, WatchQueueCommand::class,
+                ReleaseHeldSendsCommand::class]);
         }
         // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -64,6 +66,8 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:inbox:finish-inbound')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // «Avísame» de la pestaña «Ahora» (0.88.0, `WatchQueue`): solo los negocios donde alguien lo pidió.
             $schedule->command('igr:inbox:queue-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // «Deshacer un envío» (0.88.0, `HeldSends`): lo que nadie soltó a su hora.
+            $schedule->command('igr:inbox:held')->everyMinute()->withoutOverlapping()->onOneServer();
         });
     }
 }

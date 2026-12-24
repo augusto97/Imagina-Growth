@@ -54,9 +54,10 @@ use Throwable;
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
  *
- * Además: `webhook_deliveries` a los 30 días (`igr:webhooks:prune`) y `conversion_deliveries` de ClickHouse a los
- * 90 días (TTL de la tabla, `database/clickhouse/0305_conversion_deliveries_ttl.sql`). La auditoría y la evidencia de
- * consentimiento no se purgan aquí.
+ * Además: `webhook_deliveries` a los 30 días (`igr:webhooks:prune`), `conversion_deliveries` de ClickHouse a los
+ * 90 días (TTL de la tabla, `database/clickhouse/0305_conversion_deliveries_ttl.sql`) y `inbox_held_sends` (lo que esperaba por si
+ * lo deshacían, 0.88.0) al día siguiente de salir o deshacerse, o a la semana si no pudo salir (`igr:inbox:held`). La auditoría y la
+ * evidencia de consentimiento no se purgan aquí.
  */
 final class RetentionPurgeCommand extends Command
 {

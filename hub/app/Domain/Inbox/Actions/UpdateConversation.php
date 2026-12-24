@@ -65,6 +65,9 @@ final class UpdateConversation
         if ($c->status === $status) {
             return $c;
         }
+        if ($status === 'closed') {
+            HeldSends::flush($c, $actor, everyone: true); // lo último que se escribió sale antes de cerrar (0.88.0)
+        }
         $data = ['from' => $c->status, 'to' => $status] + array_filter($extra, fn ($v) => $v !== '');
         if ($status === 'closed') {
             $this->endTask->inChat($c, 'chat_closed', $actor);
@@ -169,6 +172,7 @@ final class UpdateConversation
         if (! in_array($mode, self::AI_MODES, true)) {
             throw new InvalidArgumentException(__('Modo de IA no válido.'));
         }
+        HeldSends::flush($c, $actor, everyone: true); // si saliera después, volvería a pausar la IA (0.88.0)
         $this->endTask->inChat($c, 'team_stopped', $actor);
         $settings = AgentSettings::current($c->workspace_id);
         $follows = $mode === AgentAttention::settingsMode($settings, $c, Contact::query()->find($c->contact_id));
@@ -211,6 +215,7 @@ final class UpdateConversation
      */
     public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false, bool $notify = true): Conversation
     {
+        HeldSends::flush($c, $actor, everyone: true);
         $reason = mb_substr($reason, 0, 64);
         $summary = $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 600) : null;
         // El aviso del traspaso ya dice por qué: la acción termina sin otro.

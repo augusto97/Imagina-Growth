@@ -887,6 +887,20 @@ Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled,
 
 `inbox_queue_watches` (migración `2027_11_19_880303`): quién pidió «Avísame» en «Ahora». Una fila por persona y negocio (`inbox_queue_watches_person`): `chats` (5), `minutes` (15) y `notified_at` (como mucho un aviso por hora). Sin fila no hay aviso. Se borra al apagarlo, cuando la persona deja de ver todos los chats o sale del equipo.
 
+`inbox_held_sends` (migración `2027_11_19_880401`): lo que alguien mandó desde el editor y todavía puede deshacer (`Actions\HeldSends`). Va en la unión de contactos, la exportación y el borrado de los datos de la persona. Se borra al día siguiente de salir o deshacerse y a la semana si no pudo salir, con su archivo si ningún mensaje lo usa (`igr:inbox:held`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Interno `ihs_…`; la pantalla usa `client_id` |
+| `workspace_id`, `conversation_id`, `user_id` | char 26 | De quién y en qué chat. Índice `(workspace_id, conversation_id, status)` |
+| `client_id` | char 36 | El que le puso la pantalla. Único con `workspace_id`: el mismo pedido dos veces guarda uno solo |
+| `items` | mediumtext, cifrado, null | Las partes que faltan (texto, archivo o ubicación), con el `client_id` de cada una. Se vacía al salir |
+| `keep_ai` | bool | «Que siga la IA» |
+| `status` | varchar 12 | `held` (esperando), `releasing` (saliendo), `sent`, `undone` o `failed` |
+| `clicked_at`, `release_at` | timestamp(3) | La hora del clic, con la que queda en el chat, y cuándo sale. Índice `(status, release_at)` |
+| `locked_until` | timestamp(3), null | El proceso que lo está mandando lo tiene hasta esa hora; si se cae, otro termina |
+| `problem` | text, cifrado, null | Por qué no pudo salir |
+
 ### Imagina Base de ida y vuelta (0.64.0)
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.

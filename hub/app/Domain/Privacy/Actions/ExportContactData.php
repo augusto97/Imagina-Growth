@@ -19,6 +19,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Inbox\Models\ChatTask;
+use App\Domain\Inbox\Models\HeldSend;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
@@ -111,6 +112,12 @@ final class ExportContactData
                 ->whereIn('status', ['scheduled', 'sending', 'failed'])->orderBy('send_at')->get()
                 ->map(fn (ScheduledInboxMessage $s) => ['type' => $s->type, 'status' => $s->status, 'send_at' => $s->send_at->toIso8601String(),
                     'text' => (string) (((array) $s->payload)['text'] ?? ''), 'file' => ((array) $s->payload)['upload']['name'] ?? null])->all(),
+            // «Deshacer un envío» (0.88.0): lo que alguien del equipo le escribió y todavía no sale o no pudo salir. Lo que ya salió está en
+            // los mensajes, y lo que se deshizo nunca fue para la persona.
+            'held_sends' => HeldSend::query()->whereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id'))
+                ->whereIn('status', ['held', 'releasing', 'failed'])->orderBy('clicked_at')->get()
+                ->map(fn (HeldSend $h) => ['status' => $h->status, 'created_at' => $h->clicked_at->toIso8601String(),
+                    'items' => array_map(fn (array $i) => ['type' => $i['type'], 'text' => (string) ($i['text'] ?? ''), 'file' => $i['upload']['name'] ?? null], $h->items ?? [])])->all(),
             // Llamadas de WhatsApp (0.35.0): cuándo llamó, cómo terminó y cuánto duró. No se graban: no hay audio ni texto.
             'calls' => DB::table('calls')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('started_at')
                 ->get(['direction', 'status', 'started_at', 'answered_at', 'ended_at', 'duration_seconds', 'end_reason'])->map(fn ($r) => (array) $r)->all(),

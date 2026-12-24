@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Inbox\Http\HeldSendController;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Http\InboxMediaController;
 use App\Domain\Inbox\Http\InboxNowController;
@@ -100,3 +101,9 @@ Route::post('inbox/now/people/{user}/hand-over', [InboxNowController::class, 'ha
 Route::post('inbox/now/share', [InboxNowController::class, 'share'])->middleware('throttle:30,1');
 Route::post('inbox/now/transfers/{transfer}/undo', [InboxNowController::class, 'undo'])->where('transfer', 'itr_[0-9A-Z]{26}')->middleware('throttle:30,1');
 Route::put('inbox/now/watch', [InboxNowController::class, 'watch'])->middleware('throttle:30,1');
+
+// «Deshacer un envío» (0.88.0, docs/diseno/equipo-en-orden.md §8): lo escrito en el editor espera unos segundos en el hub (`HeldSends`).
+$held = ['conversation' => $cnv, 'client' => '[0-9a-fA-F-]{36}'];
+Route::post('inbox/conversations/{conversation}/held', [HeldSendController::class, 'store'])->where('conversation', $cnv)->middleware('throttle:120,1,held');
+Route::post('inbox/conversations/{conversation}/held/{client}/release', [HeldSendController::class, 'release'])->where($held)->middleware('throttle:240,1,held-out');
+Route::post('inbox/conversations/{conversation}/held/{client}/undo', [HeldSendController::class, 'undo'])->where($held)->middleware('throttle:240,1,held-out');

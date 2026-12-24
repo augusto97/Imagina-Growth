@@ -153,10 +153,26 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   palabra, con «3 de 12» y las flechas. El hub lee ese chat (está cifrado) por tandas, hasta 5.000 mensajes; más atrás, lo dice.
 - **Deshacer un envío:** durante 5 segundos el mensaje dice «Enviando… Deshacer»; al deshacer, el texto y el archivo vuelven al editor. **Lo guarda el hub**, no el navegador: la pantalla lo suelta a los 5
   segundos y, si se cerró la pestaña o se fue la señal, lo suelta el hub unos segundos después. Nunca se pierde ni sale dos veces. Los mensajes conservan su orden, la IA no contesta en ese rato y el tiempo de respuesta cuenta desde el clic. En «Preferencias»: no esperar, 5 o 10 segundos. No aplica a plantillas, cobros, cupones ni
-  llamadas. `Ctrl/⌘ Z` lo deshace con el editor vacío.
+  llamadas. `Ctrl/⌘ Z` lo deshace con el editor vacío. Cómo quedó, en §8.1.
 - **Borrar una foto o un archivo del cliente** (cédula, tarjeta): «Borrar este archivo» pide el motivo, lo quita del disco y de donde la IA lo leyó, y deja en el chat «Laura borró una foto: documento de identidad» y en Actividad
   quién y cuándo. No se recupera, y dice que en el celular del cliente y en WhatsApp sigue. Un comprobante de un pago por revisar no se borra hasta resolver el pago. Puede hacerlo quien ve
   el chat; si no administra, a quienes administran les llega un aviso.
+
+### 8.1 Deshacer un envío: cómo quedó
+
+- **La regla:** el chat queda como si el mensaje hubiera salido al hacer clic. Lo único distinto es la hora en que lo recibe el proveedor. Su lugar en el chat, el tiempo de respuesta, quién lo atendió y lo que el cliente alcanzó a escribir después
+  (sigue sin leer y esperando) se cuentan desde el clic.
+- **Todo lo que hay en la caja sale y se deshace junto:** el texto, los archivos, la nota de voz, la ubicación de una respuesta rápida y también la sugerencia de la IA cuando se envía. Primero quedan listos los archivos; si uno no sube, no sale nada y todo sigue
+  en la caja.
+- **Al deshacer, vuelve antes de lo que ya se esté escribiendo**, sin pisarlo, y los archivos no se suben otra vez. Solo vuelve cuando el hub confirma que no salió («Deshaciendo…» mientras tanto). Si había una nota interna a medias, no se mezcla: el mensaje queda en el
+  chat como «No salió: lo deshiciste», con «Reintentar», «Editar» y «Quitar».
+- **Otra cosa que haga una persona en ese chat lo hace salir antes**, para que quede en su orden: mandar una plantilla o un cobro, reintentar otro mensaje, cerrar el chat, marcarlo como no leído o cambiar quién lo atiende (la IA o una persona). Lo que hace la IA o el sistema espera.
+- **Si no puede salir** (se cerró la ventana de 24 horas, bloquearon a la persona), queda en el chat con el motivo. Si ya nadie lo estaba viendo, le llega un aviso a quien lo escribió.
+- **El equipo no ve lo que está por salir.** Solo lo ve quien lo escribió, también si abre el chat en otro aparato.
+- **Dónde no aplica, y por qué:** las plantillas, los cobros, los cupones, los productos, las llamadas y «Aprobar» una respuesta de la IA tienen su propia ventana para revisar antes de enviar. Lo programado ya se puede cancelar. Lo que se manda desde «Hoy», una lista de
+  personas o la ficha sale de una vez, como antes: no hay un chat a la vista donde deshacerlo.
+- **Datos y código:** tabla `inbox_held_sends`, `Actions\HeldSends` (guardar, soltar, deshacer), `Jobs\ReleaseHeldSend` y `igr:inbox:held` cada minuto por si se perdió la cola. Soltar y deshacer toman la fila con un `UPDATE` condicionado: gana uno. En el panel, `held.ts`,
+  `heldSends.ts` y `composerBack.ts`.
 
 ## 9. Lo que no entra
 

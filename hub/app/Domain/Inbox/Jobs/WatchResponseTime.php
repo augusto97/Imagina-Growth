@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Jobs;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Actions\MarkAbsent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -46,6 +47,9 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
     public int $tries = 2;
 
     public int $timeout = 30;
+
+    /** Cuántas veces ha vuelto a mirar porque alguien ya escribió y todavía lo puede deshacer (0.88.0, `HeldSends`). */
+    public int $held = 0;
 
     public function __construct(public string $workspaceIdValue, public string $conversationId, public int $since)
     {
@@ -97,6 +101,14 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
         }
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         if ($contact !== null && ! ContactRelationship::alerts($contact->relationship)) {
+            return;
+        }
+        // Le contestaron a tiempo y en segundos sale (0.88.0): el tiempo cuenta desde el clic. Si lo deshacen, sí queda tarde.
+        if ($this->held < HeldSends::LOOKS && HeldSends::pending($conversation->id)) {
+            $again = new self($this->workspaceIdValue, $this->conversationId, $this->since);
+            $again->held = $this->held + 1;
+            dispatch($again)->delay(HeldSends::LOOK_SECONDS);
+
             return;
         }
         $conversation->forceFill(['response_late_at' => now()])->save();

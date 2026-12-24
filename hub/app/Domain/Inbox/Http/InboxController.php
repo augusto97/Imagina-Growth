@@ -14,6 +14,7 @@ use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\BlockChat;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Actions\RetryInboxMessage;
 use App\Domain\Inbox\Actions\SendInboxMessage;
@@ -29,6 +30,7 @@ use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Inbox\Support\MetricsCsv;
 use App\Domain\Inbox\Support\NotYet;
+use App\Domain\Inbox\Support\SentAnswer;
 use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -40,7 +42,6 @@ use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Support\InStore;
-use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -212,7 +213,8 @@ final class InboxController
             SyncImaginaWhatsReplies::dispatch($c->workspace_id, $c->id);
         }
 
-        return response()->json($this->query->detail($c, $request->query('before') !== null ? (string) $request->query('before') : null));
+        // Lo que esta persona acaba de mandar y todavía puede deshacer, o no pudo salir (0.88.0, `HeldSends`).
+        return response()->json($this->query->detail($c, $request->query('before') !== null ? (string) $request->query('before') : null) + ['held' => HeldSends::of($c, $this->userId($request))]);
     }
 
     /**
@@ -358,21 +360,12 @@ final class InboxController
         return $this->sent($c, $result);
     }
 
-    /**
-     * Lo que responde el panel a un envío: salió, no por ahora (con el motivo, desde cuándo y esa hora para programarlo) o no, con
-     * el motivo en palabras.
-     *
-     * @param  array{status: string, message_id: string|null, until: string|null, reason: string|null, ...}  $result
-     */
+    /** @param  array{status: string, message_id: string|null, until: string|null, reason: string|null, ...}  $result */
     private function sent(Conversation $c, array $result): JsonResponse
     {
-        return match ($result['status']) {
-            DispatchResult::QUEUED, DispatchResult::DUPLICATE => response()->json($result, $result['status'] === DispatchResult::QUEUED ? 201 : 200),
-            DispatchResult::DEFERRED => response()->json($result + [
-                'message' => NotYet::message($this->current->get(), $result['reason'], $result['until']), 'until_local' => NotYet::at($this->current->get(), $result['until']),
-            ], 409),
-            default => response()->json($result + ['message' => self::denied((string) $result['reason'], ChannelAccount::query()->find($c->channel_account_id)?->channel)], 422),
-        };
+        [$body, $code] = SentAnswer::of($this->current->get(), $c, $result);
+
+        return response()->json($body, $code);
     }
 
     /** POST inbox/conversations/{id}/assign {user_id|null, seen?}: `seen` al asignárselo uno mismo, como en `take` (0.81.0). */
@@ -548,7 +541,9 @@ final class InboxController
     /** POST inbox/conversations/{id}/unread: «Marcar como no leído» (0.78.0) */
     public function unread(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
-        $update->markUnread($this->find($request, $conversation));
+        $c = $this->find($request, $conversation);
+        HeldSends::flush($c, $this->userId($request), everyone: true); // si saliera después, se quitaría la marca (0.88.0)
+        $update->markUnread($c);
 
         return response()->json(['ok' => true]);
     }
