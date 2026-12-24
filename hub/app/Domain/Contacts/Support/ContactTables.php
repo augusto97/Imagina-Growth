@@ -25,6 +25,8 @@ final class ContactTables
         'ai_team_questions',
         // Los pedidos de los que la IA quedó de avisarle (0.87.0).
         'ai_order_checks',
+        // Lo que el agente anotó en las hojas del negocio (0.90.0): por su código se encuentra allá si pide borrar sus datos.
+        'ai_agent_sheet_rows',
         // Servicios: leads, tareas, citas, cotizaciones y lo que respondió en formularios y páginas.
         'leads', 'lead_tasks', 'lead_ad_leads', 'appointments', 'quotes', 'landing_submissions', 'form_submissions',
         // La agenda con reglas y pago (0.79.0): las horas apartadas y los enlaces personales.
@@ -79,7 +81,7 @@ final class ContactTables
         'ai_contact_memories' => 'conversation_id', 'ai_conversation_scores' => 'conversation_id',
         'ai_agent_test_cases' => 'source_conversation_id',
         'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'ai_team_questions' => 'conversation_id',
-        'ai_order_checks' => 'conversation_id',
+        'ai_order_checks' => 'conversation_id', 'ai_agent_sheet_rows' => 'conversation_id',
     ];
 
     /**

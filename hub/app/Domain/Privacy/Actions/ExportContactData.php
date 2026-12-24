@@ -22,6 +22,7 @@ use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSheetRow;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Intelligence\Ai\Agent\Models\OrderCheck;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
@@ -95,6 +96,11 @@ final class ExportContactData
                 ->orderBy('created_at')->get()
                 ->map(fn (AgentActionRun $r) => ['action' => $r->action_name, 'status' => $r->status, 'input' => (array) ($r->input ?? []), 'output' => (array) ($r->output ?? []),
                     'created_at' => $r->created_at?->toIso8601String()])->all(),
+            // Lo que el agente anotó de la persona en las hojas del negocio (0.90.0): en cuál y con qué código. Lo que dice está en `ai_agent_actions`.
+            'sheet_rows' => AgentSheetRow::query()->where(fn ($q) => $q->whereIn('contact_id', $ids)
+                ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))
+                ->with('sheetLink')->orderBy('created_at')->get()
+                ->map(fn (AgentSheetRow $r) => ['sheet' => $r->sheetLink === null ? null : $r->sheetLink->file_name.' · '.$r->sheetLink->tab_name, 'code' => $r->code, 'created_at' => $r->created_at?->toIso8601String()])->all(),
             // Lo que la IA le preguntó al equipo por sus chats (0.87.0) y lo que le contestaron.
             'ai_team_questions' => TeamQuestion::query()->where(fn ($q) => $q->whereIn('contact_id', $ids)
                 ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))

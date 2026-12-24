@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Models;
 
+use App\Domain\Sheets\Models\SheetLink;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
@@ -23,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property string $status writing | written | unknown (no se supo si quedó)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read SheetLink|null $sheetLink
  */
 final class AgentSheetRow extends Model
 {
@@ -35,4 +38,10 @@ final class AgentSheetRow extends Model
     protected $keyType = 'string';
 
     protected $fillable = ['id', 'workspace_id', 'action_id', 'sheet_link_id', 'contact_id', 'conversation_id', 'code', 'digest', 'status'];
+
+    /** @return BelongsTo<SheetLink, $this> */
+    public function sheetLink(): BelongsTo
+    {
+        return $this->belongsTo(SheetLink::class);
+    }
 }

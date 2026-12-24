@@ -17,6 +17,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Actions\ScheduledMessages;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
+use App\Domain\Intelligence\Ai\Agent\Sheets\ForgetSheetRows;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Suppression;
@@ -181,6 +182,8 @@ final class DeleteContactData
             foreach (array_chunk($conversationIds, 500) as $chunk) {
                 $counts['ai_order_checks'] += $ws('ai_order_checks')->whereIn('conversation_id', $chunk)->delete();
             }
+            // Lo que el agente anotó de la persona en las hojas del negocio (0.90.0): aquí se olvida y allá se vacía por su código.
+            $sheetRows = ForgetSheetRows::codes($workspace->id, $ids, array_map(strval(...), array_values($conversationIds)));
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
             // Las notas de sus chats (también la del comprobante y las instrucciones para la IA, 0.16.0), su historia y los
@@ -330,7 +333,7 @@ final class DeleteContactData
             // Junto con el borrado y no después (0.84.0): si algo falla de aquí en adelante, queda escrito qué falta.
             $request->refresh()->forceFill([
                 'status' => DataRequest::ERASING, 'contact_id' => null, 'evidence' => ['deleted' => $counts] + ($request->evidence ?? []),
-                'erase_pending' => ['contacts' => $ids, 'anonymous' => $anonymous, 'files' => array_values(array_filter($files))],
+                'erase_pending' => ['contacts' => $ids, 'anonymous' => $anonymous, 'files' => array_values(array_filter($files))] + ($sheetRows === [] ? [] : ['sheets' => $sheetRows]),
             ])->save();
             $this->audit->handle('contact.deleted', null, ['contact' => 'ct_'.$ids[0], 'counts' => $counts], $workspace->id, null, $userId);
 

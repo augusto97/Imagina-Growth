@@ -314,6 +314,14 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   respondió por el chat (`chat_questions`) y sus enlaces personales (`personal_booking_links`, sin el enlace); la supresión
   los borra. Si había un pago sin hora o por devolver, el equipo recibe un aviso para devolverlo: la plata sigue siendo de
   la persona.
+- **Lo que el agente anotó en una hoja del negocio (0.90.0):** la hoja es del negocio, pero los datos son de la persona. La
+  exportación dice qué filas son suyas (`sheet_rows`: la hoja, la pestaña, el código y la fecha; lo que dicen está en
+  `ai_agent_actions`). La supresión **vacía esas filas en Google**: las encuentra por su código, borra solo las celdas que
+  escribió la app y deja quieto lo que el equipo escribió al lado. Pasa en el mismo trabajo que ClickHouse, así que si Google
+  no contesta se repite hasta terminar. Si la hoja ya no se puede abrir o cambió tanto que no se sabe dónde están los datos,
+  repetir no serviría: el equipo recibe un aviso con los códigos de las filas que debe borrar (`privacy.sheet_rows`, sin decir
+  de quién eran) y la solicitud lo deja escrito (`sheet_rows_by_hand`). Vale también para la hoja que una acción usaba antes
+  y para una acción borrada.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Datos de la cita en el calendario (0.80.0):** el evento en Google Calendar u Outlook lleva el nombre, el teléfono y el correo del cliente, para que quien atiende sepa con quién se reúne, y lo invita (solo si dejó su correo al agendar). El calendario es la cuenta que el negocio conectó; los invitados no se ven entre sí. El negocio elige en Agenda → Personas y horarios: con el cliente invitado, con sus datos sin invitarlo o solo el servicio. Al borrar a la persona se quitan los eventos de todas sus citas, también las pasadas; la copia que quedó en el calendario del propio cliente es suya.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
@@ -339,6 +347,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Pasos de flujos | 6 meses |
+| Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
 
@@ -370,6 +379,10 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   no llevan la URL con valores, el cuerpo ni la respuesta.
 - **Cambios con confirmación:** una acción que cambia algo en el sistema del negocio nunca se ejecuta sin que el cliente
   la confirme en el chat; la confirmación queda registrada con el mensaje que la dio.
+- **Hojas de Google (0.90.0):** la cuenta y la hoja son del negocio, que las conecta. Al buscar, la IA y el chat reciben solo
+  las columnas que el dueño marcó «Puede decirla»; las demás no salen del código: ni a la IA, ni al historial, ni a los
+  registros. Al anotar va lo que el dueño eligió, y la pantalla le recuerda que la hoja tendrá datos de sus clientes. La copia
+  que se guarda para contestar rápido va cifrada, dura una hora y se borra al desconectar la cuenta.
 
 ### 10.3 Cobros con Mercado Pago y Wompi (0.51.0)
 

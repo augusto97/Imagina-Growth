@@ -141,9 +141,9 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
 
     public function done(ActionCall $call): ?ActionOutcome
     {
-        $before = isset($call->values[self::AGAIN]) ? null : self::before($call);
         $link = self::link($call->action);
-        if ($before === null || $before->status !== 'written' || $link === null) {
+        $before = $link === null || isset($call->values[self::AGAIN]) ? null : self::before($link, $call);
+        if ($before === null || $before->status !== 'written') {
             return null;
         }
         try {
@@ -253,7 +253,7 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
     /** @throws SheetProblem */
     private function once(SheetLink $link, ActionCall $call, float $started): ActionOutcome
     {
-        $before = isset($call->values[self::AGAIN]) ? null : self::before($call);
+        $before = isset($call->values[self::AGAIN]) ? null : self::before($link, $call);
         if ($before?->status === 'written') {
             return self::already($before, self::ms($started));
         }
@@ -419,11 +419,13 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
         return rtrim((string) ($this->branding->for($workspace)->panelUrl ?: config('app.url')), '/').'/w/'.$workspace->publicId().'/bandeja'.($call->conversation === null ? '' : '/'.$call->conversation->publicId());
     }
 
-    /** Lo mismo de la misma persona hace menos de un día, o null. */
-    private static function before(ActionCall $call): ?AgentSheetRow
+    /** Lo mismo de la misma persona hace menos de un día en esa misma hoja, o null. */
+    private static function before(SheetLink $link, ActionCall $call): ?AgentSheetRow
     {
-        return $call->contact === null && $call->conversation === null ? null : AgentSheetRow::query()->where('workspace_id', $call->action->workspace_id)->where('action_id', $call->action->id)
-            ->where('digest', self::digest($call))->where('created_at', '>=', now()->subHours(self::ONCE_HOURS))->orderByDesc('created_at')->first();
+        $row = $call->contact === null && $call->conversation === null ? null : AgentSheetRow::query()->with('sheetLink')->where('workspace_id', $call->action->workspace_id)
+            ->where('action_id', $call->action->id)->where('digest', self::digest($call))->where('created_at', '>=', now()->subHours(self::ONCE_HOURS))->orderByDesc('created_at')->first();
+
+        return $row?->sheetLink !== null && $row->sheetLink->file_id === $link->file_id && $row->sheetLink->tab_id === $link->tab_id ? $row : null;
     }
 
     /** Quién lo pidió y con qué datos, sin tildes, mayúsculas ni plurales: «2 bultos» y «2 Bulto» son lo mismo. */

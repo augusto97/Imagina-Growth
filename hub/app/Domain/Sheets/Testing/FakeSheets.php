@@ -34,6 +34,11 @@ final class FakeSheets implements SheetsApi
     /** @var array{reason: string, times: int}|null */
     private ?array $failure = null;
 
+    /** @var array<string, array{reason: string, after: int}> por método */
+    private array $failures = [];
+
+    private bool $lost = false;
+
     /** @var list<array{0: string, 1: string}> método y archivo de cada llamada que habría ido a Google */
     public array $calls = [];
 
@@ -83,15 +88,10 @@ final class FakeSheets implements SheetsApi
 
     public function fail(string $reason, int $times = 1): self
     {
-        $this->failure = ['reason' => $reason, 'times' => $times];
+        $this->failure = $times > 0 ? ['reason' => $reason, 'times' => $times] : null;
 
         return $this;
     }
-
-    /** @var array<string, array{reason: string, after: int}> por método */
-    private array $failures = [];
-
-    private bool $lost = false;
 
     /** Falla la próxima llamada de ese método; con `after`, deja pasar antes esas. */
     public function failOn(string $method, string $reason, int $after = 0): self

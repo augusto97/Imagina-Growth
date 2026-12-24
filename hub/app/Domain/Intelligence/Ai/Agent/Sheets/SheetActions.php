@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Sheets;
 use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentAction;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSheetRow;
 use App\Domain\Intelligence\Ai\Agent\Runners\SheetAppendRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\SheetLookupRunner;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
@@ -29,6 +30,9 @@ final class SheetActions
 {
     /** Pruebas por hora: buscar no le cuesta nada a nadie. Escribir una fila usa el tope de siempre (`igr-ai.actions.tests_per_hour`). */
     private const TRIES = 240;
+
+    /** Cómo queda nombrada la hoja que una acción usaba antes, si anotó algo en ella (`sheet_links.subject`). */
+    public const BEFORE = 'action_before';
 
     public function __construct(
         private readonly SheetCopy $copies,
@@ -144,11 +148,16 @@ final class SheetActions
         $data = ['key' => $action->key ?? SaveAgentAction::keyFor($workspace->id, (string) $draft->attributes['name'])] + $draft->attributes + $tried + ($activate ? ['status' => 'active'] : []);
 
         $saved = $this->save->store($workspace, $action, $draft->type, $data, $draft->hash, $userId, function (AgentAction $saved) use ($workspace, $sheet, $tried, $userId): void {
-            $link = SheetLink::query()->where('subject', AgentAction::SHEET_SUBJECT)->where('subject_id', $saved->id)->first()
-                ?? new SheetLink(['workspace_id' => $workspace->id, 'subject_id' => $saved->id, 'created_by' => $userId]);
+            $link = SheetLink::query()->where('subject', AgentAction::SHEET_SUBJECT)->where('subject_id', $saved->id)->first();
+            $same = $link !== null && $link->file_id === $sheet['file_id'] && $link->tab_id === $sheet['tab_id'] && $link->columns == $sheet['columns'];
+            if ($link !== null && ! $same && AgentSheetRow::query()->where('workspace_id', $workspace->id)->where('sheet_link_id', $link->id)->exists()) {
+                // Lo que ya anotó allá se sigue encontrando: esa queda como estaba, apagada, y esta es otra.
+                $link->forceFill(['subject' => self::BEFORE, 'status' => 'off'])->save();
+                $link = null;
+            }
+            $link ??= new SheetLink(['workspace_id' => $workspace->id, 'subject_id' => $saved->id, 'created_by' => $userId]);
             // Lo que se sabía era de la hoja de antes, o de antes de probarla. Si solo cambió el nombre o cuándo se usa, sigue valiendo.
-            $known = $tried === [] && $link->exists && $link->file_id === $sheet['file_id'] && $link->tab_id === $sheet['tab_id'] && $link->columns == $sheet['columns'];
-            $link->fill($sheet + ($known ? [] : ['status' => 'on', 'problem' => null, 'problem_detail' => null, 'problem_at' => null]))->save();
+            $link->fill($sheet + ($same && $tried === [] ? [] : ['status' => 'on', 'problem' => null, 'problem_detail' => null, 'problem_at' => null]))->save();
             $saved->setRelation('sheetLink', $link);
         });
         if ($tried !== []) {
