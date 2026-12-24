@@ -108,6 +108,14 @@ describe('«Cómo pagar menos»', () => {
         expect(useToasts.getState().toasts.map((x) => x.title)).toContain('Prendido en 1 automatización.');
     });
 
+    it('si alguien ya la había prendido, lo dice', async () => {
+        vi.spyOn(api, 'post').mockResolvedValue({ changed: [], skipped: [] });
+        show([openChat]);
+        fireEvent.click(await screen.findByRole('button', { name: 'Prenderlo en 1 automatización' }));
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Prenderlo' }));
+        await waitFor(() => expect(useToasts.getState().toasts.map((x) => x.title)).toContain('Ya estaba prendido.'));
+    });
+
     it('si todas tienen cambios sin publicar, lleva a cada una', async () => {
         show([{ ...openChat, flows: [openChat.flows[1]!] }]);
         expect((await screen.findByRole('link', { name: 'Con cambios' })).getAttribute('href')).toBe('/w/ws_1/flujos/fl_2');
