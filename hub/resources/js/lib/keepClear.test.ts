@@ -52,11 +52,29 @@ describe('que un aviso no tape lo que se toca', () => {
         expect(liftToClear(box)).toBe(68);
     });
 
+    it('sube encima del pie de un cajón, que es fijo de arriba abajo', () => {
+        const { box } = screen();
+        const sheet = put(document.body, 'div', [416, 0, 1024, 900], 'position: fixed');
+        const foot = put(sheet, 'div', [416, 836, 1024, 64]);
+        foot.setAttribute('data-igr-footer', '');
+        put(foot, 'button', [1294, 850, 126, 36]);
+        expect(liftToClear(box)).toBe(880 - 836 + 8);
+    });
+
     it('sube encima de «Enviar» y del cuadro de texto de un chat', () => {
         const { page, box } = screen();
         put(page, 'textarea', [400, 790, 1000, 44]);
         put(page, 'button', [1320, 840, 80, 32]);
         expect(liftToClear(box)).toBe(98);
+    });
+
+    it('una ventana alta tampoco tapa la barra del celular, aunque la cubra por poco', () => {
+        const { page } = screen();
+        // La barra de abajo, de 788 a 844, y una ventana de 440 px que le pisa los 40 de arriba.
+        const nav = put(page, 'nav', [0, 788, 390, 56]);
+        put(nav, 'button', [8, 792, 366, 48]);
+        const tall = put(document.body, 'section', [16, 388, 358, 440]);
+        expect(liftToClear(tall)).toBe(828 - 792 + 8);
     });
 
     it('lo que se puede desplazar no lo mueve', () => {

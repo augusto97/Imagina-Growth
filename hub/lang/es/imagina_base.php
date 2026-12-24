@@ -125,7 +125,7 @@ return [
         'messenger' => 'Messenger',
         'instagram' => 'Instagram',
         'web_chat' => 'Chat de la web',
-        'quote' => 'Cotizador',
+        'quote' => 'Cotización',
         'booking' => 'Agenda',
         'manual' => 'Creado a mano',
         'api' => 'Integración',
@@ -133,6 +133,7 @@ return [
         'meta_lead_ads' => 'Formulario de Facebook o Instagram',
         'google_lead_form' => 'Formulario de Google Ads',
         'linkedin_lead_form' => 'Formulario de LinkedIn',
+        'import' => 'Traído de otro programa',
     ],
     'order_status' => [
         'pending' => 'Pendiente de pago',

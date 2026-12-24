@@ -35,7 +35,7 @@ final class AgentPaymentLink
     /** El que la persona ya tenía por lo mismo y todavía puede pagar. */
     public static function pending(Contact $contact, string $accountId, string $kind, string $concept, string $amount): ?PaymentLink
     {
-        return PaymentLink::query()->where('contact_id', $contact->id)->where('payment_account_id', $accountId)->where('status', 'pending')->whereNull('booking_id')->whereNull('balance_for')->whereNull('package_purchase_id')
+        return PaymentLink::query()->where('contact_id', $contact->id)->where('payment_account_id', $accountId)->where('status', 'pending')->whereNull('booking_id')->whereNull('balance_for')->whereNull('package_purchase_id')->whereNull('sales_quote_id')
             ->where('kind', $kind)->where('concept', $concept)->where('amount', $amount)->whereNotNull('url')
             ->where('expires_at', '>', now()->addHour())->latest('created_at')->first();
     }

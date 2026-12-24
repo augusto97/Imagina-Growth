@@ -286,6 +286,34 @@ describe('«/» en el editor', () => {
         await waitFor(() => expect(options()).toHaveLength(1));
     });
 
+    it('`/cotizar` y el menú abren la cotización de este chat, sin un diálogo en medio (0.92.0)', async () => {
+        const user = userEvent.setup();
+        actions = chatActions({ actions: [...chatActions().actions, { key: 'quote', available: true, reason: null }] });
+        const c = detail();
+        const Where = () => <output data-testid="where">{useLocation().search}</output>;
+        const view = mount(
+            <>
+                <Composer c={c} />
+                <Where />
+            </>,
+        );
+        await user.type(box(), '/cotizar{Enter}');
+        await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(`?cotizar=${c.id}`));
+        expect(box()).toHaveProperty('value', '');
+        expect(screen.queryByRole('dialog')).toBeNull();
+        view.unmount();
+
+        mount(
+            <>
+                <Composer c={c} />
+                <Where />
+            </>,
+        );
+        await user.click(screen.getByRole('button', { name: 'Acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: /Cotizar/ }));
+        expect(screen.getByTestId('where').textContent).toBe(`?cotizar=${c.id}`);
+    });
+
     it('«/caso» abre «Abrir un caso» sobre el chat: nada le llega al cliente hasta confirmarlo (0.91.0)', async () => {
         const user = userEvent.setup();
         actions = chatActions({ actions: [...chatActions().actions, { key: 'case', available: true, reason: null }] });

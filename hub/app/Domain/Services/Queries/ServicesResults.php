@@ -10,6 +10,7 @@ use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Queries\LeadKpis;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
@@ -26,8 +27,10 @@ use Illuminate\Support\Facades\DB;
  *   respuesta) y los leads por origen y por día o semana.
  * - `appointments`: agendadas en el periodo; de las citas del periodo (por su hora), cumplidas, no asistidas,
  *   canceladas y pendientes, la tasa de asistencia (cumplidas ÷ cumplidas + no asistidas) y las próximas desde hoy.
- * - `quotes`: cotizaciones enviadas en el periodo (las del cotizador con contacto y las propuestas: un lead que entró a
- *   una etapa de cotización) y cuántas se aceptaron (su lead se ganó), con el valor.
+ * - `quotes`: cotizaciones enviadas en el periodo: las que se mandan desde el panel o el chat (`sales_quotes`, 0.92.0), las del
+ *   cotizador con contacto y las propuestas (un lead que entró a una etapa de cotización); y cuántas se aceptaron, con el valor. Las del
+ *   panel tienen su propio sí y su valor; las otras dos se aceptan cuando su lead se gana. Un lead con una cotización mandada cuenta por
+ *   ella, no otra vez por su etapa ni por haberse ganado.
  * - `attribution`: el desglose del dinero generado, no otra cuenta (0.76.0): los leads ganados que no son ya un pedido y los
  *   cobros por enlace que no ganaron un lead, una sola vez cada uno y por donde llegó (chat, formulario, anuncio, agenda,
  *   cotizador o cobro por enlace) con la regla de `MoneyGenerated` (`servicesSplit`, 0.84.0): el mismo reparto de «Tu dinero
@@ -74,7 +77,7 @@ final class ServicesResults
                 'funnel' => ['pipeline' => ['id' => $pipeline->publicId(), 'name' => $pipeline->name], 'stages' => $leads['funnel']],
             ],
             'appointments' => $this->appointments($ws, $period),
-            'quotes' => $this->quotes($ws, $period, $pipeline),
+            'quotes' => $this->quotes($workspace, $period, $pipeline),
             // De todos los embudos, como «Valor ganado».
             'won' => $this->won($ws, $period),
             'attribution' => $this->attribution($workspace, $period),
@@ -85,7 +88,7 @@ final class ServicesResults
     private function won(string $ws, Period $period): array
     {
         return [
-            'count' => DB::table('leads')->where('workspace_id', $ws)->where('won_at', '>=', $period->from->utc())->where('won_at', '<', $period->to->utc())->count(),
+            'count' => BroughtLeads::wonHere(DB::table('leads')->where('workspace_id', $ws)->where('won_at', '>=', $period->from->utc())->where('won_at', '<', $period->to->utc()))->count(),
             'value' => number_format((float) LeadMoney::entries($ws, $period->from, $period->to)->sum('money.amount'), 2, '.', ''),
         ];
     }
@@ -102,9 +105,9 @@ final class ServicesResults
         };
         $bindings = array_fill(0, $marks, $offset);
         $range = [$period->from->utc(), $period->to->utc()];
-        $leads = fn (string $column) => DB::table('leads')->where('workspace_id', $ws)->where($column, '>=', $range[0])->where($column, '<', $range[1])->select($column.' as at');
+        $leads = fn (string $column): Builder => DB::table('leads')->where('workspace_id', $ws)->where($column, '>=', $range[0])->where($column, '<', $range[1])->select($column.' as at');
         $rows = [];
-        foreach (['leads' => $leads('created_at'), 'won' => $leads('won_at'), 'won_value' => LeadMoney::entries($ws, $period->from, $period->to)->select(['money.at', 'money.amount'])] as $key => $query) {
+        foreach (['leads' => BroughtLeads::newHere($leads('created_at')), 'won' => BroughtLeads::wonHere($leads('won_at')), 'won_value' => LeadMoney::entries($ws, $period->from, $period->to)->select(['money.at', 'money.amount'])] as $key => $query) {
             foreach (DB::query()->fromSub($query, 'x')->selectRaw($bucket.' AS d, '.($key === 'won_value' ? 'SUM(amount)' : 'COUNT(*)').' AS v', $bindings)->groupBy('d')->get() as $r) {
                 $rows[substr((string) $r->d, 0, 10)][$key] = (float) $r->v;
             }
@@ -141,30 +144,39 @@ final class ServicesResults
     }
 
     /** @return array<string, mixed> */
-    private function quotes(string $ws, Period $period, LeadPipeline $pipeline): array
+    private function quotes(Workspace $workspace, Period $period, LeadPipeline $pipeline): array
     {
+        $ws = $workspace->id;
         $range = [$period->from->utc(), $period->to->utc()];
         $calculator = DB::table('quotes')->where('workspace_id', $ws)->whereNotNull('contact_id')->whereBetween('created_at', $range);
         $calculatorCount = (int) (clone $calculator)->count();
         $stages = array_values(array_intersect(LeadDefaults::QUOTE_STAGES, array_column($pipeline->stages, 'key'))) ?: LeadDefaults::QUOTE_STAGES;
+        // Las que ya se mandaron desde el panel, el chat o el agente, sin las retiradas. El valor, de las que están en la moneda del negocio.
+        $sent = DB::table('sales_quotes')->where('workspace_id', $ws)->where('is_template', false)->whereNotNull('sent_at')->where('status', '!=', 'cancelled');
+        $made = (clone $sent)->whereBetween('sent_at', $range)->selectRaw("COUNT(*) AS n, COALESCE(SUM(status = 'accepted'), 0) AS yes, COALESCE(SUM(IF(status = 'accepted' AND currency = ?, total, 0)), 0) AS v",
+            [strtoupper($workspace->currency ?: 'COP')])->first();
         $proposals = DB::table('lead_activities as la')->join('leads as l', 'l.id', '=', 'la.lead_id')
             ->where('l.workspace_id', $ws)->where('la.workspace_id', $ws)->where('la.kind', 'stage')->whereBetween('la.created_at', $range)
             ->whereIn(DB::raw("JSON_UNQUOTE(JSON_EXTRACT(la.data, '$.to'))"), LeadDefaults::QUOTE_STAGES)
             ->distinct()->pluck('la.lead_id')->map(fn ($v) => (string) $v)->all();
         $leadIds = array_values(array_unique([...array_map('strval', (clone $calculator)->whereNotNull('lead_id')->pluck('lead_id')->all()), ...$proposals]));
+        $quoted = $leadIds === [] ? [] : (clone $sent)->whereIn('lead_id', $leadIds)->distinct()->pluck('lead_id')->map(fn ($v) => (string) $v)->all();
+        [$proposals, $leadIds] = [array_diff($proposals, $quoted), array_values(array_diff($leadIds, $quoted))];
         // Lo que se acordó, no lo que han pagado: es de cuánto fueron las cotizaciones que aceptaron.
         $accepted = $leadIds === [] ? null : DB::table('leads')->where('workspace_id', $ws)->whereIn('id', $leadIds)->whereNotNull('won_at')
             ->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->first();
-        $sent = $calculatorCount + count($proposals);
-        $acceptedCount = (int) ($accepted->n ?? 0);
+        $madeCount = (int) ($made->n ?? 0);
+        $acceptedCount = (int) ($accepted->n ?? 0) + (int) ($made->yes ?? 0);
+        $answers = count($leadIds) + $madeCount;
 
         return [
-            'sent' => $sent,
+            'sent' => $calculatorCount + count($proposals) + $madeCount,
             'from_calculator' => $calculatorCount,
             'proposals' => count($proposals),
+            'made' => $madeCount,
             'accepted' => $acceptedCount,
-            'accepted_value' => number_format((float) ($accepted->v ?? 0), 2, '.', ''),
-            'acceptance_rate' => $leadIds !== [] ? round($acceptedCount / count($leadIds), 4) : null,
+            'accepted_value' => number_format((float) ($accepted->v ?? 0) + (float) ($made->v ?? 0), 2, '.', ''),
+            'acceptance_rate' => $answers > 0 ? round($acceptedCount / $answers, 4) : null,
             'stages' => $stages,
         ];
     }

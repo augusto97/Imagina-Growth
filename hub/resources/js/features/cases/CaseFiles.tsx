@@ -35,7 +35,7 @@ export function CaseFileList({ id, files, className }: { id: string; files: Case
                             <a
                                 href={caseFileUrl(workspace.id, id, f.id, true)}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener"
                                 aria-label={t('cases.files.see', { name: f.name })}
                                 className="igr:flex igr:size-20 igr:items-center igr:justify-center igr:overflow-hidden igr:rounded-lg igr:border igr:bg-muted igr:outline-none igr:transition-shadow igr:hover:shadow-md igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                             >

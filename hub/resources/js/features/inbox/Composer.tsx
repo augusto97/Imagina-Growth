@@ -25,7 +25,7 @@ import { actionOnly, messageOnly } from './bulk/steps';
 import { LoadFailed } from './LoadFailed';
 import { QuoteBar, useComposerQuote } from './Bubble';
 import { startSendPerf, useComposerPremium } from './ChatPremium';
-import { ChatActionDialogs, ChatActionsMenu, type OpenAction, useSlashMenu } from './ChatActionsMenu';
+import { ChatActionDialogs, ChatActionsMenu, useOpenAction, useSlashMenu } from './ChatActionsMenu';
 import { type ComposerQuote, useChatActionRequests, useComposerText } from './chatBus';
 import { signalTyping } from './chatPresence';
 import { PendingFiles, useComposerFiles } from './ComposerFiles';
@@ -152,7 +152,7 @@ export function Composer({
     const [keepAi, setKeepAi] = useState(false);
     const [dialog, setDialog] = useState<Dialog>(null);
     // La acción del chat que está abierta (0.79.0): la abren el botón, `/` y ⌘K.
-    const [action, setAction] = useState<OpenAction | null>(null);
+    const [action, setAction] = useOpenAction(c);
     useChatActionRequests(c.id, (key) => (isGuest(c) ? undefined : setAction({ key })));
     const [templateId, setTemplateId] = useState<string | null>(null);
     // «Enviar más tarde» (0.32.0, C7): el diálogo de la hora y, si a esa hora la ventana estará cerrada, la plantilla

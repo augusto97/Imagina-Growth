@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { lostLine } from '@/features/leads/close/lost';
 import { TemperatureTag } from '@/features/leads/TemperatureTag';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -36,7 +37,8 @@ export function AppointmentDue({ appointment: a }: { appointment: ContactAppoint
 
 /**
  * Pestaña «Citas y cotizaciones» del perfil (negocios de servicios): sus procesos (leads) con la etapa en palabras, sus
- * citas (las próximas primero) y sus cotizaciones. Cada proceso abre su ficha en Leads.
+ * citas (las próximas primero) y, si lo usó, lo que calculó en el cotizador de la página. Cada proceso abre su ficha en Leads. Sus
+ * cotizaciones (0.92.0) están en su tarjeta: al lado y, en el celular, arriba de esto (`ProfilePage`).
  */
 export function ServicesTab({ data, error, onRetry }: { data: ContactServices | undefined; error: unknown; onRetry: () => void }) {
     const { t } = useTranslation();
@@ -68,14 +70,14 @@ export function ServicesTab({ data, error, onRetry }: { data: ContactServices | 
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                                         <Badge variant={lead.stage_kind === 'won' ? 'success' : lead.stage_kind === 'lost' ? 'outline' : 'brand'}>{lead.stage_label}</Badge>
-                                        <span className="igr:truncate igr:font-medium">{lead.service ?? t('contacts.header.noService')}</span>
+                                        <span className="igr:truncate igr:font-medium">{lead.service ?? lead.need ?? t('contacts.header.noService')}</span>
                                         {lead.stage_kind === 'open' ? <TemperatureTag value={lead.temperature}>{t(`contacts.temperature.${lead.temperature}`)}</TemperatureTag> : null}
                                     </div>
                                     <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
                                         {[
                                             t(`contacts.services.origin.${lead.origin}`, { defaultValue: lead.origin }),
                                             lead.created_at ? t('contacts.services.since', { date: formatDate(lead.created_at, workspace.locale, workspace.timezone) }) : null,
-                                            lead.lost_reason ? t('contacts.services.lostReason', { reason: lead.lost_reason }) : null,
+                                            lostLine(lead) ? t('contacts.services.lostReason', { reason: lostLine(lead) }) : null,
                                         ]
                                             .filter(Boolean)
                                             .join(' · ')}
@@ -107,23 +109,25 @@ export function ServicesTab({ data, error, onRetry }: { data: ContactServices | 
                 </ul>
             </Section>
 
-            <Section icon={<IconTile icon={Calculator} tone="emerald" size="sm" />} title={t('contacts.services.quotes')} empty={data.quotes.length === 0 ? t('contacts.services.noQuotes') : null}>
-                <ul className="igr:divide-y">
-                    {data.quotes.map((q) => (
-                        <li key={q.id} className="igr:flex igr:items-center igr:gap-3 igr:px-5 igr:py-3">
-                            <div className="igr:min-w-0 igr:flex-1">
-                                <p className="igr:truncate igr:font-medium">{q.calculator ?? t('contacts.services.quote')}</p>
-                                <p className="igr:text-support igr:text-muted-foreground">{formatDate(q.created_at, workspace.locale, workspace.timezone)}</p>
-                            </div>
-                            <span className="igr:shrink-0 igr:font-semibold igr:tabular-nums">
-                                {q.estimate_min && q.estimate_max && q.estimate_min !== q.estimate_max
-                                    ? `${formatMoney(q.estimate_min, q.currency, workspace.locale)} – ${formatMoney(q.estimate_max, q.currency, workspace.locale)}`
-                                    : formatMoney(q.estimate_max ?? q.estimate_min, q.currency, workspace.locale)}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            </Section>
+            {data.quotes.length > 0 ? (
+                <Section icon={<IconTile icon={Calculator} tone="emerald" size="sm" />} title={t('contacts.services.quotes')} empty={null}>
+                    <ul className="igr:divide-y">
+                        {data.quotes.map((q) => (
+                            <li key={q.id} className="igr:flex igr:items-center igr:gap-3 igr:px-5 igr:py-3">
+                                <div className="igr:min-w-0 igr:flex-1">
+                                    <p className="igr:truncate igr:font-medium">{q.calculator ?? t('contacts.services.quote')}</p>
+                                    <p className="igr:text-support igr:text-muted-foreground">{formatDate(q.created_at, workspace.locale, workspace.timezone)}</p>
+                                </div>
+                                <span className="igr:shrink-0 igr:font-semibold igr:tabular-nums">
+                                    {q.estimate_min && q.estimate_max && q.estimate_min !== q.estimate_max
+                                        ? `${formatMoney(q.estimate_min, q.currency, workspace.locale)} – ${formatMoney(q.estimate_max, q.currency, workspace.locale)}`
+                                        : formatMoney(q.estimate_max ?? q.estimate_min, q.currency, workspace.locale)}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </Section>
+            ) : null}
         </div>
     );
 }

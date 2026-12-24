@@ -121,7 +121,7 @@ $config = [
  */
 $economy = $config['features']['lead_qualifier']['model'];
 $config['features'] += [
-    'lead_brief' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 900],     // qué necesita, cantidad, ciudad, cuándo, presupuesto y temperatura
+    'lead_brief' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 1500],    // qué necesita, cantidad, ciudad, cuándo, presupuesto y temperatura; y en qué quedó, por qué no compró y los datos de la etapa (0.92.0)
     'lead_followup' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],  // seguimiento con IA y mensaje sugerido de «Hoy»
     'lead_funnel' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 600],    // conclusión del embudo de leads del lunes
     'reactivation' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],   // nodo «Reactivar con IA»: retomar según la última conversación y las compras
@@ -151,6 +151,14 @@ $config['features'] += [
  */
 $config['features'] += [
     'agent_frictions' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 3000],
+];
+
+/*
+ * Con qué empieza una cotización (0.92.0, docs/diseno/venta-en-el-chat.md §2.1): lee el chat y dice qué pidió y cuánto (`quote_items`), nunca un precio.
+ * Económica, dentro de la petición del panel y solo cuando una persona abre «Cotizar».
+ */
+$config['features'] += [
+    'quote_items' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 1500],
 ];
 
 /*

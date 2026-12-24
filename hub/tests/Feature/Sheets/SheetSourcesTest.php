@@ -31,6 +31,10 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Feature\Sheets\Support\SheetsWorld;
 
+require_once __DIR__.'/../Leads/LeadsHelpers.php';
+require_once __DIR__.'/../Leads/Import/ImportFiles.php';
+require_once __DIR__.'/../Leads/Import/ImportRuns.php';
+
 /*
  * Lo que se guarda en cada hoja (0.90.0): lo que cambia en la app llega solo a la cola, y las cifras y las palabras son las de la app.
  */
@@ -457,4 +461,34 @@ it('un negocio cerrado o borrado no deja filas pendientes de nadie más', functi
     $this->changed($this->in(fn () => $this->lead(contact: $this->person('Luis', null, 'l@example.com'))), ['stage' => 'quoted']);
     expect(SheetRow::withoutWorkspaceScope()->where('link_id', $theirs->id)->where('pending', true)->count())->toBe(0)
         ->and(SheetRow::withoutWorkspaceScope()->where('link_id', $link->id)->where('pending', true)->count())->toBe(1);
+});
+
+it('lo que vino en el embudo de otro programa está entre los interesados, y lo que se vendió antes de llegar no suma en las ventas', function () {
+    [$people, $sales] = [$this->keep('leads', ['name', 'status', 'lost_reason'], 90), $this->keep('sales', ['name', 'value'], 90)];
+    $brought = fn (string $name, string $phone, array $attrs) => $this->in(function () use ($name, $phone, $attrs): void {
+        $lead = $this->lead($attrs + ['origin' => 'import'], $this->person($name, $phone, null));
+        $lead->forceFill(['created_at' => now()->subDays(20), 'imported_at' => now()])->saveQuietly();
+    });
+    $brought('Marta León', '+573001110001', ['stage' => 'won', 'won_at' => now()->subDays(5)]);
+    $brought('Luis Peña', '+573001110002', ['stage' => 'lost', 'lost_at' => now()->subDays(5), 'lost_reason_key' => 'price', 'lost_reason' => 'Muy caro para el tamaño']);
+    $this->lead(['stage' => 'won', 'won_at' => now(), 'value_ws' => 90000], $this->person('Rosa Gil', '+573001110003', null));
+
+    expect(array_map(fn (array $line) => array_diff_key($line, ['Código' => '']), $this->lines($this->write($people))))->toBe([
+        ['Nombre' => 'Marta León', 'Estado' => 'Ganado', 'Motivo de pérdida' => ''], ['Nombre' => 'Luis Peña', 'Estado' => 'Perdido', 'Motivo de pérdida' => 'Es caro · Muy caro para el tamaño'],
+        ['Nombre' => 'Rosa Gil', 'Estado' => 'Ganado', 'Motivo de pérdida' => ''],
+    ])->and(array_column($this->lines($this->write($sales)), 'Cliente'))->toBe(['Rosa Gil']);
+});
+
+it('estar en una hoja no impide deshacer un embudo traído: quita a esas personas y su fila queda vacía', function () {
+    [$people, $leads] = [$this->keep('contacts', ['name', 'phone'], 30), $this->keep('leads', ['name', 'stage'], 30)];
+    $rows = array_map(fn (int $i) => ['Nombre' => 'Persona Número '.$i, 'Celular' => '301000000'.$i, 'Producto' => 'Reja', 'Etapa' => 'Cotizado', 'Fecha' => '01/02/2027'], [1, 2]);
+    $import = importBring($this, importDraft($this, $rows));
+    expect($import->totals)->toMatchArray(['open' => 2])->and(array_column($this->lines($this->write($people)), 'Nombre'))->toBe(['Persona Número 1', 'Persona Número 2'])
+        ->and(array_column($this->lines($this->write($leads)), 'Nombre'))->toBe(['Persona Número 1', 'Persona Número 2']);
+
+    $import = importUndo($this, $import);
+    expect($import->undo)->toMatchArray(['leads' => 2, 'kept_leads' => 0, 'people' => 2, 'kept_people' => 0])->and($this->in(fn () => Contact::query()->count()))->toBe(0);
+    foreach ([$people, $leads] as $link) {
+        expect(implode(' ', array_merge(...array_map(array_values(...), $this->lines($this->write($link))))))->not->toContain('Persona Número')->not->toContain('3010000');
+    }
 });

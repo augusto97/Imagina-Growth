@@ -1535,8 +1535,8 @@
           "preheader": "Si tienes dudas, te ayudamos a ajustarla.",
           "headline": "{{ contacto.nombre | default: 'Hola' }}, ¿pudiste revisar tu cotización?",
           "intro": "Te enviamos la cotización de {{ cotizacion.servicio | default: 'tu solicitud' }}. Si quieres ajustar algo o tienes una pregunta, responde este correo.",
-          "cta": "Hablar con nosotros",
-          "cta_url": "{{ tienda.whatsapp_url | default: tienda.url }}"
+          "cta": "{% if cotizacion.enlace %}Ver mi cotización{% else %}Hablar con nosotros{% endif %}",
+          "cta_url": "{{ cotizacion.enlace | default: tienda.whatsapp_url | default: tienda.url }}"
         }
       }
     },
@@ -1568,10 +1568,10 @@
           "subject": "Tu cotización sigue vigente",
           "preheader": "Resolvemos tus dudas sobre precio, tiempos y formas de pago.",
           "headline": "Tu cotización sigue vigente",
-          "intro": "{{ contacto.nombre | default: 'Hola' }}, guardamos tu cotización de {{ cotizacion.servicio | default: 'tu solicitud' }}.",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, guardamos tu cotización de {{ cotizacion.servicio | default: 'tu solicitud' }}{% if cotizacion.vence %} hasta el {{ cotizacion.vence }}{% endif %}.",
           "body": "Podemos ajustarla a tu presupuesto, dividirla por etapas o explicarte cada punto en una llamada corta. Dinos qué prefieres.",
-          "cta": "Agendar una llamada",
-          "cta_url": "{{ enlaces.agendar | default: tienda.url }}"
+          "cta": "{% if cotizacion.enlace %}Ver mi cotización{% else %}Agendar una llamada{% endif %}",
+          "cta_url": "{{ cotizacion.enlace | default: enlaces.agendar | default: tienda.url }}"
         }
       }
     },
@@ -1643,8 +1643,8 @@
           "preheader": "Es nuestro último recordatorio: tú decides.",
           "headline": "¿Mantenemos tu cotización?",
           "intro": "{{ contacto.nombre | default: 'Hola' }}, no queremos insistir: dinos si mantenemos tu cotización de {{ cotizacion.servicio | default: 'tu solicitud' }} o la cerramos por ahora.",
-          "cta": "Responder",
-          "cta_url": "{{ tienda.whatsapp_url | default: tienda.url }}"
+          "cta": "{% if cotizacion.enlace %}Ver mi cotización{% else %}Responder{% endif %}",
+          "cta_url": "{{ cotizacion.enlace | default: tienda.whatsapp_url | default: tienda.url }}"
         }
       }
     },
@@ -2801,6 +2801,33 @@
       "copy": {
         "default": {
           "text": "Novedad de tu caso {{ caso.numero }} en {{ tienda.nombre }}: {{ caso.novedad }}. Toca el botón para verlo completo y decirnos si falta algo."
+        }
+      }
+    },
+    {
+      "key": "wa_quote_ready",
+      "name": "Tu cotización está lista",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Le lleva a la persona la cotización que te pidió, con un botón para verla y aceptarla. La usan tus cotizaciones cuando ya pasaron 24 horas desde su último mensaje.",
+      "verticals": [
+        "all"
+      ],
+      "whatsapp": {
+        "name": "igr_quote_ready",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver la cotización",
+            "tracked": true,
+            "value": "{{ cotizacion.enlace }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, la cotización que pediste en {{ tienda.nombre }} está lista: {{ cotizacion.servicio }}, por {{ cotizacion.valor | moneda: cotizacion.moneda }}. Vale hasta el {{ cotizacion.vence }}. Ábrela para ver cada detalle, aceptarla o hacernos una pregunta."
         }
       }
     },
