@@ -468,6 +468,15 @@ $config['features'] += [
     'close_outcome' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 200],
 ];
 
+/*
+ * Casos (0.91.0, docs/diseno/casos-pqr-ayuda.md §2): al abrir uno desde un chat, de qué es y qué pasó (`case_intake`); al responderlo, la
+ * respuesta con lo que ya decidió el equipo (`case_answer`). Económicas, solo cuando alguien abre esa ventana y una vez por mensaje o por paso.
+ */
+$config['features'] += [
+    'case_intake' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 600],
+    'case_answer' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

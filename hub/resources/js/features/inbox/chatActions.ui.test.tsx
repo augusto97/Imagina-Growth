@@ -286,6 +286,16 @@ describe('«/» en el editor', () => {
         await waitFor(() => expect(options()).toHaveLength(1));
     });
 
+    it('«/caso» abre «Abrir un caso» sobre el chat: nada le llega al cliente hasta confirmarlo (0.91.0)', async () => {
+        const user = userEvent.setup();
+        actions = chatActions({ actions: [...chatActions().actions, { key: 'case', available: true, reason: null }] });
+        mount(<Composer c={detail()} />);
+        await user.type(box(), '/caso{Enter}');
+        expect(await screen.findByRole('dialog', { name: 'Abrir un caso' })).toBeTruthy();
+        expect(document.querySelector('textarea')).toHaveProperty('value', '');
+        expect(posted).toEqual([]);
+    });
+
     it('una nota interna no abre acciones', async () => {
         const user = userEvent.setup();
         mount(<Composer c={detail()} />);

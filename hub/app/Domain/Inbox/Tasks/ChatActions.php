@@ -68,6 +68,10 @@ final class ChatActions
         if ($this->forms->accountReady($account)) {
             $actions[] = self::action('form', $this->forms->blocked($conversation, $account) !== null ? 'window_closed' : null);
         }
+        // «Abrir un caso» (0.91.0): también si ya no se le puede escribir por aquí. La ventana dice por dónde le llega.
+        if ($contact !== null) {
+            $actions[] = self::action('case', null);
+        }
 
         return [
             'actions' => $actions,

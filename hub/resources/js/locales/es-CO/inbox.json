@@ -790,6 +790,9 @@
             "replyBody": "Texto",
             "addReply": "Agregar respuesta",
             "removeReply": "Borrar /{{shortcut}}",
+            "cases": "Casos",
+            "casesHelp": "Quejas, devoluciones y garantías, cada una con su número y una fecha para responder. Aquí eliges cuáles atiendes, en cuántos días y quién se encarga.",
+            "casesOpen": "Ajustar",
             "push": "Avisos con la app cerrada",
             "pushHelp": "Recibe un aviso en este navegador o en el celular cuando te escriban, te asignen un chat o la IA te lo pase. El sonido, el aviso del sistema y la apariencia del chat están en «Avisos», arriba de la bandeja.",
             "pushBlock": {

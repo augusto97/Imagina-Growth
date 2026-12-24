@@ -96,6 +96,9 @@ return [
         'chat_task.ended' => 'Terminó una acción en un chat',
         // Casos (0.91.0).
         'support_case.cancelled' => 'Anuló un caso',
+        'support_case.pdf_exported' => 'Descargó un caso',
+        'support_case.list_exported' => 'Descargó el registro de casos',
+        'support_case.settings_updated' => 'Cambió los ajustes de los casos',
         'support_case.form_updated' => 'Cambió el formulario de peticiones, quejas y reclamos',
         'question_set.created' => 'Creó un juego de preguntas para pedir datos',
         'question_set.updated' => 'Cambió un juego de preguntas para pedir datos',
@@ -739,6 +742,7 @@ return [
         'minutes_inside' => 'Minutos adentro',
         'ended' => 'Cómo terminó',
         'count' => 'Cantidad',
+        'notes' => 'Con las notas del equipo',
         'failures' => 'Fallas seguidas',
         'device' => 'Equipo',
         'members' => 'Personas',

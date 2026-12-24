@@ -1,4 +1,4 @@
-import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, Link2, ListChecks, type LucideIcon, ShieldCheck, Ticket } from 'lucide-react';
+import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, LifeBuoy, Link2, ListChecks, type LucideIcon, ShieldCheck, Ticket } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { useCaseDoor } from '@/features/cases/door';
+import { LazyNewCaseDialog } from '@/features/cases/lazy';
 import { LazySellDialogs } from '@/features/packages/LazyPackages';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
 import { blockedByError } from '@/lib/staleQuery';
@@ -27,7 +29,7 @@ const LazyQuestionsDialog = lazyDialog(() => import('./StartQuestionsDialog').th
 const LazyAccessLinkDialog = lazyDialog(() => import('./AccessLinkDialog').then((m) => m.AccessLinkDialog));
 const LazyIdentityDialog = lazyDialog(() => import('./IdentityDialog').then((m) => m.IdentityDialog));
 
-export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, package: Ticket, access_link: Link2, form: ClipboardList, identity: ShieldCheck };
+export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, package: Ticket, access_link: Link2, form: ClipboardList, identity: ShieldCheck, case: LifeBuoy };
 
 /** Qué diálogo está abierto y, en «Pedir datos», con qué juego (por su propio atajo). */
 export interface OpenAction {
@@ -234,6 +236,7 @@ export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, o
 /** Los diálogos de las acciones: los abren el botón, `/` y ⌘K. */
 export function ChatActionDialogs({ c, action, onChange }: { c: ConversationDetail; action: OpenAction | null; onChange: (action: OpenAction | null) => void }) {
     const { workspace } = useWorkspace();
+    const [, look] = useCaseDoor();
     const props = (key: ChatActionKey) => ({ open: action?.key === key, onOpenChange: (open: boolean) => onChange(open ? { key } : null) });
     return (
         <>
@@ -244,6 +247,8 @@ export function ChatActionDialogs({ c, action, onChange }: { c: ConversationDeta
             {c.contact ? <LazySellDialogs mode="sell" chat={c.id} packageId={null} contact={{ id: c.contact.id, name: c.contact.name, email: null, phone: null }} {...props('package')} /> : null}
             {c.account?.forms ? <LazyChatFormDialog conversationId={c.id} {...props('form')} /> : null}
             {workspace.connections?.payments === true ? <LazyChargeDialog source={{ kind: 'chat', id: c.id }} provider={null} currency={null} hasChat {...props('charge')} /> : null}
+            {/* Abrirlo no saca del chat (0.91.0): la franja lo muestra y «Verlo» lo abre a un lado. */}
+            <LazyNewCaseDialog from={{ conversation: c.id }} onSee={look} {...props('case')} />
         </>
     );
 }
