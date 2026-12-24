@@ -45,6 +45,8 @@ use Throwable;
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
+ * | `home_dismissals` (lo que cada persona quitó de «Para hoy» o de una sección), después de vencer | 7 |
+ * | `home_brief_states` (qué puntos de «Para hoy» vio cada persona y de cuáles se le avisó, 0.89.0) y `home_brief_fixes` (el arreglo que se preparó y qué quedó hecho), desde la última vez que se tocaron | 180 (`igr.retention.home_brief`) |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -114,6 +116,10 @@ final class RetentionPurgeCommand extends Command
             'booking_access_links' => $this->purge(DB::table('booking_access_links')->where('expires_at', '<', $now->copy()->subDays($days('booking_access_links', 90)))),
             'chat_task_data' => $this->clear(DB::table('chat_tasks')->whereNotNull('data')->whereNotNull('ended_at')
                 ->where('ended_at', '<', $now->copy()->subDays($days('chat_task_data', 90))), ['data' => null]),
+            // «Para hoy» (0.89.0): un descarte vencido ya no dice nada; lo guardado de un punto que nadie toca en meses, tampoco.
+            'home_dismissals' => $this->trim(DB::table('home_dismissals')->where('until', '<', $now->copy()->subDays(7))),
+            'home_brief_states' => $this->trim(DB::table('home_brief_states')->where('updated_at', '<', $now->copy()->subDays($days('home_brief', 180)))),
+            'home_brief_fixes' => $this->purge(DB::table('home_brief_fixes')->where('updated_at', '<', $now->copy()->subDays($days('home_brief', 180)))),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
         ];
@@ -148,6 +154,30 @@ final class RetentionPurgeCommand extends Command
                 $updated = $ids === [] ? 0 : DB::table($query->from)->whereIn('id', $ids)->update($values);
                 $total += $updated;
             } while ($updated > 0 && count($ids) === self::BATCH);
+
+            return $total;
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /**
+     * Como `purge`, para las tablas sin un identificador propio (su clave es de varias columnas).
+     *
+     * @param  Builder  $query
+     */
+    private function trim($query): ?int
+    {
+        try {
+            if ($this->option('dry-run')) {
+                return (int) $query->count();
+            }
+            $total = 0;
+            do {
+                $total += $deleted = (clone $query)->limit(self::BATCH)->delete();
+            } while ($deleted === self::BATCH);
 
             return $total;
         } catch (Throwable $e) {

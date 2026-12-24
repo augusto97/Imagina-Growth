@@ -89,6 +89,8 @@ opciones, notas, lo que la bloquea con su salida y los botones que esa persona p
 - **Quien no puede aprobar** ve «Dejarla para aprobación»: le llega a quien administra, en la campana, con el enlace que la abre; y quien aprueba ve quién se la dejó.
 - **Lo que no se entera:** si el punto viene de una fuente que no sabe que ya quedó hecho, no vuelve a salir en 30 días (salvo que cambie lo que propone).
 
+**No pesa más que antes:** la lista completa son entre 40 y 56 consultas (30 a 60 ms), sin una por fila, y el Inicio hace entre 2 y 19 menos que en la 0.88.0 (medido con los negocios de ejemplo). La IA solo escribe cuando alguien abre el arreglo.
+
 Guarda: `home_brief_states` (por persona y punto: cuándo se vio, cuándo y con qué cifra se avisó), `home_brief_notices` (por persona: qué día se le avisó, para que nunca sean dos) y `home_brief_fixes` (`hbf_`: por punto, lo que se preparó, quién la dejó para aprobación, quién la aprobó
 y qué quedó). Los descartes siguen en `home_dismissals`.
 
