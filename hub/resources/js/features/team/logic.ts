@@ -55,3 +55,13 @@ export function teamSummary(members: readonly Pick<Member, 'two_factor_enabled' 
         teams: [...teams.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
     };
 }
+
+/** «Ana, Beto y Carla». */
+export function listOf(names: readonly string[], locale: string): string {
+    return new Intl.ListFormat(locale, { type: 'conjunction' }).format(names);
+}
+
+/** «Ana, Beto o Carla»: a cualquiera de estas personas. */
+export function anyOf(names: readonly string[], locale: string): string {
+    return new Intl.ListFormat(locale, { type: 'disjunction' }).format(names);
+}
