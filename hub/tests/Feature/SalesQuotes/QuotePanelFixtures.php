@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -12,6 +13,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\BlindIndex;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -121,6 +123,28 @@ function sqpTemplate($test, string $status = 'APPROVED', ?ChannelAccount $wa = n
 
         return Template::query()->create(['workspace_id' => $test->ws->id, 'channel' => 'whatsapp', 'name' => 'Tu cotización está lista', 'category' => 'utility', 'status' => 'ready', 'library_key' => 'wa_quote_ready', 'wa_template_id' => $meta->id,
             'variables' => ['body' => ['1' => '{{ contacto.nombre }}', '2' => '{{ cotizacion.servicio }}', '3' => '{{ cotizacion.valor | moneda: cotizacion.moneda }}'], 'buttons' => ['0' => '{{ cotizacion.enlace }}']]]);
+    });
+}
+
+/** El plan no incluye el embudo. */
+function sqpNoFunnel(): void
+{
+    app()->instance(Entitlements::class, new class implements Entitlements
+    {
+        public function allows(Workspace $workspace, string $module): bool
+        {
+            return $module !== 'services';
+        }
+
+        public function limit(Workspace $workspace, string $key): ?int
+        {
+            return null;
+        }
+
+        public function planFor(Workspace $workspace): ?string
+        {
+            return null;
+        }
     });
 }
 

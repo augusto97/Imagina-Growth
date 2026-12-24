@@ -18,7 +18,7 @@ it('al abrir «Cotizar» dice para quién es, con qué empieza y si quedó una a
     $chat = paidChat($this, $this->ana);
     $start = sqpCall($this, 'GET', 'start?chat='.$chat->publicId())->assertOk()
         ->assertJsonPath('person.id', $this->ana->publicId())->assertJsonPath('chat.id', $chat->publicId())->assertJsonPath('currency', 'COP')
-        ->assertJsonPath('defaults.taxes', 'added')->assertJsonPath('defaults.tax_rate', '19')->assertJsonPath('defaults.valid_days', 15)
+        ->assertJsonPath('defaults.taxes', 'added')->assertJsonPath('defaults.tax_rate', '19.00')->assertJsonPath('defaults.valid_days', 15)
         ->assertJsonPath('draft', null)->assertJsonPath('templates', []);
     expect($start->json('person.name'))->toContain('Ana');
 

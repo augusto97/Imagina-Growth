@@ -57,6 +57,7 @@ final class QuotePresenter
         $leads = Lead::query()->whereIn('id', $ids('lead_id'))->when(! $all, fn ($q) => $q->where('owner_id', $user))->pluck('id')->flip()->all();
         $money = QuoteMoney::many($quotes);
         $account = $money !== [] ? PaymentAccount::preferred() : null;
+        $account = $account?->isActive() === true ? $account : null;
         $blank = SalesQuoteItem::query()->whereIn('quote_id', array_map(fn (SalesQuote $q) => $q->id, array_filter($quotes, fn (SalesQuote $q) => $q->sent_at === null)))
             ->groupBy('quote_id')->selectRaw('quote_id, COUNT(*) AS n, SUM(price IS NULL) AS missing')->toBase()->get()->keyBy('quote_id');
 
@@ -94,8 +95,10 @@ final class QuotePresenter
                 'accepted_at' => self::iso($q->accepted_at),
                 'decline' => $q->status === 'declined' ? ['reason' => $q->decline_reason, 'note' => $q->decline_note, 'at' => self::iso($q->declined_at)] : null,
                 'updated_at' => self::iso($q->updated_at),
-                'money' => $m !== null ? ['paid' => $m->paid, 'left' => $m->left, 'kind' => $m->kind, 'next' => $m->next, 'processing' => $m->pending?->processing_at !== null,
-                    'link' => $m->pending !== null ? PaymentLinks::present($m->pending) : null] : null,
+                'money' => $m !== null ? ['paid' => $m->paid, 'left' => $m->left, 'kind' => $m->kind, 'next' => $m->next, 'processing' => $m->pending?->processing_at !== null, 'paid_at' => self::iso($m->lastAt),
+                    'link' => $m->pending !== null ? PaymentLinks::present($m->pending) : null,
+                    // Por qué no se le puede mandar un enlace para pagar: no hay pasarela, o cobra en otra moneda.
+                    'blocked' => $account === null ? 'no_account' : (strtoupper($account->currency) !== strtoupper($q->currency) ? 'currency' : null)] : null,
                 'can' => self::can($q, $m, $account),
             ];
         }, $quotes);

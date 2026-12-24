@@ -8,6 +8,7 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Support\Money\Decimal;
 use Brick\Math\BigDecimal;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -22,8 +23,9 @@ final readonly class QuoteMoney
      * @param  'deposit'|'payment'|null  $kind  qué se cobra ahora: el anticipo, todo (o lo que falta), o null si ya no debe nada
      * @param  string  $next  de cuánto es ese cobro
      * @param  PaymentLink|null  $pending  el que ya se le mandó y sigue vivo, para no cobrarle dos veces; primero el que ya se está pagando
+     * @param  CarbonImmutable|null  $lastAt  cuándo llegó el último pago (solo con `many`)
      */
-    private function __construct(public string $paid, public string $left, public ?string $kind, public string $next, public ?PaymentLink $pending) {}
+    private function __construct(public string $paid, public string $left, public ?string $kind, public string $next, public ?PaymentLink $pending, public ?CarbonImmutable $lastAt = null) {}
 
     public static function of(SalesQuote $quote): self
     {
@@ -48,14 +50,14 @@ final readonly class QuoteMoney
             return [];
         }
         $paid = PaymentLink::query()->whereIn('sales_quote_id', array_keys($sent))->where('status', 'paid')->whereNotNull('counts_in')
-            ->groupBy('sales_quote_id')->selectRaw('sales_quote_id, SUM(paid_amount) AS total')->toBase()->pluck('total', 'sales_quote_id');
+            ->groupBy('sales_quote_id')->selectRaw('sales_quote_id, SUM(paid_amount) AS total, MAX(paid_at) AS last_at')->toBase()->get()->keyBy('sales_quote_id');
         $pending = PaymentLink::live(PaymentLink::query()->whereIn('sales_quote_id', array_keys($sent)))->orderByRaw('processing_at IS NULL')->orderByDesc('id')->get()
             ->unique('sales_quote_id')->keyBy('sales_quote_id');
 
-        return array_map(fn (SalesQuote $q): self => self::from($q, Decimal::of((string) ($paid[$q->id] ?? '0')), $pending->get($q->id)), $sent);
+        return array_map(fn (SalesQuote $q): self => self::from($q, Decimal::of((string) ($paid->get($q->id)->total ?? '0')), $pending->get($q->id), $paid->get($q->id)->last_at ?? null), $sent);
     }
 
-    private static function from(SalesQuote $quote, string $paid, ?PaymentLink $pending): self
+    private static function from(SalesQuote $quote, string $paid, ?PaymentLink $pending, ?string $lastAt = null): self
     {
         $left = BigDecimal::of($quote->total)->minus($paid);
         $left = Decimal::of($left->isNegative() ? '0' : (string) $left);
@@ -65,7 +67,7 @@ final readonly class QuoteMoney
 
         return new self($paid, $left, match (true) {
             ! $owes => null, $first => 'deposit', default => 'payment'
-        }, $first ? Decimal::of((string) $deposit) : $left, $pending);
+        }, $first ? Decimal::of((string) $deposit) : $left, $pending, $lastAt !== null ? CarbonImmutable::parse($lastAt, 'UTC') : null);
     }
 
     public static function paid(SalesQuote $quote): string
