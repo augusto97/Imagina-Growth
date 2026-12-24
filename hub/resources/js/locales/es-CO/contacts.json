@@ -956,6 +956,7 @@
             "noShows_one": "No asistió a {{count}} cita",
             "noShows_other": "No asistió a {{count}} citas",
             "canReceive": "Puede recibir",
+            "promosPaused": "Por ahora sin promociones: tiene un reclamo abierto",
             "actions": "Acciones con {{name}}"
         },
         "appointmentStatus": {
