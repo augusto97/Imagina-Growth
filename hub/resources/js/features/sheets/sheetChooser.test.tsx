@@ -110,6 +110,32 @@ describe('SheetChooser', () => {
         expect((await screen.findByRole('link', { name: i18n.t('sheets.reconnect') })).getAttribute('href')).toContain('tarjeta=sheets');
     });
 
+    it('crea una hoja nueva ahí mismo, con los títulos que se digan, y queda elegida', async () => {
+        answers({ '/sheets': { connected: true, account: null, files: [] }, '/files/hoja_nueva': { file: { ...PRICES, id: 'hoja_nueva', name: 'Recados', tabs: [{ id: 0, name: 'Hoja 1' }] } } });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ file: { id: 'hoja_nueva', name: 'Recados', url: PRICES.url, tabs: [{ id: 0, name: 'Hoja 1' }] } });
+        const seen = show();
+        await userEvent.click(await screen.findByRole('button', { name: i18n.t('sheets.create.open') }));
+        await userEvent.click(screen.getByRole('button', { name: i18n.t('sheets.create.action') }));
+        expect(screen.getByText(i18n.t('sheets.create.nameNeeded'))).toBeTruthy();
+        expect(post).not.toHaveBeenCalled();
+        await userEvent.type(screen.getByLabelText(i18n.t('sheets.create.name')), 'Recados');
+        await userEvent.type(screen.getByLabelText(new RegExp(i18n.t('sheets.create.titles'))), 'Nombre, Teléfono{Enter}');
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/sheets/files', { name: 'Recados', columns: [{ title: 'Nombre' }, { title: 'Teléfono' }] });
+        await waitFor(() => expect(seen.at(-1)).toEqual({ file_id: 'hoja_nueva', file_name: 'Recados', tab_id: 0, tab_name: 'Hoja 1' }));
+        expect((await screen.findByRole('link', { name: i18n.t('sheets.open') })).getAttribute('href')).toBe(PRICES.url);
+    });
+
+    it('buscar otra en su Google solo se ofrece si la plataforma ya puede abrir esa ventana', async () => {
+        answers({ '/sheets': { connected: true, account: null, files: [], picker: true } });
+        show();
+        expect(await screen.findByRole('button', { name: i18n.t('sheets.picker.open') })).toBeTruthy();
+        cleanup();
+        answers({ '/sheets': { connected: true, account: null, files: [] } });
+        show();
+        await screen.findByRole('button', { name: i18n.t('sheets.create.open') });
+        expect(screen.queryByRole('button', { name: i18n.t('sheets.picker.open') })).toBeNull();
+    });
+
     it('el error de guardar va en lo que falta', async () => {
         answers({ '/sheets': { connected: true, account: null, files: [{ id: PRICES.id, name: PRICES.name }] } });
         show(null, 'Elige una hoja.');

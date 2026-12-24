@@ -36,7 +36,7 @@ function unwrap(data: { action?: AgentAction } | AgentAction): AgentAction {
 }
 
 /** Lo que cambia una acción cambia la lista, lo que falta publicar y las herramientas de los procedimientos. */
-function useInvalidate(ws: string) {
+export function useInvalidate(ws: string) {
     const qc = useQueryClient();
     return () => {
         void qc.invalidateQueries({ queryKey: actionKeys.list(ws) });

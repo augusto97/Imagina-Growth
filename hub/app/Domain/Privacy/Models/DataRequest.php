@@ -22,7 +22,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $due_at
  * @property CarbonInterface|null $completed_at
  * @property array<string, mixed>|null $evidence
- * @property array{contacts?: list<string>, anonymous?: list<string>, files?: list<string>, audit?: bool}|null $erase_pending
+ * @property array{contacts?: list<string>, anonymous?: list<string>, files?: list<string>, sheets?: array<string, list<string>>, audit?: bool}|null $erase_pending
  */
 class DataRequest extends Model
 {

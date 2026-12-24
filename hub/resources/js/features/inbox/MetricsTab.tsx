@@ -1,59 +1,39 @@
 import { Bot, Clock, Download, Hand, MessagesSquare, Smile, Timer, Wallet } from 'lucide-react';
 import { StaleLine } from '@/components/StaleLine';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CARD_ROWS } from '@/components/ui/card';
 import { HelpTip } from '@/components/ui/help-tip';
-import { Input, Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
-import { todayIn } from '@/features/analytics/params';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import { useInboxMetrics } from './api';
+import { type ListFilters, useInboxMetrics } from './api';
 import { CallsMetrics } from './calls/CallsMetrics';
 import { formatDuration, sellsOnline } from './lib';
-import { lastDays, MAX_METRIC_DAYS, METRIC_DAYS, metricsExportUrl, type MetricsPeriod, rangeProblem } from './metricsPeriod';
+import { metricsExportUrl } from './metricsPeriod';
+import { OutcomesMetrics } from './outcomes/OutcomesMetrics';
 import { PerfPanel } from './PerfPanel';
+import { PeriodPicker, useMetricsPeriod } from './PeriodPicker';
 import { connectedWords, ratingAverage } from './serviceLevel';
 import type { InboxMetrics } from './types';
 
 /**
  * Métricas de la bandeja: qué tan rápido responde el equipo, cuánto resuelve, qué hace el agente con IA y, si vende en
- * línea, las ventas que salieron del chat; por persona, en la tabla. Con las llamadas de WhatsApp (0.35.0), su bloque.
+ * línea, las ventas que salieron del chat; por persona, en la tabla. Con las llamadas de WhatsApp (0.35.0), su bloque. Desde la 0.88.0,
+ * cómo terminaron los chats: esas cifras abren la lista (`onShow`).
  */
-export function MetricsTab() {
+export function MetricsTab({ onShow }: { onShow: (filters: Partial<ListFilters>) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const [period, setPeriod] = useState<MetricsPeriod>({ days: 30 });
-    // Fechas propias (0.81.0): lo escrito; se piden cuando las dos sirven, y mientras tanto se sigue viendo lo anterior.
-    const [dates, setDates] = useState<{ from: string; to: string } | null>(null);
-    const today = todayIn(workspace.timezone);
-    const problem = dates ? rangeProblem(dates.from, dates.to) : null;
-    const setDate = (patch: Partial<{ from: string; to: string }>) => {
-        if (!dates) return;
-        const next = { ...dates, ...patch };
-        setDates(next);
-        if (rangeProblem(next.from, next.to) === null) setPeriod(next);
-    };
-    const pick = (value: string) => {
-        if (value !== 'custom') {
-            setDates(null);
-            setPeriod({ days: Number(value) });
-            return;
-        }
-        const start = 'days' in period ? lastDays(today, period.days) : period;
-        setDates(start);
-        setPeriod(start);
-    };
+    const [period, setPeriod] = useMetricsPeriod();
     const m = useInboxMetrics(workspace.id, period);
     const money = (v: string) => formatMoney(v, workspace.currency, workspace.locale);
     const store = sellsOnline(workspace);
@@ -70,24 +50,7 @@ export function MetricsTab() {
                     <h2 className="igr:text-section igr:font-semibold igr:tracking-tight">{t('inbox.metrics.title')}</h2>
                     <p className="igr:text-support igr:text-muted-foreground">{t('inbox.metrics.subtitle')}</p>
                 </div>
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:max-sm:w-full">
-                    <Select aria-label={t('inbox.metrics.period')} className="igr:w-auto igr:max-sm:flex-1" value={'days' in period && !dates ? String(period.days) : 'custom'} onChange={(e) => pick(e.target.value)}>
-                        {METRIC_DAYS.map((d) => (
-                            <option key={d} value={d}>
-                                {t('inbox.metrics.days', { count: d })}
-                            </option>
-                        ))}
-                        <option value="custom">{t('inbox.metrics.custom')}</option>
-                    </Select>
-                    {dates ? (
-                        <div className="igr:flex igr:items-center igr:gap-1 igr:max-sm:order-last igr:max-sm:w-full">
-                            <Input type="date" aria-label={t('inbox.metrics.from')} className="igr:w-auto igr:max-sm:flex-1" value={dates.from} max={today} onChange={(e) => setDate({ from: e.target.value })} />
-                            <span className="igr:text-muted-foreground" aria-hidden>
-                                –
-                            </span>
-                            <Input type="date" aria-label={t('inbox.metrics.to')} className="igr:w-auto igr:max-sm:flex-1" value={dates.to} max={today} onChange={(e) => setDate({ to: e.target.value })} />
-                        </div>
-                    ) : null}
+                <PeriodPicker period={period} onChange={setPeriod}>
                     {m.data ? (
                         <Button asChild variant="outline">
                             <a href={metricsExportUrl(workspace.id, period)} download onClick={() => toast.success(t('inbox.metrics.exporting'))}>
@@ -96,12 +59,7 @@ export function MetricsTab() {
                             </a>
                         </Button>
                     ) : null}
-                </div>
-                {problem !== null && problem !== 'missing' ? (
-                    <p role="alert" className="igr:w-full igr:text-support igr:text-destructive">
-                        {t(`inbox.metrics.rangeProblem.${problem}`, { days: MAX_METRIC_DAYS })}
-                    </p>
-                ) : null}
+                </PeriodPicker>
             </div>
             <StaleLine query={m} />
             {blockedByError(m) ? (
@@ -148,6 +106,7 @@ export function MetricsTab() {
                             </>
                         )}
                     </StatGrid>
+                    <OutcomesMetrics period={period} onShow={onShow} />
                     <section className="igr:space-y-3">
                         <h3 className="igr:flex igr:items-center igr:gap-2 igr:text-body igr:font-semibold">
                             <Bot className="igr:size-4 igr:text-ai-icon" aria-hidden />

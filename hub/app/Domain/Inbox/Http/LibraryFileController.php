@@ -40,7 +40,7 @@ final class LibraryFileController
      */
     public function use(Request $request, string $conversation, string $source, InboxAccess $access): JsonResponse
     {
-        $chat = $access->find($request, $conversation);
+        $chat = $access->open($request, $conversation);
         $file = SendableFiles::find($chat->workspace_id, $source);
         $account = ChannelAccount::query()->find($chat->channel_account_id);
         $sends = $file !== null && $account !== null && ! $request->boolean('link') && $this->drivers->capabilitiesOf($account)->sends($file->kind);

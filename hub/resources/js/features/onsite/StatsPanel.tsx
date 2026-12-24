@@ -14,6 +14,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { TrendChart } from '@/features/analytics/components/charts';
 import { Section } from '@/features/analytics/components/Section';
 import { makeFormatters } from '@/features/analytics/format';
+import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
@@ -242,6 +243,9 @@ function Captures({ widget, hideEmpty = false }: { widget: WidgetDetail; hideEmp
     const { workspace } = useWorkspace();
     const captures = useWidgetCaptures(workspace.id, widget.id);
     const canExport = useCan('exportContacts');
+    // «Guardar en una hoja» (0.90.0): cada respuesta de este formulario.
+    const save = useSaveToSheet({ subject: 'form', form: 'widget', form_id: widget.id });
+    const sheet = widget.status === 'active' || widget.status === 'paused' ? save : null;
     if (captures.isPending || blockedByError(captures)) return null;
     const rows = captures.data.pages.flatMap((p) => p.data);
     if (hideEmpty && rows.length === 0) return null;
@@ -250,17 +254,23 @@ function Captures({ widget, hideEmpty = false }: { widget: WidgetDetail; hideEmp
         <Section
             title={t('onsite.stats.captures')}
             actions={
-                canExport && rows.length > 0 ? (
-                    <Button variant="outline" size="sm" asChild>
-                        <a href={capturesExportUrl(workspace.id, widget.id)} download>
-                            <Download aria-hidden />
-                            {t('onsite.stats.capturesExport')}
-                        </a>
-                    </Button>
+                (canExport && rows.length > 0) || sheet?.button ? (
+                    <>
+                        {canExport && rows.length > 0 ? (
+                            <Button variant="outline" size="sm" asChild>
+                                <a href={capturesExportUrl(workspace.id, widget.id)} download>
+                                    <Download aria-hidden />
+                                    {t('onsite.stats.capturesExport')}
+                                </a>
+                            </Button>
+                        ) : null}
+                        {sheet?.button}
+                    </>
                 ) : undefined
             }
             flush
         >
+            {sheet?.dialog}
             {rows.length === 0 ? (
                 <p className="igr:border-t igr:px-4 igr:py-4 igr:text-support igr:text-muted-foreground igr:sm:px-5">{t('onsite.stats.noCaptures')}</p>
             ) : (

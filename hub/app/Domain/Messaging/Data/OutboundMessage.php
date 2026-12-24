@@ -41,5 +41,6 @@ final class OutboundMessage
         public readonly bool $isTest = false,
         public readonly ?CarbonImmutable $notBefore = null,
         public readonly bool $humanAgent = false, // Fase 5: respuesta escrita por una persona de la bandeja (HUMAN_AGENT de Messenger e Instagram)
+        public readonly ?CarbonImmutable $writtenAt = null, // 0.88.0: la hora del clic, si esperó unos segundos por si lo deshacían (`HeldSends`); con ella queda en el chat
     ) {}
 }

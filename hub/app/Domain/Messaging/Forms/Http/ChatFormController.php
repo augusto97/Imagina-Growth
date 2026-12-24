@@ -34,7 +34,7 @@ final class ChatFormController
     /** GET inbox/conversations/{id}/forms */
     public function options(Request $request, string $conversation, ChatForms $forms): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
 
         return response()->json(['data' => $forms->options(Workspace::query()->findOrFail($c->workspace_id), $c)]);
     }
@@ -42,7 +42,7 @@ final class ChatFormController
     /** POST inbox/conversations/{id}/forms {kind, source_id, client_id?} */
     public function send(Request $request, string $conversation, SendChatForm $send): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $data = $request->validate([
             'kind' => ['required', 'string', Rule::in(ChatForms::KINDS)],
             'source_id' => ['required', 'string', 'max:40'],

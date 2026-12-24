@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sites\Sales;
 
 use App\Domain\Contacts\Jobs\RecalculateContactStats;
+use App\Domain\Sheets\Exports\ExportEvents;
 use App\Domain\Sites\Models\Site;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -100,6 +101,7 @@ final class RecountSiteSales implements ShouldQueue, WorkspaceAware
                 RecalculateContactStats::dispatch($site->workspace_id, (string) $contactId);
             }
         } while ($orders->count() === self::BATCH);
+        ExportEvents::sales($site->workspace_id);
 
         if ($this->cascade) {
             foreach (Site::query()->whereIn('id', $others)->where('sales_excluded', SiteSales::REPEATED)->pluck('id') as $id) {

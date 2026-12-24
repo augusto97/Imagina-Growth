@@ -22,7 +22,20 @@ describe('atajos de la bandeja', () => {
         expect(inboxShortcutFor(key('e'), false)).toBe('close');
         expect(inboxShortcutFor(key('s'), false)).toBe('pending');
         expect(inboxShortcutFor(key('?', { shiftKey: true }), false)).toBe('help');
-        expect(inboxShortcutFor(key('x'), false)).toBeNull();
+        expect(inboxShortcutFor(key('z'), false)).toBeNull();
+    });
+
+    it('elegir chats (0.88.0): X, con Mayús hasta ese y Escape para salir; nada mientras se escribe', () => {
+        expect(inboxShortcutFor(key('x'), false)).toBe('pick');
+        expect(inboxShortcutFor(key('X', { shiftKey: true }), false)).toBe('pickThrough');
+        expect(inboxShortcutFor(key('Escape'), false)).toBe('unpick');
+        expect(inboxShortcutFor(key('Escape'), true)).toBeNull();
+        expect(inboxShortcutFor(key('x'), true)).toBeNull();
+        expect(inboxShortcutFor(key('x', { ctrlKey: true }), false)).toBeNull();
+        expect(inboxShortcutFor(key('X', { shiftKey: true, metaKey: true }), false)).toBeNull();
+        expect(shortcutText(['shift', 'X'], false)).toBe('Mayús+X');
+        expect(ariaShortcut(['shift', 'X'], true)).toBe('Shift+X');
+        expect(ariaShortcut(['Esc'], true)).toBe('Escape');
     });
 
     it('no se dispara mientras se escribe, salvo ⌘J', () => {

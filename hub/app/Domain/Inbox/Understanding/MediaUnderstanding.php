@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Understanding;
 
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -103,7 +104,7 @@ final class MediaUnderstanding
 
     /**
      * Guarda el resultado dentro del payload cifrado del mensaje, releyéndolo con candado: el webhook puede estar
-     * escribiendo la reacción del cliente en el mismo mensaje.
+     * escribiendo la reacción del cliente en el mismo mensaje. Si mientras tanto lo borraron (0.88.0), no se guarda nada.
      *
      * @param  array<string, mixed>  $data
      */
@@ -112,6 +113,9 @@ final class MediaUnderstanding
         $fresh = DB::transaction(function () use ($message, $key, $data): Message {
             $row = Message::query()->whereKey($message->id)->lockForUpdate()->first() ?? $message;
             $payload = (array) $row->payload;
+            if (ErasedFile::gone($payload)) {
+                return $row;
+            }
             $payload[$key] = array_filter([...$data, 'at' => now()->toIso8601String()], fn ($v) => $v !== null && $v !== '');
             $row->forceFill(['payload' => $payload])->save();
 
@@ -175,7 +179,7 @@ final class MediaUnderstanding
     {
         $payload = (array) $message->payload;
         $type = (string) ($payload['type'] ?? '');
-        if (! in_array($type, ['audio', 'image', 'document', 'video'], true) || trim((string) ($payload['text'] ?? '')) !== '') {
+        if (! in_array($type, ['audio', 'image', 'document', 'video'], true) || trim((string) ($payload['text'] ?? '')) !== '' || is_array($payload['erased'] ?? null)) {
             return null;
         }
         $key = $type === 'audio' ? self::TRANSCRIPT : self::VISION;

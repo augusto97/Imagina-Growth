@@ -113,6 +113,15 @@ final class ChatRating
         return is_string($actor) ? $actor : null;
     }
 
+    /** ¿Se cerró junto con otros (0.88.0)? Entonces no se le pregunta, tampoco si vuelve al chat de la web. */
+    public static function unasked(Conversation $conversation): bool
+    {
+        $closing = ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'status')
+            ->whereRaw("JSON_VALUE(data, '$.to') = 'closed'")->latest('id')->first(['id', 'data']);
+
+        return ($closing->data['survey'] ?? null) === false;
+    }
+
     /** @return array{text: string, interactive: array<string, mixed>} */
     public static function question(): array
     {

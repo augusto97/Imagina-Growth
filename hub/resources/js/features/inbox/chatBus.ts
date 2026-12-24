@@ -6,8 +6,8 @@ import type { ChatActionKey } from './types';
  * gestos del celular le hablan al editor sin que `ChatPane` tenga que pasar nada por props.
  */
 
-/** `template` (0.87.0): abre las plantillas de WhatsApp. */
-export type ComposerCommand = 'reply' | 'note' | 'suggest' | 'template';
+/** `template` (0.87.0): abre las plantillas de WhatsApp. `undoSend` (0.88.0): deshace el último envío que todavía se puede. */
+export type ComposerCommand = 'reply' | 'note' | 'suggest' | 'template' | 'undoSend';
 
 const listeners = new Map<string, (command: ComposerCommand) => void>();
 
@@ -30,6 +30,32 @@ export function useComposerCommands(conversation: string, handler: (command: Com
         listeners.set(conversation, listener);
         return () => {
             if (listeners.get(conversation) === listener) listeners.delete(conversation);
+        };
+    }, [conversation]);
+}
+
+/*
+ * Ir a un mensaje del chat (0.88.0): el que se encontró al buscar o el que explica una nota de calidad. Lo lleva `ChatMessages`, aunque sea
+ * de hace meses y haya que traerlo.
+ */
+const placeListeners = new Map<string, (item: string) => Promise<boolean>>();
+
+/** Lleva a ese mensaje (`msg_…`) o a esa nota (`cnn_…`). false si no se llegó: ya no está o el chat no está a la vista. */
+export function goToMessage(conversation: string, item: string): Promise<boolean> {
+    return placeListeners.get(conversation)?.(item) ?? Promise.resolve(false);
+}
+
+/** El chat lleva a los mensajes que le piden mientras está a la vista. */
+export function useMessageRequests(conversation: string, handler: (item: string) => Promise<boolean>): void {
+    const ref = useRef(handler);
+    useEffect(() => {
+        ref.current = handler;
+    });
+    useEffect(() => {
+        const listener = (item: string) => ref.current(item);
+        placeListeners.set(conversation, listener);
+        return () => {
+            if (placeListeners.get(conversation) === listener) placeListeners.delete(conversation);
         };
     }, [conversation]);
 }

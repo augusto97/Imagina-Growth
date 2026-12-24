@@ -83,7 +83,8 @@ final class PublishHubChanges
                 'chat.assigned' => ['assigned_to' => $data['user'] ?? null],
                 // El motivo es una clave cuando lo pasa la IA; el que escribe una persona no sale.
                 'chat.handoff' => $by === 'ai' ? ['reason' => $data['reason'] ?? null] : [],
-                'chat.closed' => ['resolution_seconds' => $data['resolution_seconds'] ?? null],
+                // Cómo terminó (0.88.0): su clave no cambia; el nombre es el que le tiene el negocio.
+                'chat.closed' => ['resolution_seconds' => $data['resolution_seconds'] ?? null, 'outcome' => $data['outcome'] ?? null, 'outcome_name' => $data['outcome_name'] ?? null],
                 default => [],
             });
         });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Coexistence;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Jobs\StoreInboundMedia;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
@@ -16,6 +17,7 @@ use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\MessagePayload;
 use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -127,14 +129,17 @@ final class BusinessAppMessages
             $rows = (new Message)->newCollection($found !== null ? [$found] : []);
         }
         foreach ($rows as $original) {
-            $payload = (array) $original->payload;
-            if ($deleted) {
-                $payload = array_diff_key($payload, array_flip(self::CONTENT)) + ['revoked' => true];
-            } elseif ($m->text !== null) {
-                $payload['text'] = $m->text;
-                $payload['edited'] = true;
-            }
-            $original->forceFill(['payload' => $payload])->save();
+            MessagePayload::edit($original, function (array $payload) use ($m, $deleted): ?array {
+                if ($deleted) {
+                    return array_diff_key($payload, array_flip(self::CONTENT)) + ['revoked' => true];
+                }
+                // Lo que el equipo borró con su texto no vuelve porque la persona lo edite (0.88.0).
+                if ($m->text === null || ! empty($payload['erased']['text'])) {
+                    return null;
+                }
+
+                return [...$payload, 'text' => $m->text, 'edited' => true];
+            });
         }
         if ($deleted && $rows->isNotEmpty()) {
             InboxMedia::purge($account->workspace_id, array_values(array_map('strval', $rows->modelKeys())));
@@ -152,14 +157,10 @@ final class BusinessAppMessages
         if ($message === null || $m->mediaId === null) {
             return;
         }
-        $payload = (array) $message->payload;
-        $payload['type'] = $m->type;
-        $payload['media'] = array_filter(['id' => $m->mediaId, 'mime' => $m->mediaMime]);
-        if ($m->text !== null) {
-            $payload['text'] = $m->text;
-        }
-        $message->forceFill(['payload' => $payload])->save();
-        if (! MessageAttachment::query()->where('message_id', $message->id)->exists()) {
+        // Si ya lo borraron (el equipo o quien lo mandó), no vuelve (0.88.0).
+        $changed = MessagePayload::edit($message, fn (array $payload): ?array => ErasedFile::gone($payload) ? null
+            : [...$payload, 'type' => $m->type, 'media' => array_filter(['id' => $m->mediaId, 'mime' => $m->mediaMime]), ...($m->text !== null ? ['text' => $m->text] : [])]);
+        if ($changed && ! MessageAttachment::query()->where('message_id', $message->id)->exists()) {
             StoreInboundMedia::dispatch($workspace->id, self::attach($workspace, $message, $m)->id);
         }
     }

@@ -12,8 +12,13 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { useQuickReplies, useQuickReplyActions, useQuickReplyUse } from './api';
+import { useInboxSettings, useQuickReplies, useQuickReplyActions, useQuickReplyUse } from './api';
+import { afterSendOf, setAfterSend, useAfterSend, useReplySteps } from './bulk/afterSend';
+import { ReplySteps } from './bulk/ReplySteps';
+import { actionOnly, blankSteps, sameSteps, stepsBody, type StepsDraft, stepsDraft } from './bulk/steps';
+import { StepsEditor } from './bulk/StepsEditor';
 import { acceptFor, formatBytes, MAX_UPLOAD_BYTES, uploadKind } from './lib';
+import { isGuest } from './mentions/guest';
 import {
     blockedKey,
     canSaveReply,
@@ -37,13 +42,15 @@ const NO_PLACE = { link: '', name: '', address: '' };
 /**
  * Respuestas rápidas en Ajustes de la bandeja (0.32.0, revisión de módulos C6): el texto con datos de la persona
  * (`{{ contacto.nombre }}`…, botones para ponerlos y vista previa con datos de ejemplo), un archivo guardado (el PDF del
- * catálogo, el QR de pago) y la ubicación del local (un enlace de Google Maps o las coordenadas).
+ * catálogo, el QR de pago) y la ubicación del local (un enlace de Google Maps o las coordenadas). Desde la 0.88.0, «Y además»:
+ * lo que se hace con el chat después de enviarla (`bulk/StepsEditor`).
  */
 export function QuickRepliesCard() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const replies = useQuickReplies(workspace.id);
     const actions = useQuickReplyActions(workspace.id);
+    const mustSayOutcome = useInboxSettings(workspace.id).data?.close?.mode === 'required';
     const list = replies.data?.data ?? [];
     const variables = replies.data?.meta?.variables ?? [...DEFAULT_VARIABLES];
     const maxBytes = replies.data?.meta?.max_bytes ?? MAX_UPLOAD_BYTES;
@@ -56,6 +63,7 @@ export function QuickRepliesCard() {
     const [file, setFile] = useState<File | null>(null);
     const [placeOn, setPlaceOn] = useState(false);
     const [place, setPlace] = useState(NO_PLACE);
+    const [steps, setSteps] = useState<StepsDraft>({});
     const bodyRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
@@ -65,7 +73,8 @@ export function QuickRepliesCard() {
     const placeValue = coords ? placeBody({ ...coords, name: place.name, address: place.address }) : null;
     const placeInvalid = placeOn && place.link.trim() !== '' && coords === null;
     const saving = actions.create.isPending || actions.update.isPending || actions.attach.isPending;
-    const canSave = canSaveReply(form, file !== null || current?.attachment != null, placeValue !== null) && !(placeOn && coords === null);
+    const canSave =
+        canSaveReply(form, file !== null || current?.attachment != null, placeValue !== null, stepsBody(steps).length > 0) && !(placeOn && coords === null) && blankSteps(steps, mustSayOutcome).length === 0;
 
     const reset = () => {
         setOpen(false);
@@ -74,6 +83,7 @@ export function QuickRepliesCard() {
         setFile(null);
         setPlaceOn(false);
         setPlace(NO_PLACE);
+        setSteps({});
     };
     const edit = (r: QuickReply) => {
         setOpen(true);
@@ -82,6 +92,7 @@ export function QuickRepliesCard() {
         setFile(null);
         setPlaceOn(r.location != null);
         setPlace(r.location ? { link: `${r.location.lat}, ${r.location.lng}`, name: r.location.name ?? '', address: r.location.address ?? '' } : NO_PLACE);
+        setSteps(stepsDraft(r.steps));
     };
     const pickFile = (picked: File | null | undefined) => {
         if (!picked) return;
@@ -105,7 +116,13 @@ export function QuickRepliesCard() {
         });
     };
     const save = async () => {
-        const input = { shortcut: form.shortcut.trim(), title: form.title.trim() || form.shortcut.trim(), body: form.body, location: placeValue };
+        const input = {
+            shortcut: form.shortcut.trim(),
+            title: form.title.trim() || form.shortcut.trim(),
+            body: form.body,
+            location: placeValue,
+            ...(sameSteps(steps, current?.steps) ? {} : { steps: stepsBody(steps) }),
+        };
         try {
             if (editing) {
                 // El archivo primero: así una respuesta que se queda solo con el archivo nuevo se puede guardar.
@@ -279,6 +296,7 @@ export function QuickRepliesCard() {
                                 </div>
                             ) : null}
                         </div>
+                        <StepsEditor key={editing ?? 'nueva'} value={steps} onChange={setSteps} saved={current} />
                         <div className="igr:flex igr:justify-end igr:gap-2">
                             <Button type="button" size="sm" variant="ghost" onClick={reset} disabled={saving}>
                                 {t('inbox.quickReplies.cancel')}
@@ -328,8 +346,17 @@ function FileRow({ name, size, onRemove, removeLabel }: { name: string; size: nu
     );
 }
 
-/** El archivo y la ubicación que lleva una respuesta (en la lista y en el menú del editor). */
+/** El archivo y la ubicación que lleva una respuesta, y lo que hace con el chat (en la lista y en el menú del editor). */
 export function ReplyExtras({ reply }: { reply: QuickReply }) {
+    return (
+        <>
+            <ReplyCarries reply={reply} />
+            <ReplySteps reply={reply} />
+        </>
+    );
+}
+
+function ReplyCarries({ reply }: { reply: QuickReply }) {
     if (!reply.attachment && !reply.location) return null;
     return (
         <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:gap-x-2 igr:text-caption igr:text-muted-foreground">
@@ -353,6 +380,8 @@ export function ReplyExtras({ reply }: { reply: QuickReply }) {
  * Elegir una respuesta rápida en el editor (0.32.0): sin datos de la persona, archivo ni ubicación se pone tal cual; si
  * no, el hub la prepara para este chat (el texto con los datos de esta persona, el archivo listo para enviar y la
  * ubicación, si el canal la manda) y avisa si el archivo no sale por este canal.
+ *
+ * 0.88.0: lo que además hace con el chat queda anotado (`after`) y va con lo último que salga; la que no lleva mensaje se hace de una vez.
  */
 export function useQuickReplyPicker(
     c: ConversationDetail,
@@ -361,11 +390,24 @@ export function useQuickReplyPicker(
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const use = useQuickReplyUse(workspace.id, c.id);
+    const steps = useReplySteps(c);
+    const after = useAfterSend(c.id);
     const [place, setPlace] = useState<{ chat: string; place: QuickReplyPlace } | null>(null);
+    /** Otra respuesta que no hace nada con el chat no quita lo de la primera: su texto sigue en la caja. */
+    const follow = (reply: QuickReply, does = reply.does) => {
+        const next = isGuest(c) ? null : afterSendOf(reply, does);
+        if (next !== null) setAfterSend(c.id, next);
+    };
 
     const pick = (reply: QuickReply) => {
+        if (actionOnly(reply)) {
+            opts.setText(placeReplyText(opts.getText(), ''));
+            steps.run(reply.id);
+            return;
+        }
         if (!needsServer(reply)) {
             opts.setText(placeReplyText(opts.getText(), reply.body));
+            follow(reply);
             opts.focus();
             return;
         }
@@ -375,6 +417,7 @@ export function useQuickReplyPicker(
                 opts.setText(placeReplyText(opts.getText(), r.text));
                 if (r.upload) opts.setUpload(r.upload);
                 if (r.location) setPlace({ chat: c.id, place: r.location });
+                if (r.text !== '' || r.upload || r.location) follow(reply, r.does ?? reply.does);
                 const key = blockedKey(r);
                 if (key) toast.info(t(key));
                 opts.focus();
@@ -385,7 +428,10 @@ export function useQuickReplyPicker(
 
     return {
         pick,
-        loading: use.isPending,
+        loading: use.isPending || steps.running,
+        after,
+        /** Lo que hizo con el chat, después de que salió el mensaje. */
+        tell: steps.tell,
         place: place?.chat === c.id ? place.place : null,
         clearPlace: () => setPlace(null),
         /** El servidor no la aceptó: vuelve a quedar lista para enviar. */

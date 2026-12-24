@@ -176,6 +176,8 @@ describe('ordenar el chat: la lógica', () => {
             'No cerraría el chat: la respuesta no salió o pasó el chat a tu equipo',
         ]);
         expect(organizeLines([{ kind: 'close', reason: 'Se despidió.' }], t)).toEqual(['Cerraría el chat: Se despidió.']);
+        // Con cómo terminó, de la lista del negocio (0.88.0).
+        expect(organizeLines([{ kind: 'close', reason: 'Se despidió.', result: 'Vendido' }, { kind: 'close', result: 'Muy caro' }], t)).toEqual(['Cerraría el chat como «Vendido»: Se despidió.', 'Cerraría el chat como «Muy caro»']);
         // Con algo pendiente con el cliente no se cierra (0.87.0).
         expect(organizeLines([{ kind: 'close', skipped: 'waiting_team' }, { kind: 'close', skipped: 'waiting_order' }], t)).toEqual([
             'No cerraría el chat: espera la respuesta de tu equipo a lo que le preguntó',

@@ -95,4 +95,24 @@ return [
         // Un formulario de una página del hub enviado antes de esto (segundos) es de un robot.
         'min_seconds' => 2,
     ],
+
+    // Peticiones, quejas y reclamos (0.91.0, docs/diseno/casos-pqr-ayuda.md §4 y §5). Pasado un tope no se pierde lo escrito: la página dice
+    // por dónde más escribir.
+    'cases' => [
+        // Casos nuevos de un formulario al día: de una red, de una misma persona (su correo o su teléfono) y del negocio.
+        'per_network_per_day' => (int) env('IGR_CASES_PER_NETWORK_DAY', 20),
+        'per_person_per_day' => (int) env('IGR_CASES_PER_PERSON_DAY', 5),
+        'per_workspace_per_day' => (int) env('IGR_CASES_PER_WORKSPACE_DAY', 500),
+        // Lo que se sube al día, se mande o no: archivos de una red y megas del negocio. Lo que no se manda se borra a las `uploads_hours`.
+        'uploads_per_network_per_day' => (int) env('IGR_CASES_UPLOADS_PER_NETWORK_DAY', 80),
+        'uploads_mb_per_workspace_per_day' => (int) env('IGR_CASES_UPLOADS_MB_PER_WORKSPACE_DAY', 3000),
+        'uploads_hours' => 6,
+        // Lo que se puede hacer en la página de un caso al día (agregar, reabrir, calificar).
+        'actions_per_case_per_day' => 40,
+        // «Perdí mi enlace»: pedidos de una red y enlaces de un mismo caso al día.
+        'links_per_network_per_day' => (int) env('IGR_CASES_LINKS_PER_NETWORK_DAY', 20),
+        'links_per_case_per_day' => 3,
+        // Mensajes de WhatsApp con una clave que no es de ningún caso, por chat al día: pasado esto no se miran más.
+        'claims_per_chat_per_day' => 10,
+    ],
 ];

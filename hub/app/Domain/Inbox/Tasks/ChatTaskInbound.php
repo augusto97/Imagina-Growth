@@ -8,6 +8,7 @@ use App\Domain\Bookings\Chat\ChatBookingIds;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Capture\Support\WidgetClaimCode;
+use App\Domain\Cases\Listeners\CaseClaimInbound;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
@@ -68,7 +69,7 @@ final class ChatTaskInbound
             return ChatBookingIds::isTask($button); // los demás botones (un horario, un recordatorio, un pedido) tienen quién los atienda
         }
         $text = is_string($payload['text'] ?? null) ? $payload['text'] : '';
-        if (WidgetClaimCode::claim($text) !== null || ActionConfirmationReply::handles($conversation, $message)) {
+        if (WidgetClaimCode::claim($text) !== null || ActionConfirmationReply::handles($conversation, $message) || CaseClaimInbound::handles($conversation, $message)) {
             return false;
         }
 

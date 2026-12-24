@@ -11,6 +11,7 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 
 /**
  * Primera respuesta de un lead (M18): el primer mensaje que una persona del equipo
@@ -43,7 +44,9 @@ final class FirstResponseListener
             if ($lead === null) {
                 return;
             }
-            $lead->forceFill(['first_response_at' => now(), 'last_activity_at' => now()])->save();
+            // Lo que esperó unos segundos por si lo deshacían cuenta desde el clic (0.88.0, `HeldSends`).
+            $clicked = ((array) $message->payload)['clicked_at'] ?? null;
+            $lead->forceFill(['first_response_at' => is_string($clicked) ? CarbonImmutable::parse($clicked)->utc() : now(), 'last_activity_at' => now()])->save();
             LeadActivity::log($lead, 'message', 'system', ['first_response' => true, 'channel' => $message->channel->value]);
         });
     }

@@ -15,6 +15,8 @@ final class SheetsConnection
 {
     public const SUBJECT = 'sheets';
 
+    public const LABEL = 'Google Sheets';
+
     public const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
     /** La conexión, aunque ya no sirva, o null si nunca se conectó (o se desconectó). */

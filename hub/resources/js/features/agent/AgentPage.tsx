@@ -50,6 +50,7 @@ import { agentKeys, useAgentReview, useAgentStudio, useAgentToday, useAgentTurn,
 import { LearningSection, RulesPanel } from './Learning';
 import { AgentIntro, SummarySection, TodayOrIntro, TodayStrip } from './Summary';
 import { AgentIdentity, type AgentMode, ModeChoice } from './Identity';
+import { FrictionHost } from './FrictionHost';
 import { useReviewCounts } from './reviewCounts';
 import { aiUnavailableNotice } from './aiUnavailable';
 import { TestCasesPart } from './TestCases';
@@ -226,6 +227,7 @@ export function AgentPage() {
                     </div>
                 </div>
             ) : null}
+            {settings.data ? <FrictionHost aiReady={settings.data.ai_available} /> : null}
         </>
     );
 }

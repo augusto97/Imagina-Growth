@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Site } from '@/api/types';
 import type { ChannelAccount } from '@/features/channels/api';
 import type { Destination } from '@/features/measurement/api';
+import type { SheetsOverview } from '@/features/sheets/api';
 import texts from '@/locales/es-CO/connections.json';
 import type { Connection, ProviderInfo } from './api';
-import { adsStatus, authorizedImaginaWhats, calendarStatus, CARD_KEYS, cardFromParam, channelStatus, channelsTabTarget, emailStatus, essentialsFor, GROUPS, linkedinProducts, linkedinStatus, nextStep, sendsCtaClicks, summarize, toggleCtaClicks, webStatus } from './hub';
+import { adsStatus, authorizedImaginaWhats, calendarStatus, CARD_KEYS, cardFromParam, channelStatus, channelsTabTarget, emailStatus, essentialsFor, GROUPS, linkedinProducts, linkedinStatus, nextStep, sendsCtaClicks, sheetsStatus, summarize, toggleCtaClicks, webStatus } from './hub';
 
 const site = (over: Partial<Site> = {}): Site => ({
     id: 'sit_1',
@@ -223,5 +224,23 @@ describe('Conexiones con el siguiente paso (0.34.0, A12)', () => {
             expect(next.fix?.[card], card).toBeTruthy();
             expect(next.why?.[card], card).toBeTruthy();
         }
+    });
+});
+
+describe('Google Sheets en Conexiones (0.90.0)', () => {
+    const sheets = (over: Partial<SheetsOverview> = {}): SheetsOverview => ({ connected: true, status: 'active', configured: true, picker: false, account: 'clinica@gmail.com', uses: { exports: 0, broken: 0, actions: 0 }, files: [], ...over });
+
+    it('dice si falta conectar, si hay que volver a hacerlo, cuántas hojas se llenan y cuántas se detuvieron', () => {
+        expect(sheetsStatus(undefined)).toBeUndefined();
+        expect(sheetsStatus(sheets({ connected: false, status: 'none', account: null }))).toEqual({ tone: 'off', label: 'notConnected' });
+        expect(sheetsStatus(sheets({ connected: false, status: 'expired', uses: { exports: 2, broken: 2, actions: 0 } }))).toMatchObject({ tone: 'attention', label: 'reconnect', detail: 'clinica@gmail.com' });
+        expect(sheetsStatus(sheets({ uses: { exports: 3, broken: 1, actions: 0 } }))).toMatchObject({ tone: 'attention', label: 'sheetsBroken', params: { count: 1 } });
+        expect(sheetsStatus(sheets({ uses: { exports: 3, broken: 0, actions: 0 } }))).toMatchObject({ tone: 'on', label: 'sheetsOn', params: { count: 3 } });
+        expect(sheetsStatus(sheets())).toMatchObject({ tone: 'on', label: 'connected' });
+    });
+
+    it('tiene su grupo, al final, y se abre también por los nombres que usa la gente', () => {
+        expect(GROUPS.at(-1)).toEqual({ key: 'sheets', cards: ['sheets'] });
+        for (const name of ['sheets', 'hojas', 'google_sheets']) expect(cardFromParam(name), name).toBe('sheets');
     });
 });

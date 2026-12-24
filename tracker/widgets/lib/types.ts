@@ -212,6 +212,9 @@ export interface ChatCfg {
     /** «Llamar por WhatsApp» en el menú del chat (0.36.0, plugin 0.1.13): el enlace `wa.me/call/…`, solo si el hub lo decide. */
     whatsapp_call?: string | null;
     privacy_url?: string | null;
+    /** La página de peticiones, quejas y reclamos al pie (0.91.0, plugin 0.1.31), con el nombre que le puso el negocio: solo si el hub lo decide. */
+    cases_url?: string | null;
+    cases_label?: string | null;
     /** Texto legal vigente de cada canal: `{email: {label, version}, whatsapp: {…}}` (o la lista de siempre). */
     consent?: Record<string, { label?: string; version?: string } | null> | ConsentText[];
     /** 0.59.0: con «En línea según el horario», el horario del negocio (`open` es el subtítulo; `closed`, fuera de horario). */

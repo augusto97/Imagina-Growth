@@ -55,7 +55,19 @@ export function NowTab({ onShow }: { onShow: (filters: Partial<ListFilters>) => 
                     <WatchCard watch={now.watch} />
                 </div>
             </div>
-            {handing !== null ? <HandOverDialog key={handing.id} from={handing} now={now} clock={clock} onClose={() => setHanding(null)} /> : null}
+            {handing !== null ? (
+                <HandOverDialog
+                    key={handing.id}
+                    from={handing}
+                    now={now}
+                    clock={clock}
+                    onChoose={() => {
+                        setHanding(null);
+                        show({ of: 'open', person: handing });
+                    }}
+                    onClose={() => setHanding(null)}
+                />
+            ) : null}
         </div>
     );
 }

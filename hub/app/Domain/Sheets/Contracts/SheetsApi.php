@@ -7,6 +7,7 @@ namespace App\Domain\Sheets\Contracts;
 use App\Domain\Sheets\Data\SheetChanges;
 use App\Domain\Sheets\Data\SheetColumn;
 use App\Domain\Sheets\Data\SheetFile;
+use App\Domain\Sheets\Data\SheetGlance;
 use App\Domain\Sheets\Data\SheetTab;
 use App\Domain\Sheets\Support\SheetsError;
 
@@ -32,7 +33,7 @@ interface SheetsApi
     public function create(string $workspaceId, string $name, string $tab, array $columns): SheetFile;
 
     /**
-     * Cómo se llama ahora y qué pestañas tiene (las que tienen celdas y no están ocultas).
+     * Cómo se llama ahora y qué pestañas tiene: las que tienen celdas, con las ocultas aparte (`SheetFile::$hidden`).
      *
      * @throws SheetsError
      */
@@ -46,6 +47,16 @@ interface SheetsApi
      * @throws SheetsError
      */
     public function addTab(string $workspaceId, string $fileId, string $name, array $columns): SheetTab;
+
+    /**
+     * Columnas nuevas en una pestaña que ya se usa, una al lado de la otra desde `$column`: su título en la fila `$row` y, de ahí para abajo,
+     * cómo se ve cada una. Escribe encima de lo que haya: el sitio lo busca quien llama.
+     *
+     * @param  list<SheetColumn>  $columns
+     *
+     * @throws SheetsError `rejected` si no caben
+     */
+    public function addColumns(string $workspaceId, string $fileId, int $tabId, int $row, int $column, array $columns): void;
 
     /**
      * Las filas como se ven en la hoja («$ 45.000», «24/12/2026»), con los títulos primero. Todas traen el mismo ancho; las vacías del
@@ -66,6 +77,16 @@ interface SheetsApi
      * @throws SheetsError
      */
     public function columns(string $workspaceId, string $fileId, int $tabId, array $columns, int $maxRows): array;
+
+    /**
+     * Las primeras filas completas y, si se pide, una columna hasta el final, en **una** sola lectura. Para lo que corre solo: `columns` y
+     * `rows` cuestan dos.
+     *
+     * @param  int|null  $column  la columna que se lee entera (la del código)
+     *
+     * @throws SheetsError
+     */
+    public function glance(string $workspaceId, string $fileId, int $tabId, int $headRows, ?int $column = null): SheetGlance;
 
     /**
      * Corrige celdas y agrega filas en **una** sola llamada: o queda todo o no queda nada. Un texto nunca se vuelve una fórmula.
