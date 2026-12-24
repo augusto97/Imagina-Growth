@@ -7,6 +7,7 @@ use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\InboundMailbox;
+use App\Domain\Messaging\Models\InboundMailSender;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\Storage;
 
@@ -84,4 +85,27 @@ it('nadie ve, cambia ni espera correos en la dirección de otro negocio, aunque 
     // La misma dirección en dos negocios (una agencia, o un negocio que cambió de cuenta): cada uno con la suya, y volver a conectarla no trae la del otro.
     $new = $this->postJson("{$api}/mailboxes", ['public_address' => 'ventas@a.example', 'name' => 'Ventas de A', 'provider' => 'other'])->assertCreated()->json('data.address');
     expect($new)->not->toBe($a->to)->and($new)->not->toBe($b->to);
+});
+
+it('«Otros correos» de un negocio no los ve ni los pasa a un chat otro, y lo que uno dice de una dirección no cambia nada en el otro', function () {
+    [$a, $b] = [$this->a, $this->b];
+    $bulk = fn (object $one, int $n): InboundEmail => InboundEmail::withoutWorkspaceScope()->findOrFail(app(ReceiveEmail::class)->accept(
+        "From: Tienda <hola@boletin.example>\r\nTo: ventas@a.example\r\nSubject: Oferta {$n}\r\nMessage-ID: <b{$n}@boletin.example>\r\nList-Unsubscribe: <https://boletin.example/baja>\r\n\r\nOferta\r\n", [$one->to])[0]->id);
+    [$ofA, $ofB] = [$bulk($a, 1), $bulk($b, 1)];
+    $api = "/api/w/{$b->ws->publicId()}/inbox";
+
+    $this->actingAs($b->owner)->getJson("{$api}/other-mail")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $ofB->publicId());
+    $this->getJson("{$api}/other-mail/{$ofA->publicId()}")->assertNotFound();
+    $this->postJson("{$api}/other-mail/{$ofA->publicId()}/chat")->assertNotFound();
+    $this->getJson("/api/w/{$a->ws->publicId()}/inbox/other-mail")->assertNotFound();
+
+    // Lo recuerda A: en B el siguiente sigue aparte, y B no puede ver ni quitar lo de A.
+    $rule = $this->actingAs($a->owner)->postJson("/api/w/{$a->ws->publicId()}/inbox/other-mail/{$ofA->publicId()}/chat", ['remember' => true])->assertOk();
+    $chat = $rule->json('conversation_id');
+    $said = InboundMailSender::withoutWorkspaceScope()->sole();
+    expect($bulk($a, 2)->state)->toBe('chat')->and($bulk($b, 2)->state)->toBe('other');
+    $this->actingAs($b->owner)->getJson("{$api}/mail-senders")->assertOk()->assertJsonCount(0, 'data');
+    $this->deleteJson("{$api}/mail-senders/{$said->publicId()}")->assertNotFound();
+    $this->postJson("{$api}/conversations/{$chat}/not-chat")->assertNotFound();
+    expect(InboundMailSender::withoutWorkspaceScope()->count())->toBe(1);
 });

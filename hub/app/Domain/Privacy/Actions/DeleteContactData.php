@@ -23,6 +23,7 @@ use App\Domain\Intelligence\Ai\Agent\Sheets\ForgetSheetRows;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Email\Mailbox\ForgetMail;
+use App\Domain\Messaging\Email\Mailbox\MailSenders;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\WebChat\Verify\CheckRecords;
 use App\Domain\Payments\Actions\CancelLinksAtGateway;
@@ -157,6 +158,8 @@ final class DeleteContactData
             });
             // Los correos que escribió (0.96.0), también los que quedaron en «Otros correos», con el correo entero.
             $counts['inbound_emails'] = ForgetMail::ofPerson($workspace->id, $ids, $addresses);
+            // Y lo que alguien del equipo dijo de los de su dirección («No es un chat»).
+            $counts['inbound_mail_senders'] = MailSenders::ofPerson($workspace->id, $addresses)->delete();
             // Agente con IA (0.12.0): lo que recordaba de la persona se borra; sus turnos (con la sugerencia escrita) también,
             // y las lecciones que aprendió de sus chats se quedan (son reglas sin datos suyos) pero pierden el ejemplo.
             $conversationIds = $ws('conversations')->whereIn('contact_id', $ids)->pluck('id')->all();

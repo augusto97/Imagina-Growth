@@ -26,7 +26,8 @@ use Throwable;
  * @property string|null $writer_bidx
  * @property array{email: string, name: string|null}|null $writer con quién es la conversación (cifrado)
  * @property string|null $subject (cifrado)
- * @property array{message_id: string|null, references: list<string>, from: string|null, to: list<string>, cc: list<string>}|null $envelope (cifrado)
+ * @property array{message_id: string|null, references: list<string>, from: string|null, to: list<string>, cc: list<string>, from_name?: string|null, files?: int, passed?: array{email: string, name: string|null}, access?: bool}|null $envelope
+ *                                                                                                                                                                                                                                                 (cifrado) y, de los que quedan en «Otros correos», cuántos archivos traía, de quién era si lo reenviaron y si trae con qué entrar a una cuenta
  * @property bool $stored el correo entero sigue guardado (`MailVault`)
  * @property int $attempts
  * @property int $size
@@ -61,7 +62,7 @@ class InboundEmail extends Model
      * escribió el negocio; `forwarded`, alguien del negocio reenvió el de otra persona (hay que decir de quién es); `duplicate`, ya está en el
      * chat de otra dirección del negocio; `no_sender`, no dice quién lo escribió; `unreadable`, no se pudo leer; `too_large`, pesaba más de lo
      * que recibimos y no se guardó; `too_many`, la misma persona mandó demasiados en una hora; `not_chat`, alguien del equipo dijo que lo de esa
-     * dirección no es un chat.
+     * dirección no es un chat. Uno que todavía no se lee (`received`) con `spam` llegó así, pero de una dirección que se dejó pasar.
      */
     public const REASONS = ['automatic', 'bulk', 'bounce', 'spam', 'virus', 'own', 'forwarded', 'duplicate', 'no_sender', 'unreadable', 'too_large', 'too_many', 'not_chat'];
 
@@ -87,7 +88,27 @@ class InboundEmail extends Model
         return $this->signed_by !== null && ($this->writer['email'] ?? null) !== null && $this->writer['email'] === ($this->envelope['from'] ?? null);
     }
 
-    /** Lo mismo, para un mensaje de un chat de correo. */
+    /**
+     * De qué dirección salen estos correos: la que se recuerda con «Este sí es un chat» y «No es un chat» (`Email\Mailbox\MailSenders`). La de un
+     * programa es la del remitente aunque se le conteste a otra (un portal que avisa de cada interesado); la de una persona, aquella con la que se
+     * conversa.
+     *
+     * @return array{email: string, name: string|null}|null
+     */
+    public function sender(): ?array
+    {
+        $from = is_string($this->envelope['from'] ?? null) ? ['email' => $this->envelope['from'], 'name' => $this->envelope['from_name'] ?? null] : null;
+
+        return in_array($this->kind, ['automatic', 'bulk', 'bounce'], true) ? ($from ?? $this->writer) : ($this->writer ?? $from);
+    }
+
+    /** ¿Está comprobado que salió de esa dirección (`sender`)? Con la firma de su dominio; sin ella, cualquiera pudo ponerla. */
+    public function senderProven(): bool
+    {
+        return $this->signed_by !== null && $this->sender() !== null && $this->sender()['email'] === ($this->envelope['from'] ?? null);
+    }
+
+    /** `proven`, para un mensaje de un chat de correo. */
     public static function provenFor(Message $message): bool
     {
         return self::query()->where('message_id', $message->id)->first()?->proven() === true;

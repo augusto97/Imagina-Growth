@@ -491,7 +491,8 @@ final class InboundHandler
             $this->emitInbound($workspace, $account, $contact, $message, $in, $keyword, $waRef);
         } elseif (in_array($account->channel, [Channel::Messenger, Channel::Instagram], true) && ! $in->standby) {
             $this->emitSocial($workspace, $account, $contact, $message, $in);
-        } elseif ($account->channel === Channel::Email) {
+        } elseif ($account->channel === Channel::Email && ! isset(((array) $message->payload)['mail']['other'])) {
+            // El que es un chat porque alguien lo dijo (un aviso de un programa, uno reenviado) no empieza ninguna automatización: le contestaría sola.
             $this->emitEmail($workspace, $account, $contact, $message, $in);
         }
         FetchQuotedMessage::whenMissing($account, $message);

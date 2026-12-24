@@ -32,7 +32,9 @@ use App\Domain\Intelligence\Ai\Agent\Models\OrderCheck;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Email\Mailbox\ForgetMail;
+use App\Domain\Messaging\Email\Mailbox\MailSenders;
 use App\Domain\Messaging\Models\InboundEmail;
+use App\Domain\Messaging\Models\InboundMailSender;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\WebChat\Verify\CheckRecords;
@@ -105,6 +107,9 @@ final class ExportContactData
             // Los correos suyos que no fueron a un chat (0.96.0), mientras se guardan.
             'other_emails' => InboundEmail::query()->whereIn('id', ForgetMail::theirs($workspace->id, $ids, ForgetMail::addresses($workspace->id, $ids))->where('state', '!=', InboundEmail::CHAT)->select('id'))
                 ->orderBy('received_at')->get()->map(fn (InboundEmail $e) => ['received_at' => $e->received_at->toIso8601String(), 'from' => $e->writer['email'] ?? null, 'subject' => $e->subject])->all(),
+            // Lo que el negocio dijo de los correos de su dirección (0.96.0): si entran siempre como chat o nunca.
+            'email_rules' => MailSenders::ofPerson($workspace->id, ForgetMail::addresses($workspace->id, $ids))->orderBy('id')->get()
+                ->map(fn (InboundMailSender $s) => ['address' => $s->address, 'goes_to' => $s->goes_to, 'since' => $s->updated_at->toIso8601String()])->all(),
             // Acciones propias del agente (0.22.0): lo que se consultó o cambió en los sistemas del negocio con sus datos.
             'ai_agent_actions' => AgentActionRun::query()->where('is_test', false)->where(fn ($q) => $q->whereIn('contact_id', $ids)
                 ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))

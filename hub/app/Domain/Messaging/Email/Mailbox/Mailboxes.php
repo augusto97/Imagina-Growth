@@ -175,6 +175,12 @@ final class Mailboxes
         return array_values(array_unique(array_filter($own, fn (string $o): bool => $o !== '' && str_contains($o, '.'))));
     }
 
+    /** @param list<string> $own `own()` */
+    public static function isOwn(string $email, array $own): bool
+    {
+        return in_array($email, $own, true) || in_array(substr((string) strrchr($email, '@'), 1), $own, true);
+    }
+
     private static function code(): string
     {
         $code = '';

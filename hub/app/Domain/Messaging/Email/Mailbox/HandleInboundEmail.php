@@ -5,20 +5,28 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Email\Mailbox;
 
 use App\Domain\Contacts\Support\EmailContact;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Email\Inbound\DkimCheck;
 use App\Domain\Messaging\Email\Inbound\InboundMail;
 use App\Domain\Messaging\Email\Inbound\MailAddress;
+use App\Domain\Messaging\Email\Inbound\MailAttachment;
 use App\Domain\Messaging\Email\Inbound\MailKind;
 use App\Domain\Messaging\Email\Inbound\MailText;
 use App\Domain\Messaging\Email\Inbound\MimeReader;
+use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Domain\Messaging\Inbound\InboundRetry;
 use App\Domain\Messaging\Inbound\MailIn;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\InboundMailbox;
+use App\Domain\Messaging\Models\InboundMailSender;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Sending\UnsubscribeService;
+use App\Domain\Messaging\Support\OptOutWords;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -26,16 +34,19 @@ use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Qué se hace con cada correo que llega (0.96.0, docs/diseno/correo-que-entra.md §3). **El** lugar donde se decide:
  *
  * 1. Si alguna parte de la app lo esperaba (`MailTaker`), se lo queda.
- * 2. Si lo escribió una máquina (`MailKind`), el negocio mismo o no se sabe quién, va a «Otros correos», con el porqué.
+ * 2. Si lo escribió una máquina (`MailKind`), el negocio mismo o no se sabe quién, va a «Otros correos», con el porqué. También el de quien ya mandó
+ *    demasiados en la última hora.
  * 3. Si no, es un mensaje de una persona: va al chat de su hilo (`MailThread`), por el mismo camino que los demás (`InboundHandler`).
  *
- * «Este sí es un chat» (`asChat`) entra por aquí también, con la persona que se eligió. Se puede repetir: un correo no entra dos veces.
+ * Lo que alguien del equipo dijo de una dirección (`MailSenders`) manda sobre lo que se adivina. «Este sí es un chat» (`asChat`) entra por aquí
+ * también, con la persona que se eligió. A lo que entra así no le contesta nada solo. Se puede repetir: un correo no entra dos veces.
  */
 final class HandleInboundEmail
 {
@@ -45,10 +56,17 @@ final class HandleInboundEmail
     /** Con tantos intentos fallidos, queda en «Otros correos» para que alguien lo mire. */
     public const MAX_ATTEMPTS = 6;
 
+    /**
+     * La línea del chat (`ConversationEvent`). `data.state`: `in`, alguien lo trajo de «Otros correos»; `out`, «No es un chat»; `held`, esta persona
+     * mandó más de `limit` en una hora y los demás quedaron allá.
+     */
+    public const EVENT = 'other_mail';
+
     /** @var list<MailTaker> */
     private readonly array $takers;
 
-    public function __construct(private readonly CurrentWorkspace $current, private readonly DkimCheck $dkim, private readonly InboundHandler $inbound, Container $container)
+    public function __construct(private readonly CurrentWorkspace $current, private readonly DkimCheck $dkim, private readonly InboundHandler $inbound,
+        private readonly UnsubscribeService $unsubscribe, Container $container)
     {
         $this->takers = array_values(iterator_to_array($container->tagged(MailTaker::TAG), false));
     }
@@ -63,15 +81,23 @@ final class HandleInboundEmail
      * «Este sí es un chat»: el que quedó en «Otros correos» pasa al chat de quien lo escribió.
      *
      * @param  MailAddress|null  $writer  de quién es, si lo reenvió alguien del negocio; sin esto, de quien lo mandó
+     * @param  string|null  $by  quién lo dijo, para la historia del chat
      *
      * @throws InboundRetry otro proceso lo está leyendo
      */
-    public function asChat(InboundEmail $email, ?MailAddress $writer = null): InboundEmail
+    public function asChat(InboundEmail $email, ?MailAddress $writer = null, ?string $by = null): InboundEmail
     {
-        return $this->run($email, function (Workspace $workspace, InboundMailbox $box, ChannelAccount $account, InboundMail $mail) use ($email, $writer): InboundEmail {
+        return $this->run($email, function (Workspace $workspace, InboundMailbox $box, ChannelAccount $account, InboundMail $mail) use ($email, $writer, $by): InboundEmail {
             $who = $writer ?? $mail->writer(Mailboxes::own($workspace)) ?? $mail->from;
+            if ($who === null) {
+                return $this->other($email, 'no_sender', $mail);
+            }
+            $done = $this->chat($workspace, $account, $email, $mail, $who, $email->reason ?? $email->kind, forwarded: $writer !== null);
+            if ($by !== null && $done->conversation_id !== null) {
+                ConversationEvent::record($workspace->id, $done->conversation_id, self::EVENT, $by, ['state' => 'in']);
+            }
 
-            return $who === null ? $this->other($email, 'no_sender') : $this->chat($workspace, $account, $email, $mail, $who, forwarded: $writer !== null);
+            return $done;
         });
     }
 
@@ -110,7 +136,8 @@ final class HandleInboundEmail
 
     private function sort(Workspace $workspace, InboundMailbox $box, ChannelAccount $account, InboundEmail $email, InboundMail $mail): InboundEmail
     {
-        foreach ($this->takers as $taker) {
+        $spam = $email->reason === 'spam'; // llegó como spam, de una dirección que alguien dejó pasar (`ReceiveEmail`)
+        foreach ($spam ? [] : $this->takers as $taker) {
             $reason = $taker->take($workspace, $box, $email, $mail);
             if ($reason !== null) {
                 $email->forceFill(['state' => InboundEmail::TAKEN, 'reason' => mb_substr($reason, 0, 40)])->save();
@@ -122,23 +149,42 @@ final class HandleInboundEmail
             GmailConfirmation::forget($box); // ya se está reenviando: el código sobra
         }
         $own = Mailboxes::own($workspace);
+        $said = MailSenders::of($email);
+        $expected = $said?->goes_to === InboundMailSender::CHAT;
+        if ($spam && ! ($expected && $email->senderProven())) {
+            return $this->other($email, 'spam'); // cualquiera puede poner esa dirección: solo pasa con la firma de su dominio
+        }
         $kind = MailKind::of($mail, $own);
-        if ($kind !== MailKind::Person) {
-            return $this->other($email, $kind->value);
+        if ($kind !== MailKind::Person && (! $expected || $kind === MailKind::Bounce)) {
+            return $this->other($email, $kind->value, $mail);
         }
         $writer = $mail->writer($own);
         if ($writer === null) {
-            return $this->other($email, 'no_sender');
+            return $this->other($email, 'no_sender', $mail);
         }
-        if (in_array($writer->email, $own, true) || in_array($writer->domain(), $own, true)) {
+        if (Mailboxes::isOwn($writer->email, $own)) {
             // Lo mandó alguien del negocio. Si es el correo de un cliente reenviado a mano, se pregunta de quién es: eso se puede escribir a mano.
-            return $this->other($email, MailText::forwarded($mail) !== null ? 'forwarded' : 'own');
+            return $this->other($email, MailText::forwarded($mail) !== null ? 'forwarded' : 'own', $mail);
+        }
+        if (self::teammate($workspace, $writer) && MailText::forwarded($mail) !== null) {
+            return $this->other($email, 'forwarded', $mail); // lo mismo, desde su correo personal
+        }
+        if ($said?->goes_to === InboundMailSender::OTHER && ! $this->answersSince($workspace, $mail, $said)) {
+            $this->obeyOptOut($workspace, $mail, $writer);
+
+            return $this->other($email, 'not_chat', $mail);
         }
         if ($this->elsewhere($email, $mail)) {
             return $this->other($email, 'duplicate');
         }
+        if ($this->tooMany($email)) {
+            $this->obeyOptOut($workspace, $mail, $writer);
+            $this->sayHeld($workspace, $account, $writer);
 
-        return $this->chat($workspace, $account, $email, $mail, $writer);
+            return $this->other($email, 'too_many', $mail);
+        }
+
+        return $this->chat($workspace, $account, $email, $mail, $writer, $spam ? 'spam' : ($kind !== MailKind::Person ? $kind->value : null));
     }
 
     /** Quién lo escribió, qué asunto trae y quién lo firmó. */
@@ -149,7 +195,7 @@ final class HandleInboundEmail
             'kind' => MailKind::of($mail, $own)->value,
             'signed_by' => $this->dkim->senderDomain($raw),
             'subject' => $mail->subject,
-            'envelope' => ['message_id' => $mail->messageId, 'references' => array_slice($mail->references, -20), 'from' => $mail->from?->email,
+            'envelope' => ['message_id' => $mail->messageId, 'references' => array_slice($mail->references, -20), 'from' => $mail->from?->email, 'from_name' => $mail->from?->name,
                 'to' => array_map(fn (MailAddress $a): string => $a->email, $mail->to), 'cc' => array_map(fn (MailAddress $a): string => $a->email, $mail->cc)],
         ]);
         $this->wroteIt($workspace, $email, $mail->writer($own));
@@ -162,7 +208,11 @@ final class HandleInboundEmail
             'writer_bidx' => $writer !== null ? BlindIndex::email($workspace->id, $writer->email) : null]);
     }
 
-    private function chat(Workspace $workspace, ChannelAccount $account, InboundEmail $email, InboundMail $mail, MailAddress $writer, bool $forwarded = false): InboundEmail
+    /**
+     * @param  string|null  $other  por qué no habría sido un chat (`InboundEmail::REASONS`), si lo es porque alguien lo dijo: a ese no le contesta la IA
+     *                              ni una automatización
+     */
+    private function chat(Workspace $workspace, ChannelAccount $account, InboundEmail $email, InboundMail $mail, MailAddress $writer, ?string $other = null, bool $forwarded = false): InboundEmail
     {
         $this->wroteIt($workspace, $email, $writer);
         $contact = EmailContact::findOrCreate($workspace, $writer->email, $writer->name);
@@ -175,9 +225,11 @@ final class HandleInboundEmail
             chat: MailThread::chat($account, $contact->id, $mail, $answered),
             thread: MailThread::key($mail, $email->mail_key),
             subject: $passed?->subject !== null ? InboundMail::bareSubject($passed->subject) : $mail->topic(),
-            data: array_filter(['id' => $email->publicId(), 'from' => $writer->email, 'cc' => $this->copied($workspace, $mail, $writer), 'previous' => self::cut($body->previous), 'answers' => $answered?->id],
+            data: array_filter(['id' => $email->publicId(), 'from' => $writer->email, 'cc' => $this->copied($workspace, $mail, $writer), 'previous' => self::cut($body->previous), 'answers' => $answered?->id,
+                'other' => $other, 'passed_by' => $forwarded && $mail->from !== null ? ['email' => $mail->from->email, 'name' => $mail->from->name] : null],
                 fn (mixed $v): bool => $v !== null && $v !== []),
             files: fn (Message $m) => MailFiles::store($m, $mail),
+            noAi: $other !== null,
         ));
         $email->forceFill(['state' => InboundEmail::CHAT, 'reason' => null, 'contact_id' => $message->contact_id, 'conversation_id' => $message->conversation_id, 'message_id' => $message->id, 'stored' => false]);
         $email->keepContent($mail->html, $mail->text);
@@ -187,11 +239,66 @@ final class HandleInboundEmail
         return $email;
     }
 
-    private function other(InboundEmail $email, string $reason): InboundEmail
+    /** @param InboundMail|null $mail para guardar lo que decía, y leerlo sin abrir el correo; sin esto, solo quién y el asunto */
+    private function other(InboundEmail $email, string $reason, ?InboundMail $mail = null): InboundEmail
     {
-        $email->forceFill(['state' => InboundEmail::OTHER, 'reason' => $reason])->save();
+        $email->forceFill(['state' => InboundEmail::OTHER, 'reason' => $reason]);
+        if ($mail !== null) {
+            $passed = $reason === 'forwarded' ? MailText::forwarded($mail)?->from : null;
+            $email->forceFill(['envelope' => ['files' => count(array_filter($mail->attachments, fn (MailAttachment $a): bool => ! $a->inline)), 'access' => MailAccess::brings($mail->subject, $mail->text),
+                'passed' => $passed !== null ? ['email' => $passed->email, 'name' => $passed->name] : null] + (array) $email->envelope]);
+            $email->keepContent(null, (string) self::cut($mail->text));
+        }
+        $email->save();
 
         return $email;
+    }
+
+    /** ¿Es alguien del equipo escribiendo desde su correo personal? */
+    private static function teammate(Workspace $workspace, MailAddress $writer): bool
+    {
+        return DB::table('workspace_user')->join('users', 'users.id', '=', 'workspace_user.user_id')->where('workspace_user.workspace_id', $workspace->id)->where('users.email', $writer->email)->exists();
+    }
+
+    /** «No es un chat», pero contesta algo que se le escribió después de decirlo: esa respuesta sí se espera. */
+    private function answersSince(Workspace $workspace, InboundMail $mail, InboundMailSender $said): bool
+    {
+        return MailThread::answered($workspace->id, $mail)?->created_at?->greaterThan($said->updated_at) === true;
+    }
+
+    /** Quien pide no recibir más se atiende aunque lo suyo no entre a un chat (docs/cumplimiento.md §5.1). */
+    private function obeyOptOut(Workspace $workspace, InboundMail $mail, MailAddress $writer): void
+    {
+        $contact = OptOutWords::clear(MailText::body($mail->text)->text) !== null ? EmailContact::find($workspace, $writer->email) : null;
+        if ($contact !== null) {
+            $this->unsubscribe->unsubscribe($workspace, $contact->id, Channel::Email->value, 'channel', 'keyword', null);
+        }
+    }
+
+    /**
+     * ¿Ya mandó demasiados en la última hora? Cuenta también lo que contestó una máquina: así paran dos que se contestan solas. No cuenta lo que
+     * llegó como spam: cualquiera podría gastarle el cupo a un cliente con su dirección.
+     */
+    private function tooMany(InboundEmail $email): bool
+    {
+        $before = InboundEmail::query()->where('writer_bidx', $email->writer_bidx)->where('state', '!=', InboundEmail::TAKEN)->where(fn ($q) => $q->whereNull('reason')->orWhereNotIn('reason', ['duplicate', 'spam', 'virus']))
+            ->where('received_at', '>', $email->received_at->toImmutable()->subHour())
+            ->where(fn ($q) => $q->where('received_at', '<', $email->received_at)->orWhere(fn ($q) => $q->where('received_at', $email->received_at)->where('id', '<', $email->id)))
+            ->count();
+
+        return $before >= max(1, (int) config('igr-messaging.inbound_mail.per_hour'));
+    }
+
+    /** El chat de esa persona lo dice, una vez por hora: si no, el equipo creería que dejó de escribir. */
+    private function sayHeld(Workspace $workspace, ChannelAccount $account, MailAddress $writer): void
+    {
+        $contact = EmailContact::find($workspace, $writer->email);
+        $chat = $contact !== null ? Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->orderByDesc('last_message_at')->orderByDesc('id')->first() : null;
+        if ($chat === null || ! Cache::add(RedisKey::for($workspace->id, 'mail:held:'.$chat->id), 1, 3600)) {
+            return;
+        }
+        ConversationEvent::record($workspace->id, $chat->id, self::EVENT, 'system', ['state' => 'held', 'limit' => (int) config('igr-messaging.inbound_mail.per_hour')]);
+        event(new InboxUpdated($workspace->id, $chat->publicId(), 'status', $chat->assignee_id));
     }
 
     /** ¿Ya está en el chat de otra dirección del negocio? Quien escribe a ventas@ con copia a soporte@ mandó un solo correo. */
@@ -205,7 +312,7 @@ final class HandleInboundEmail
     private function copied(Workspace $workspace, InboundMail $mail, MailAddress $writer): array
     {
         $own = Mailboxes::own($workspace);
-        $others = array_filter([...$mail->to, ...$mail->cc], fn (MailAddress $a): bool => $a->email !== $writer->email && ! in_array($a->email, $own, true) && ! in_array($a->domain(), $own, true));
+        $others = array_filter([...$mail->to, ...$mail->cc], fn (MailAddress $a): bool => $a->email !== $writer->email && ! Mailboxes::isOwn($a->email, $own));
 
         return array_slice(array_values(array_unique(array_map(fn (MailAddress $a): string => $a->email, $others))), 0, 30);
     }

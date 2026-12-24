@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Email\Mailbox;
 
 use App\Domain\Messaging\Email\Inbound\MailHeaders;
+use App\Domain\Messaging\Email\Inbound\MailKind;
 use App\Domain\Messaging\Email\Inbound\MimeReader;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\InboundMailbox;
@@ -105,6 +106,9 @@ final class ReceiveEmail
         if ($reason !== null) {
             $this->about($workspace, $email, $head);
         }
+        if ($reason === 'spam' && MailSenders::expected($email)) {
+            $email->state = InboundEmail::RECEIVED; // alguien dijo que los de esa dirección son un chat: se lee y se comprueba si es ella
+        }
         if ($keep) {
             MailVault::put($email->workspace_id, $email->id, (string) $raw); // primero el correo: una fila sin él no serviría
         }
@@ -131,9 +135,10 @@ final class ReceiveEmail
     private function about(Workspace $workspace, InboundEmail $email, string $head): void
     {
         $mail = MimeReader::read((preg_split('/\r?\n\r?\n/', $head, 2)[0] ?? '')."\r\n\r\n");
-        $writer = $mail->writer(Mailboxes::own($workspace));
-        $email->forceFill(['subject' => $mail->subject, 'writer' => $writer !== null ? ['email' => $writer->email, 'name' => $writer->name] : null,
+        $own = Mailboxes::own($workspace);
+        $writer = $mail->writer($own);
+        $email->forceFill(['kind' => MailKind::of($mail, $own)->value, 'subject' => $mail->subject, 'writer' => $writer !== null ? ['email' => $writer->email, 'name' => $writer->name] : null,
             'writer_bidx' => $writer !== null ? BlindIndex::email($workspace->id, $writer->email) : null,
-            'envelope' => ['message_id' => $mail->messageId, 'references' => [], 'from' => $mail->from?->email, 'to' => [], 'cc' => []]]);
+            'envelope' => ['message_id' => $mail->messageId, 'references' => [], 'from' => $mail->from?->email, 'from_name' => $mail->from?->name, 'to' => [], 'cc' => []]]);
     }
 }

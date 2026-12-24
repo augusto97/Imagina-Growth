@@ -37,6 +37,10 @@ final class AuditActions
         'inbox.orders_saved' => 'settings',
         'inbox.outcomes_saved' => 'settings',
         'inbox.incidents_saved' => 'settings',
+        // Qué correos son un chat (0.96.0).
+        'inbox.mail_sender_chat' => 'settings',
+        'inbox.mail_sender_other' => 'settings',
+        'inbox.mail_sender_removed' => 'settings',
         'shipping.settings_saved' => 'settings',
         // Cobros (0.51.0): conectar la pasarela es de Conexiones; los enlaces son ventas.
         'payments.account_connected' => 'connections',

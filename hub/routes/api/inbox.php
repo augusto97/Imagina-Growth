@@ -14,6 +14,7 @@ use App\Domain\Inbox\Http\InboxSettingsController;
 use App\Domain\Inbox\Http\InboxStatusController;
 use App\Domain\Inbox\Http\InboxTeamController;
 use App\Domain\Inbox\Http\LibraryFileController;
+use App\Domain\Inbox\Http\OtherMailController;
 use App\Domain\Inbox\Http\QuickReplyController;
 use App\Domain\Inbox\Http\TeamQualityController;
 use Illuminate\Support\Facades\Route;
@@ -163,3 +164,12 @@ Route::prefix('inbox/quality')->where(['score' => 'acs_[0-9A-Z]{26}', 'user' => 
         Route::post('scores/{score}/recheck/keep', [TeamQualityController::class, 'keep']);
     });
 });
+
+// «Otros correos» (0.96.0, docs/diseno/correo-que-entra.md §3): los que llegaron y no son un chat, y lo que se dijo de cada dirección.
+$iem = 'iem_[0-9A-Z]{26}';
+Route::get('inbox/other-mail', [OtherMailController::class, 'index'])->middleware('throttle:120,1,igr-other-mail');
+Route::get('inbox/other-mail/{email}', [OtherMailController::class, 'show'])->where('email', $iem);
+Route::post('inbox/other-mail/{email}/chat', [OtherMailController::class, 'chat'])->where('email', $iem)->middleware('throttle:60,1,igr-other-mail-chat');
+Route::post('inbox/conversations/{conversation}/not-chat', [OtherMailController::class, 'notChat'])->where('conversation', $cnv)->middleware('throttle:60,1,igr-not-chat');
+Route::get('inbox/mail-senders', [OtherMailController::class, 'senders']);
+Route::delete('inbox/mail-senders/{sender}', [OtherMailController::class, 'forget'])->where('sender', 'ims_[0-9A-Z]{26}');

@@ -69,6 +69,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\ReplyToComment;
+use App\Domain\Messaging\Email\Mailbox\HandleInboundEmail;
 use App\Domain\Messaging\Email\Mailbox\MailFiles;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\FetchQuotedMessage;
@@ -977,10 +978,12 @@ final class InboxQuery
         // Otro asistente en el número (0.87.0): `other_assistant {state, role?}`, con `taken`, `returned` o `passed`.
         // Comprobar quién es en el chat de la web (0.90.0): `identity_check {state, channel?, to?, reason?}`; `to`, tapado.
         // Cómo terminó (0.88.0): va en `status` al cerrar; `outcome` es alguien corrigiéndolo en un chat ya cerrado.
+        // Un correo (0.96.0): `other_mail {state, limit?}`, con `in` (lo trajeron de «Otros correos»), `out` («No es un chat») o `held` (mandó más de `limit`
+        // en una hora y los demás quedaron allá).
         // Un archivo que se borró (0.88.0): `file_erased {message, what, reason}`. No es una línea: quita el archivo de los mensajes
         // de más arriba que ya estaban en la pantalla.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'team_question_withdrawn', 'review_requested', 'order_check', 'outcome', 'identity_check', EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'team_question_withdrawn', 'review_requested', 'order_check', 'outcome', 'identity_check', HandleInboundEmail::EVENT, EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai'))
                 ->orWhere(fn ($q) => $q->where('kind', 'label')->where('actor', ChatActor::FLOW))
                 ->orWhere(fn ($q) => $q->where('kind', 'action')->whereIn('actor', ['ai', 'contact'])->where('data->status', '!=', 'rejected')
@@ -1069,7 +1072,8 @@ final class InboxQuery
                     // 0.36.0: `call_permission {state, kind?, via?, expires_at?}` (pedido, dado, negado o quitado).
                     // Y 0.87.0: `other_assistant {state, role?}` (otro lo tomó, volvió a llegar aquí o nos lo pasaron).
                     // Y 0.90.0: `identity_check {state, channel?, to?, reason?}`, con el nombre de quién es.
-                    'state' => in_array($e->kind, ['call_permission', OtherAssistant::EVENT, 'identity_check'], true) && is_string($data['state'] ?? null) ? $data['state'] : null,
+                    'state' => in_array($e->kind, ['call_permission', OtherAssistant::EVENT, HandleInboundEmail::EVENT, 'identity_check'], true) && is_string($data['state'] ?? null) ? $data['state'] : null,
+                    'limit' => $e->kind === HandleInboundEmail::EVENT && is_int($data['limit'] ?? null) ? $data['limit'] : null,
                     'role' => $e->kind === OtherAssistant::EVENT && is_string($data['role'] ?? null) ? $data['role'] : null,
                     'permission' => $e->kind === 'call_permission' && is_string($data['kind'] ?? null) ? $data['kind'] : null,
                     // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy | late (nadie respondió a tiempo, 0.81.0).
