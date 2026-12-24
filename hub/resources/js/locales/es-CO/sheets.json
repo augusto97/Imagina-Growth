@@ -1,0 +1,206 @@
+{
+    "sheets": {
+        "file": "Hoja de Google",
+        "fileHint": "Las que ya usas aquí.",
+        "noFiles": "Todavía no usas ninguna hoja.",
+        "pickFile": "Elige una hoja",
+        "tab": "Pestaña",
+        "pickTab": "Elige una pestaña",
+        "noTabs": "Esta hoja no tiene ninguna pestaña que se pueda leer.",
+        "cantOpen": "No pudimos abrir la hoja",
+        "reconnect": "Volver a conectar",
+        "connect": {
+            "title": "Conecta tu cuenta de Google",
+            "body": "Solo vemos las hojas que tú elijas.",
+            "action": "Ir a Conexiones"
+        },
+        "create": {
+            "open": "Crear una hoja nueva",
+            "name": "Nombre de la hoja",
+            "nameNeeded": "Ponle un nombre a la hoja.",
+            "titles": "Títulos de las columnas",
+            "titlesHint": "Separados por comas: Nombre, Teléfono, Fecha.",
+            "action": "Crear la hoja"
+        },
+        "picker": {
+            "open": "Elegir en tu Google",
+            "again": "Elegir otra",
+            "title": "Elige una hoja",
+            "failed": "No pudimos abrir tu Google",
+            "blocked": "Puede ser un bloqueador de anuncios o la red de tu empresa. Desactívalo para esta página y prueba otra vez."
+        },
+        "save": {
+            "open": "Guardar en una hoja",
+            "more": "Más opciones",
+            "title": "Guardar en una hoja",
+            "description": "Lo nuevo llega solo a una hoja de Google y se corrige si cambia en la app.",
+            "steps": {
+                "what": "Qué guardar",
+                "where": "En qué hoja",
+                "how": "Cómo queda"
+            },
+            "what": {
+                "title": "¿Qué quieres guardar?",
+                "leads": "Nombre, etapa, valor y de dónde llegó.",
+                "sales": "Qué compró, cuánto y cómo pagó.",
+                "appointments": "Fecha, servicio, con quién y si asistió.",
+                "charges": "A quién, cuánto y si ya pagó.",
+                "contacts": "Cada persona nueva, con su teléfono y su correo.",
+                "form": "Cada respuesta con sus preguntas, también las que agregues después.",
+                "taken": "Ya se guarda",
+                "pipeline": "Embudo",
+                "allPipelines": "Todos los embudos",
+                "whichForm": "Formulario",
+                "pickForm": "Elige un formulario",
+                "formNeeded": "Elige cuál formulario quieres guardar."
+            },
+            "forms": {
+                "site": "De tu sitio web",
+                "landing": "Páginas de captura",
+                "widget": "Ventanas de tu web",
+                "ad": "De tus anuncios"
+            },
+            "taken": "Ya guardas esto en «{{file}}». Si sigues, quedará también en otra hoja.",
+            "where": {
+                "title": "¿En qué hoja?",
+                "new": "Una hoja nueva",
+                "newHint": "La creamos en tu Google: «{{file}}».",
+                "suggested": "Sugerida",
+                "used": "Una que ya usas aquí",
+                "usedHint": "Todo junto en el mismo archivo.",
+                "mine": "Otra de tu Google",
+                "mineHint": "Búscala y elígela.",
+                "mineNeeded": "Elige la hoja en tu Google.",
+                "tabNote": "Agregamos una pestaña nueva con esto. Lo que ya tienes en ese archivo no se toca."
+            },
+            "how": {
+                "title": "Así va a quedar",
+                "inNew": "{{what}}, en la hoja nueva «{{file}}».",
+                "inFile": "{{what}}, en una pestaña nueva de «{{file}}».",
+                "caption": "Las últimas filas, como van a quedar en la hoja",
+                "code": "Código",
+                "codeHelp": "Con él encontramos cada fila aunque ordenes o filtres la hoja. No borres esta columna.",
+                "column": "Columna {{title}}: mover o quitar",
+                "columnRemove": "Quitar la columna {{title}}",
+                "left": "Mover a la izquierda",
+                "right": "Mover a la derecha",
+                "remove": "Quitar",
+                "add": "Agregar una columna",
+                "allIn": "Ya están todas las columnas.",
+                "none": "Deja al menos una columna.",
+                "empty": "Todavía no hay nada que mostrar. Aquí va a llegar lo primero que entre.",
+                "since": "Traer también lo anterior",
+                "days": {
+                    "0": "Nada",
+                    "30": "30 días",
+                    "90": "90 días",
+                    "365": "Un año"
+                },
+                "sinceSome_one": "De una vez llega {{count}} fila. Lo nuevo entra solo.",
+                "sinceSome_other": "De una vez llegan {{count}} filas. Lo nuevo entra solo.",
+                "sinceMost": "De una vez llegan las {{most}} más recientes. Lo nuevo entra solo.",
+                "sinceNone": "La hoja empieza vacía y lo nuevo entra solo.",
+                "care": "La hoja tendrá datos de tus clientes: cuida con quién la compartes.",
+                "copy": "Es una copia: cambiarla no cambia nada en la app."
+            },
+            "connect": "Conectar con Google",
+            "reconnect": "Volver a conectar con Google",
+            "connectNote": "Google te pide permiso y vuelves aquí, con esto tal como lo dejaste. Solo vemos las hojas que tú elijas.",
+            "start": "Empezar a guardar",
+            "failed": "No pudimos empezar",
+            "done": {
+                "title": "Listo: ya se está guardando",
+                "description": "Las primeras filas aparecen en un minuto.",
+                "see": "La ves, la pausas o cambias sus columnas en",
+                "seeLink": "Conexiones → Google Sheets",
+                "back": "Volver a donde estaba"
+            }
+        },
+        "panel": {
+            "preview": "Ver cómo queda",
+            "scope": "Solo vemos las hojas que tú elijas, no el resto de tu Google.",
+            "again": {
+                "expired": "Google dejó de dar el permiso",
+                "none": "Falta tu cuenta de Google",
+                "body": "Lo que guardas espera y no se pierde: al volver a conectar la misma cuenta llega todo."
+            },
+            "saved": "Lo que guardas",
+            "empty": "Todavía no guardas nada. Empieza por lo que más revisas: toma menos de un minuto.",
+            "another": "Guardar algo más",
+            "full_one": "Ya guardas {{count}} cosa, que es el máximo.",
+            "full_other": "Ya guardas {{count}} cosas, que es el máximo. Deja de guardar una para agregar otra.",
+            "place": "{{file}} · pestaña «{{tab}}»",
+            "more": "Más opciones de {{what}}",
+            "pause": "Pausar",
+            "resume": "Seguir guardando",
+            "pausedNow": "En pausa: la hoja se queda como está hasta que sigas.",
+            "resumed": "Listo: sigue donde iba, con lo que pasó mientras tanto.",
+            "failed": "No se pudo",
+            "fix": {
+                "connect": "Volver a conectar",
+                "retry": "Intentar otra vez",
+                "column": "Volver a poner la columna",
+                "drop": "Seguir sin ella",
+                "tab": "Crear otra pestaña",
+                "new": "Crear otra hoja",
+                "file": "Elegir otra hoja",
+                "continue": "Seguir en una hoja nueva"
+            },
+            "fixed": {
+                "retry": "Listo: sigue donde iba.",
+                "column": "Listo: la columna está de nuevo en la hoja.",
+                "drop": "Listo: sigue sin esa columna.",
+                "tab": "Listo: hay una pestaña nueva con todo.",
+                "new": "Listo: hay una hoja nueva con todo.",
+                "file": "Listo: sigue en esa hoja, en una pestaña nueva.",
+                "continue": "Listo: lo nuevo va a la hoja que sigue."
+            },
+            "columns": {
+                "open": "Cambiar columnas",
+                "title": "Columnas de {{what}}",
+                "description": "Una nueva queda al final de la hoja. La que quites se queda allá como está y deja de actualizarse. Para cambiar el orden, mueve las columnas en la hoja.",
+                "saved": "Listo: la hoja se pone al día en un minuto."
+            },
+            "other": {
+                "title": "¿En qué hoja seguimos?",
+                "description": "Agregamos una pestaña nueva con todo. Lo que ya tienes en ese archivo no se toca.",
+                "action": "Seguir aquí"
+            },
+            "stop": {
+                "open": "Dejar de guardar",
+                "title": "¿Dejar de guardar {{what}}?",
+                "description": "La hoja se queda en tu Google como está y no vuelve a actualizarse.",
+                "done": "Listo: {{what}} ya no se guarda en esa hoja."
+            },
+            "left": {
+                "title": "Falta borrar unas filas a mano",
+                "description": "Son de personas que pidieron borrar sus datos, y Google no nos dejó quitarlas. Búscalas en la hoja por su código y bórralas:"
+            },
+            "account": {
+                "title": "Cuenta de Google",
+                "unnamed": "Conectada",
+                "change": "Cambiar de cuenta",
+                "changeTitle": "¿Cambiar de cuenta de Google?",
+                "changeBody": "Lo que guardas hoy se queda en la cuenta de ahora y se detiene. Después lo sigues en una hoja de la cuenta nueva, con un botón. Si eliges la misma cuenta, todo sigue igual.",
+                "disconnectTitle": "¿Desconectar Google Sheets?",
+                "stopsExports_one": "Deja de llenarse {{count}} hoja, que se queda en tu Google como está.",
+                "stopsExports_other": "Dejan de llenarse {{count}} hojas, que se quedan en tu Google como están.",
+                "stopsActions_one": "Tu agente con IA pierde {{count}} acción que usa una hoja.",
+                "stopsActions_other": "Tu agente con IA pierde {{count}} acciones que usan una hoja.",
+                "disconnectBody": "Si vuelves a conectar la misma cuenta, todo sigue solo."
+            }
+        },
+        "open": "Abrir la hoja",
+        "state": {
+            "rows_one": "{{count}} fila",
+            "rows_other": "{{count}} filas",
+            "written": "se escribió {{when}}",
+            "waitingFirst": "Esperando lo primero que entre",
+            "waitingAccount": "Espera a que vuelvas a conectar tu cuenta",
+            "looking": "Buscando lo anterior…",
+            "filling": "Trayendo lo anterior: {{done}} de {{total}}",
+            "paused": "En pausa",
+            "closed": "Llena: lo nuevo va a la hoja que sigue"
+        }
+    }
+}

@@ -15,6 +15,7 @@ use App\Domain\Segments\Actions\SaveSegment;
 use App\Domain\Segments\Http\SegmentPresenter;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Segments\Support\SegmentSignals;
+use App\Domain\Sheets\Exports\ExportEvents;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Csv;
@@ -161,6 +162,7 @@ final class ContactBulkController
         if ($changed !== []) {
             $audit->handle('contacts.tagged', null, ['count' => count($changed), 'tags_added' => $add, 'tags_removed' => $remove], $this->current->id());
             SegmentSignals::profilesChanged($this->current->id(), $changed);
+            ExportEvents::many($this->current->id(), 'contact', $changed);
         }
 
         return response()->json(['changed' => count($changed), 'selected' => $selected, 'full' => $full]);

@@ -20,6 +20,7 @@ use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Measurement\Support\DestinationFields;
+use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 
 /**
@@ -49,6 +50,9 @@ final class UseConnectionForMeasurement
      */
     public function handle(OAuthConnection $connection, array $input, bool $acknowledge = false): AdDestination
     {
+        if ($connection->subject === SheetsConnection::SUBJECT) {
+            throw new ConnectionError(__('Esta conexión es de Google Sheets.'), 'asset');
+        }
         $platform = match ($connection->provider) {
             ConnectionProvider::Meta => Platform::Meta,
             ConnectionProvider::Google => Platform::Google,

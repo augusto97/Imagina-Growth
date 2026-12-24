@@ -116,6 +116,9 @@ final class ContactDataPdf
                 (int) ($c['duration_seconds'] ?? 0) > 0 ? gmdate('H:i:s', (int) $c['duration_seconds']) : (string) __('Sin contestar'),
             ], $list('calls'))),
             self::section(__('Lo que el asistente anotó de tus chats'), [__('Dato')], $remembered),
+            self::section(__('Copias en hojas de cálculo del negocio'), [__('Qué guarda'), __('Filas'), __('Desde')], array_map(fn (array $s) => [
+                self::plain($s['what'] ?? ''), (string) (int) ($s['rows'] ?? 0), $day($s['since'] ?? null),
+            ], $list('spreadsheets'))),
             self::section(__('Páginas del sitio que visitaste'), [__('Página'), __('Veces'), __('Última vez')], self::visits($list('events'), $day), sorted: true),
         ]));
 

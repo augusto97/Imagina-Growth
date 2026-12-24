@@ -21,6 +21,8 @@ return [
         'medicion' => 'medicion',
         'agenda' => 'agenda?pestana=personas',
         'leads' => 'leads-de-anuncios',
+        // Google Sheets (0.90.0): su propia tarjeta, con `conexion=sheets` (no abre las cuentas de anuncios).
+        'sheets' => 'conexiones?tarjeta=sheets',
     ],
 
     'meta' => [
@@ -61,7 +63,15 @@ return [
             // Copias de seguridad de la plataforma en Google Drive (0.80.0): solo los archivos que crea la app.
             // Alcance no sensible: https://developers.google.com/workspace/drive/api/guides/api-specific-auth
             'backups' => ['https://www.googleapis.com/auth/drive.file'],
+            // Google Sheets (0.90.0): el mismo alcance, con la cuenta de cada negocio. Solo las hojas que crea la app o que la persona elige.
+            'sheets' => ['https://www.googleapis.com/auth/drive.file'],
         ],
+        // «Elegir en tu Google» (0.90.0): la ventana de Google Picker. La clave de API se limita en Google Cloud a la dirección del panel;
+        // el número del proyecto, si falta, sale del ID de cliente. https://developers.google.com/workspace/drive/picker/guides/web-picker
+        'picker_key' => env('IGR_GOOGLE_PICKER_KEY'),
+        'project_number' => env('IGR_GOOGLE_PROJECT_NUMBER'),
+        // https://developers.google.com/workspace/sheets/api/reference/rest
+        'sheets_url' => env('IGR_GOOGLE_SHEETS_URL', 'https://sheets.googleapis.com/v4/spreadsheets'),
     ],
 
     // Microsoft (0.60.0): el calendario de Outlook o Microsoft 365 de cada persona de la agenda y sus reuniones de Teams.

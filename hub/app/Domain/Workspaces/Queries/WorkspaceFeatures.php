@@ -9,6 +9,8 @@ use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanEntitlements;
 use App\Domain\Billing\Plans\PlanResolver;
+use App\Domain\Connections\Enums\ConnectionProvider;
+use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\Verticals;
@@ -38,7 +40,8 @@ use Throwable;
  *   conversación (WhatsApp, Messenger, Instagram) desconectado que ya tiene conversaciones también cuenta: como la web
  *   desconectada, su historial sigue y la bandeja se abre con el aviso para reconectarlo.
  * - `connections.payments`: hay una pasarela activa (0.51.0); `connections.charges`: el negocio usa cobros, porque conectó
- *   una pasarela o ya tiene enlaces de pago (0.81.0).
+ *   una pasarela o ya tiene enlaces de pago (0.81.0); `connections.sheets`: la plataforma ya puede conectar cuentas de
+ *   Google, así que las listas ofrecen «Guardar en una hoja» (0.90.0).
  * - `upgrade_plans`: para cada módulo fuera del plan, el nombre del plan público más barato que lo incluye (del
  *   mismo tipo, tienda o servicios, cuando lo hay), para decir «disponible en el plan X».
  * - `business_type`: `store`, `services` o `both` para que el menú oculte lo que no aplica (rediseño v2 §11.1): lo
@@ -49,7 +52,7 @@ use Throwable;
  *
  * Calcula todo en pocas consultas para cualquier cantidad de espacios de trabajo (una agencia ve decenas en /api/me).
  *
- * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>, payments: bool, charges: bool}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}
+ * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>, payments: bool, charges: bool, sheets: bool}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}
  */
 final class WorkspaceFeatures
 {
@@ -59,7 +62,7 @@ final class WorkspaceFeatures
     /** Canales que conversan en la bandeja (el correo y el SMS no). */
     public const CONVERSATION_CHANNELS = ['whatsapp', 'messenger', 'instagram'];
 
-    public function __construct(private readonly Entitlements $entitlements) {}
+    public function __construct(private readonly Entitlements $entitlements, private readonly ProviderRegistry $providers) {}
 
     /** @return Features */
     public function for(Workspace $workspace): array
@@ -115,6 +118,7 @@ final class WorkspaceFeatures
                 $payments[(string) $row->workspace_id] = true;
             }
         }
+        $sheets = $this->providers->configured(ConnectionProvider::Google);
         $catalog = null;
         $declared = $this->declaredBusinessTypes($ids);
         $inUse = NavTools::inUse($workspaces);
@@ -159,6 +163,7 @@ final class WorkspaceFeatures
                     'channels' => $channels[$ws->id] ?? [],
                     'payments' => isset($payments[(string) $ws->id]),
                     'charges' => isset($charges[(string) $ws->id]),
+                    'sheets' => $sheets,
                 ],
                 'upgrade_plans' => $missing === [] ? [] : $this->upgradePlans($missing, $catalog ?? [], $planMetric[(string) $ws->account_id] ?? null),
                 'in_use' => $inUse[$ws->id] ?? [],

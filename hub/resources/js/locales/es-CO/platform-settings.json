@@ -25,7 +25,7 @@
             },
             "google": {
                 "title": "Google",
-                "description": "El cliente de Google de la plataforma. Con él los clientes conectan Google Ads, Analytics y su calendario con un clic."
+                "description": "El cliente de Google de la plataforma. Con él los clientes conectan Google Ads, Analytics, su calendario y sus hojas de Google con un clic."
             },
             "tiktok": {
                 "title": "TikTok",
@@ -209,6 +209,16 @@
                 "ads_developer_token": {
                     "label": "Token de desarrollador de Google Ads",
                     "help": "Ya no es obligatorio: Google lo dejó de pedir. Déjalo vacío salvo que Google te lo pida."
+                },
+                "picker_key": {
+                    "label": "Clave de API para elegir una hoja",
+                    "help": "Opcional. Con ella los negocios también pueden guardar en una hoja que ya tienen en su Google. Sin ella, solo en hojas nuevas.",
+                    "where": "En console.cloud.google.com → APIs y servicios → Credenciales → Crear credenciales → Clave de API."
+                },
+                "project_number": {
+                    "label": "Número del proyecto",
+                    "help": "Casi siempre sale solo de tu ID de cliente. Escríbelo solo si aquí no aparece.",
+                    "where": "En console.cloud.google.com → IAM y administración → Configuración → Número del proyecto."
                 }
             },
             "tiktok": {
@@ -733,6 +743,10 @@
                     "label": "Tus propios términos (opcional)",
                     "help": "Igual que la política: si ya los tienes publicados, pon su dirección.",
                     "placeholder": "https://tu-dominio.com/terminos"
+                },
+                "openai_challenge": {
+                    "label": "Comprobación del dominio para ChatGPT (opcional)",
+                    "help": "Solo para presentar el conector en el directorio de ChatGPT: pega aquí el texto que te da OpenAI, guarda y vuelve a su pantalla para comprobarlo."
                 }
             },
             "monitor": {
@@ -946,7 +960,16 @@
             "webhookFields": "En Meta, suscribe los campos de WhatsApp messages, message_template_status_update, template_category_update, message_template_quality_update, phone_number_quality_update, account_update, user_preferences, history, smb_app_state_sync, smb_message_echoes, standby y messaging_handovers. Con las llamadas de WhatsApp encendidas, también calls."
         },
         "google": {
-            "legacy": "Hay un cliente anterior solo para la agenda configurado en el servidor: las personas que ya conectaron su calendario siguen funcionando con él."
+            "legacy": "Hay un cliente anterior solo para la agenda configurado en el servidor: las personas que ya conectaron su calendario siguen funcionando con él.",
+            "detected": "{{number}}, el de tu ID de cliente",
+            "sheets": {
+                "title": "Google Sheets",
+                "ready": "Los negocios pueden guardar en hojas nuevas o en una que ya tienen en su Google.",
+                "key": "Los negocios ya pueden guardar en hojas nuevas. Para que también elijan una que ya tienen, falta la clave de API.",
+                "project": "Los negocios ya pueden guardar en hojas nuevas. Para que también elijan una que ya tienen, falta el número del proyecto.",
+                "offTitle": "Falta activar «Google Sheets API»",
+                "off": "Google respondió que no está activada en tu proyecto, y ningún negocio puede guardar en sus hojas. Lo pendiente no se pierde: sale solo cuando la actives."
+            }
         },
         "security": {
             "signatureAll": "Todos los sitios ya firman con la versión nueva: puedes apagar la firma anterior.",
@@ -1321,7 +1344,7 @@
                 "terms": "Ver los términos",
                 "deletion": "Ver la página de borrado"
             },
-            "noEmail": "Falta un correo de contacto: las páginas necesitan uno para que las personas pidan sus datos o su borrado. Escríbelo arriba en «Correo para temas de privacidad».",
+            "noEmail": "Falta un correo de contacto: las páginas necesitan uno para que las personas pidan sus datos o su borrado. Escríbelo abajo, en «Correo para temas de privacidad».",
             "lawyer": "Los textos son una base escrita para Colombia, México y Venezuela. Pídele a tu abogado que los revise antes de publicar la app."
         },
         "payments": {
