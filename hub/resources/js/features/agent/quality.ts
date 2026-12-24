@@ -316,8 +316,8 @@ export function inboxFilterUrl(filter: { topic?: string; topicName?: string; qua
 }
 
 /** El filtro de calidad de la URL de la bandeja (`?nota=baja`, `?tema=act_…`) para la API. */
-export function inboxQualityFilter(params: URLSearchParams): { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person' | 'mine'; status?: 'all' } {
-    const out: { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person' | 'mine'; status?: 'all' } = {};
+export function inboxQualityFilter(params: URLSearchParams): { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person' | 'mine'; status?: 'all' | 'pending' } {
+    const out: { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person' | 'mine'; status?: 'all' | 'pending' } = {};
     if (params.get('nota') === 'baja') out.quality = 'low';
     const topic = params.get('tema');
     if (topic && /^act_[0-9A-Z]{26}$/.test(topic)) {
@@ -332,5 +332,7 @@ export function inboxQualityFilter(params: URLSearchParams): { quality?: 'low'; 
     // Los avisos de «Te pasaron 3 chats» (0.88.0, `Actions\TransferChats`).
     if (view === 'mios') out.view = 'mine';
     if (params.get('estado') === 'todos') out.status = 'all';
+    // «43 ya están así» de un chat que sigue en espera (0.93.0, `features/flows/AlreadyList`).
+    if (params.get('estado') === 'en-espera') out.status = 'pending';
     return out;
 }

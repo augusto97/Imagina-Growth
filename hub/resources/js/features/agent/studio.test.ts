@@ -132,6 +132,8 @@ describe('estudio del agente', () => {
         expect(filterOf(agentInboxLink('waiting'))).toEqual({ view: 'needs_person' });
         expect(agentInboxLink('sales')).toBe('bandeja?tab=metricas');
         expect(inboxQualityFilter(new URLSearchParams('vista=otra&estado=cerrado'))).toEqual({});
+        // Los que «ya están así» de una automatización que mira los que siguen en espera (0.93.0).
+        expect(inboxQualityFilter(new URLSearchParams('vista=todos&estado=en-espera'))).toEqual({ status: 'pending' });
     });
 
     it('cuando el cliente decide comprar: te avisa y sigue, te pasa el chat o sigue sola', () => {

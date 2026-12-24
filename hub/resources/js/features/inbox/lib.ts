@@ -123,28 +123,7 @@ export function applyQuickReply(text: string, reply: QuickReply): string {
 /** Etiquetas por chat, como mucho (el tope del hub). */
 export const MAX_LABELS = 10;
 
-/** Para comparar etiquetas: sin tildes, sin mayúsculas y con un solo espacio («Mayorista » y «mayorista» son la misma). */
-const labelKey = (label: string) =>
-    label
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/\s+/g, ' ')
-        .trim();
-
-/**
- * Lo que ofrece el menú de etiquetas (0.81.0): las del chat primero y luego las que ya usa el equipo, filtradas por lo
- * escrito; `create` es la que se puede crear, si no hay una igual.
- */
-export function labelChoices(current: readonly string[], known: readonly string[], text: string): { options: string[]; create: string | null } {
-    const all = [...new Set([...current, ...known])];
-    const typed = text.replace(/\s+/g, ' ').trim();
-    const q = labelKey(typed);
-    if (q === '') return { options: all, create: null };
-    const options = all.filter((l) => labelKey(l).includes(q)).sort((a, b) => Number(labelKey(b) === q) - Number(labelKey(a) === q));
-    return { options, create: options.some((l) => labelKey(l) === q) ? null : typed };
-}
-
+export { labelChoices } from './labels';
 export { clientIdFor, newClientId, settleAttempt } from '@/lib/attempts';
 
 /** Para quién es lo que se escribe: el cliente, el equipo (nota interna) o la IA (instrucción). */
@@ -384,6 +363,13 @@ function chatTaskLine(e: ChatEvent): { key: string; values: Record<string, strin
     return { key: `inbox.timeline.task.ended.${TASK_ENDS.includes(reason) ? reason : 'other'}`, values: {} };
 }
 
+/** «La automatización «Nadie contesta» puso las etiquetas: Demorado; y quitó: VIP» (0.93.0). */
+function flowLabels(e: ChatEvent, name: string): { key: string; values: Record<string, string> } | null {
+    const { labels: added = '', labels_removed: removed = '' } = e.data;
+    if (added === '' && removed === '') return null;
+    return { key: `inbox.timeline.${added === '' ? 'flowUnlabeled' : removed === '' ? 'flowLabeled' : 'flowRelabeled'}`, values: { name, added, removed } };
+}
+
 export function eventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {
     const who = e.actor.kind === 'phone' ? 'phone' : (e.actor.name ?? '');
     switch (e.kind) {
@@ -402,6 +388,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'assigned':
             if (!e.data.user) return null;
             if (e.actor.kind === 'user' && e.actor.name === e.data.user) return { key: 'inbox.timeline.took', values: { name: e.data.user } };
+            // Se lo pasó una automatización (0.93.0): cuál fue dice más que por qué turno le tocó.
+            if (e.actor.flow) return { key: 'inbox.timeline.flowAssigned', values: { name: who, user: e.data.user } };
             // Reparto (0.39.0): por qué le llegó.
             if (e.data.via === 'team' && e.data.team) return { key: 'inbox.timeline.assignedTeam', values: { name: e.data.user, team: e.data.team } };
             if (e.data.via === 'rule' || e.data.via === 'sticky' || e.data.via === 'turns' || e.data.via === 'least_busy' || e.data.via === 'late') {
@@ -449,8 +437,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // 0.88.0: alguien cambió cómo terminó un chat cerrado, o le quitó el resultado.
         case 'outcome':
             return e.data.result ? { key: 'closeChat.history.changed', values: { name: who, result: e.data.result } } : { key: 'closeChat.history.cleared', values: { name: who } };
-        // Ordenar el chat (0.24.0): solo llegan las de la IA.
+        // Ordenar el chat (0.24.0): solo llegan las de la IA y, desde la 0.93.0, las de una automatización.
         case 'label':
+            if (e.actor.kind === 'user') return flowLabels(e, who);
             return e.data.labels ? { key: 'inbox.timeline.aiLabels', values: { list: e.data.labels } } : null;
         case 'contact_field':
             return e.data.fields ? { key: 'inbox.timeline.aiFields', values: { list: e.data.fields } } : null;
