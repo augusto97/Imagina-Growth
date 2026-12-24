@@ -1,10 +1,10 @@
-# No faltan más canales: falta que el agente no suelte al cliente y que el equipo trabaje en orden
+# No faltan más canales: falta que el agente vuelva con la respuesta y que el equipo trabaje en orden
 
-*24 de diciembre de 2026. Base: la versión 0.85.0, seis grupos de plataformas parecidas y la comprobación de cada hueco en el código, que manda cuando una página y el código no coinciden. Es una propuesta para que el dueño elija: nada de aquí se construye sin su sí.*
+*24 de diciembre de 2026. Base: la versión 0.85.0, seis grupos de plataformas parecidas y la comprobación de cada hueco en el código, que manda cuando una página y el código no coinciden. El dueño aprobó la propuesta completa ese mismo día: se construye en el orden de la tabla, y lo que decidió en cada punto está en «Lo que decidió el dueño».*
 
 Imagina Growth ya reúne lo que estas plataformas venden por separado: en las páginas leídas no apareció ninguna que junte la tienda, los chats, las citas con pago, la fidelización y las ventas medidas. Donde pierde no es en cantidad de funciones, sino en tres momentos del día a día:
 
-1. **Cuando el agente no sabe algo**, suelta el chat y la venta se enfría.
+1. **Cuando el agente no sabe algo**, pasa el chat y la venta se enfría.
 2. **Cuando el equipo crece**, faltan herramientas básicas de un centro de contacto: hacer lo mismo con varios chats, nombrar a un compañero, ver qué pasa ahora.
 3. **Cuando el negocio ya lleva algo en otra herramienta**, conectarla exige a alguien técnico.
 
@@ -45,7 +45,7 @@ El orden va de lo que evita perder ventas hoy, a lo que ahorra tiempo al equipo,
 
 | Versión | Qué trae | Por qué en este lugar | Tamaño |
 |---|---|---|---|
-| **0.87.0** El agente no suelta al cliente | Pregunta al equipo y vuelve con la respuesta; «te confirmo y vuelvo»; manda la lista de precios en PDF; se corrige tocando el mensaje; usa las reseñas. Con las tres protecciones | Mueve la métrica que guía el producto (ventas desde conversaciones) y casi todas las piezas existen | M |
+| **0.87.0** El agente le pregunta a tu equipo | Pregunta al equipo y vuelve con la respuesta; «te confirmo y vuelvo»; manda la lista de precios en PDF; se corrige tocando el mensaje; usa las reseñas. Con las tres protecciones | Mueve la métrica que guía el producto (ventas desde conversaciones) y casi todas las piezas existen | M |
 | **0.88.0** El equipo en orden | Acciones sobre varios chats y acciones guardadas; nombrar a un compañero; resultado al cerrar; pantalla «Ahora»; estados con motivo; calidad por asesor | Es lo que separa una bandeja de un centro de contacto, y los datos ya están | M |
 | **0.89.0** Se entiende y se mantiene solo | Asistente que escribe primero con el arreglo listo; semáforo de las automatizaciones; negocio listo por oficio; «lo que más te frena» | Es lo que hace fácil una plataforma grande, para el que llega y para el que ya está | M–L |
 | **0.90.0** Se conecta con lo que ya usas | Google Sheets con un clic; plantillas de acción; pegar un enlace MCP; permiso por herramienta; código para comprobar quién es | Es el hueco más visible frente a los chatbots con conectores. Pide cambiar un punto de la estrategia | M–L |
@@ -58,7 +58,9 @@ El orden va de lo que evita perder ventas hoy, a lo que ahorra tiempo al equipo,
 
 **Si solo se hicieran tres:** la 0.87.0, la 0.88.0 y la 0.89.0. No dependen de permisos de nadie ni de cambiar la estrategia, y las siente todo el mundo, no solo un tipo de negocio.
 
-### 0.87.0 · El agente no suelta al cliente
+### 0.87.0 · El agente le pregunta a tu equipo y vuelve con la respuesta
+
+*Diseño: [`diseno/agente-pregunta-equipo.md`](diseno/agente-pregunta-equipo.md). Una persona puede tomar el chat en cualquier momento, y si el cliente la pide, se le pasa de una vez: eso no cambia.*
 
 Hoy, si el agente no sabe algo, dice que lo confirma con el equipo y **pasa el chat**. Cuatro plataformas lanzaron otra salida en once semanas: Fin el 7 de octubre ([Intercom](https://www.intercom.com/help/en/articles/16198358-ask-a-teammate-for-help-with-fin-s-replies-human-in-the-loop)), Botpress el 11 de diciembre ([Botpress](https://docs.botpress.com/changelog.md)), Chatbase el 18 ([Chatbase](https://www.chatbase.com/changelog/human-in-the-loop)) y Darwin AI el 23 ([Darwin](https://feedback.getdarwin.ai/es/changelog)).
 
@@ -140,7 +142,9 @@ La Ley 2439 de 2024 (art. 4, literal g) pide a quien vende por medios electróni
 
 **Después, cuando un cliente lo pida:** dos negocios abiertos de la misma persona y la ficha de la empresa ([Kommo](https://support.kommo.com/docs/lead-profiles.md)); «se te está acabando», que calcula cada cuánto se recompra cada producto ([Vambe](https://www.vambe.ai/tech-updates)); lista de espera en la agenda; «Mi cuenta» para el comprador, donde Klaviyo no cubre puntos ni reseñas en WooCommerce ([Klaviyo](https://help.klaviyo.com/hc/en-us/articles/47792369863451)); y la tarjeta de puntos en el celular ([Brevo](https://www.brevo.com/releases/)).
 
-## Lo que tiene que decidir el dueño
+## Lo que decidió el dueño
+
+El 24 de diciembre de 2026 aceptó la recomendación de cada fila. Lo que depende de otros (TikTok, Meta, los directorios) lo pide él; Alegra y el buzón de voz no se construyen por ahora.
 
 | Decisión | A favor | En contra | Recomendación |
 |---|---|---|---|
@@ -181,9 +185,9 @@ La Ley 2439 de 2024 (art. 4, literal g) pide a quien vende por medios electróni
 
 Los precios propios son los de lista en dólares (149.000, 239.000, 499.000 y 990.000 pesos). Ciarem entra más barato con una sola persona; con tres cuesta USD 79, y el plan Inicio trae tres por 43. Los cupos no son iguales: Ciarem cuenta mensajes y aquí se cuentan contactos activos. Frente al agente de Meta el argumento también es el costo: 10.000 respuestas al mes en un número cuestan USD 18 con la tarifa de Colombia que empieza el 1 de enero, y entre 400 y 500 si las da su agente.
 
-## Qué cambiaría en la orientación del producto
+## Qué cambió en la orientación del producto
 
-Si el dueño acepta, son tres frases en `docs/estrategia.md`:
+Con la aprobación cambiaron tres frases de `docs/estrategia.md`:
 
 - **§7:** se mantiene «no competir en cantidad de conectores», y se agrega que sí se abren tres conexiones que cubren casi todo: Google Sheets, plantillas de acción y un enlace MCP.
 - **§3.2:** la web del cliente puede estar hecha con cualquier herramienta; la tienda WooCommerce sigue siendo donde más valor hay.
