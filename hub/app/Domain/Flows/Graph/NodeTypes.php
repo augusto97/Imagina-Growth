@@ -64,6 +64,19 @@ final class NodeTypes
     /** «Aviso del navegador» (0.57.0): push web a la suscripción de la persona; sin una, sigue sin frenar el flujo. */
     public const SEND_PUSH = 'send_push';
 
+    /** Lo que le hace a un chat (0.93.0, `ChatStepHandler`): cerrarlo, dejarlo en espera, etiquetarlo, anotarle algo y prender o pausar la IA. */
+    public const CHAT_CLOSE = 'chat_close';
+
+    public const CHAT_PENDING = 'chat_pending';
+
+    public const CHAT_LABEL = 'chat_label';
+
+    public const CHAT_NOTE = 'chat_note';
+
+    public const CHAT_AI = 'chat_ai';
+
+    public const CHAT_STEPS = [self::CHAT_CLOSE, self::CHAT_PENDING, self::CHAT_LABEL, self::CHAT_NOTE, self::CHAT_AI];
+
     /** @var array<string, array{category: string, branches: list<string|null>|'dynamic'}> */
     public const TYPES = [
         self::TRIGGER => ['category' => 'trigger', 'branches' => [null]],
@@ -95,6 +108,12 @@ final class NodeTypes
         self::CHAT_REPLY => ['category' => 'action', 'branches' => [null, 'failed']],
         self::CHAT_FORM => ['category' => 'action', 'branches' => [null, 'failed']],
         self::SEND_PUSH => ['category' => 'action', 'branches' => [null, 'failed']],
+        // El chat (0.93.0): una sola salida; si no se puede, no hace nada, lo dice en el recorrido y sigue.
+        self::CHAT_CLOSE => ['category' => 'action', 'branches' => [null]],
+        self::CHAT_PENDING => ['category' => 'action', 'branches' => [null]],
+        self::CHAT_LABEL => ['category' => 'action', 'branches' => [null]],
+        self::CHAT_NOTE => ['category' => 'action', 'branches' => [null]],
+        self::CHAT_AI => ['category' => 'action', 'branches' => [null]],
     ];
 
     /** Nodos de espera: un ciclo solo es válido si pasa por uno. */

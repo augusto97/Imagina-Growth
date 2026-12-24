@@ -165,6 +165,11 @@ it('los permisos de lo que hace el agente viajan, pero nunca aflojan los del otr
     expect($copy())->toContain('«Cotizar» quedó con el permiso que ya tenía este cliente')->and($permissions($w->b))->toBeNull();
     $clear();
 
+    // Abrir casos (0.93.0) promete una respuesta con fecha que ese negocio no ha ofrecido: tampoco, ni con su «cuándo».
+    agkIn($w->a, fn () => AgentSettings::query()->sole()->forceFill(['permissions' => ['open_case' => 'customer', 'case_when' => 'Cuando algo llegó dañado.']])->save());
+    expect($copy())->toContain('«Abrir un caso» quedó con el permiso que ya tenía este cliente')->and($permissions($w->b))->toBeNull();
+    $clear();
+
     // Si ya atiende, no cambia nada sin que alguien lo mire.
     agkIn($w->b, fn () => AgentSettings::query()->sole()->forceFill(['enabled' => true, 'permissions' => null])->save());
     expect($copy())->toContain('Los permisos de lo que hace el agente no se copiaron porque el de este cliente ya atiende: revísalos en Agente → Acciones.')->and($permissions($w->b))->toBeNull();

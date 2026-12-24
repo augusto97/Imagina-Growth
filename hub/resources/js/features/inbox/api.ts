@@ -4,6 +4,7 @@ import { api, isApiError } from '@/lib/api';
 import { isRealtimeConnected, usePollInterval } from '@/lib/realtime';
 import { useEffect } from 'react';
 import { beingSaved } from './held';
+import { labelsKey } from './labels';
 import { eventTouchesList, type ListPages, mergeListPages, withFirstPage } from './lib';
 import type { StartChatBody } from './newChat';
 import { confirmSending, endSending, startSending } from './sending';
@@ -123,7 +124,7 @@ export const inboxKeys = {
     productOptions: (ws: string, conversation: string, product: string) => ['ws', ws, 'inbox', 'product-options', conversation, product] as const,
     directPayment: (ws: string, conversation: string, items: string) => ['ws', ws, 'inbox', 'direct-payment', conversation, items] as const,
     badge: (ws: string) => ['ws', ws, 'inbox', 'badge'] as const,
-    labels: (ws: string) => ['ws', ws, 'inbox', 'labels'] as const,
+    labels: labelsKey,
     // Debajo del chat: lo que cambia en él (llegó un mensaje, terminó una acción) también cambia qué se puede hacer.
     chatActions: (ws: string, id: string) => ['ws', ws, 'inbox', 'conversation', id, 'actions'] as const,
     /** Lo programado y los recordatorios del chat. */
@@ -144,16 +145,7 @@ function seenAssignee(c: ConversationDetail | undefined): { seen?: string | null
     return c ? { seen: c.assignee?.id ?? null } : {};
 }
 
-/** Las etiquetas de los chats que la persona ve, las más usadas primero (el filtro de la lista, C8 0.27.0). */
-export function useInboxLabels(ws: string, enabled: boolean) {
-    return useQuery({
-        queryKey: inboxKeys.labels(ws),
-        queryFn: ({ signal }) => api.get<{ data: string[] }>(`${wsPath(ws)}/inbox/labels`, signal),
-        enabled,
-        staleTime: 60_000,
-        select: (r) => r.data,
-    });
-}
+export { useInboxLabels } from './labels';
 
 /** El archivo de un mensaje del chat (lo sirve el hub con los permisos del chat). */
 export function attachmentUrl(ws: string, id: string, download = false): string {

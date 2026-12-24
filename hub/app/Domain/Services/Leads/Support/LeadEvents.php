@@ -34,7 +34,19 @@ final class LeadEvents
      */
     public function created(Workspace $workspace, Lead $lead, ?CarbonImmutable $recoveredAt = null): void
     {
-        $this->emit($workspace, $lead, 'lead.created', [
+        $this->emit($workspace, $lead, 'lead.created', self::props($workspace, $lead), 'created:'.$lead->id, $recoveredAt,
+            startsFlows: $lead->origin !== 'whatsapp' || ! OtherAssistant::attends($lead->contact_id));
+        $this->crm($lead, 'created');
+    }
+
+    /**
+     * Lo que se dice de un lead, sin datos de la persona. También lo lleva una automatización «Cuando algo no pasa» (0.93.0).
+     *
+     * @return array<string, mixed>
+     */
+    public static function props(Workspace $workspace, Lead $lead): array
+    {
+        return [
             'lead_id' => $lead->publicId(),
             'origin' => $lead->origin,
             'service' => $lead->service,
@@ -44,8 +56,7 @@ final class LeadEvents
             'form_id' => is_string($lead->source['form_id'] ?? null) ? $lead->source['form_id'] : null,
             'value' => $lead->value_ws,
             'currency' => $lead->value_ws !== null ? $workspace->currency : null,
-        ], 'created:'.$lead->id, $recoveredAt, startsFlows: $lead->origin !== 'whatsapp' || ! OtherAssistant::attends($lead->contact_id));
-        $this->crm($lead, 'created');
+        ];
     }
 
     public function stageChanged(Workspace $workspace, Lead $lead, string $from, string $to, string $by, int $seq): void

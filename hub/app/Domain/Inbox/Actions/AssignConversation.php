@@ -9,9 +9,11 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Says\SaysRouting;
+use App\Domain\Inbox\Support\ChatActor;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxRouting;
+use App\Domain\Inbox\Support\RuleMoves;
 use App\Domain\Inbox\Support\TeamStatus;
 use App\Domain\Inbox\Support\TeamStepsIn;
 use App\Domain\Messaging\Models\Conversation;
@@ -132,7 +134,7 @@ final class AssignConversation
      */
     public function toPerson(Conversation $conversation, string $userId, string $actor): ?string
     {
-        return TeamStatus::isOut($conversation->workspace_id, $userId) ? $this->auto($conversation) : $this->assign($conversation, $userId, $actor)->assignee_id;
+        return TeamStatus::isOut($conversation->workspace_id, $userId) ? $this->auto($conversation, actor: ChatActor::flowId($actor) !== null ? $actor : 'system') : $this->assign($conversation, $userId, $actor)->assignee_id;
     }
 
     /**
@@ -188,7 +190,7 @@ final class AssignConversation
             return $owner;
         }
         $user = $this->pickFromTeam($workspace, $team);
-        $this->assign($conversation, $user, $actor === 'system' ? 'system' : $actor, $user !== null ? ['team' => $team->publicId(), 'via' => 'team'] : []);
+        $this->assign($conversation, $user, $actor, $user !== null ? ['team' => $team->publicId(), 'via' => 'team'] : []);
         if ($user === null) {
             $this->alertQueue($workspace, $conversation, $team);
         }
@@ -205,8 +207,9 @@ final class AssignConversation
      * @param  bool  $asked  alguien lo pidió («Repartir ahora», 0.88.0): también con el reparto automático apagado
      * @param  bool  $mayWait  acaba de escribir: si una regla depende de lo que dijo y se está leyendo, espera unos segundos sin asignar
      *                         (0.93.0, `Says\SaysRouting`)
+     * @param  string  $actor  a nombre de quién queda en la historia: `system` o la automatización que lo reparte (0.93.0, `ChatActor`)
      */
-    public function auto(Conversation $conversation, array $among = [], bool $reopened = false, bool $asked = false, bool $mayWait = false): ?string
+    public function auto(Conversation $conversation, array $among = [], bool $reopened = false, bool $asked = false, bool $mayWait = false, string $actor = 'system'): ?string
     {
         $workspace = Workspace::query()->find($conversation->workspace_id);
         if ($workspace === null) {
@@ -236,7 +239,7 @@ final class AssignConversation
                 // Turnos propios del grupo (la clave lleva el grupo): no corren los de toda la bandeja.
                 $turn = (int) Cache::increment(RedisKey::for($workspace->id, 'inbox:rr:'.md5(implode(',', $chosen))));
                 $user = $chosen[($turn - 1) % count($chosen)];
-                $this->assign($conversation, $user, 'system');
+                $this->assign($conversation, $user, $actor);
 
                 return $user;
             }
@@ -244,7 +247,7 @@ final class AssignConversation
         if ($options['sticky']) {
             $before = $this->previousAssignee($conversation, $agents);
             if ($before !== null && $this->presence->isOnline($workspace->id, $before)) {
-                $this->assign($conversation, $before, 'system', ['via' => 'sticky']);
+                $this->assign($conversation, $before, $actor, ['via' => 'sticky']);
 
                 return $before;
             }
@@ -265,18 +268,18 @@ final class AssignConversation
                 continue;
             }
 
-            return $this->byRule($conversation, $to, $rule['when'], $away);
+            return $this->byRule($conversation, $to, $rule['when'], $actor, $away);
         }
         // Un chat que ya está en la cola de un equipo sigue con su equipo.
         if ($conversation->team_id !== null) {
             $team = InboxTeam::query()->where('workspace_id', $workspace->id)->find($conversation->team_id);
             if ($team !== null) {
-                return $this->toTeam($conversation, $team, 'system', $away);
+                return $this->toTeam($conversation, $team, $actor, $away);
             }
         }
         $user = $this->pick($workspace, $agents, $options['method'], $options['max_open'], 'inbox:rr');
         if ($user !== null) {
-            $this->assign($conversation, $user, 'system', ['via' => $options['method'] === 'least_busy' ? 'least_busy' : 'turns']);
+            $this->assign($conversation, $user, $actor, ['via' => $options['method'] === 'least_busy' ? 'least_busy' : 'turns']);
         }
 
         return $conversation->assignee_id;
@@ -285,7 +288,8 @@ final class AssignConversation
     /**
      * El cliente dijo algo que espera una regla cuando el chat ya se había repartido (0.93.0, «Si el cliente dice…»: empezó con un «hola»).
      * Pasa a quien diga esa regla solo si es la primera que cumple y **nadie del equipo lo ha atendido**: lo repartió el sistema, y nadie ha
-     * escrito, dejado una nota ni cambiado nada. Devuelve a quién quedó.
+     * escrito, dejado una nota ni cambiado nada. Cuenta entre las tres veces al día que las reglas pueden pasar un chat (`RuleMoves`). Devuelve
+     * a quién quedó.
      */
     public function bySaying(Conversation $conversation): ?string
     {
@@ -303,7 +307,13 @@ final class AssignConversation
             if ($to !== null) {
                 $same = $to instanceof InboxTeam ? $conversation->team_id === $to->id : $conversation->assignee_id === $to;
 
-                return isset($rule['when']['says']) && ! $same ? $this->byRule($conversation, $to, $rule['when']) : $conversation->assignee_id;
+                if (! isset($rule['when']['says']) || $same) {
+                    return $conversation->assignee_id;
+                }
+                // Se lo quita a quien lo tenía: por la única puerta de las reglas, y mirando otra vez, con la fila bloqueada, que nadie lo haya tomado.
+                RuleMoves::run($conversation, 'says', fn (Conversation $c): ?string => self::untouched($c) ? $this->byRule($c, $to, $rule['when']) : $c->assignee_id);
+
+                return $conversation->assignee_id;
             }
         }
 
@@ -329,14 +339,14 @@ final class AssignConversation
     }
 
     /** @param array<string, string|bool> $when */
-    private function byRule(Conversation $conversation, InboxTeam|string $to, array $when, bool $away = false): ?string
+    private function byRule(Conversation $conversation, InboxTeam|string $to, array $when, string $actor = 'system', bool $away = false): ?string
     {
         // `says`: la idea del negocio que lo mandó ahí (0.93.0), para la historia del chat. Nunca lo que escribió el cliente.
         $says = is_string($when['says'] ?? null) ? $when['says'] : null;
         if ($to instanceof InboxTeam) {
-            return $this->toTeam($conversation, $to, 'system', $away, $says);
+            return $this->toTeam($conversation, $to, $actor, $away, $says);
         }
-        $this->assign($conversation, $to, 'system', ['via' => 'rule'] + ($says !== null ? ['says' => $says] : []));
+        $this->assign($conversation, $to, $actor, ['via' => 'rule'] + ($says !== null ? ['says' => $says] : []));
 
         return $to;
     }
@@ -356,19 +366,20 @@ final class AssignConversation
     /**
      * Tiempo máximo de respuesta (0.47.0, `WatchResponseTime`): el chat que lo pasó va a otra persona disponible y bajo el
      * tope (de su equipo si está en la cola de uno, si no de toda la bandeja), por el método del reparto. Sin nadie más
-     * disponible queda como estaba. Devuelve a quién quedó, o null si no se movió.
+     * disponible queda como estaba. Devuelve a quién quedó, o null si no se movió. Con lo que hagan las automatizaciones, como mucho tres
+     * veces en el día (0.93.0, `RuleMoves`).
      */
     public function reassignLate(Conversation $conversation): ?string
     {
-        return $this->toSomeoneElse($conversation, 'late');
+        return RuleMoves::run($conversation, 'late', fn (Conversation $c): ?string => $this->toSomeoneElse($c, 'late'))[1];
     }
 
     /**
      * El chat va a otra persona disponible y bajo el tope: de su equipo si está en uno, si no de toda la bandeja. `$via` es el motivo
-     * que queda en la historia: `late` (pasó el tiempo máximo) o `shared` (alguien repartió los chats de una persona, 0.88.0,
-     * `TransferChats`). null si no hay nadie más.
+     * que queda en la historia: `late` (pasó el tiempo máximo), `shared` (alguien repartió los chats de una persona, 0.88.0,
+     * `TransferChats`) o `flow` (una automatización, 0.93.0). null si no hay nadie más.
      */
-    public function toSomeoneElse(Conversation $conversation, string $via): ?string
+    public function toSomeoneElse(Conversation $conversation, string $via, string $actor = 'system'): ?string
     {
         $workspace = Workspace::query()->find($conversation->workspace_id);
         if ($workspace === null) {
@@ -382,7 +393,7 @@ final class AssignConversation
         if ($user === null) {
             return null;
         }
-        $this->assign($conversation, $user, 'system', ['via' => $via] + ($team !== null ? ['team' => $team->publicId()] : []));
+        $this->assign($conversation, $user, $actor, ['via' => $via] + ($team !== null ? ['team' => $team->publicId()] : []));
 
         return $user;
     }

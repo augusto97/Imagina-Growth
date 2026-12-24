@@ -53,7 +53,7 @@ const A_MANO = [
 const POR_RELOJ = [
     'igr:segments:recompute' => 'entrar a un grupo dispara automatizaciones: los grupos se calculan sin avisar al terminar de traer, y mientras tanto quien acaba de llegar no avisa (`JustBrought`)',
     'igr:flows:date-triggers' => 'cumpleaños, renovación y puntaje: el archivo no llena ninguna de esas fechas y el puntaje entra en cero',
-    'igr:flows:watch' => 'chats que nadie contesta y citas sin confirmar: la importación no crea ni unos ni otras',
+    'igr:flows:watch' => 'lo que espera a que algo no pase: la importación no crea chats, citas, cobros, pedidos ni casos, y un lead traído empieza a contar en su etapa cuando alguien lo mueve aquí (`BroughtLeads::movedHere`)',
     'igr:inbox:incidents' => 'cuenta lo que la gente escribió en la última hora y le avisa al equipo: la importación no crea mensajes',
     'igr:flows:tick' => 'sigue a quien ya está dentro de una automatización: nadie entra por el archivo',
     'igr:leads:decay' => 'baja el puntaje de los abiertos: entran en cero y fríos',
@@ -120,7 +120,7 @@ const SIN_PERSONAS = [
     'igr:calls:sync-hours', 'igr:carts:abandon', 'igr:cases:sweep-uploads', 'igr:channels:repair-splits', 'igr:connections:check', 'igr:connections:pending-alerts', 'igr:flows:health', 'igr:flows:suggest', 'igr:fx:update',
     'igr:imagina-whats:check', 'igr:inbox:queue-watch', 'igr:inbox:recover-media', 'igr:knowledge:embed', 'igr:knowledge:refresh-web', 'igr:lead-ads:linkedin', 'igr:lead-ads:recover', 'igr:linkedin:comments',
     'igr:mcp:prune-clients', 'igr:payments:check', 'igr:queue:sweep', 'igr:reco:build', 'igr:referrals:qualify', 'igr:retention:purge', 'igr:reviews:summaries', 'igr:ses:setup', 'igr:sessions:build',
-    'igr:sites:health', 'igr:sites:purge-held', 'igr:sites:push-config', 'igr:sites:settle-addresses', 'igr:sms:balances', 'igr:wa-rates', 'igr:webhooks:prune', 'igr:webhooks:retry', 'igr:workspaces:purge-closed',
+    'igr:sites:health', 'igr:sites:purge-held', 'igr:sites:push-config', 'igr:sites:settle-addresses', 'igr:sms:balances', 'igr:subscriptions:fill', 'igr:wa-rates', 'igr:webhooks:prune', 'igr:webhooks:retry', 'igr:workspaces:purge-closed',
 ];
 
 /** Lo que nunca puede usar el código de la importación: avisa, le escribe a alguien, llama afuera o dispara algo. */

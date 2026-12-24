@@ -64,7 +64,7 @@ it('lo que propone se publica sin errores y conserva lo demás', function (bool 
 })->with([
     'los dos canales' => [true, true, ['unseen_replies' => 18, 'idle_last' => 8, 'no_opens' => 4]],
     'solo WhatsApp' => [true, false, ['unseen_replies' => 18, 'idle_last' => 5, 'single_try' => 1]],
-    'solo correo' => [false, true, ['missing_channel' => 22, 'no_opens' => 34, 'idle_last' => 8, 'late' => 1, 'single_try' => 1]],
+    'solo correo' => [false, true, ['missing_channel' => 22, 'no_opens' => 38, 'idle_last' => 8, 'late' => 1, 'single_try' => 1]],
 ]);
 
 /** Los pasos que la propuesta no nombra quedan igual, y los que nombra son los que de verdad cambiaron. */

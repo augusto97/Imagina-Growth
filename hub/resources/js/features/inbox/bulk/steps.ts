@@ -13,8 +13,7 @@ import type { QuickReply, ReplyDoes, ReplyStep, StepsResult } from '../types';
 export const STEP_KEYS = ['add', 'remove', 'stage', 'assign', 'snooze', 'close'] as const;
 export type StepKey = (typeof STEP_KEYS)[number];
 
-/** Lo que cabe en cada lista de etiquetas (`QuickReplySteps::MAX_LABELS`). */
-export const MAX_STEP_LABELS = 5;
+export { MAX_STEP_LABELS } from '../labels';
 
 /**
  * Lo que se está escribiendo. `stage` es «embudo:etapa» y `assign`, «user:usr_…» o «team:itm_…»; vacío: falta elegirlo. `close`, cómo termina el

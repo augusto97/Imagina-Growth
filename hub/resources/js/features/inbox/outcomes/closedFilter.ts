@@ -82,7 +82,7 @@ export function closedChips(f: ListFilters, t: TFunction, locale: string): Filte
         chips.push({ key: 'outcome', label, clear: { outcome: undefined } });
     }
     if (f.closed_by) {
-        const label = f.closed_by === 'ai' || f.closed_by === 'system' ? t(`closeChat.filter.by_${f.closed_by}`) : f.closedByName ? t('closeChat.filter.by', { name: f.closedByName }) : t('closeChat.filter.bySomeone');
+        const label = ['ai', 'system', 'flow'].includes(f.closed_by) ? t(`closeChat.filter.by_${f.closed_by}`) : f.closedByName ? t('closeChat.filter.by', { name: f.closedByName }) : t('closeChat.filter.bySomeone');
         chips.push({ key: 'closed_by', label, clear: { closed_by: undefined, closedByName: undefined } });
     }
     if (f.closed_from) {

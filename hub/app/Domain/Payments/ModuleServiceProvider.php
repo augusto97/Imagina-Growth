@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments;
 
+use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Payments\Console\CheckPaymentLinksCommand;
+use App\Domain\Payments\Watches\PaymentLinkUnpaid;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 
@@ -14,6 +16,11 @@ use Illuminate\Support\ServiceProvider;
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->tag([PaymentLinkUnpaid::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
+    }
+
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {

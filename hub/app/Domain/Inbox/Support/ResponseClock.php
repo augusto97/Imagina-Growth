@@ -124,10 +124,14 @@ final class ResponseClock
         return $workspace === null ? self::between($since, $at) : self::openTime($workspace, $since, $at);
     }
 
-    /** Los segundos de `since` a `at` dentro del horario de atención guardado; todos, si el negocio no lo guardó. */
-    public static function openTime(Workspace $workspace, CarbonImmutable $since, CarbonImmutable $at): int
+    /**
+     * Los segundos de `since` a `at` dentro del horario de atención guardado (o de `$hours`, si se da uno); todos, si el negocio no lo guardó.
+     *
+     * @param  array<string, string|bool|null>|null  $hours
+     */
+    public static function openTime(Workspace $workspace, CarbonImmutable $since, CarbonImmutable $at, ?array $hours = null): int
     {
-        $hours = BusinessHours::of($workspace);
+        $hours ??= BusinessHours::of($workspace);
 
         return $hours === null ? self::between($since, $at) : self::openSeconds($workspace, $hours, $since, $at);
     }

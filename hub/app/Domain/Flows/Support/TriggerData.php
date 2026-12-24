@@ -22,7 +22,7 @@ final class TriggerData
     private const FROM_PROPS = [
         'cart_id' => 'carrito', 'cart_token' => 'carrito', 'order' => 'pedido', 'order_id' => 'pedido', 'renewal_order_id' => 'pedido',
         'pay_url' => 'pago', 'product_id' => 'producto', 'shipment_id' => 'envio', 'appointment_id' => 'cita', 'purchase_id' => 'paquete',
-        'lead_id' => 'lead', 'quote_id' => 'cotizacion', 'payment_link_id' => 'cobro', 'case_id' => 'caso', 'fields' => 'evento',
+        'lead_id' => 'lead', 'quote_id' => 'cotizacion', 'payment_link_id' => 'cobro', 'subscription_id' => 'suscripcion', 'case_id' => 'caso', 'fields' => 'evento',
     ];
 
     /** @var array<string, list<string>>|null */

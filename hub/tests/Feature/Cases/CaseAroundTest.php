@@ -83,7 +83,7 @@ it('los ajustes no dejan el negocio sin ningún tipo, ni con un plazo imposible,
     $this->patchJson("{$this->base}/cases/settings", ['quiet' => false])->assertForbidden();
 });
 
-it('«Casos» sale en el menú con el primero, con el formulario prendido o si lo piden en los ajustes', function () {
+it('«Casos» sale en el menú con el primero, con el formulario prendido, si el agente los abre o si lo piden en los ajustes', function () {
     // `alone`: ya sale sin pedirlo, así que los ajustes no lo preguntan.
     $alone = fn (): bool => $this->actingAs($this->owner)->getJson("{$this->base}/cases/settings")->assertOk()->json('alone');
     expect(carMenu($this))->toBeFalse()->and($alone())->toBeFalse();
@@ -95,6 +95,11 @@ it('«Casos» sale en el menú con el primero, con el formulario prendido o si l
     expect(carMenu($this))->toBeTrue()->and($alone())->toBeTrue();
     CaseForm::save($this->ws->refresh(), ['on' => false]);
     expect($alone())->toBeFalse();
+    // El agente que los abre (0.93.0): el dueño ve a dónde le van a llegar antes del primero. Apagado, se va.
+    foreach (['customer' => true, 'team' => true, 'off' => false] as $mode => $shown) {
+        $this->actingAs($this->owner)->putJson("{$this->base}/agent/permissions/open_case", ['mode' => $mode])->assertOk();
+        expect(carMenu($this))->toBe($shown, $mode)->and($alone())->toBe($shown, $mode);
+    }
     $case = casOpen($this);
     expect(carMenu($this))->toBeTrue()->and($alone())->toBeTrue();
     // Anularlo no lo esconde: alguien lo va a buscar ahí.

@@ -6,16 +6,21 @@ namespace App\Domain\Flows\Jobs;
 
 use App\Domain\Flows\Watches\ReviewWatches;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Cache;
 
-/** Mira las automatizaciones «Cuando algo no pasa» de un negocio que ya les toca (0.93.0). Una a la vez por negocio. */
-final class ReviewWatchesJob implements ShouldBeUnique, ShouldQueue, WorkspaceAware
+/**
+ * Un turno de las automatizaciones «Cuando algo no pasa» de un negocio que ya les toca (0.93.0). En la fila hay uno por negocio y nunca corren
+ * dos del mismo a la vez. Si no le alcanzó el turno, pide otro al final de la fila: primero pasan los demás negocios.
+ */
+final class ReviewWatchesJob implements ShouldBeUniqueUntilProcessing, ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
@@ -47,6 +52,18 @@ final class ReviewWatchesJob implements ShouldBeUnique, ShouldQueue, WorkspaceAw
 
     public function handle(ReviewWatches $review, CurrentWorkspace $current): void
     {
-        $review->handle($current->get());
+        $workspace = $current->get();
+        $lock = Cache::lock(RedisKey::for($workspace->id, 'flow-watches'), 90);
+        if (! $lock->get()) {
+            return; // el turno anterior sigue en otro proceso, y si le falta pide el siguiente
+        }
+        try {
+            $more = $review->handle($workspace);
+        } finally {
+            $lock->release();
+        }
+        if ($more) {
+            self::dispatch($workspace->id);
+        }
     }
 }
