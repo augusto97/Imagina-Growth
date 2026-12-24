@@ -80,7 +80,7 @@ final class StrategyRegistry
             new StrategyDefinition('ai_reactivate', 'sell_again', 'both', ['ai'], ['site', 'history', 'ai'], [new FlowBlock('ai_reactivate')], 'dormant'),
             new StrategyDefinition('back_in_stock', 'sell_again', 'store', [], ['store'], [new ProductWatchesBlock], 'watchers'),
             new StrategyDefinition('periodic_service', 'sell_again', 'both', [], ['site'], [new FlowBlock('periodic_service')], 'service_customers',
-                verticals: ['health', 'automotive', 'store'], recommendedFor: ['health' => 3, 'automotive' => 2]),
+                verticals: ['health', 'automotive', 'store', 'other'], recommendedFor: ['health' => 3, 'automotive' => 2]),
             new StrategyDefinition('services_reactivation', 'sell_again', 'services', ['services'], ['site'], [new FlowBlock('services_reactivation')], null,
                 recommendedFor: ['professional' => 10, 'other' => 8]),
             new StrategyDefinition('cross_sell', 'sell_again', 'store', [], ['store', 'history'], [new FlowBlock('cross_sell')], 'recent_customers', recommendedFor: ['store' => 7]),

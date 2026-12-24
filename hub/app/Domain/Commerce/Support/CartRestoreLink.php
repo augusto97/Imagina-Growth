@@ -7,6 +7,7 @@ namespace App\Domain\Commerce\Support;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Identity\SiteToken;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
 
 /**
  * Enlace que reconstruye el carrito en el sitio (api-connector.md §6.1):
@@ -43,7 +44,8 @@ final class CartRestoreLink
                 'qty' => (float) ($item['qty'] ?? 1),
             ];
         }
-        if ($clean === [] || $site->url === null) {
+        // Lo arma el plugin en la tienda: una web con la línea de código (0.95.0) no puede.
+        if ($clean === [] || $site->url === null || $site->secret === null || ! $site->can(SiteCapabilities::ORDERS)) {
             return null;
         }
         // `typ` (0.67.0, G12): el plugin 0.1.23 no acepta como carrito un token de usuario o de pedido; uno anterior lo ignora.

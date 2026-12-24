@@ -132,6 +132,8 @@ final class AgentProposalController
 
         return [
             'id' => $p->publicId(), 'kind' => $p->kind, 'impact' => $p->impact, 'title' => $p->title, 'summary' => $p->summary, 'question' => $p->question,
+            // Una orden escondida (0.87.0): de dónde salió y qué dice, para abrirla y revisarla.
+            'source' => $p->kind === AgentProposal::HIDDEN_ORDER ? ($p->options[0]['source'] ?? null) : null,
             'options' => $options, 'items' => $items, 'status' => $p->status, 'chosen' => $p->chosen, 'origin' => $p->origin,
             'created_at' => $p->created_at?->toIso8601String(), 'resolved_at' => $p->resolved_at?->toIso8601String(),
         ];

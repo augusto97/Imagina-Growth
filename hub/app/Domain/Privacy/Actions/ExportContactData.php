@@ -12,6 +12,7 @@ use App\Domain\Capture\Models\FormSubmission;
 use App\Domain\Capture\Models\LandingPage;
 use App\Domain\Capture\Models\LandingSubmission;
 use App\Domain\Capture\Models\LeadAdLead;
+use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Consent\Models\ConsentEvent;
 use App\Domain\Consent\Models\ContactConsent;
@@ -23,9 +24,12 @@ use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
+use App\Domain\Intelligence\Ai\Agent\Models\OrderCheck;
+use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\SalesQuotes\Support\QuotePrivacy;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Qualification\Qualification;
 use App\Domain\Workspaces\Models\Workspace;
@@ -93,6 +97,17 @@ final class ExportContactData
                 ->orderBy('created_at')->get()
                 ->map(fn (AgentActionRun $r) => ['action' => $r->action_name, 'status' => $r->status, 'input' => (array) ($r->input ?? []), 'output' => (array) ($r->output ?? []),
                     'created_at' => $r->created_at?->toIso8601String()])->all(),
+            // Lo que la IA le preguntó al equipo por sus chats (0.87.0) y lo que le contestaron.
+            'ai_team_questions' => TeamQuestion::query()->where(fn ($q) => $q->whereIn('contact_id', $ids)
+                ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))
+                ->orderBy('created_at')->get()
+                ->map(fn (TeamQuestion $q) => ['question' => $q->question, 'context' => $q->context, 'answer' => $q->answer, 'status' => $q->status,
+                    'created_at' => $q->created_at?->toIso8601String(), 'answered_at' => $q->answered_at?->toIso8601String()])->all(),
+            // Los pedidos de los que la IA quedó de avisarle (0.87.0) y en qué quedó cada uno.
+            'ai_order_checks' => OrderCheck::query()->where(fn ($q) => $q->whereIn('contact_id', $ids)
+                ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))
+                ->orderBy('created_at')->get()
+                ->map(fn (OrderCheck $o) => ['order_number' => $o->order_number, 'waiting_for' => $o->waiting_for, 'status' => $o->status, 'created_at' => $o->created_at->toIso8601String()])->all(),
             // «Enviar más tarde» (0.32.0, C7): los mensajes que el negocio le programó y aún no salen o no salieron.
             'scheduled_messages' => ScheduledInboxMessage::query()->whereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id'))
                 ->whereIn('status', ['scheduled', 'sending', 'failed'])->orderBy('send_at')->get()
@@ -194,6 +209,10 @@ final class ExportContactData
                 })->orderBy('q.created_at')
                 ->get(['c.name as calculator', 'q.answers', 'q.estimate_min', 'q.estimate_max', 'q.currency', 'q.created_at'])
                 ->map(fn ($r) => ['answers' => json_decode((string) $r->answers, true)] + array_diff_key((array) $r, ['answers' => true]))->all(),
+            // Lo que pidió o reclamó, con lo que se le contestó (0.91.0).
+            'support_cases' => CasePrivacy::export($ids),
+            // Las que el negocio le mandó con renglones y precio (0.92.0), con lo que contestó.
+            'sales_quotes' => QuotePrivacy::export($ids),
             'events' => array_map(function (array $e): array {
                 $e['properties'] = json_decode((string) $e['properties'], true);
 

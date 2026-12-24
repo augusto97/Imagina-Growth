@@ -12,6 +12,8 @@ const site = (over: Partial<Site> = {}): Site => ({
     url: 'https://tienda.co',
     host: 'tienda.co',
     platform: 'woocommerce',
+    install: 'plugin',
+    can: ['widgets', 'visits', 'orders', 'coupons', 'loyalty', 'product_page', 'push', 'restock', 'live_stock', 'own_forms', 'commands'],
     status: 'connected',
     plugin_version: '0.2.0',
     wp_version: null,

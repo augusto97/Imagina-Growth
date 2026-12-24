@@ -19,7 +19,7 @@ use Throwable;
  * confirmación del cliente pasan a `expired` al vencer (`igr-ai.actions.confirm_minutes`). Un «sí» que llega después ya
  * no llama al sistema del negocio (`ActionConfirmationReply` también lo revisa por la hora).
  *
- * Y las que el cliente **sí** confirmó y se quedaron sin resultado (0.81.0, el servidor se cortó a mitad de la llamada):
+ * Y las que el cliente **sí** confirmó, o las que el agente hace solo (0.90.0), y se quedaron sin resultado (0.81.0, el servidor se cortó a mitad de la llamada):
  * quedan `failed` con `no_result` y el chat pasa al equipo. No se repiten: pudieron haber llegado al otro sistema.
  */
 final class AgentActionsExpireCommand extends Command
@@ -82,7 +82,9 @@ final class AgentActionsExpireCommand extends Command
             return true;
         }
         $messages->send($conversation, __('No pude comprobar si quedó hecho; una persona del equipo lo revisa y te escribe.'), 'agent:act:stuck:'.$run->id);
-        $update->handoff($conversation, 'action_failed', 'ai', __('El cliente confirmó «:action» y no supimos si quedó hecho. Revísalo en tu sistema antes de repetirlo: pudo haber llegado.', ['action' => $run->action_name]));
+        $update->handoff($conversation, 'action_failed', 'ai', $run->confirmation_message_id !== null
+            ? __('El cliente confirmó «:action» y no supimos si quedó hecho. Revísalo en tu sistema antes de repetirlo: pudo haber llegado.', ['action' => $run->action_name])
+            : __('El agente iba a hacer «:action» y no supimos si quedó hecho. Revísalo en tu sistema antes de repetirlo: pudo haber llegado.', ['action' => $run->action_name]));
 
         return true;
     }

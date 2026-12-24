@@ -18,6 +18,7 @@ use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Workspaces\Models\Workspace;
@@ -149,7 +150,8 @@ final class WhatsAppLinkInbound implements ShouldQueue
                 report($e);
             }
         }
-        if ($link->asksConsent() && ! WhatsAppOptIn::settled($contact->id)) {
+        // Con otro asistente en el chat (0.87.0) la pregunta no saldría.
+        if ($link->asksConsent() && ! WhatsAppOptIn::settled($contact->id) && ! OtherAssistant::waiting($message)) {
             $this->ask($workspace, $event, $message, $hit);
         }
     }

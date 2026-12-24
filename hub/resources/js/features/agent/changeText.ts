@@ -44,6 +44,9 @@ const LINES: Record<string, (t: TFunction, key: string, v: unknown, all: Rec) =>
         if (key === 'notify_sale') return null;
         if (key === 'on_booking') return [t(`${n}.booking`), t(v === true ? `${n}.bookingHandoff` : `${n}.bookingAlone`)];
         if (key === 'unreadable_media') return [t(`${n}.media`), t(`${n}.mediaChoices.${v === 'handoff' ? 'handoff' : 'ask'}`)];
+        // Cuando no sabe algo (0.87.0): si pasa el chat, no hay respuesta que esperar.
+        if (key === 'unknown_answer') return [t(`${n}.unknown`), t(`${n}.unknownChoices.${v === 'handoff' ? 'handoff' : 'ask_team'}`)];
+        if (key === 'team_wait_minutes') return all.unknown_answer === 'handoff' ? null : [t(`${n}.unknownWait`), t(`${n}.unknownWaits.${String(v)}`)];
         if (key === 'intents') return [t('agent.settings.complaints'), yesNo(t, Array.isArray(v) && v.includes('complaint'))];
         return [t('agent.settings.keywords'), text(t, v)];
     },

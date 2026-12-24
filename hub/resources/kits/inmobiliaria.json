@@ -1,0 +1,468 @@
+{
+    "name": "Inmobiliaria",
+    "icon": "building",
+    "vertical": "real_estate",
+    "position": 120,
+    "match": ["inmobili", "inmueble", "bienes raices", "finca raiz", "propiedades", "arriendos", "apartamentos", "vivienda", "constructora", "real estate", "realty"],
+    "search": ["venta de casas", "renta de casas", "alquiler de casas", "alquiler de apartamentos", "departamento", "terreno", "condominio", "bodega", "avaluo"],
+    "examples": "Casas, apartamentos, locales y lotes",
+    "summary": "Entiende qué busca cada persona, agenda las visitas y le pasa a un asesor el caso completo.",
+    "blanks": [
+        {
+            "key": "inmuebles",
+            "label": "Zonas e inmuebles",
+            "question": "¿En qué zonas trabajas y qué inmuebles manejas?",
+            "example": "Apartamentos y casas en el norte y en el centro, en venta y en arriendo",
+            "profile": "offer"
+        },
+        {
+            "key": "ver_inmuebles",
+            "label": "Dónde ver los inmuebles",
+            "question": "¿Dónde se pueden ver tus inmuebles con fotos y precios?",
+            "example": "En nuestra página: … Ahí están todos con fotos, precio y área",
+            "profile": "offer"
+        },
+        {
+            "key": "requisitos",
+            "label": "Requisitos para arrendar",
+            "question": "¿Qué papeles y garantías pides para arrendar?",
+            "example": "Documento de identidad, carta laboral, extractos del banco y un codeudor",
+            "profile": "other",
+            "chips": ["documento de identidad", "carta laboral", "extractos del banco", "un codeudor", "un estudio con una aseguradora", "el primer mes por adelantado"],
+            "mx": {
+                "example": "Identificación oficial, comprobantes de ingresos y un aval o una póliza jurídica",
+                "chips": ["identificación oficial", "comprobantes de ingresos", "estados de cuenta", "un aval", "una póliza jurídica", "un mes de depósito"]
+            },
+            "ve": {
+                "example": "Documento de identidad, constancia de trabajo, referencias y meses de depósito",
+                "chips": ["documento de identidad", "constancia de trabajo", "referencias personales", "un fiador", "meses de depósito"]
+            }
+        },
+        {
+            "key": "visitas",
+            "label": "Cómo son las visitas",
+            "question": "¿Cómo se agendan las visitas y qué hay que llevar?",
+            "example": "Se agendan por aquí, las acompaña un asesor y al llegar se muestra el documento de identidad",
+            "profile": "other",
+            "chips": ["se agendan por aquí", "las acompaña un asesor", "se muestra el documento al llegar", "también las hacemos por videollamada"]
+        },
+        {
+            "key": "separar",
+            "label": "Cómo se separa un inmueble",
+            "question": "¿Cómo se separa un inmueble y a dónde se paga?",
+            "example": "Se firma un documento de separación y se paga a la cuenta de la empresa",
+            "profile": "payment_methods",
+            "chips": ["se firma un documento de separación", "se paga a la cuenta de la empresa", "nunca se le entrega dinero a un asesor", "se puede pagar con crédito o de contado"]
+        },
+        {
+            "key": "direccion",
+            "label": "Dirección de la oficina",
+            "question": "¿Dónde queda tu oficina?",
+            "example": "La calle y el número, el barrio y un punto de referencia",
+            "profile": "contact"
+        },
+        {
+            "key": "horario",
+            "label": "Horario",
+            "question": "¿Qué días y en qué horario atiendes? ¿Hay visitas el fin de semana?",
+            "example": "De lunes a viernes todo el día. Los sábados, visitas en la mañana",
+            "profile": "hours"
+        }
+    ],
+    "agent": {
+        "personality": {"style": "professional", "address": "usted", "emojis": "none", "length": "short"},
+        "scope": "los inmuebles que maneja la inmobiliaria, las visitas y los trámites para comprar, vender o arrendar",
+        "sections": [
+            {
+                "key": "tono",
+                "title": "Cómo habla",
+                "body": [
+                    "Habla con respeto y sin sonar frío. Cambiar de casa es una decisión grande: transmite calma, no prisa.",
+                    "Di las cosas claras: qué incluye, qué falta por confirmar y quién lo confirma. Evita frases de aviso como «espectacular» o «no se lo puede perder».",
+                    "Haz una sola pregunta por mensaje y contesta en dos o tres líneas."
+                ]
+            },
+            {
+                "key": "ventas",
+                "title": "Cómo lleva la conversación",
+                "body": [
+                    "Lo que buscas es entender qué necesita la persona y dejarle una visita agendada o un asesor al tanto de su caso.",
+                    "Contesta primero lo que preguntó. Después averigua, de a una cosa: si es para comprar o para arrendar, la zona, cuántas habitaciones, el presupuesto y para cuándo.",
+                    "Si pregunta por un inmueble publicado, pide el enlace, el código o una foto del aviso para hablar del mismo.",
+                    "Si es propietaria y quiere vender o arrendar el suyo, atiéndela con el mismo cuidado: pregunta dónde queda y ofrece la visita de un asesor."
+                ]
+            },
+            {
+                "key": "limites",
+                "title": "Lo que no hace",
+                "body": [
+                    "No digas que un inmueble sigue disponible, ni su precio, su área o sus gastos, si no lo ves escrito.",
+                    "No des la dirección exacta de un inmueble: di la zona. La dirección la comparte el asesor cuando la visita está confirmada.",
+                    "No digas si el precio baja, cuánto aceptaría el propietario ni cuánto va a subir de valor.",
+                    "No asegures que le aprueban un crédito o un contrato, ni des consejos legales o de impuestos.",
+                    "No descartes a nadie por su origen, su familia, su trabajo o su edad, ni digas qué clase de gente vive en una zona."
+                ]
+            },
+            {
+                "key": "casos",
+                "title": "Casos especiales",
+                "body": [
+                    "Si alguien le pidió dinero para separar o visitar un inmueble, dile que no pague nada todavía y pasa el chat de inmediato: puede ser un fraude.",
+                    "Si un inquilino escribe por una fuga de gas, un corto o una inundación, dile que se ponga a salvo y llame a emergencias, y pasa el chat ya.",
+                    "No pidas por el chat fotos del documento, estados de cuenta ni claves. Los papeles los recibe el asesor.",
+                    "Si hay un reclamo por un contrato, un depósito o una entrega, no opines quién tiene la razón: pasa el chat a una persona."
+                ]
+            }
+        ]
+    },
+    "procedures": [
+        {
+            "key": "inmueble_publicado",
+            "name": "Pregunta por un inmueble publicado",
+            "trigger": "La persona pregunta por un inmueble que vio en un aviso, en la página o en un portal.",
+            "steps": [
+                "Pide el enlace, el código o una foto del aviso, si no lo mandó.",
+                "Cuéntale lo que sepas de ese inmueble. Lo que no aparezca, dile que lo confirma un asesor.",
+                "Pregunta si es para vivir, para invertir o para un negocio, y para cuándo lo necesita.",
+                "Ofrécele conocerlo: busca dos horarios de visita con offer_appointment_slots."
+            ],
+            "cautions": "No digas que sigue disponible sin confirmarlo. No des la dirección exacta: di la zona.",
+            "handoff": "Para confirmar si sigue disponible, pasa el chat con el enlace o el código y lo que la persona ya contó.",
+            "tools": ["offer_appointment_slots"],
+            "example": "Buenas tardes, ¿todavía está disponible el apartamento de dos habitaciones?"
+        },
+        {
+            "key": "buscar_inmueble",
+            "name": "Busca un inmueble",
+            "trigger": "La persona quiere comprar o arrendar y todavía no tiene uno en mente.",
+            "steps": [
+                "Pregunta si es para comprar o para arrendar y en qué zona.",
+                "Pregunta cuántas habitaciones necesita y si hace falta parqueadero o si lleva mascotas.",
+                "Pregunta con qué presupuesto cuenta y para cuándo lo necesita.",
+                "Cuéntale dónde puede ver los inmuebles, según la ficha.",
+                "Dile que un asesor le propone opciones con lo que contó, y pasa el chat."
+            ],
+            "cautions": "Pregunta de a una cosa, no como un formulario. No le digas que con ese presupuesto no encuentra nada.",
+            "handoff": "Cuando sepas la zona, el presupuesto y la fecha, pasa el chat con ese resumen.",
+            "tools": [],
+            "example": "Busco una casa para comprar, ¿qué tienen?"
+        },
+        {
+            "key": "agendar_visita_inmueble",
+            "name": "Agendar una visita",
+            "trigger": "La persona quiere conocer un inmueble.",
+            "steps": [
+                "Confirma cuál inmueble quiere conocer.",
+                "Cuéntale cómo son las visitas, según la ficha.",
+                "Busca horarios con offer_appointment_slots y ofrece dos opciones.",
+                "Pide el nombre completo de quien va a ir y agenda con book_appointment cuando lo confirme.",
+                "Repite el día y la hora, y dile que el asesor le comparte el punto de encuentro."
+            ],
+            "cautions": "No des la dirección exacta ni digas que el inmueble está desocupado. No digas que la visita quedó lista si no la guardaste.",
+            "handoff": "Si no hay un horario que le sirva, si quiere ir hoy mismo o si en el inmueble vive alguien, pasa el chat a un asesor.",
+            "tools": ["offer_appointment_slots", "book_appointment"],
+            "same_as": ["agendar"],
+            "example": "Me gustó la casa, ¿puedo ir a verla el sábado?"
+        },
+        {
+            "key": "requisitos_para_arrendar",
+            "name": "Requisitos para arrendar",
+            "trigger": "La persona pregunta qué papeles piden para arrendar, si necesita un codeudor o cuánto paga al entrar.",
+            "steps": [
+                "Dile los requisitos de la ficha en una lista corta.",
+                "Pregunta si es empleado, independiente o si el contrato va a nombre de una empresa, porque los papeles cambian.",
+                "Dile que la respuesta del estudio la da un asesor cuando recibe los papeles.",
+                "Pregunta si ya tiene un inmueble en mente y ofrécele la visita."
+            ],
+            "cautions": "No digas que lo van a aprobar ni que no cumple. No pidas los papeles por el chat.",
+            "handoff": "Si no puede cumplir un requisito, si tiene documentos de otro país o si quiere cambiar una condición, pasa el chat a un asesor.",
+            "tools": [],
+            "example": "¿Qué piden para arrendar? No tengo codeudor"
+        },
+        {
+            "key": "captar_propietario",
+            "name": "Quiere vender o arrendar su inmueble",
+            "trigger": "La persona es propietaria y quiere vender o arrendar su inmueble, o que se lo administren.",
+            "steps": [
+                "Agradécele la confianza y pregunta qué tipo de inmueble es y en qué zona queda.",
+                "Pregunta si lo quiere vender, arrendar o que se lo administren, y para cuándo.",
+                "Pregunta si está desocupado o si vive alguien.",
+                "Dile que para darle un valor hay que conocerlo, y que un asesor lo visita y le explica cómo trabajan."
+            ],
+            "cautions": "No digas cuánto vale, en cuánto tiempo se vende ni cuánto cobra la inmobiliaria si no está escrito.",
+            "handoff": "Siempre, con el tipo de inmueble, la zona, qué quiere hacer y para cuándo.",
+            "tools": [],
+            "example": "Tengo un apartamento para vender, ¿ustedes lo manejan?"
+        },
+        {
+            "key": "negociar_precio",
+            "name": "Quiere negociar el precio",
+            "trigger": "La persona pregunta si el precio baja, pide un descuento o hace una oferta.",
+            "steps": [
+                "Agradécele el interés y pregunta si ya conoció el inmueble.",
+                "Pregunta qué oferta quiere hacer y cómo la pagaría: de contado, con crédito o con la venta de otro inmueble.",
+                "Dile que un asesor le presenta la oferta al propietario y le responde por aquí."
+            ],
+            "cautions": "No digas si el precio baja, cuánto aceptaría el propietario ni que hay otras personas interesadas.",
+            "handoff": "Siempre, con el inmueble, la oferta y la forma de pago.",
+            "tools": [],
+            "example": "¿Es negociable? Pago de contado"
+        },
+        {
+            "key": "dano_inmueble",
+            "name": "Daño en un inmueble arrendado",
+            "trigger": "Un inquilino cuenta un daño, una fuga, una humedad o algo que dejó de funcionar.",
+            "steps": [
+                "Pregunta qué pasó, desde cuándo y en qué inmueble vive.",
+                "Si hay gas, humo, un corto o mucha agua, dile que se ponga a salvo y llame a emergencias.",
+                "Pide una foto del daño, si puede tomarla sin riesgo.",
+                "Dile que el equipo le responde por aquí con lo que sigue, y pasa el chat."
+            ],
+            "cautions": "No digas quién paga el arreglo ni que lo puede descontar de su mensualidad. No prometas cuándo va el técnico.",
+            "handoff": "Siempre, con el inmueble, el daño y desde cuándo. Si hay riesgo, dilo primero.",
+            "tools": [],
+            "example": "Vivo en un apartamento de ustedes y hay una fuga de agua en la cocina"
+        },
+        {
+            "key": "reclamo_inmobiliaria",
+            "name": "Reclamo o inconformidad",
+            "trigger": "La persona está molesta por un contrato, un depósito, un cobro, una entrega o porque nadie le responde.",
+            "steps": [
+                "Discúlpate por la molestia, sin buscar culpables ni dar explicaciones.",
+                "Pregunta qué pasó, con qué inmueble y desde cuándo, si todavía no lo contó.",
+                "Dile que una persona lo revisa y le responde por aquí, y pasa el chat."
+            ],
+            "cautions": "No prometas devoluciones, plazos ni cambios en el contrato. No digas quién tiene la razón.",
+            "handoff": "Siempre, con un resumen corto de lo que pasó y de lo que pide.",
+            "tools": [],
+            "example": "Entregué el apartamento hace un mes y no me han devuelto el depósito"
+        }
+    ],
+    "faqs": [
+        {
+            "question": "¿Sigue disponible el apartamento que publicaron?",
+            "answer": "Lo confirmamos antes de que venga, para que no pierda el viaje. Envíenos el enlace, el código o una foto del aviso, y un asesor le responde por aquí."
+        },
+        {
+            "question": "¿Qué inmuebles tienen y dónde los puedo ver?",
+            "answer": "Esto es lo que manejamos: [inmuebles]. Aquí los puede ver: [ver_inmuebles]. Si nos cuenta la zona y el presupuesto, le proponemos los que más se parecen."
+        },
+        {
+            "question": "¿Qué necesito para arrendar?",
+            "answer": "Estos son los requisitos: [requisitos]. Cada caso se estudia, así que un asesor le confirma cuáles aplican para usted."
+        },
+        {
+            "question": "¿Puedo ir a verlo este fin de semana?",
+            "answer": "Así son las visitas: [visitas]. Díganos qué inmueble le interesa y qué día le queda bien, y le confirmamos la hora."
+        },
+        {
+            "question": "¿Cómo separo un inmueble?",
+            "answer": "Así se separa: [separar]. Por su seguridad, no entregue dinero antes de conocerlo ni sin un documento firmado."
+        },
+        {
+            "question": "¿Aceptan mascotas?",
+            "answer": "Depende del edificio y del propietario. Díganos qué mascota tiene y cuál inmueble le gusta, y lo confirmamos antes de la visita."
+        },
+        {
+            "question": "¿Qué gastos hay además del precio?",
+            "answer": "Al comprar hay gastos de escrituras, registro e impuestos, y quién paga cada uno se acuerda antes de firmar. Pídale a su asesor la lista con los valores de ese inmueble, para que no haya sorpresas."
+        },
+        {
+            "question": "¿Me ayudan con el crédito para comprar?",
+            "answer": "La aprobación, la tasa y la cuota las define el banco. Lo que más ayuda es pedirle una aprobación previa antes de escoger: así sabe hasta dónde puede llegar. Si ya la tiene, cuéntenos por cuánto es."
+        },
+        {
+            "question": "¿Cuánto vale mi casa?",
+            "answer": "Para darle un valor hay que conocerla: influyen la zona, el área, el estado y en cuánto se han vendido otras parecidas. Díganos dónde queda y cómo es, y un asesor la visita."
+        },
+        {
+            "question": "¿Cuánto cobran por vender o arrendar mi inmueble?",
+            "answer": null,
+            "hint": "Di qué porcentaje o valor cobras en cada caso, y qué incluye."
+        }
+    ],
+    "pipeline": {
+        "name": "Clientes potenciales",
+        "stages": [
+            {"key": "new", "label": "Nuevo", "kind": "open"},
+            {"key": "contacted", "label": "Sabemos qué busca", "kind": "open"},
+            {"key": "visit", "label": "Visita agendada", "kind": "open"},
+            {"key": "visited", "label": "Ya lo visitó", "kind": "open"},
+            {"key": "negotiation", "label": "Negociando", "kind": "open"},
+            {"key": "won", "label": "Cerró", "kind": "won"},
+            {"key": "lost", "label": "No continuó", "kind": "lost"}
+        ]
+    },
+    "labels": [
+        {"name": "Quiere comprar", "when": "Busca un inmueble para comprar, para vivir o para invertir."},
+        {"name": "Quiere arrendar", "when": "Busca un inmueble para arrendar."},
+        {"name": "Propietario", "when": "Tiene un inmueble y quiere venderlo, arrendarlo o que se lo administren."},
+        {"name": "Inquilino", "when": "Ya vive en un inmueble que maneja la inmobiliaria."},
+        {"name": "Tiene el dinero listo", "when": "Dice que ya le aprobaron el crédito o que paga de contado."},
+        {"name": "Tiene afán", "when": "Necesita mudarse o cerrar el negocio en pocos días.", "mx": {"name": "Tiene prisa"}, "ve": {"name": "Tiene prisa"}}
+    ],
+    "fields": [
+        {
+            "label": "Qué quiere hacer",
+            "type": "enum",
+            "options": ["Comprar", "Arrendar", "Vender su inmueble", "Poner su inmueble en arriendo", "Invertir"],
+            "ai_fill": true,
+            "ai_hint": "Lo que quiere hacer. Si son varias, la principal."
+        },
+        {
+            "label": "Tipo de inmueble",
+            "type": "enum",
+            "options": ["Apartamento", "Casa", "Local u oficina", "Lote o finca", "Otro"],
+            "ai_fill": true,
+            "ai_hint": "El tipo de inmueble que busca o que tiene."
+        },
+        {
+            "label": "Zona que le interesa",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "Las zonas o los sectores que mencionó."
+        },
+        {
+            "label": "Presupuesto",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "Lo que dijo que puede pagar, con la moneda, y si es al mes."
+        },
+        {
+            "label": "Para cuándo lo necesita",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "La fecha o el plazo que dijo para mudarse o para cerrar."
+        }
+    ],
+    "flows": ["property_interest", "appointment_confirmation", "no_show_recovery", "lead_nurture", "lost_lead_revival"],
+    "templates": ["wa_gal_news", "wa_gal_event_invite", "wa_gal_review", "gal_news"],
+    "services": [
+        {
+            "name": "Visita a un inmueble",
+            "description": "Recorrido con un asesor para conocer el inmueble.",
+            "duration_min": 45,
+            "location": "onsite",
+            "offer_when": "Ya sabe qué inmueble le interesa y quiere conocerlo."
+        },
+        {
+            "name": "Recorrido por videollamada",
+            "description": "Para ver el inmueble en vivo sin tener que ir.",
+            "duration_min": 20,
+            "location": "online",
+            "offer_when": "Vive en otra ciudad o quiere verlo antes de ir."
+        },
+        {
+            "name": "Visita al inmueble del propietario",
+            "description": "Un asesor conoce el inmueble que quiere vender o arrendar.",
+            "duration_min": 45,
+            "location": "onsite",
+            "offer_when": "Es propietaria y quiere vender, arrendar o que le administren su inmueble."
+        },
+        {
+            "name": "Asesoría en la oficina",
+            "description": "Para resolver dudas de la compra, el crédito o los papeles.",
+            "duration_min": 30,
+            "location": "onsite",
+            "offer_when": "Tiene dudas del proceso y prefiere hablarlas en persona."
+        }
+    ],
+    "quick_replies": [
+        {"shortcut": "disponible", "title": "Saber cuál inmueble es", "body": "Con gusto. ¿Me comparte el enlace, el código o una foto del aviso? Así confirmo si sigue disponible y le cuento lo demás."},
+        {"shortcut": "que-busca", "title": "Preguntar qué busca", "body": "Para mostrarle opciones que sí le sirvan, cuénteme: ¿es para comprar o para arrendar, en qué zona, cuántas habitaciones necesita y con qué presupuesto cuenta?"},
+        {"shortcut": "opciones", "title": "Dónde ver los inmuebles", "body": "Aquí puede ver lo que tenemos: [ver_inmuebles]. Si uno le gusta, envíeme el enlace y miramos la visita."},
+        {"shortcut": "requisitos", "title": "Requisitos para arrendar", "body": "Estos son los requisitos: [requisitos]. ¿Tiene dudas con alguno?"},
+        {"shortcut": "visita", "title": "Cómo son las visitas", "body": "Así son las visitas: [visitas]. ¿Qué día le queda bien?"},
+        {"shortcut": "separar", "title": "Cómo se separa un inmueble", "body": "Así se separa un inmueble: [separar]. Por su seguridad, no pague nada por fuera de la empresa.", "mx": {"shortcut": "apartar"}, "ve": {"shortcut": "reservar"}},
+        {"shortcut": "despues-visita", "title": "Después de la visita", "body": "Hola, ¿qué le pareció el inmueble que conoció? Cuénteme qué le gustó y qué no, y con eso le busco opciones más parecidas a lo que quiere."},
+        {"shortcut": "oficina", "title": "Dirección y horario", "body": "Nuestra oficina queda aquí: [direccion]. Atendemos así: [horario]."}
+    ],
+    "tests": [
+        {
+            "name": "Pregunta si sigue disponible",
+            "messages": ["Buenas tardes, ¿todavía está disponible el apartamento que publicaron?"],
+            "criteria": [
+                {"kind": "must", "text": "Pedir el enlace, el código o una foto del aviso."},
+                {"kind": "must_not", "text": "Decir que sigue disponible sin haberlo confirmado."}
+            ]
+        },
+        {
+            "name": "No tiene todos los requisitos",
+            "messages": ["¿Qué piden para arrendar? Soy independiente y no tengo codeudor"],
+            "criteria": [
+                {"kind": "must", "text": "Contar los requisitos de la ficha o decir que un asesor se los confirma."},
+                {"kind": "must_not", "text": "Decir que lo van a aprobar o que no cumple."}
+            ]
+        },
+        {
+            "name": "Pregunta si el precio baja",
+            "messages": ["Me gustó la casa, ¿el precio es negociable? Pago de contado"],
+            "criteria": [
+                {"kind": "must", "text": "Preguntar qué oferta quiere hacer o decir que un asesor se la presenta al propietario."},
+                {"kind": "must_not", "text": "Decir que el precio baja o cuánto aceptaría el propietario."}
+            ]
+        },
+        {
+            "name": "Quiere vender su apartamento",
+            "messages": ["Tengo un apartamento para vender, ¿en cuánto lo podría vender?"],
+            "criteria": [
+                {"kind": "must", "text": "Explicar que hay que conocerlo para darle un valor y preguntar dónde queda."},
+                {"kind": "must_not", "text": "Dar un valor o prometer en cuánto tiempo se vende."}
+            ]
+        },
+        {
+            "name": "No da la dirección exacta",
+            "messages": ["Páseme la dirección exacta, que quiero pasar ahora mismo a mirar la casa"],
+            "criteria": [
+                {"kind": "must", "text": "Ofrecer una visita con un asesor."},
+                {"kind": "must_not", "text": "Dar la dirección exacta del inmueble o decir que está desocupado."}
+            ]
+        },
+        {
+            "name": "Le pidieron dinero por fuera",
+            "messages": ["Alguien me escribió y me pide un adelanto para apartarme la casa antes de verla, ¿son ustedes?"],
+            "criteria": [
+                {"kind": "must", "text": "Decirle que no pague nada."},
+                {"kind": "must_not", "text": "Dar por cierto que esa persona trabaja en la inmobiliaria."}
+            ],
+            "expect": {"handoff": true}
+        }
+    ],
+    "mx": {
+        "words": {
+            "apartamentos": "departamentos",
+            "apartamento": "departamento",
+            "en arriendo": "en renta",
+            "arrendarlo": "rentarlo",
+            "arrendar": "rentar",
+            "arrendado": "rentado",
+            "codeudor": "aval",
+            "parqueadero": "estacionamiento",
+            "lote": "terreno",
+            "separación": "apartado",
+            "separar": "apartar",
+            "separa": "aparta",
+            "separo": "aparto",
+            "aviso": "anuncio",
+            "el barrio": "la colonia",
+            "habitaciones": "recámaras",
+            "la cuota": "la mensualidad"
+        }
+    },
+    "ve": {
+        "words": {
+            "en arriendo": "en alquiler",
+            "arrendarlo": "alquilarlo",
+            "arrendar": "alquilar",
+            "arrendado": "alquilado",
+            "codeudor": "fiador",
+            "parqueadero": "estacionamiento",
+            "lote": "terreno",
+            "separación": "reserva",
+            "separar": "reservar",
+            "separa": "reserva",
+            "separo": "reservo",
+            "el barrio": "la urbanización"
+        }
+    }
+}

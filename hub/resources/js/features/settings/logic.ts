@@ -29,10 +29,11 @@ export function verticalsFor(profiles: readonly VerticalProfile[], type: Busines
 }
 
 /** Las secciones de Tu negocio, en orden, para el índice de la izquierda (0.61.0): la marca y contacto solo si la ve, cerrar el negocio solo el dueño. */
-export type SettingsSectionId = 'tipo' | 'datos' | 'horario' | 'marca' | 'contacto' | 'cerrar';
+export type SettingsSectionId = 'tipo' | 'oficio' | 'datos' | 'horario' | 'marca' | 'contacto' | 'cerrar';
 
-export function settingsSections(can: { seeBrand: boolean; close: boolean }): SettingsSectionId[] {
-    const out: SettingsSectionId[] = ['tipo', 'datos', 'horario', 'marca'];
+/** `kit` (0.89.0): lo de su oficio, solo quien administra el negocio. */
+export function settingsSections(can: { seeBrand: boolean; close: boolean; kit?: boolean }): SettingsSectionId[] {
+    const out: SettingsSectionId[] = ['tipo', ...(can.kit ? (['oficio'] as const) : []), 'datos', 'horario', 'marca'];
     if (can.seeBrand) out.push('contacto');
     if (can.close) out.push('cerrar');
     return out;

@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * de la cita. El del saldo (0.82.0, docs/diseno/anticipos-citas.md §5.3) no lleva `booking_id`, que es el pago que confirma la
  * cita, sino `balance_for`; lo que se pagó en el negocio es la misma fila, ya pagada, con `provider = manual` y sin URL ni cuenta.
  * El de un paquete de sesiones (0.83.0, docs/diseno/paquetes-sesiones.md §3) lleva `package_purchase_id`: es la venta completa.
+ * El de una cotización (0.92.0, docs/diseno/venta-en-el-chat.md §2.3) lleva `sales_quote_id`, sea el anticipo, todo o lo que faltaba.
  *
  * @property string $id
  * @property string $workspace_id
@@ -41,7 +42,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $payment_method
  * @property string|null $counts_in lead | charge
  * @property string|null $message_id
- * @property string $created_via inbox | lead | booking (0.79.0) | api (0.80.0) | ai (0.80.0, el agente)
+ * @property string $created_via inbox | lead | booking (0.79.0) | api (0.80.0) | ai (0.80.0, el agente) | quote (0.92.0, la página de su cotización, o lo que se anotó en ella)
  * @property string|null $created_by
  * @property CarbonInterface|null $checked_at
  * @property string|null $booking_id la hora apartada (y la cita) que paga (0.79.0)
@@ -52,6 +53,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $reminded_at el último «Recordar» (0.81.0)
  * @property string|null $balance_for la cita cuyo saldo paga (0.82.0)
  * @property string|null $package_purchase_id la compra del paquete de sesiones que paga (0.83.0)
+ * @property string|null $sales_quote_id la cotización que paga (0.92.0): cuánto le han pagado lo dice `QuoteMoney`
+ * @property int|null $sales_quote_version qué versión de la cotización paga
  * @property string|null $client_id el que mandó el panel al cobrar (0.84.0): repetirlo es el mismo cobro
  * @property string|null $note la nota de quien registró un pago en el negocio (0.82.0), cifrada
  * @property CarbonInterface|null $created_at
@@ -77,7 +80,7 @@ class PaymentLink extends Model
         'workspace_id', 'payment_account_id', 'provider', 'contact_id', 'conversation_id', 'lead_id', 'kind', 'concept', 'amount', 'currency', 'url',
         'external_id', 'status', 'expires_at', 'paid_at', 'paid_amount', 'provider_payment_id', 'payment_method', 'counts_in', 'message_id',
         'created_via', 'created_by', 'checked_at', 'booking_id', 'processing_at', 'review_reason', 'received_amount', 'reminded_at',
-        'balance_for', 'note', 'package_purchase_id', 'client_id', 'refunded_amount',
+        'balance_for', 'note', 'package_purchase_id', 'sales_quote_id', 'sales_quote_version', 'client_id', 'refunded_amount',
     ];
 
     protected function casts(): array
@@ -127,10 +130,10 @@ class PaymentLink extends Model
         return Decimal::add(Decimal::of($this->paid_amount ?? '0'), Decimal::of($this->refunded_amount ?? '0'));
     }
 
-    /** El de una cita (la reserva o su saldo) o el de un paquete (0.83.0): se anota si su pago está en proceso (un PSE), para no cobrarlo otra vez. */
+    /** El de una cita (la reserva o su saldo), un paquete (0.83.0) o una cotización (0.92.0): se anota si su pago está en proceso (un PSE), para no cobrarlo otra vez. */
     public function forAppointment(): bool
     {
-        return $this->booking_id !== null || $this->balance_for !== null || $this->package_purchase_id !== null;
+        return $this->booking_id !== null || $this->balance_for !== null || $this->package_purchase_id !== null || $this->sales_quote_id !== null;
     }
 
     /**

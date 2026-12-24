@@ -1,3 +1,4 @@
+import type { Brief } from '@/features/brief/types';
 import type { OnboardingStatus, OnboardingStepKey } from '@/features/onboarding/types';
 import type { BusinessType, MonthRange, StrategyKey, StrategyPotential, StrategySummary } from '@/features/strategies/types';
 import type { MoneyDaily } from './pace';
@@ -52,48 +53,11 @@ export interface HomePotential extends StrategyPotential {
     status: 'available' | 'needs_setup' | 'paused';
 }
 
-export type TodayKind =
-    | 'connect_site'
-    | 'import_running'
-    | 'import_failed'
-    | 'connect_channel'
-    | 'strategy_attention'
-    | 'reply_conversations'
-    | 'contact_leads'
-    | 'insight'
-    | 'activate_strategy';
-
-/** Una acción de «Para hoy» con su enlace (ruta relativa a /w/:ws) y por qué importa. Los textos ya vienen traducidos. */
-export interface TodayItem {
-    kind: TodayKind;
-    key: string;
-    group: 'setup' | 'strategy' | 'conversations' | 'leads' | 'insight';
-    title: string;
-    why: string;
-    action: string;
-    to: string;
-    priority: number;
-    strategy: StrategyKey | null;
-    /** El problema de una estrategia que necesita atención (`strategies.problems`), p. ej. `ai_unavailable`. */
-    problem?: string;
-    count?: number;
-    since?: string | null;
-    amount?: string | null;
-    insight_id?: string;
-    severity?: 'critical' | 'warning' | 'opportunity' | 'info';
-    /** Se puede descartar por 30 días con un motivo (recomendaciones y estrategias sugeridas). */
-    dismissible?: boolean;
-}
-
-/** Por qué se descarta una sugerencia de «Para hoy» (App\Domain\Home\Actions\DismissTodayItem::REASONS). */
-export const DISMISS_REASONS = ['done', 'not_relevant', 'later'] as const;
-export type DismissReason = (typeof DISMISS_REASONS)[number];
-
 // ── Conversaciones (0.15.0, enfoque v3 §4) ─────────────────────────────────
 
 /**
  * Un chat que espera a una persona: la IA lo pasó al equipo (`handoff`) o sigue sin respuesta. `last` es lo último que escribió
- * por ese canal, solo para quien usa la bandeja (0.84.0).
+ * por ese canal, solo para quien usa la bandeja (0.84.0). `asks`: la IA espera que alguien le conteste algo para decírselo (0.87.0).
  */
 export interface WaitingChat {
     id: string;
@@ -101,6 +65,7 @@ export interface WaitingChat {
     channel: string | null;
     since: string | null;
     handoff: boolean;
+    asks?: boolean;
     last?: { text: string | null; type: string } | null;
 }
 
@@ -146,7 +111,8 @@ export interface HomeConversations {
     channel: { connected: boolean; whatsapp: 'active' | 'down' | null };
     /** `ai_unavailable` (0.26.1): prendido pero sin IA (`disabled`, `plan` o `budget`); null si puede responder. */
     agent: { enabled: boolean; mode: string; on: boolean; when: string; ai_unavailable?: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | 'own_budget' | null };
-    waiting: { count: number; oldest_since: string | null; top: WaitingChat[] };
+    /** `questions` (0.87.0): en cuántos la IA le pregunta algo al equipo. */
+    waiting: { count: number; questions?: number; oldest_since: string | null; top: WaitingChat[] };
     today: { attended: number; resolved_alone: number; replies: number };
     sales: ConversationSales;
     /** El embudo corto del mes: chats → los atendió la IA → los resolvió sola → compraron. */
@@ -177,15 +143,6 @@ export interface HomeNight {
     resolved_alone: number;
     sales: { total: string; orders: number };
     minutes_saved: number;
-}
-
-/** «Tu agente necesita»: lo que espera en «Por revisar». */
-export interface AgentNeeds {
-    questions: number;
-    proposals: number;
-    lessons: number;
-    gaps: number;
-    total: number;
 }
 
 export interface FirstWeekStep {
@@ -255,6 +212,8 @@ export interface DetailChatRow {
     channel: string | null;
     status: string;
     handoff: boolean;
+    /** La IA le pregunta algo al equipo (0.87.0). */
+    asks?: boolean;
     at: string | null;
     waiting_since: string | null;
 }
@@ -355,6 +314,14 @@ export interface HomeSetup {
     welcome_seen: boolean;
 }
 
+/** «Para hoy» (0.89.0): los puntos (`features/brief`), cómo fue ayer si no hay ninguno y cómo va el historial que está llegando. */
+export interface HomeToday extends Brief {
+    /** null con algo por arreglar o sin la bandeja; `text` vacío si ayer no se movió nada. */
+    quiet: { date: string; text: string } | null;
+    /** `progress`: de 0 a 100; `to`: ruta relativa a /w/:ws. */
+    importing: { progress: number; to: string } | null;
+}
+
 export interface Home {
     workspace: { name: string; currency: string; timezone: string };
     greeting: { name: string | null };
@@ -366,16 +333,13 @@ export interface Home {
     conversations: HomeConversations | null;
     away: HomeAway | null;
     night: HomeNight | null;
-    /** null sin el agente con IA en el plan. */
-    agent_needs: AgentNeeds | null;
     first_week: FirstWeek | null;
     money: HomeMoney;
     /** Solo con el dinero en cero o bajo. */
     potential: HomePotential | null;
-    /** Máximo 5, en orden de prioridad. */
-    today: TodayItem[];
+    today: HomeToday;
     /** Las activas, de la que más generó a la que menos, con el cambio frente al mes anterior. */
-    strategies: { active: (StrategySummary & { previous_revenue?: string; change_pct?: number | null })[]; suggested: StrategySummary[] };
+    strategies: { active: (StrategySummary & { previous_revenue?: string; change_pct?: number | null })[] };
     kpis: HomeKpis;
     health: HealthNotice[];
     can: HomeCan;

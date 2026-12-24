@@ -38,7 +38,11 @@
         21,
         22,
         23,
-        24
+        24,
+        25,
+        26,
+        27,
+        28
       ],
       "description": "Versión del contrato (eventos.md §8). Cada versión solo agrega eventos o campos opcionales; el hub acepta todas."
     },
@@ -75,6 +79,7 @@
           "enum": [
             "woocommerce",
             "wordpress",
+            "web",
             "hub"
           ]
         },

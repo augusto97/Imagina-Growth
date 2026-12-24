@@ -14,6 +14,7 @@ use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -68,7 +69,12 @@ final class AppointmentReply
             if ($intent === null) {
                 return;
             }
-            $appointment = self::repliedTo($message) ?? Appointment::query()->where('contact_id', $event->contactId)->whereIn('status', Appointment::ACTIVE)
+            $appointment = self::repliedTo($message);
+            // «Confirmo» escrito a otro asistente (0.87.0): solo vale si tocó un botón nuestro o respondió al recordatorio.
+            if ($appointment === null && $button === '' && OtherAssistant::waiting($message)) {
+                return;
+            }
+            $appointment ??= Appointment::query()->where('contact_id', $event->contactId)->whereIn('status', Appointment::ACTIVE)
                 ->where('starts_at', '>', now())->where('starts_at', '<=', now()->addHours(BookingSettings::MAX_REMINDER_HOURS))->orderBy('starts_at')->first();
             if ($appointment === null) {
                 return;

@@ -10,11 +10,13 @@ use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Suggestions\DraftedSuggestion;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\ThresholdEntry;
 use App\Domain\Flows\Triggers\TriggerIndex;
+use App\Domain\Flows\Watches\WatchList;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Support\Facades\DB;
 
@@ -33,6 +35,7 @@ final class PublishFlow
         private readonly FlowRules $rules,
         private readonly TriggerIndex $index,
         private readonly RecordAuditLog $audit,
+        private readonly DraftedSuggestion $suggestions,
     ) {}
 
     /**
@@ -59,11 +62,15 @@ final class PublishFlow
             if ($onlyNew !== null) {
                 $onlyNew ? ThresholdEntry::skipCurrent($flow) : ThresholdEntry::clear($flow);
             }
+            if ($onlyNew === false) {
+                WatchList::includeCurrent($flow); // «Cuando algo no pasa» (0.93.0): también lo que ya estaba así
+            }
         });
 
         $migrated = $migrate ? $this->migrate($flow, $draft) : 0;
         $this->index->forget($flow->workspace_id);
         $this->audit->handle('flow.published', $flow, ['version' => $draft->version, 'migrated' => $migrated], $flow->workspace_id);
+        $this->suggestions->published($flow, $draft, $userId); // si el borrador era una mejora, desde aquí se mide (0.89.0)
 
         return ['version' => $draft, 'migrated' => $migrated];
     }

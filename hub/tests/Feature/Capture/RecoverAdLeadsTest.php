@@ -257,6 +257,42 @@ it('cuando una página deja de traer leads, el equipo recibe un solo aviso con e
         ->and($this->actingAs($this->owner)->getJson("{$this->api}/connections/alerts")->json('data'))->toBe([]);
 });
 
+it('si vuelve a fallar antes de una hora, el aviso sale cuando pasa la hora, una vez, y si ya funciona no sale', function () {
+    $fails = function (string $id): void {
+        recMeta($this, ['880001' => []], deny: true);
+        app(ReceiveAdLead::class)->handle($this->source->refresh(), $id, ['form_id' => '880001']);
+    };
+    $works = function (string $id): void {
+        recMeta($this, ['880001' => [recLead($id, '2026-12-10 09:59', 'Ana Ruiz', '+573001110001')]]);
+        app(ReceiveAdLead::class)->handle($this->source->refresh(), $id, ['form_id' => '880001']);
+    };
+    $fails('9301');
+    Mail::assertSent(ConnectionAlertMail::class, 1);
+    $works('9302');
+    $this->travel(20)->minutes();
+    $fails('9303');
+    $fails('9304');
+    Mail::assertSent(ConnectionAlertMail::class, 1); // ya salió uno hace veinte minutos
+    $this->travel(45)->minutes();
+    $fails('9305');
+    $fails('9306');
+    Mail::assertSent(ConnectionAlertMail::class, 2);
+    $this->travel(2)->hours();
+    $fails('9307');
+    Mail::assertSent(ConnectionAlertMail::class, 2); // sigue igual: ya se sabe
+
+    // El que quedó pendiente y se arregló solo no sale después.
+    $works('9308');
+    $fails('9309');
+    Mail::assertSent(ConnectionAlertMail::class, 3);
+    $works('9310');
+    $fails('9311');
+    $works('9312');
+    $this->travel(2)->hours();
+    Mail::assertSent(ConnectionAlertMail::class, 3);
+    expect(LeadAdSource::withoutWorkspaceScope()->sole()->status)->toBe('active');
+});
+
 it('con la conexión caída no sale otro aviso por la página, y una apagada a propósito no pasa a error', function () {
     recMeta($this, ['880001' => []], deny: true);
     $this->connection->forceFill(['status' => 'revoked'])->save();

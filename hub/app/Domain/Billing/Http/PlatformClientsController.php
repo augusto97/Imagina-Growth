@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Http;
 
 use App\Domain\Billing\Plans\PlatformAccounts;
 use App\Domain\Billing\Usage\BillingStatus;
+use App\Domain\Workspaces\Actions\ChangeAgencyTeam;
 use App\Domain\Workspaces\Actions\ChangeMemberRole;
 use App\Domain\Workspaces\Actions\CreateClientAccount;
 use App\Domain\Workspaces\Actions\CreateWorkspace;
@@ -70,8 +71,8 @@ final class PlatformClientsController
         return response()->json(['account' => $this->detail($this->account($account))]);
     }
 
-    /** PATCH /api/platform/accounts/{account} */
-    public function update(Request $request, string $account): JsonResponse
+    /** PATCH /api/platform/accounts/{account}. De agencia a negocio, quienes entraban por la agencia dejan de entrar (0.87.0). */
+    public function update(Request $request, string $account, ChangeAgencyTeam $team): JsonResponse
     {
         $model = $this->account($account);
         $data = $request->validate([
@@ -81,8 +82,13 @@ final class PlatformClientsController
             'country' => ['sometimes', Rule::in(self::COUNTRIES)],
             'type' => ['sometimes', Rule::in([AccountType::Direct->value, AccountType::Agency->value])],
         ]);
-        $model->fill($data)->save();
-        $this->audit->handle('platform.client_updated', $model, ['fields' => array_keys($model->getChanges())], null, $model->id, self::actor($request)->id);
+        DB::transaction(function () use ($model, $data, $team, $request): void {
+            if ($model->type === AccountType::Agency && ($data['type'] ?? null) === AccountType::Direct->value) {
+                $team->closeByPlatform($model, self::actor($request));
+            }
+            $model->fill($data)->save();
+            $this->audit->handle('platform.client_updated', $model, ['fields' => array_keys($model->getChanges())], null, $model->id, self::actor($request)->id);
+        });
 
         return response()->json(['account' => $this->detail($model)]);
     }

@@ -1,6 +1,7 @@
 import type { AdWindow } from './adWindow';
 import type { Charges } from '@/features/payments/api';
 import type { BookingHold, ServiceForContact } from '@/features/agenda/types';
+import type { OtherAssistantNow } from '@/features/channels/api';
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
@@ -11,6 +12,7 @@ import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/fea
 import type { CallStats } from './calls/stats';
 import type { OrderActionsOfOrder } from './orderActions';
 import type { ShipmentFacts } from './shipment';
+import type { PersonStatus } from './teamStatus';
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 export type AiMode = 'off' | 'assist' | 'auto';
@@ -64,6 +66,8 @@ export interface ConversationSummary {
     blocked?: { at: string; scope: BlockScope } | null;
     last_message_at: string | null;
     awaiting_since: string | null;
+    /** Desde cuándo espera a una persona; null si no espera a ninguna (0.88.0, `WaitingChats::since`). */
+    waiting_since?: string | null;
     /** Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta. */
     late?: boolean;
     window_expires_at: string | null;
@@ -80,20 +84,27 @@ export interface ConversationSummary {
         text: string | null;
         /** `image`, `audio`, `document`… (0.9.0): la lista lo dice cuando el mensaje es un archivo sin texto. */
         type?: string;
+        /** Cómo se llama el archivo (0.87.0). */
+        file?: string | null;
         /** `ai` (0.23.2) cuando el último mensaje lo escribió la IA: la lista dice «IA:» en vez de «Tú:». */
         by?: 'ai' | null;
         /** Si no fue la IA, quién lo escribió (0.81.0): `me` es quien mira la lista; `auto`, una campaña o una automatización. */
-        author?: { kind: 'me' | 'user' | 'auto' | 'phone'; name: string | null } | null;
+        /** `other` (0.87.0): otro asistente conectado al mismo número. */
+        author?: { kind: 'me' | 'user' | 'auto' | 'phone' | 'other'; name: string | null } | null;
         at: string | null;
         /** Por qué no salió el último mensaje, en palabras (0.84.0). La fila dice «No salió». */
         undelivered?: string | null;
     } | null;
     /** Una respuesta de la IA que espera la aprobación de una persona (0.22.0, `aiReview.ts`). */
     ai_review?: AiReview | null;
+    /** La IA le preguntó algo al equipo (0.87.0, `teamQuestion.ts`): espera respuesta, o ya la tiene y falta enviársela al cliente. */
+    ai_question?: AiQuestionMark | null;
     /** El agente de IA que atiende el chat (0.23.0, el principal incluido); null o sin llegar si no hay varios agentes. */
     ai_agent?: InboxAiAgent | null;
     /** Qué acción corre en el chat (0.79.0): la etiqueta «Agendando» o «Pidiendo datos» de la lista. */
     task_kind?: ChatTaskKind | null;
+    /** Desde cuándo se sabe que otro asistente tiene este chat en Meta (0.87.0): la IA y los flujos no lo contestan. */
+    other_assistant?: string | null;
 }
 
 /** Las acciones que corren dentro del chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §4 y §11). */
@@ -118,7 +129,8 @@ export type ChatTaskEnd =
     | 'no_answer'
     | 'too_long'
     | 'send_failed'
-    | 'channel_down';
+    | 'channel_down'
+    | 'other_assistant';
 
 /** La acción de un chat, para la barra. */
 export interface ChatTask {
@@ -143,7 +155,7 @@ export interface ChatTask {
 /** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`). */
 export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form';
 /** Por qué una acción no se puede ahora (sale en gris con su texto). */
-export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported';
+export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported' | 'other_assistant';
 
 export interface ChatAction {
     key: ChatActionKey;
@@ -221,6 +233,37 @@ export interface AiReview {
     due_at: string | null;
     stale: boolean;
     text?: string | null;
+    /** Los archivos de la biblioteca que salen con la respuesta al aprobarla (0.87.0). */
+    files?: SuggestedFile[];
+}
+
+/** La marca de la lista (0.87.0): cuántas esperan respuesta y hasta cuándo la primera, o que hay una lista para enviar. */
+export interface AiQuestionMark {
+    state: 'asks' | 'ready';
+    count: number;
+    due_at: string | null;
+}
+
+/**
+ * Lo que la IA le pregunta al equipo (0.87.0, docs/diseno/agente-pregunta-equipo.md §2). `asks`: espera respuesta hasta `due_at`;
+ * `telling`: ya le contestaron y se lo está diciendo al cliente; `ready`: la respuesta le toca enviarla a una persona, por `reason`.
+ */
+export interface AiQuestion {
+    id: string;
+    state: 'asks' | 'telling' | 'ready';
+    question: string;
+    context: string | null;
+    /** Respuestas cortas para contestar con un toque. */
+    options: string[];
+    /** «Que lo recuerde para otros clientes» viene marcado. */
+    remember: boolean;
+    asked_at: string;
+    due_at: string | null;
+    answer: string | null;
+    answered_by: string | null;
+    reason: 'window' | 'ai' | 'channel' | 'taken' | null;
+    /** `saved`: la IA ya lo sabe para otros clientes; `proposed`: falta que lo apruebe quien la administra. */
+    learned?: 'saved' | 'proposed' | null;
 }
 
 /** Una cuenta que conversa en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web) y su estado. */
@@ -249,6 +292,8 @@ export interface ConversationList {
         personal?: number;
         needs_person?: number;
         ai_review?: number;
+        /** Los chats donde la IA espera que el equipo le conteste algo (0.87.0). */
+        ai_question?: number;
         /** Los que esperan sin dueño porque nadie está «Disponible» (0.84.0); 0 si alguien lo está o no hay qué repartir. */
         nobody?: number;
     };
@@ -281,8 +326,8 @@ export interface DeliveryProblem {
     detail: string | null;
     /** Sirve «Volver a enviar» (`useConversationActions().retry`). */
     retry: boolean;
-    /** Qué hacer cuando no: mandar una plantilla, cambiar el texto o revisar la conexión del canal. */
-    fix: 'template' | 'edit' | 'connection' | null;
+    /** Qué hacer cuando no: mandar una plantilla, cambiar el texto, revisar la conexión del canal o recuperar el chat que tiene otro asistente (0.87.0). */
+    fix: 'template' | 'edit' | 'connection' | 'other_assistant' | null;
 }
 
 export interface ChatMessage {
@@ -300,7 +345,8 @@ export interface ChatMessage {
     status: string;
     /** `phone`: lo escribió el negocio desde la app de WhatsApp Business del celular (coexistencia). */
     /** `auto`: la bienvenida o la ausencia que sale sola cuando la IA no responde (0.32.0). */
-    author: { kind: 'ai' | 'user' | 'phone' | 'auto'; name: string } | null;
+    /** `other`: lo contestó otro asistente conectado al mismo número (0.87.0). */
+    author: { kind: 'ai' | 'user' | 'phone' | 'auto' | 'other'; name: string } | null;
     /** Lo que se mandó con el mensaje; `ready`: el archivo está guardado y se ve en `inbox/attachments/{id}` (0.9.0). */
     attachments: ChatAttachment[];
     failed_reason: string | null;
@@ -331,8 +377,10 @@ export interface ChatMessage {
     cards?: ChatCard[];
     /** El mensaje que cita (0.27.0); `id` null: no está en la bandeja (un estado o uno de antes de conectar el número). */
     quoted?: ChatQuoted | null;
-    /** El turno del agente que escribió esta respuesta (0.38.0): «Corregir» abre «Entrenar» con ella. */
+    /** El turno del agente que escribió esta respuesta (0.38.0): con él se ve en qué se basó y se corrige (`AiReply`). */
     ai_turn?: string | null;
+    /** Ya la corrigieron (0.87.0): está aplicada o espera revisión. */
+    ai_fix?: 'applied' | 'sent' | null;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
@@ -452,6 +500,8 @@ export interface ChatAttachment {
     kind: string;
     mime: string | null;
     caption: string | null;
+    /** Con qué nombre se mandó (0.87.0): «Lista de precios 2027.pdf». */
+    name?: string | null;
     size?: number | null;
     ready?: boolean;
     /** Por qué no se pudo bajar (0.23.4, `InboxMedia::PROBLEMS`): la burbuja lo dice y deja volver a intentar. */
@@ -482,6 +532,8 @@ export interface InboxUpload {
 export interface InboxBadge {
     unread: number;
     needs_person: number;
+    /** En cuántos chats le pregunta algo la IA al equipo, si hay (0.87.0). */
+    questions?: number;
     /** Mis equipos (`itm_…`), si estoy en alguno (0.78.0). */
     teams?: string[];
 }
@@ -495,6 +547,8 @@ export interface InboxPeek {
     type?: string;
     assignee: string | null;
     ai_hold: AiHold;
+    /** Lo que la IA espera que conteste el equipo (0.87.0). */
+    question?: string | null;
 }
 
 export interface ConversationNote {
@@ -596,7 +650,15 @@ export interface ChatEvent {
         | 'chat_task'
         // Bloquear (0.80.0): alguien bloqueó a la persona en este chat o la desbloqueó.
         | 'blocked'
-        | 'unblocked';
+        | 'unblocked'
+        // La IA le pregunta al equipo (0.87.0): la pregunta (`question`), quién la contestó y qué (`reply`), o que nadie lo hizo a tiempo.
+        | 'team_question'
+        | 'team_answered'
+        | 'team_question_expired'
+        // Quedó de avisarle de un pedido (0.87.0): `number` y qué espera (`waiting_for` shipment|payment|status).
+        | 'order_check'
+        // Otro asistente (0.87.0): se quedó con el chat (`state` taken), volvió a llegar aquí (returned) o nos lo pasó (passed).
+        | 'other_assistant';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -649,6 +711,8 @@ export interface ChatEvent {
         method?: string | null;
         /** 0.47.0 (`response_late`): el tiempo máximo de respuesta que pasó la espera, en minutos. */
         minutes?: number | null;
+        /** 0.87.0 (`other_assistant`, con `state` taken, returned o passed): el papel de la otra app en Meta. */
+        role?: string | null;
         /** 0.32.0 (`payment_confirmed`): el número del pedido. */
         number?: string | null;
         /** 0.32.0 (`scheduled`): cuándo sale el mensaje programado (ISO). */
@@ -672,6 +736,11 @@ export interface ChatEvent {
         step?: number;
         total?: number;
         channel?: string;
+        /** 0.87.0 (`team_question`, `team_answered`, `team_question_expired`): lo que preguntó la IA y lo que le contestaron. */
+        question?: string;
+        reply?: string;
+        /** 0.87.0 (`order_check`): qué espera del pedido `number`. */
+        waiting_for?: string;
     };
 }
 
@@ -689,6 +758,8 @@ export interface ConversationAccount {
     status?: InboxAccountStatus;
     /** 0.77.0: activo, pero no está enviando, con el motivo en palabras. `templates_only`: Meta no deja iniciar chats, responder sí. */
     problem?: { message: string; templates_only: boolean } | null;
+    /** 0.87.0: otro asistente contesta los chats de este número. */
+    other_assistant?: OtherAssistantNow | null;
     name: string;
     provider: string;
     official: boolean;
@@ -734,6 +805,8 @@ export interface ConversationDetail extends ConversationSummary {
     /** La acción que corre en el chat y la hora apartada que espera el pago o que ya se pagó y le falta hora (0.79.0). */
     task?: ChatTask | null;
     hold?: BookingHold | null;
+    /** Lo que la IA le preguntó al equipo y todavía pide algo, lo más antiguo primero (0.87.0). */
+    ai_questions?: AiQuestion[];
 }
 
 /** Una página de mensajes anteriores de un chat con sus notas y eventos (`GET inbox/conversations/{id}/history`, 0.26.1). */
@@ -750,8 +823,34 @@ export interface AiSuggestion {
     text: string;
     flagged: boolean;
     sources?: SuggestionSource[];
+    /** Los archivos de la biblioteca que mandaría con la respuesta (0.87.0). */
+    files?: SuggestedFile[];
     /** El mensaje del cliente al que responde. */
     message_id?: string;
+    /** Lo que no sabe y, si atendiera sola, le preguntaría al equipo (0.87.0). */
+    asks?: string[];
+}
+
+/** Un archivo de la biblioteca que va con una respuesta de la IA: su id (`kns_…`) y con qué nombre le llega al cliente. */
+export interface SuggestedFile {
+    id: string;
+    name: string;
+}
+
+/** Uno de los que se pueden mandar («@» en el editor, 0.87.0): los que el negocio marcó en la biblioteca del agente. */
+export interface LibraryFile extends SuggestedFile {
+    /** Su nombre, sin la extensión. */
+    label: string;
+    kind: 'document' | 'image';
+    size: number;
+    /** Cuándo mandarlo, en palabras del negocio. */
+    when: string | null;
+}
+
+/** Lo que queda al elegir uno en un chat: el adjunto listo o, donde no salen archivos, el texto con su nombre y el enlace. */
+export interface LibraryFileUse {
+    text: string;
+    upload: InboxUpload | null;
 }
 
 export interface ContactPanelData {
@@ -997,10 +1096,12 @@ export interface InboxTemplate {
     variables: string[];
 }
 
-export interface InboxAgent {
+/** Quien atiende la bandeja, con en qué anda (0.88.0): `online`, si puede recibir un chat ahora. */
+export interface InboxAgent extends PersonStatus {
     id: string;
     name: string;
-    online: boolean;
+    /** La de su estado: la manda quien se lo cambia, para no pisar un cambio que no vio. */
+    version: string;
 }
 
 export interface InboxSettings {
@@ -1101,7 +1202,8 @@ export interface RatingStats {
 
 /** Atención medible (0.47.0, `ServiceLevel` en el hub): tiempo máximo de respuesta, encuesta y cierre por inactividad. */
 export interface ServiceSettings {
-    response: { enabled: boolean; minutes: number; hours_only: boolean; reassign: boolean };
+    /** `away` (0.88.0): «Ausente» a quien deja de responder. */
+    response: { enabled: boolean; minutes: number; hours_only: boolean; reassign: boolean; away: boolean };
     rating: { enabled: boolean };
     idle: { enabled: boolean; remind: boolean; remind_hours: number; close_hours: number; text: string | null };
 }

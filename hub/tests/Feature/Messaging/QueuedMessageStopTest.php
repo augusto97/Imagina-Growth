@@ -10,6 +10,7 @@ use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Jobs\SendMessageJob;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Sending\UnsubscribeService;
 use App\Support\Pii\BlindIndex;
@@ -108,7 +109,7 @@ it('un mensaje de servicio sale aunque se haya dado de baja de las promociones',
 });
 
 /** Un recorrido de carrito abandonado con su paso de envío y el mensaje en la fila. */
-function cartReminder($test, string $trigger = 'cart.abandoned', array $props = []): array
+function cartReminder($test, string $trigger = 'cart.abandoned', array $props = [], MessageKind $kind = MessageKind::Marketing): array
 {
     $run = ($test->in)(fn () => FlowRun::query()->create([
         'workspace_id' => $test->ws->id, 'flow_id' => strtoupper((string) Str::ulid()), 'flow_version_id' => strtoupper((string) Str::ulid()), 'contact_id' => $test->contact->id,
@@ -116,7 +117,7 @@ function cartReminder($test, string $trigger = 'cart.abandoned', array $props = 
     ]));
     ($test->in)(fn () => FlowRunStep::query()->create(['workspace_id' => $test->ws->id, 'run_id' => $run->id, 'node_id' => 'wa1', 'attempt' => 1, 'outcome' => 'sent', 'details' => ['channel' => 'whatsapp'], 'executed_at' => now()]));
 
-    return [$run, queuedMessage($test, key: "run:{$run->id}:wa1:1")];
+    return [$run, queuedMessage($test, $kind, "run:{$run->id}:wa1:1")];
 }
 
 function orderOfAna($test, array $attrs = []): Order
@@ -189,3 +190,20 @@ it('un aviso de un pedido que se canceló o se borró mientras esperaba en la fi
         expect($message->policy_reason)->toBe(PolicyDecision::ORDER_CLOSED)->and($message->failed_reason)->toBe('El pedido se canceló o se borró');
     }
 })->with([['cancelled', 'denied'], ['trash', 'denied'], ['completed', 'sent']]);
+
+it('«¿sigues ahí?» no sale si mientras estaba en la fila alguien le contestó', function (bool $answered, string $status) {
+    // La automatización empezó porque nadie contestaba ese chat (0.93.0): el mensaje se vuelve a mirar justo antes de mandarlo.
+    $since = now()->subHour();
+    $chat = ($this->in)(fn () => Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel_account_id' => $this->wa->id, 'status' => 'open',
+        'awaiting_since' => $since, 'last_inbound_at' => $since, 'last_message_at' => $since]));
+    [$run, $message] = cartReminder($this, 'watch.chat_unanswered', ['conversation_id' => 'cnv_'.$chat->id], MessageKind::Transactional);
+    ($this->in)(fn () => $run->forceFill(['context' => $run->context + ['watch' => ['moment' => 'chat_unanswered', 'subject' => 'chat', 'thing' => $chat->id, 'since' => $since->utc()->toIso8601ZuluString(), 'settings' => []]]])->save());
+    if ($answered) {
+        ($this->in)(fn () => $chat->forceFill(['awaiting_since' => null])->save());
+    }
+
+    expect(workMessage($this, $message)->status)->toBe($status)->and(sentToMeta())->toBe($answered ? 0 : 1);
+    if ($answered) {
+        expect($message->policy_reason)->toBe('not_needed')->and($message->failed_reason)->toBe('Ya no hacía falta');
+    }
+})->with([[true, 'denied'], [false, 'sent']]);

@@ -25,7 +25,7 @@ const me = { user: { id: 'usr_1', name: 'Dueño', locale: 'es-CO' }, workspaces:
 
 const row = {
     id: 'cnv_1', contact: { id: 'cnt_1', name: 'Laura Gómez', relationship: null }, channel: 'whatsapp', window_state: 'open', status: 'open', assignee: null, labels: [], intent: null, ai_mode: 'off',
-    ai_hold: null, unread_count: 0, last_message_at: NOW.toISOString(), awaiting_since: NOW.toISOString(), preview: { direction: 'in', type: 'text', text: '¿Tienen azul?' },
+    ai_hold: null, unread_count: 0, last_message_at: NOW.toISOString(), awaiting_since: NOW.toISOString(), waiting_since: NOW.toISOString(), preview: { direction: 'in', type: 'text', text: '¿Tienen azul?' },
 } as unknown as ConversationSummary;
 
 const list = { data: [row], next_before: null, next_waiting: null, counts: { mine: 2, unassigned: 0, unread: 0, needs_person: 3 }, accounts: [], ai_agents: [] } as unknown as ConversationList;
@@ -66,6 +66,19 @@ describe('la fila de un chat', () => {
         expect(theRow()).not.toHaveTextContent('12 min');
         act(() => void vi.advanceTimersByTime(12 * 60_000));
         expect(theRow()).toHaveTextContent(/12\s*min/);
+    });
+
+    it('cuánto espera es lo que dice el hub, el mismo tiempo de «Ahora»: también si la IA lo pasó y le siguió contestando, o si no pudo responder', () => {
+        const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
+        const show = (over: Partial<ConversationSummary>) =>
+            wrap(<ConversationListPane selected={undefined} onSelect={() => undefined} list={{ ...query, data: { ...list, data: [{ ...row, ...over }] } }} filters={DEFAULT_FILTERS} onFiltersChange={() => undefined} />);
+        const { rerender } = render(show({ ai_mode: 'auto', ai_hold: 'handoff', awaiting_since: null, waiting_since: ago(43) }));
+        expect(theRow()).toHaveTextContent('Necesita a una persona · 43 min');
+        rerender(show({ ai_mode: 'auto', ai_hold: null, awaiting_since: ago(20), waiting_since: ago(20) }));
+        expect(theRow()).toHaveTextContent('espera hace 20 min');
+        // Todavía le toca a la IA, o ya le respondieron.
+        rerender(show({ ai_mode: 'auto', ai_hold: null, awaiting_since: ago(1), waiting_since: null }));
+        expect(theRow()).not.toHaveTextContent('espera');
     });
 
     it('dice que un mensaje no salió, y deja de decirlo mientras se reintenta', () => {

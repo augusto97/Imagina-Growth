@@ -6,6 +6,7 @@ namespace App\Domain\Campaigns\Http;
 
 use App\Domain\Campaigns\Actions\ApproveCampaign;
 use App\Domain\Campaigns\Actions\CampaignSender;
+use App\Domain\Campaigns\Actions\DeleteCampaign;
 use App\Domain\Campaigns\Actions\HoldCampaign;
 use App\Domain\Campaigns\Actions\ReviewCampaign;
 use App\Domain\Campaigns\Actions\StartCampaignMessage;
@@ -246,7 +247,7 @@ final class CampaignController
     }
 
     /** DELETE campaigns/{campaign}: un borrador o una cancelada que no envió nada (0.84.0, revisión M29) */
-    public function destroy(string $campaign, RecordAuditLog $audit): JsonResponse
+    public function destroy(string $campaign, DeleteCampaign $delete): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
@@ -255,12 +256,7 @@ final class CampaignController
                 ? __('Ya envió mensajes: archívala para quitarla de la lista. Sus resultados siguen contando.')
                 : __('Cancélala primero: solo se borran los borradores y las canceladas que no enviaron nada.')]);
         }
-        $audit->handle('campaign.deleted', $model, ['name' => $model->name], $this->current->id());
-        DB::transaction(function () use ($model): void {
-            DB::table('campaign_recipients')->where('workspace_id', $model->workspace_id)->where('campaign_id', $model->id)->delete();
-            $model->delete();
-            Template::query()->where('campaign_id', $model->id)->delete(); // sus mensajes se van con ella
-        });
+        $delete->handle($model);
 
         return response()->json(['ok' => true]);
     }

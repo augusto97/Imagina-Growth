@@ -18,6 +18,7 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Models\Workspace;
@@ -103,7 +104,8 @@ final class ScoreConversation
         $rows = Message::query()->where('conversation_id', $conversation->id)
             ->when($from !== null, fn ($q) => $q->where('created_at', '>', $from))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(max(4, (int) config('igr-ai.quality.transcript_messages', 40)))->get()->reverse()->values();
-        if (! $rows->contains('direction', 'in') || ! $rows->contains('direction', 'out')) {
+        // Lo que contestó otro asistente (0.87.0) se lee, pero no se califica: si solo contestó él, no hay nada que medir.
+        if (! $rows->contains('direction', 'in') || ! $rows->contains(fn (Message $m): bool => $m->direction === 'out' && ! OtherAssistantWords::wrote($m))) {
             self::skip($conversation, 24);
 
             return null;
@@ -127,7 +129,7 @@ final class ScoreConversation
         $aiInvolved = false;
         $teamInvolved = false;
         foreach ($rows as $m) {
-            $text = trim(SharedContent::describe((array) $m->payload));
+            $text = trim(SharedContent::forAi((array) $m->payload));
             if ($text === '') {
                 continue;
             }
@@ -136,10 +138,15 @@ final class ScoreConversation
                 $text = (string) preg_replace('/\b'.preg_quote($name, '/').'\b/iu', '[cliente]', $text);
             }
             $ai = $m->direction === 'out' && isset($byAi[$m->publicId()]);
+            $other = OtherAssistantWords::wrote($m);
             $aiInvolved = $aiInvolved || $ai;
-            $teamInvolved = $teamInvolved || ($m->direction === 'out' && ! $ai);
+            $teamInvolved = $teamInvolved || ($m->direction === 'out' && ! $ai && ! $other);
             $numbered[count($numbered) + 1] = $m->id;
-            $who = $m->direction === 'in' ? 'Cliente' : ($ai ? 'Asistente IA' : 'Equipo');
+            $who = match (true) {
+                $m->direction === 'in' => 'Cliente',
+                $other => OtherAssistantWords::SPEAKER,
+                default => $ai ? 'Asistente IA' : 'Equipo',
+            };
             $lines[] = '['.count($numbered).'] '.$who.': '.mb_substr($text, 0, 600);
         }
         if ($lines === []) {
@@ -152,7 +159,8 @@ final class ScoreConversation
         while (count($lines) > 2 && mb_strlen(implode("\n", $lines)) > $max) {
             array_shift($lines);
         }
-        $transcript = implode("\n", $lines).($handoff ? "\n(El asistente IA pasó el chat al equipo.)" : '');
+        $transcript = implode("\n", $lines).($handoff ? "\n(El asistente IA pasó el chat al equipo.)" : '')
+            .($rows->contains(OtherAssistantWords::wrote(...)) ? "\n(Lo de «Otro asistente» lo escribió una herramienta ajena al negocio: no lo califiques.)" : '');
         $topics = ConversationTopics::names($workspace->id, (int) config('igr-ai.quality.max_topics', 60));
         $prompt = ($topics !== [] ? "# Temas que ya usa el negocio (reutiliza uno si encaja)\n- ".implode("\n- ", $topics)."\n\n" : '')
             ."# Conversación\n".$transcript;

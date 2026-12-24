@@ -62,8 +62,8 @@ en coexistencia y Venezuela.
    (con los festivos del país) y `callback_permission_status`. Si el horario cambia, se vuelve a mandar.
 2. **Quién recibe:** las personas del equipo que atienden la bandeja y tienen el permiso «Contestar llamadas»
    (`answerCalls`: dueño, administradores, marketing y agentes; quien solo ve, no), **con la bandeja abierta y su
-   estado «Disponible»** (la presencia de la bandeja, que el navegador renueva cada minuto y vence a los 2) y que
-   pueden ver ese chat. Una llamada nunca suena a quien no tiene la bandeja abierta, aunque esté conectado en otra
+   estado «Disponible»** (la presencia de la bandeja, que el navegador renueva cada minuto y vence a los 2; en pausa, en
+   el almuerzo, en reunión o «No disponible» no les suena en ningún aparato, 0.88.0) y que pueden ver ese chat. Una llamada nunca suena a quien no tiene la bandeja abierta, aunque esté conectado en otra
    pantalla. Se respeta el reparto de chats: suena primero quien tiene el chat asignado; si no contesta en 15 segundos,
    o el chat no tiene a nadie, suena a todos los disponibles. A los 45 segundos sin respuesta, el hub manda `reject`
    (Meta corta entre 30 y 60).

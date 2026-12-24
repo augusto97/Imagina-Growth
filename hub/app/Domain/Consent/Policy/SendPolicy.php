@@ -11,6 +11,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Suppression;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Push\Models\ShopperPushSubscription;
 use App\Domain\Messaging\Push\PushCaps;
 use App\Domain\Messaging\Push\ShopperPush;
@@ -39,7 +40,8 @@ use Illuminate\Support\Facades\Redis;
  * 2. Contacto: tiene la dirección del canal; no está suprimido (rebote, queja,
  *    bloqueo: nada sale; baja o registro de exclusión: no sale marketing).
  * 3. Marketing: consentimiento `granted` del canal.
- * 4. WhatsApp de servicio: solo dentro de la ventana de 24 h de la conversación (la API oficial; el no oficial no la tiene).
+ * 4. WhatsApp de servicio: solo dentro de la ventana de 24 h de la conversación (la API oficial; el no oficial no la tiene), y
+ *    si el chat lo tiene otro asistente en Meta (0.87.0, `OtherAssistant`) solo lo intenta una persona (deny `other_assistant`).
  *    Messenger e Instagram (Fase 5): nunca marketing; todo mensaje dentro de la
  *    ventana de 24 h, y una persona hasta 7 días con HUMAN_AGENT (Instagram desde la 0.69.9).
  * 5. Marketing: ventana legal del país del contacto (LegalWindow) → se aplaza.
@@ -419,11 +421,16 @@ final class SendPolicy
         // un WhatsApp no oficial (WhatsApp Web: Imagina Whats, Zender) no la tiene (ChannelCapabilities), y sus
         // límites son los topes fijos y el bloqueo de marketing de arriba.
         if ($request->channel === Channel::WhatsApp && $request->kind->value === 'service' && ! $account->isUnofficial()) {
-            $open = DB::table('conversations')->where('workspace_id', $request->workspace->id)
+            $chats = DB::table('conversations')->where('workspace_id', $request->workspace->id)
                 ->where('contact_id', $contact->id)->where('channel_account_id', $account->id)
-                ->where('window_expires_at', '>', $request->at())->exists();
-            if (! $open) {
+                ->where('window_expires_at', '>', $request->at())->get(['other_assistant_at', 'last_inbound_at']);
+            if ($chats->isEmpty()) {
                 return PolicyDecision::deny(PolicyDecision::OUTSIDE_24H_WINDOW);
+            }
+            // El chat lo tiene otro asistente en Meta (0.87.0): ni la IA ni una automatización le contestan encima. Una persona del
+            // equipo sí puede intentarlo: si Meta no lo deja salir, el chat le dice por qué.
+            if (! $request->humanAgent && $chats->contains(fn (object $c): bool => OtherAssistant::held(self::date($c->other_assistant_at), self::date($c->last_inbound_at), $request->at()))) {
+                return PolicyDecision::deny(PolicyDecision::OTHER_ASSISTANT);
             }
         }
 
@@ -668,6 +675,11 @@ final class SendPolicy
             'channels' => $base.':wc:'.$local->format('oW'),
             'month' => $base.':m:'.$local->format('Ym'),
         ];
+    }
+
+    private static function date(?string $value): ?CarbonImmutable
+    {
+        return $value !== null ? CarbonImmutable::parse($value, 'UTC') : null;
     }
 
     /** @return array{0: string, 1: string|null} país y zona horaria del contacto */

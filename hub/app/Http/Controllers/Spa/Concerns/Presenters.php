@@ -10,6 +10,7 @@ use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Platform\Legal\Support\LegalPages;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
@@ -143,6 +144,9 @@ final class Presenters
             'url' => $site->url,
             'host' => $site->host,
             'platform' => $site->platform,
+            // Cómo se conectó y qué puede (0.95.0): el panel pregunta por `can`, no por la plataforma.
+            'install' => $site->install,
+            'can' => SiteCapabilities::of($site),
             'status' => $site->status,
             'plugin_version' => $site->getAttribute('plugin_version'),
             'wp_version' => $site->getAttribute('wp_version'),

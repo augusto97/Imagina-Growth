@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Actions;
 
+use App\Domain\Workspaces\Enums\AccountRole;
+use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -12,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 final class AcceptInvitation
 {
-    public function __construct(private RecordAuditLog $audit) {}
+    public function __construct(private RecordAuditLog $audit, private ChangeAgencyTeam $agency) {}
 
     public function handle(string $token, User $user): Workspace
     {
@@ -32,14 +34,16 @@ final class AcceptInvitation
         $current = $workspace->users()->whereKey($user->id)->first()?->pivot?->getAttribute('role');
         $role = is_string($current) ? $current : $invitation->role->value;
 
-        DB::transaction(function () use ($invitation, $user, $workspace, $current): void {
+        // La de alguien de una agencia (la manda la plataforma o el dueño de la agencia, 0.87.0) trae además el acceso a todos sus clientes.
+        $accountRole = AccountRole::tryFrom((string) $invitation->account_role);
+        $account = $accountRole !== null ? Account::query()->find($workspace->account_id) : null;
+
+        DB::transaction(function () use ($invitation, $user, $workspace, $current, $accountRole, $account): void {
+            if ($accountRole !== null && $account !== null) {
+                $this->agency->fromInvitation($account, $user, $accountRole, $invitation->invited_by);
+            }
             if (! is_string($current)) {
                 $workspace->users()->attach($user->id, ['role' => $invitation->role->value]);
-            }
-            // Invitación de la plataforma al dueño de una agencia cliente: también queda en la cuenta.
-            $accountRole = $invitation->getAttribute('account_role');
-            if (is_string($accountRole) && $accountRole !== '') {
-                $user->accounts()->syncWithoutDetaching([$workspace->account_id => ['role' => $accountRole]]);
             }
             $invitation->forceFill(['accepted_at' => now()])->save();
         });

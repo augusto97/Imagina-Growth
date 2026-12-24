@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Sites\Models;
 
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,19 +12,21 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * Una instalación de WordPress conectada (modelo-de-datos.md §1).
+ * Una web conectada (modelo-de-datos.md §1): con el plugin de WordPress o, desde la 0.95.0, con una línea de código. Qué puede cada una lo
+ * dice `SiteCapabilities` (`can`, `whereCan`): nadie mira `platform` ni `install` por su cuenta.
  *
  * @property string $id
  * @property int $ch_id
  * @property string $workspace_id
- * @property string $platform
+ * @property string $platform woocommerce, wordpress o una de `SiteCapabilities::SCRIPT_PLATFORMS`
+ * @property string $install plugin o script
  * @property string|null $name
  * @property string $url
  * @property string $host
  * @property string|null $rest_url
  * @property list<string>|null $domains
  * @property string $public_key
- * @property string $secret
+ * @property string|null $secret vacía si se conectó con la línea de código: ahí nada se firma
  * @property string|null $previous_secret
  * @property Carbon|null $previous_secret_expires_at
  * @property string|null $pending_secret
@@ -39,6 +42,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $address_seen_at
  * @property array{from: string, url: string, rest_url: string|null, reason: string, at: string}|null $address_auto
  * @property Carbon|null $last_event_at
+ * @property Carbon|null $script_seen_at la última vez que se vio la línea de código funcionando en la web
  * @property Carbon|null $connected_at
  * @property Carbon|null $removed_at
  * @property string|null $sales_excluded
@@ -59,12 +63,14 @@ class Site extends Model
     public const STATUS_DISCONNECTED = 'disconnected';
 
     protected $fillable = [
-        'workspace_id', 'platform', 'name', 'url', 'host', 'rest_url', 'domains', 'public_key', 'secret',
+        'workspace_id', 'platform', 'install', 'name', 'url', 'host', 'rest_url', 'domains', 'public_key', 'secret',
         'secret_rotated_at', 'previous_secret', 'previous_secret_expires_at', 'pending_secret', 'pending_secret_at',
         'status', 'timezone', 'currency',
         'plugin_version', 'wp_version', 'wc_version', 'php_version', 'capabilities', 'settings',
-        'backfill_state', 'health', 'connected_at', 'last_seen_at', 'last_event_at', 'tracking_domain',
+        'backfill_state', 'health', 'connected_at', 'last_seen_at', 'last_event_at', 'script_seen_at', 'tracking_domain',
     ];
+
+    protected $attributes = ['install' => SiteCapabilities::PLUGIN];
 
     protected $hidden = ['secret', 'previous_secret', 'pending_secret'];
 
@@ -88,6 +94,7 @@ class Site extends Model
             'address_seen_at' => 'datetime',
             'address_auto' => 'array',
             'last_event_at' => 'datetime',
+            'script_seen_at' => 'datetime',
             'removed_at' => 'datetime',
             'sales_excluded_at' => 'datetime',
             'alerts' => 'array',
@@ -122,17 +129,37 @@ class Site extends Model
      */
     public function scopeStoreFirst(Builder $query): void
     {
-        $query->orderByRaw('case when platform = ? then 0 else 1 end', ['woocommerce'])->orderBy('created_at');
+        $query->orderByRaw('case when platform = ? and install = ? then 0 else 1 end', ['woocommerce', SiteCapabilities::PLUGIN])->orderBy('created_at');
+    }
+
+    /** ¿Puede eso? Lo dice `SiteCapabilities`, con una de sus constantes (0.95.0). */
+    public function can(string $what): bool
+    {
+        return SiteCapabilities::can($this, $what);
+    }
+
+    /**
+     * Las que pueden eso.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWhereCan(Builder $query, string $what): void
+    {
+        SiteCapabilities::only($query, $what);
     }
 
     /**
      * Secretos válidos para verificar una firma: el actual y, durante 24 h
-     * después de rotar, el anterior (api-connector.md §2).
+     * después de rotar, el anterior (api-connector.md §2). Ninguno si se conectó con la línea de código (0.95.0): ahí nada se firma,
+     * aunque haya quedado una clave de cuando tenía el plugin.
      *
      * @return list<string>
      */
     public function verificationSecrets(): array
     {
+        if ($this->secret === null || ! $this->can(SiteCapabilities::COMMANDS)) {
+            return [];
+        }
         $secrets = [$this->secret];
         if ($this->previous_secret !== null && $this->previous_secret_expires_at?->isFuture()) {
             $secrets[] = $this->previous_secret;
@@ -161,6 +188,15 @@ class Site extends Model
     public function isActive(): bool
     {
         return in_array($this->status, [self::STATUS_CONNECTED, self::STATUS_DEGRADED], true);
+    }
+
+    /**
+     * ¿Se le contesta a quien visita la web? A la conectada y también a la que se acaba de crear con la línea de código (0.95.0): mientras nadie la
+     * vea funcionar está `pending`, y es su primera visita la que la conecta (`SeeWebLine`).
+     */
+    public function answers(): bool
+    {
+        return $this->isActive() || ($this->install === SiteCapabilities::SCRIPT && $this->status === self::STATUS_PENDING && $this->removed_at === null);
     }
 
     public function commandsUrl(): ?string

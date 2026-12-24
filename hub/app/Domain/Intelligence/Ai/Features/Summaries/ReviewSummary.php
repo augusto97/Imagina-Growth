@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Features\Summaries;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Reviews\Models\Review;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -42,8 +43,8 @@ final class ReviewSummary
                 $reviews = (clone $query)->latest('published_at')->limit(60)->get(['rating', 'title', 'body'])
                     ->map(fn (Review $r) => array_filter([
                         'estrellas' => (int) $r->rating,
-                        'titulo' => $r->title !== null ? PiiScrubber::scrub(mb_substr((string) $r->title, 0, 120)) : null,
-                        'texto' => PiiScrubber::scrub(mb_substr((string) $r->body, 0, 400)),
+                        'titulo' => $r->title !== null ? PiiScrubber::scrub(mb_substr(UntrustedText::safe((string) $r->title), 0, 120)) : null,
+                        'texto' => PiiScrubber::scrub(mb_substr(UntrustedText::safe((string) $r->body), 0, 400)),
                     ]))->all();
                 $distribution = [];
                 foreach ((clone $query)->selectRaw('rating, count(*) as c')->groupBy('rating')->pluck('c', 'rating') as $rating => $c) {

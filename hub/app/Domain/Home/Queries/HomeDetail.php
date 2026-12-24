@@ -10,6 +10,7 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Home\Support\NightShift;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Payments\Models\PaymentLink;
@@ -164,9 +165,16 @@ final class HomeDetail
             default => $chats()->whereIn('conversations.id', $this->performance->conversations($from, $to)[$metric === 'attended' ? 'attended' : 'alone']),
         };
         $total = (clone $query)->count();
+        // Lo que la IA le pregunta al equipo (0.87.0) se dice en su fila; entre los que esperan, va primero.
+        $asking = WaitingChats::asking([$workspace->id]);
+        if ($metric === 'waiting') {
+            WaitingChats::askingFirst($query, $asking);
+        }
         $rows = $query->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')
             ->orderByDesc('conversations.last_message_at')->limit(self::LIMIT)
-            ->get(['conversations.id', 'conversations.contact_id', 'conversations.status', 'conversations.ai_hold', 'conversations.last_message_at', 'conversations.awaiting_since', 'a.channel']);
+            ->select(['conversations.id', 'conversations.contact_id', 'conversations.status', 'conversations.ai_hold', 'conversations.last_message_at', 'a.channel'])
+            ->selectRaw(($metric === 'waiting' ? WaitingChats::sinceSql() : WaitingChats::clockSql()).' AS since')->get();
+        $asks = WaitingChats::askingAmong($asking, array_values($rows->map(fn ($r) => (string) $r->id)->all()));
         $names = HomeConversations::contactNames($rows->pluck('contact_id')->filter()->map(fn ($v) => (string) $v)->values()->all());
         $out = [];
         foreach ($rows as $row) {
@@ -176,8 +184,9 @@ final class HomeDetail
                 'channel' => $row->channel !== null ? (string) $row->channel : null,
                 'status' => (string) $row->status,
                 'handoff' => $row->ai_hold === 'handoff',
+                'asks' => in_array((string) $row->id, $asks, true),
                 'at' => HomeConversations::iso($row->last_message_at),
-                'waiting_since' => HomeConversations::iso($row->awaiting_since),
+                'waiting_since' => HomeConversations::iso($row->since),
             ];
         }
 

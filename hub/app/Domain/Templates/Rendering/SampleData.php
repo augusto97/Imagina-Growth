@@ -92,6 +92,7 @@ final class SampleData
             'envio' => ['estado' => __('Despachado'), 'transportadora' => 'Servientrega', 'guia' => '2154876932', 'url' => $base.'/envio/ejemplo', 'url_transportadora' => 'https://www.servientrega.com/', 'novedad' => ''],
             'cotizacion' => ['servicio' => 'Plan de tratamiento', 'valor' => (string) (15 * $price['pintura']), 'moneda' => $currency, 'rango' => '$'.number_format(14 * $price['pintura'], 0, ',', '.').' – $'.number_format(16 * $price['pintura'], 0, ',', '.').' '.$currency, 'enlace' => $base.'/cotizar/ejemplo'],
             'cobro' => ['concepto' => 'Consulta inicial', 'valor' => (string) $price['pintura'], 'moneda' => $currency],
+            'caso' => ['numero' => '1042', 'novedad' => __('ya tiene respuesta'), 'fecha' => '19 de enero', 'enlace' => $base.'/caso/ejemplo'],
             'evento' => ['nombre' => 'Charla abierta: cómo elegir bien', 'fecha' => 'jueves 3 de diciembre', 'hora' => '6:00 pm', 'enlace' => $base.'/evento', 'grabacion' => $base.'/grabacion'],
             'aviso' => ['titulo' => 'Nuevo lead de servicios', 'resumen' => 'Laura pidió una cotización desde el formulario de contacto.', 'detalle' => 'Servicio: pintura de fachada. Ciudad: '.$place['ciudad'].'.', 'url' => $base],
             'enlaces' => ['baja' => '#baja', 'preferencias' => '#preferencias', 'resena' => '#resena?nota=', 'nps' => '#nps?nota=', 'referido' => $base.'/?ref=LAURA10', 'agendar' => $base.'/reservar', 'resena_google' => 'https://g.page/r/ejemplo/review'],

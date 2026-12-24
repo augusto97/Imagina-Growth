@@ -3,6 +3,7 @@
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
+use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -16,7 +17,10 @@ use App\Domain\Templates\Models\Template;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
@@ -108,12 +112,19 @@ it('Messenger: responde en la ventana; fuera de ella una persona responde con HU
     socialSend($this, $c, ['type' => 'text', 'text' => 'Te escribo para confirmar tu dirección.'])->assertCreated();
     expect(end($this->sends))->toMatchArray(['messaging_type' => 'MESSAGE_TAG', 'tag' => 'HUMAN_AGENT']);
 
+    // Un archivo también: sale con la misma etiqueta (0.87.0, el panel no dejaba adjuntarlo).
+    URL::forceScheme('https');
+    Storage::fake(InboxMedia::DISK);
+    $upload = $this->actingAs($this->owner)->post("{$this->api}/conversations/{$c->publicId()}/attachments", ['file' => UploadedFile::fake()->image('recibo.jpg')])->assertCreated();
+    socialSend($this, $c, ['type' => 'media', 'upload_id' => $upload->json('id')])->assertCreated();
+    expect(end($this->sends))->toMatchArray(['messaging_type' => 'MESSAGE_TAG', 'tag' => 'HUMAN_AGENT'])->and(end($this->sends)['message']['attachment']['type'])->toBe('image');
+
     $template = ($this->in)(fn () => Template::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'name' => 'Seguimiento', 'category' => 'utility', 'status' => 'ready']));
     socialSend($this, $c, ['type' => 'template', 'template_id' => $template->publicId()])->assertUnprocessable()->assertJsonFragment(['message' => 'Las plantillas solo existen en WhatsApp: en Messenger solo puedes responder mientras la ventana esté abierta.']);
 
     $this->travel(7)->days();
     socialSend($this, $c, ['type' => 'text', 'text' => '¿Sigues interesada?'])->assertUnprocessable()->assertJsonPath('reason', 'outside_human_agent_window');
-    expect(($this->in)(fn () => Message::query()->where('direction', 'out')->where('channel', 'messenger')->count()))->toBe(2);
+    expect(($this->in)(fn () => Message::query()->where('direction', 'out')->where('channel', 'messenger')->count()))->toBe(3);
 });
 
 it('Instagram: fuera de la ventana una persona responde con HUMAN_AGENT hasta 7 días; la tarjeta de producto va como texto con enlace', function () {

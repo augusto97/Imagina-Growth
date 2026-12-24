@@ -79,8 +79,10 @@ las acciones no se encadenan solas (una acción por paso del modelo, con el tope
   `auth_configured` y los últimos 4), `response_fields` (JSON ≤ 20: `path`, `label`), `done_template` (≤ 300),
   `status` (`draft|active|paused`), `version_hash` (sha1 de lo que cambia la llamada), `tested_hash`, `tested_at`,
   `test_result` (JSON sin datos del cliente: `ok`, `http_status`, `ms`, `error`, `preview` recortado), `uses_count`,
-  `last_used_at`, `created_by`, `updated_by`. Tope por espacio de trabajo: `Entitlements::limit('agent_actions')` o
-  `igr-ai.actions.max_per_workspace` (20).
+  `last_used_at`, `created_by`, `updated_by` y cómo va (0.87.0, §3.5): `fail_streak`, `fail_error`, `fail_status`,
+  `failed_at`, `down_since` y `down_until`. Tope por espacio de trabajo: `Entitlements::limit('agent_actions')` o
+  `igr-ai.actions.max_per_workspace` (20). Desde la 0.90.0 también `type` (quién la hace: `http`, `sheet_lookup`,
+  `sheet_append` o `mcp`) y `permission` (§3.6).
 - `Actions\SaveAgentAction`: valida todo lo de arriba; la URL con `SafeUrl::problem()` (HTTPS pública; las `{{campo}}`
   solo en la ruta y la consulta, nunca en el host); los `{{…}}` del cuerpo, de la URL y de las plantillas solo pueden
   nombrar campos de la acción, `contacto.*`, `conversacion.id` o, en `done_template`, `respuesta.<label>`; cambiar la
@@ -98,14 +100,16 @@ las acciones no se encadenan solas (una acción por paso del modelo, con el tope
   Nunca escribe en logs la URL con valores, el cuerpo ni la respuesta (`Pii::mask` en lo que haga falta).
 - `Actions\TestAgentAction`: llama con los valores de ejemplo (a `test_url` si existe), guarda `test_result`,
   `tested_hash` y `tested_at`. Límite: 20 pruebas por hora por espacio de trabajo. `POST agent/actions/{id}/activate`
-  responde 422 `untested` si `tested_hash !== version_hash` o la última prueba falló.
+  responde 422 `untested` si `tested_hash !== version_hash` o la última prueba falló. Una correcta contra la dirección de
+  verdad recupera la que estaba fallando (0.87.0, §3.5).
 
 ### 3.2 Acciones: el agente
 
 - `AgentToolbox::for` suma una herramienta por acción `active` (en `AgentRun::isTest`, también las `draft` para probarlas
   en «Pruébalo»): nombre `action_<key>`, descripción = `when` (+ «Cambia algo: el cliente debe confirmar» en `write`),
   esquema estricto con los campos (`enum` con sus opciones, `required`). `AgentSettings::SKILLS` suma `actions` (vacía:
-  la regla mira el prefijo `action_`, así la habilidad apaga todas).
+  la regla mira el prefijo `action_`, así la habilidad apaga todas). La que está pausada porque falló no se ofrece, tampoco
+  en «Pruébalo» (0.87.0, §3.5).
 - Al llamar (`Tools\ActionTools`):
   1. Valida tipos y obligatorios; un campo `from_customer` cuyo valor normalizado no aparece en `AgentRun::customerTexts`
      se rechaza con `{ok: false, note: 'Pídele ese dato al cliente'}` (no se llama al sistema).
@@ -200,9 +204,12 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, probar, a
 
 - `GET agent/actions` → `{actions: [{id, key, name, kind, status, when, fields, request (sin secreto), auth_type,
   auth_header, auth_configured, auth_hint, response_fields, confirm_template, done_template, tested_at, test_result,
-  tested_current, uses_30d, last_used_at}], limits: {max, used}, variables: ['contacto.nombre', …]}`.
+  tested_current, uses_30d, last_used_at, down}], limits: {max, used}, variables: ['contacto.nombre', …]}`. `down` (0.87.0,
+  §3.5) es null o `{since, until, retrying, error, http_status, check}`.
 - `POST agent/actions`, `PUT agent/actions/{id}` (`auth_secret` solo si cambia; `null` lo quita), `DELETE agent/actions/{id}`.
-- `POST agent/actions/{id}/test {values, use_test_url?}` → `{ok, http_status, ms, values, error, error_text, preview}`.
+- `POST agent/actions/{id}/test {values, use_test_url?}` → `{ok, http_status, ms, values, error, error_text, preview, action}`.
+  Sin `use_test_url` se llama a la dirección de prueba si la hay; la SPA lo manda siempre (0.87.0: antes, quitar la marca
+  «Usar la URL de prueba» no cambiaba nada).
 - `POST agent/actions/{id}/activate`, `POST agent/actions/{id}/pause`.
 - `GET agent/actions/{id}/runs?cursor=` → `{runs: [{id, status, created_at, ms, http_status, error, conversation_id,
   is_test}], next_cursor}`; `GET agent/actions/runs/{run}` (`ws.manageInbox`) con la entrada y la salida.
@@ -219,6 +226,49 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, probar, a
   `{ok: false, error}` (la clave del motivo), `{ok: false, note}` (no se llamó: faltó un dato del cliente o el tope) o
   `{needs_confirmation: true, summary}` (una que cambia algo: en la prueba no se ejecuta).
 
+### 3.5 Cuando el sistema del negocio falla (0.87.0)
+
+`Support\ActionHealth` es **el** lugar que lo anota (docs/diseno/agente-pregunta-equipo.md §9). Antes, con el sistema caído,
+el agente seguía llamándolo en cada chat y nadie se enteraba.
+
+- **Qué cuenta como falla del sistema** (`faultOf`): no se pudo conectar, tardó más de 8 segundos (también 408), la dirección ya
+  no existe o no es segura, error 5xx, contestó algo que no se entiende o demasiado largo, rechazó la clave (401, 403, 407),
+  pide un pago (402), recibe más llamadas de las que acepta (429), manda a otra dirección (3xx) o ya no acepta la llamada
+  como está (405, 406, 415, 426). Un 400, 404, 409, 422 u otro 4xx suele ser del dato que dio el cliente: no cuenta, corta la
+  cuenta (el sistema contestó) y al agente se le dice que ese dato no se encontró o no se aceptó, no que el sistema falló.
+- **Solo el uso real:** la consulta del agente y lo que el cliente confirmó. «Pruébalo», las simulaciones y las pruebas que
+  fallan en el estudio no cuentan. Varias fallas en la misma respuesta cuentan una vez; si el agente lo intenta de nuevo ahí
+  mismo y contesta, la cuenta empieza de cero: el cliente tuvo su dato. Una falla de hace más de 7 días ya no es «seguida».
+- **Con tres seguidas se pausa sola:** el agente deja de ofrecerla 30 minutos (`down_until`) y a dueños y administradores
+  les llega un aviso con qué revisar según el error («Mis avisos» → Conexiones, `agent.action_down`), que abre esa acción
+  en la prueba. `status` no cambia: es lo que decidió una persona. En el chat, el agente sabe qué no puede hacer ahora
+  (`ActionHealth::lines`): lo dice con honestidad, sin prometer a qué hora vuelve, y ofrece intentarlo más tarde o a una persona.
+- **Se recupera sola:** pasada la media hora se vuelve a ofrecer con el siguiente cliente que la necesite. Si falla, otra
+  media hora sin otro aviso; si funciona, se quita solo y avisa que volvió (`agent.action_back`). No se llama al sistema del
+  negocio «para ver si ya volvió»: solo cuando un cliente la necesita o alguien la prueba.
+- **«Probar ahora»** la recupera al momento si llamó a la dirección de verdad; el aviso de que volvió les llega a los demás,
+  no a quien la probó. Con la dirección de prueba no se sabe si el sistema volvió, y el editor lo dice.
+- **Lo que el cliente ya tenía por confirmar** se intenta igual si toca «Sí»: es su decisión y el resultado cuenta.
+- **Pausarla, activarla o cambiar la llamada** olvida las fallas sin avisar nada: ya la está mirando una persona.
+- **Dónde se ve:** la tarjeta («Pausada porque falló», después «Volviendo a probar») con qué revisar, el editor, el resumen del
+  estudio («Para que responda mejor», `GET agent/performance` → `actions_failing`) y «Para hoy» del Inicio (el punto
+  `agent_actions`; antes de la 0.89.0, la tarjeta «Tu agente necesita»).
+- Anotar cómo va nunca corta la respuesta al cliente (si algo falla ahí, se reporta y el turno sigue).
+
+### 3.6 Un permiso por acción y varios tipos (0.90.0)
+
+`docs/diseno/conexiones-abiertas.md` §5 y §10.
+
+- **Lo que decide si pregunta es `permission`**, no `kind`: `alone` (la usa sola), `customer` (le pide confirmación al cliente, §3.2 punto 4) o
+  `team` (le pregunta al equipo). Las que existían quedaron como estaban: `read` → `alone`, `write` → `customer`; una nueva nace igual.
+  «Apagada» es `status = paused`, y recuerda su permiso. Si una acción pasa de cambiar algo a consultar, o al revés, el permiso vuelve al de fábrica.
+- **Una que consulta también puede pedir confirmación**: sin `done_template`, la respuesta al confirmar son sus datos («Estado: En camino»).
+- **Una que cambia algo y se hace sola**: la ejecución queda `confirmed` antes de llamar (con su `Idempotency-Key`), el chat dice una sola
+  línea al terminar, y la misma acción con los mismos datos en ese chat no se repite en 24 horas (la IA recibe `already_done` con lo que
+  contestó la primera). Si no se supo el resultado, la IA no puede decir que quedó hecho ni intentarlo otra vez, y `igr:agent:actions-expire`
+  le pasa el chat a una persona, como siempre.
+- **Quién la hace** es un `Runners\ActionRunner` por `type`. `HttpRunner` es la llamada de siempre; las hojas y las otras apps traen el suyo.
+
 ## 4. Pruebas (criterios de «listo»)
 
 - Una acción de consulta contra un servidor falso (`Http::fake` sobre `SafeHttp`) responde en el chat con su dato y
@@ -230,6 +280,9 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, probar, a
 - URL privada, `{{campo}}` en el host, encabezado `Authorization` suelto o secreto en la respuesta de la API → 422 o
   ausente; activar sin prueba de la versión actual → 422 `untested`; cambiar la llamada de una activa la vuelve borrador.
 - Tenancy: las acciones y sus ejecuciones no se ven entre espacios de trabajo.
+- Una acción que falla (0.87.0): tres fallas seguidas del sistema la pausan con un solo aviso y qué revisar; 400, 404, 409 y 422 no
+  cuentan; las pruebas y las simulaciones tampoco; pasada la espera se ofrece otra vez y, si funciona, un aviso de que volvió; la
+  que una persona pausó sigue pausada; y anotar no corta la respuesta (`ActionHealthTest`).
 - Revisor: con «reembolso» en el mensaje y el revisor encendido, no sale la respuesta, sale el aviso al cliente y el
   aviso al equipo; aprobar envía una vez; editar cuenta como respuesta del equipo; descartar deja el chat con la persona;
   vencer con `handoff` traspasa y con `send` envía; con el revisor apagado nada cambia; en `assist` solo se marca.

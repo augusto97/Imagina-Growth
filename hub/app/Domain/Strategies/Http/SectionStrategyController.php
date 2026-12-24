@@ -40,7 +40,7 @@ final class SectionStrategyController
         Gate::authorize('ws.viewDashboards');
         abort_unless(StrategyRegistry::find($key) !== null, 404);
         $user = $this->user($request) ?? abort(403);
-        $until = $dismiss->handle($this->current->get(), (string) $user->getKey(), SectionStrategies::dismissKey($section, $key), 'later');
+        $until = $dismiss->handle($this->current->get(), (string) $user->getKey(), SectionStrategies::dismissKey($section, $key), 'later', 30);
 
         return response()->json(['section' => $section, 'strategy' => $key, 'until' => $until->toIso8601String()]);
     }

@@ -205,7 +205,7 @@ final class ContactFieldSuggestions
         $out = [];
         foreach ($rows as $m) {
             $payload = (array) $m->payload;
-            $text = trim(SharedContent::describe($payload));
+            $text = trim(SharedContent::forAi($payload));
             if ($text === '') {
                 continue;
             }

@@ -1,10 +1,12 @@
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { CopyField } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Checkbox, Input, Select } from '@/components/ui/input';
+import { listOf } from '@/features/team/logic';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { AccessProfileField } from './AccessProfileField';
@@ -72,10 +74,10 @@ function WorkspaceFields({ value, onChange, errors, prefix = '' }: { value: Work
     );
 }
 
-function TypeField({ value, onChange }: { value: ClientDetail['type']; onChange: (type: ClientDetail['type']) => void }) {
+function TypeField({ value, onChange, error }: { value: ClientDetail['type']; onChange: (type: ClientDetail['type']) => void; error?: string }) {
     const { t } = useTranslation();
     return (
-        <Field label={t('platform.clients.type')}>
+        <Field label={t('platform.clients.type')} error={error}>
             {(field) => (
                 <Select {...field} value={value} onChange={(e) => onChange(e.target.value as ClientDetail['type'])}>
                     <option value="direct">{t('platform.clients.types.direct')}</option>
@@ -190,7 +192,7 @@ export function NewClientDialog({ plans, onClose, onCreated }: { plans: Platform
 }
 
 export function EditClientForm({ client, onDone }: { client: ClientDetail; onDone: () => void }) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const update = useUpdateClient();
     const { errors, onError } = useApiErrors();
     const [form, setForm] = useState({ name: client.name, legal_name: client.legal_name ?? '', billing_email: client.billing_email ?? '', type: client.type });
@@ -216,7 +218,12 @@ export function EditClientForm({ client, onDone }: { client: ClientDetail; onDon
             <Field label={t('platform.clients.billingEmail')} hint={t('platform.clients.billingEmailHelp')} error={errors.billing_email}>
                 {(field) => <Input {...field} type="email" value={form.billing_email} onChange={(e) => setForm({ ...form, billing_email: e.target.value })} />}
             </Field>
-            <TypeField value={form.type} onChange={(type) => setForm({ ...form, type })} />
+            <TypeField value={form.type} onChange={(type) => setForm({ ...form, type })} error={errors.type} />
+            {client.type === 'agency' && form.type === 'direct' && client.account_users.length > 0 ? (
+                <Callout className={WIDE} tone="warning" title={t('platform.clients.leavesAgency.title')}>
+                    {t('platform.clients.leavesAgency.help', { count: client.account_users.length, people: listOf(client.account_users.map((u) => u.name), i18n.language) })}
+                </Callout>
+            ) : null}
         </SheetForm>
     );
 }

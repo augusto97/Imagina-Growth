@@ -10,6 +10,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\Webhooks\Actions\PublishWebhookEvent;
 use App\Domain\Webhooks\Support\SubscriptionIndex;
 use App\Domain\Webhooks\Support\WebhookText;
@@ -107,6 +108,7 @@ final class PublishHubChanges
             'conversation_id' => $link->conversation_id !== null ? PrefixedId::encode(Conversation::ID_PREFIX, $link->conversation_id) : null,
             'lead_id' => $link->lead_id !== null ? PrefixedId::encode('ld', $link->lead_id) : null,
             'appointment_id' => ($appointment = $link->booking_id ?? $link->balance_for) !== null ? PrefixedId::encode('ap', $appointment) : null,
+            'quote_id' => $link->sales_quote_id !== null ? PrefixedId::encode(SalesQuote::ID_PREFIX, $link->sales_quote_id) : null,
         ];
         $at = $link->status === 'paid' ? self::at($link->paid_at) : self::at(null);
         $this->afterCommit(fn () => $this->publish->handle($link->workspace_id, $name, self::id($name.':'.$link->id), $at, null, $link->contact_id, $data));

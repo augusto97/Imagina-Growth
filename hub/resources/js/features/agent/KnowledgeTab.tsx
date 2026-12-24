@@ -1,6 +1,7 @@
-import { ChevronDown, Eye, FileText, Globe, HelpCircle, type LucideIcon, NotebookPen, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Ban, ChevronDown, ExternalLink, Eye, FileText, Globe, HelpCircle, ImageIcon, type LucideIcon, NotebookPen, Pencil, Plus, RefreshCw, Send, Trash2, Upload } from 'lucide-react';
 import { type SyntheticEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -50,6 +51,8 @@ import { useConflictGuard } from './Conflicts';
 import { type DraftConflict, draftConflict, useDraftForm } from './draftForm';
 import { ImportWebDialog } from './ImportWebDialog';
 import { SaveBar } from './SaveBar';
+import { canBeSent, isPhotoFile, type Sending, sendingOf, sentAs } from './sending';
+import { SendingFields, SentBadge } from './SendingFields';
 
 /** Orden en pantalla: lo largo a todo el ancho y lo corto en pares (el agente lo lee en el orden de PROFILE_KEYS). */
 const FORM_ORDER: readonly ProfileKey[] = ['about', 'offer', 'shipping', 'hours', 'contact', 'payment_methods', 'returns', 'other', 'faq'];
@@ -62,7 +65,8 @@ const GROWS = 'igr:max-h-96 igr:scroll-mb-32 igr:[field-sizing:content]';
 
 /**
  * «Lo que sabe» el agente (0.5.0, M11): la ficha del negocio (siempre en sus instrucciones, con el medidor de
- * palabras), la biblioteca que busca solo cuando hace falta y las preguntas que no supo responder.
+ * palabras), la biblioteca que busca solo cuando hace falta y las preguntas que no supo responder. Un PDF o una foto de la
+ * biblioteca se puede marcar para que le llegue a un cliente (0.87.0, `SendingFields`).
  */
 export function KnowledgeTab({ store, raised = false }: { store: boolean; raised?: boolean }) {
     const { workspace } = useWorkspace();
@@ -222,12 +226,32 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
     const { workspace } = useWorkspace();
     const resync = useResyncSource(workspace.id);
     const remove = useDeleteSource(workspace.id);
-    const [editing, setEditing] = useState<{ kind: SourceKind; source?: KnowledgeSource } | null>(null);
-    const [viewing, setViewing] = useState<string | null>(null);
+    const save = useSaveSource(workspace.id);
+    // `send`: se abrió para dejar que el agente lo mande (0.87.0).
+    const [editing, setEditing] = useState<{ kind: SourceKind; source?: KnowledgeSource; send?: boolean } | null>(null);
+    // `?fuente=kns_…` abre lo que leyó de una fuente: es el enlace de «En qué se basó» y de los avisos (0.87.0).
+    const [params, setParams] = useSearchParams();
+    const viewing = params.get('fuente');
+    const setViewing = (id: string | null) =>
+        setParams(
+            (now) => {
+                const next = new URLSearchParams(now);
+                if (id) next.set('fuente', id);
+                else next.delete('fuente');
+                return next;
+            },
+            { replace: true, preventScrollReset: true },
+        );
     const [deleting, setDeleting] = useState<KnowledgeSource | null>(null);
     const [importing, setImporting] = useState(false);
     const full = data.usage.sources >= data.usage.max_sources;
     const semantic = semanticLine(data.semantic);
+    const sent = data.sources.filter((s) => s.sendable).length;
+    const stopSending = (id: string) =>
+        save.mutate(
+            { id, input: { kind: 'file', sendable: false } },
+            { onSuccess: () => toast.success(t('agent.knowledge.sending.stopped')), onError: (err) => toast.error(errorMessage(err, t)) },
+        );
 
     return (
         <Card className="igr:min-w-0 igr:overflow-hidden">
@@ -252,7 +276,7 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                                     return (
                                         <DropdownMenuItem key={kind} onSelect={() => setEditing({ kind })}>
                                             <Icon aria-hidden />
-                                            {t(`agent.knowledge.kinds.${kind}`)}
+                                            {t(kind === 'file' ? 'agent.knowledge.library.addFile' : `agent.knowledge.kinds.${kind}`)}
                                         </DropdownMenuItem>
                                     );
                                 })}
@@ -285,6 +309,8 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                                 canManage={data.can_manage}
                                 onView={() => setViewing(s.id)}
                                 onEdit={() => setEditing({ kind: s.kind, source: s })}
+                                onSend={() => setEditing({ kind: s.kind, source: s, send: true })}
+                                onStopSending={() => stopSending(s.id)}
                                 onResync={() => resync.mutate(s.id, { onError: (err) => toast.error(errorMessage(err, t)) })}
                                 onDelete={() => setDeleting(s)}
                             />
@@ -296,10 +322,11 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                             max: formatNumber(data.usage.max_sources),
                             words: formatNumber(data.usage.words),
                         })}
+                        {sent > 0 ? ` · ${t('agent.knowledge.sending.count', { count: sent })}` : null}
                     </p>
                 </>
             )}
-            {editing ? <SourceDialog kind={editing.kind} source={editing.source} limits={data.limits} onClose={() => setEditing(null)} /> : null}
+            {editing ? <SourceDialog kind={editing.kind} source={editing.source} send={editing.send} limits={data.limits} onClose={() => setEditing(null)} /> : null}
             <SourceDetailDialog id={viewing} onClose={() => setViewing(null)} />
             {importing ? <ImportWebDialog siteUrl={data.site_url} max={data.limits.web_import_pages} onClose={() => setImporting(false)} /> : null}
             <ConfirmDialog
@@ -307,7 +334,7 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                 onOpenChange={(open) => (open ? null : setDeleting(null))}
                 tone="danger"
                 title={t('agent.knowledge.library.deleteTitle', { title: deleting?.title ?? '' })}
-                description={t('agent.knowledge.library.deleteBody')}
+                description={t(deleting?.sendable ? 'agent.knowledge.sending.deleteBody' : 'agent.knowledge.library.deleteBody')}
                 confirmLabel={t('agent.knowledge.library.delete')}
                 loading={remove.isPending}
                 onConfirm={() =>
@@ -331,6 +358,8 @@ function SourceRow({
     canManage,
     onView,
     onEdit,
+    onSend,
+    onStopSending,
     onResync,
     onDelete,
 }: {
@@ -339,15 +368,18 @@ function SourceRow({
     canManage: boolean;
     onView: () => void;
     onEdit: () => void;
+    onSend: () => void;
+    onStopSending: () => void;
     onResync: () => void;
     onDelete: () => void;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const Icon = KIND_ICON[s.kind];
-    const detail = s.kind === 'web' ? s.url : s.kind === 'file' && s.file_name ? `${s.file_name} · ${formatBytes(s.bytes)}` : null;
-    // Un archivo y una página se leen (y se vuelven a leer); lo que se escribió aquí no necesita fecha.
-    const read = s.synced_at && (s.kind === 'web' || s.kind === 'file') ? t(`agent.knowledge.library.synced_${s.kind}`, { when: formatRelative(s.synced_at, workspace.locale) }) : null;
+    const Icon = s.photo ? ImageIcon : KIND_ICON[s.kind];
+    // Uno que se puede mandar dice con qué nombre le llega al cliente (0.87.0).
+    const detail = s.kind === 'web' ? s.url : s.kind === 'file' && s.file_name ? `${(s.sendable && s.sent_as) || s.file_name} · ${formatBytes(s.bytes)}` : null;
+    // Un archivo y una página se leen (y se vuelven a leer); una foto y lo que se escribió aquí no necesitan fecha.
+    const read = s.synced_at && !s.photo && (s.kind === 'web' || s.kind === 'file') ? t(`agent.knowledge.library.synced_${s.kind}`, { when: formatRelative(s.synced_at, workspace.locale) }) : null;
     return (
         <li className={cn(CARD_ROW, 'igr:items-start')}>
             <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
@@ -356,11 +388,27 @@ function SourceRow({
                     {s.title}
                 </p>
                 <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
-                    <span>{[t(`agent.knowledge.kinds.${s.kind}`), read].filter(Boolean).join(' · ')}</span>
+                    <span>{[t(`agent.knowledge.kinds.${s.photo ? 'photo' : s.kind}`), read].filter(Boolean).join(' · ')}</span>
+                    {s.sendable ? <SentBadge /> : null}
                     {s.status !== 'ready' ? <Badge variant={s.status === 'failed' ? 'destructive' : 'info'}>{t(`agent.knowledge.status.${s.status}`)}</Badge> : null}
                 </p>
-                {detail && detail !== s.title ? <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground">{detail}</p> : null}
+                {detail && detail !== s.title ? (
+                    <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground" title={detail}>
+                        {detail}
+                    </p>
+                ) : null}
+                {s.sendable && s.send_when ? <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-caption igr:break-words igr:text-muted-foreground">{t('agent.knowledge.sending.rowWhen', { when: s.send_when })}</p> : null}
                 {s.status === 'failed' && s.error_message ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{s.error_message}</p> : null}
+                {s.hidden_order ? (
+                    <p className="igr:mt-1 igr:text-caption igr:text-warning">
+                        {t('agent.knowledge.library.hiddenOrder')}{' '}
+                        {canManage ? (
+                            <Link to="?seccion=revisar&parte=orden" className="igr:font-medium igr:underline igr:underline-offset-2">
+                                {t('agent.knowledge.library.hiddenOrderReview')}
+                            </Link>
+                        ) : null}
+                    </p>
+                ) : null}
                 {s.status === 'failed' && s.error === 'blocked' && canManage ? (
                     <InlineFold label={t('allowVisits.title')} className="igr:mt-1">
                         <AllowVisits ip={seenFrom} className="igr:mt-2 igr:pb-1" />
@@ -372,12 +420,31 @@ function SourceRow({
                     <Eye aria-hidden />
                     {t('agent.knowledge.library.view')}
                 </DropdownMenuItem>
+                {s.sendable && s.sent_url ? (
+                    <DropdownMenuItem asChild>
+                        <a href={s.sent_url} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink aria-hidden />
+                            {t('agent.knowledge.sending.preview')}
+                        </a>
+                    </DropdownMenuItem>
+                ) : null}
                 {canManage ? (
                     <>
                         <DropdownMenuItem onSelect={onEdit}>
                             <Pencil aria-hidden />
                             {t('agent.knowledge.library.edit')}
                         </DropdownMenuItem>
+                        {s.sendable ? (
+                            <DropdownMenuItem onSelect={onStopSending}>
+                                <Ban aria-hidden />
+                                {t('agent.knowledge.sending.turnOff')}
+                            </DropdownMenuItem>
+                        ) : s.can_send ? (
+                            <DropdownMenuItem onSelect={onSend}>
+                                <Send aria-hidden />
+                                {t('agent.knowledge.sending.turnOn')}
+                            </DropdownMenuItem>
+                        ) : null}
                         {s.can_resync ? (
                             <DropdownMenuItem onSelect={onResync} disabled={s.status === 'processing'}>
                                 <RefreshCw aria-hidden />
@@ -396,7 +463,7 @@ function SourceRow({
     );
 }
 
-function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; source?: KnowledgeSource; limits: KnowledgeResponse['limits']; onClose: () => void }) {
+function SourceDialog({ kind, source, send: forSending = false, limits, onClose }: { kind: SourceKind; source?: KnowledgeSource; send?: boolean; limits: KnowledgeResponse['limits']; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveSource(workspace.id);
@@ -407,6 +474,10 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
     const [url, setUrl] = useState(source?.url ?? '');
     const [file, setFile] = useState<File | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
+    // Archivos que manda el agente (0.87.0): un PDF o una foto. De una foto, `body` es «Qué trae».
+    const [sending, setSending] = useState<Sending>(() => ({ ...sendingOf(source), ...(forSending ? { on: true } : {}) }));
+    const photo = kind === 'file' && (file ? isPhotoFile(file.name) : source?.photo === true);
+    const canSend = file ? canBeSent(file.name) : source ? source.can_send === true : true;
     const detail = useSourceDetail(workspace.id, source && kind === 'text' ? source.id : null);
     // El texto largo no viene en la lista: se completa con el detalle al editar.
     const [loadedBody, setLoadedBody] = useState(false);
@@ -440,13 +511,13 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
                   ? { kind, title, body }
                   : kind === 'web'
                     ? { kind, title, url }
-                    : { kind, title, file };
+                    : { kind, title, file, ...(photo ? { body } : {}), sendable: sending.on && canSend, send_when: sending.when, send_name: sending.name };
         const input = replaces.length > 0 ? { ...base, replaces } : base;
         save.mutate(
             { id: source?.id, input },
             {
                 onSuccess: () => {
-                    toast.success(t('agent.knowledge.dialog.saved'));
+                    toast.success(t(rereads ? 'agent.knowledge.dialog.saved' : sending.on && canSend ? 'agent.knowledge.sending.ready' : source.sendable ? 'agent.knowledge.sending.stopped' : 'settings.saved'));
                     onClose();
                 },
                 onError: (err) => {
@@ -457,6 +528,8 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
         );
     };
     const needsFile = kind === 'file' && !source && file === null;
+    // Marcarlo o cambiar cuándo se manda no lo vuelve a leer.
+    const rereads = kind !== 'file' || !source || file !== null || (title.trim() !== '' && title.trim() !== source.title) || (photo && body.trim() !== (source.body ?? ''));
 
     return (
         <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
@@ -509,12 +582,29 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
                             <FieldError message={errors.file} />
                         </div>
                     ) : null}
+                    {photo ? (
+                        <div>
+                            <Label htmlFor="kb-photo-about">{t('agent.knowledge.sending.about')}</Label>
+                            <Textarea id="kb-photo-about" className={cn('igr:mt-1.5', GROWS)} rows={3} maxLength={2000} required value={body} placeholder={t('agent.knowledge.sending.aboutPlaceholder')} onChange={(e) => setBody(e.target.value)} />
+                            <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('agent.knowledge.sending.aboutHelp')}</p>
+                            <FieldError message={errors.body} />
+                        </div>
+                    ) : null}
+                    {kind === 'file' ? (
+                        <SendingFields
+                            value={sending}
+                            onChange={setSending}
+                            allowed={canSend}
+                            sentAs={sentAs({ name: sending.name, title, about: body, fileName: file?.name ?? source?.file_name ?? '', saved: file ? null : source?.sent_as })}
+                            errors={errors}
+                        />
+                    ) : null}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t('agent.knowledge.dialog.cancel')}
                         </Button>
                         <Button type="submit" loading={save.isPending || conflicts.checking} disabled={needsFile}>
-                            {t(source ? 'agent.knowledge.dialog.saveChanges' : 'agent.knowledge.dialog.add.button')}
+                            {t(!source ? 'agent.knowledge.dialog.add.button' : rereads ? 'agent.knowledge.dialog.saveChanges' : 'common.save')}
                         </Button>
                     </DialogFooter>
                 </form>

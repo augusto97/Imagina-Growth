@@ -31,6 +31,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Intelligence\Models\Insight;
+use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Loyalty\Models\LedgerEntry;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Measurement\Audiences\Models\AudienceSync;
@@ -106,6 +107,7 @@ final class AuditSubjects
         AgentProcedure::class => ['name', 'bandeja/agente'],
         AgentAction::class => ['name', 'bandeja/agente'],
         AgentTestCase::class => ['name', 'bandeja/agente'],
+        KnowledgeSource::class => ['title', 'bandeja/agente'],
         LoyaltyReward::class => ['name', 'fidelizacion'],
         LeadPipeline::class => ['name', null],
         LeadQualificationSet::class => ['name', null],

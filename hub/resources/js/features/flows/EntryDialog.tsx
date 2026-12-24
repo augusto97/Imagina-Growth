@@ -18,11 +18,12 @@ export interface EntryChoice {
 
 /**
  * Antes de activar (0.78.0): cuántas personas quedaron esperando en la pausa y cuántas ya cumplen la cifra y entrarían de
- * una vez, con lo que costaría. Propone lo que no manda mensajes de más; la persona decide.
+ * una vez, con lo que costaría. En «Cuando algo no pasa» (0.93.0), cuántos ya están así. Propone lo que no manda mensajes de más; la
+ * persona decide.
  */
 export function EntryDialog({ entry, title, confirmLabel, loading, onConfirm, onClose }: { entry: FlowEntry; title: string; confirmLabel: string; loading: boolean; onConfirm: (choice: EntryChoice) => void; onClose: () => void }) {
     const { t } = useTranslation();
-    const { waiting, threshold } = entry;
+    const { waiting } = entry;
     const [stale] = useState(() => isStale(entry));
     const [finish, setFinish] = useState(stale);
     const [onlyNew, setOnlyNew] = useState(true);
@@ -42,7 +43,7 @@ export function EntryDialog({ entry, title, confirmLabel, loading, onConfirm, on
                     <Button
                         type="button"
                         loading={loading}
-                        onClick={() => onConfirm({ ...(waiting && finish ? { waiting: 'finish' as const } : {}), ...(threshold ? { only_new: onlyNew } : {}) })}
+                        onClick={() => onConfirm({ ...(waiting && finish ? { waiting: 'finish' as const } : {}), ...(asksWho(entry) ? { only_new: onlyNew } : {}) })}
                     >
                         {confirmLabel}
                     </Button>
@@ -52,11 +53,16 @@ export function EntryDialog({ entry, title, confirmLabel, loading, onConfirm, on
     );
 }
 
+/** ¿Hay quienes ya cumplen y hay que elegir si entran? */
+export function asksWho(entry: FlowEntry): boolean {
+    return entry.threshold !== null || (entry.watch ?? null) !== null;
+}
+
 /** A quién le escribiría ya: quienes quedaron a medias en la pausa y quienes ya cumplen la cifra, con lo que costaría. */
 export function EntryQuestions({ entry, finish, onlyNew, onFinish, onOnlyNew }: { entry: FlowEntry; finish: boolean; onlyNew: boolean; onFinish: (finish: boolean) => void; onOnlyNew: (onlyNew: boolean) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { waiting, threshold } = entry;
+    const { waiting, threshold, watch } = entry;
     const n = (value: number) => formatNumber(value, workspace.locale);
     const cost = threshold?.whatsapp_cost ?? null;
     const inLocal = cost !== null && cost.local !== null && cost.currency !== 'USD';
@@ -96,6 +102,13 @@ export function EntryQuestions({ entry, finish, onlyNew, onFinish, onOnlyNew }: 
                     />
                 </fieldset>
             ) : null}
+            {watch ? (
+                <fieldset className="igr:space-y-2">
+                    <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('flows.entry.watching', { count: watch.already, n: n(watch.already) })}</legend>
+                    <ChoiceCard name="entry-watch" value="new" size="sm" checked={onlyNew} onChange={() => onOnlyNew(true)} title={t('flows.entry.watchNew')} description={t('flows.entry.watchNewHelp')} />
+                    <ChoiceCard name="entry-watch" value="all" size="sm" checked={!onlyNew} onChange={() => onOnlyNew(false)} title={t('flows.entry.watchAll')} description={t('flows.entry.watchAllHelp', { count: watch.already, n: n(watch.already) })} />
+                </fieldset>
+            ) : null}
         </>
     );
 }
@@ -124,7 +137,7 @@ export function useActivateFlow(flowId: string, { onDone, onError }: { onDone: (
     const start = () => {
         setChecking(true);
         fetchFlowEntry(workspace.id, flowId)
-            .then((found) => (found.waiting || found.threshold ? setEntry(found) : activate({})), onError)
+            .then((found) => (found.waiting || asksWho(found) ? setEntry(found) : activate({})), onError)
             .finally(() => setChecking(false));
     };
     const dialog = entry ? <EntryDialog entry={entry} title={t('flows.entry.title')} confirmLabel={t('flows.builder.activate')} loading={status.isPending} onConfirm={activate} onClose={() => setEntry(null)} /> : null;

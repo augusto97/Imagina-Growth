@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Support;
 
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
+use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\Services\Leads\Crm\CrmSync;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
@@ -25,7 +27,10 @@ final class LeadEvents
 {
     public function __construct(private readonly HubEvents $hubEvents, private readonly CrmSync $crm) {}
 
-    /** `$recoveredAt` (0.80.0): el evento queda con su fecha real para los reportes y no dispara nada. */
+    /**
+     * `$recoveredAt` (0.80.0): el evento queda con su fecha real para los reportes y no dispara nada. Uno que nace de un WhatsApp que
+     * atiende otro asistente (0.87.0) entra igual, pero no empieza una automatización que le escriba encima.
+     */
     public function created(Workspace $workspace, Lead $lead, ?CarbonImmutable $recoveredAt = null): void
     {
         $this->emit($workspace, $lead, 'lead.created', [
@@ -38,7 +43,7 @@ final class LeadEvents
             'form_id' => is_string($lead->source['form_id'] ?? null) ? $lead->source['form_id'] : null,
             'value' => $lead->value_ws,
             'currency' => $lead->value_ws !== null ? $workspace->currency : null,
-        ], 'created:'.$lead->id, $recoveredAt);
+        ], 'created:'.$lead->id, $recoveredAt, startsFlows: $lead->origin !== 'whatsapp' || ! OtherAssistant::attends($lead->contact_id));
         $this->crm($lead, 'created');
     }
 
@@ -77,10 +82,14 @@ final class LeadEvents
 
     /**
      * v8: el lead entró a una etapa de cotización (LeadDefaults::QUOTE_STAGES: propuesta, cotizado u oferta).
-     * Dispara el flujo 22 «Cotización sin respuesta». Una vez por cada entrada a la etapa.
+     * Dispara el flujo 22 «Cotización sin respuesta». Una vez por cada entrada a la etapa. No sale si ese lead ya tiene una cotización
+     * mandada desde la app (0.92.0): esa ya lo dijo, con su total.
      */
     public function quoteSent(Workspace $workspace, Lead $lead, string $stage, int $seq): void
     {
+        if (SalesQuote::query()->where('lead_id', $lead->id)->whereNotNull('sent_at')->where('status', '!=', 'cancelled')->exists()) {
+            return;
+        }
         $this->emit($workspace, $lead, 'quote.sent', [
             'source' => 'stage',
             'lead_id' => $lead->publicId(),
@@ -98,12 +107,12 @@ final class LeadEvents
     }
 
     /** @param array<string, mixed> $properties */
-    private function emit(Workspace $workspace, Lead $lead, string $event, array $properties, string $key, ?CarbonImmutable $recoveredAt = null): void
+    private function emit(Workspace $workspace, Lead $lead, string $event, array $properties, string $key, ?CarbonImmutable $recoveredAt = null, bool $startsFlows = true): void
     {
         $site = $lead->site_id !== null ? Site::query()->find($lead->site_id) : null;
         try {
             $this->hubEvents->emitMany($workspace, [['event' => $event, 'properties' => $properties, 'contact_id' => $lead->contact_id, 'site' => $site,
-                'at' => $recoveredAt ?? now()->toImmutable(), 'event_id' => self::eventId($workspace->id, $key)]], publish: $recoveredAt === null);
+                'at' => $recoveredAt ?? now()->toImmutable(), 'event_id' => self::eventId($workspace->id, $key)]], publish: $recoveredAt === null, startsFlows: $startsFlows);
         } catch (Throwable $e) {
             report($e);
         }

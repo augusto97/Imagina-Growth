@@ -19,10 +19,14 @@ final class WebhookEvents
         'carts' => ['checkout.started', 'checkout.contact_captured', 'cart.abandoned'],
         'contacts' => ['contact.created', 'customer.registered', 'customer.updated', 'form.submitted', 'widget.submitted', 'consent.granted', 'consent.revoked'],
         'leads' => ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost'],
-        'appointments' => ['appointment.booked', 'appointment.confirmed', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'quote.requested', 'quote.sent'],
+        // El cotizador de la web y las cotizaciones con renglones (0.92.0).
+        'quotes' => ['quote.requested', 'quote.sent', 'quote.viewed', 'quote.accepted', 'quote.declined'],
+        'appointments' => ['appointment.booked', 'appointment.confirmed', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.completed', 'appointment.no_show'],
         // Paquetes de sesiones (0.83.0).
         'packages' => ['package.purchased', 'package.used', 'package.expiring', 'package.finished', 'package.expired'],
         'messages' => ['message.sent', 'message.delivered', 'message.read', 'message.clicked', 'message.replied', 'message.failed', 'message.bounced', 'message.complained', 'message.opened', 'message.unsubscribed', 'whatsapp.inbound', 'social.inbound'],
+        // Peticiones, quejas y reclamos (0.91.0).
+        'cases' => ['case.opened', 'case.updated', 'case.resolved'],
         'reviews' => ['review.submitted', 'review.updated', 'review.collected', 'nps.answered', 'survey.answered'],
         'loyalty' => ['points.earned', 'points.redeemed', 'points.expired', 'tier.changed', 'referral.converted', 'wallet.credited', 'wallet.debited'],
         'subscriptions' => ['subscription.created', 'subscription.renewed', 'subscription.renewal_failed', 'subscription.cancel_requested', 'subscription.paused',

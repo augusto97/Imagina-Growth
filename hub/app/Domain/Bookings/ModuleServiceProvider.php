@@ -16,6 +16,8 @@ use App\Domain\Bookings\Holds\ConfirmPaidHold;
 use App\Domain\Bookings\Holds\RefundPaidBooking;
 use App\Domain\Bookings\Listeners\AppointmentReply;
 use App\Domain\Bookings\Packages\ApplyPackagePayment;
+use App\Domain\Bookings\Watches\AppointmentUnconfirmed;
+use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Payments\Events\PaymentLinkReversed;
 use App\Domain\Payments\Events\PaymentLinkSettled;
@@ -35,6 +37,7 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         // Los mensajes de una hora apartada (0.79.0): los llama quien cobra y los manda el chat.
         $this->app->bindIf(BookingChatMessages::class, HoldChatMessages::class);
+        $this->app->tag([AppointmentUnconfirmed::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
     }
 
     public function boot(): void
