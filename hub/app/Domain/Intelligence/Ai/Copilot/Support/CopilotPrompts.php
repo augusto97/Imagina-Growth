@@ -78,6 +78,9 @@ Disparador (trigger_json), uno de:
 - {"type":"segment","system_key":"rfm_at_risk" o "segment_id":"sg_…","on":"entered|exited"}
 - {"type":"date","attribute":"birthday|first_order_anniversary|expected_next_order_at|second_purchase_due|points_expiring_at","offset_days":-60..60,"hour":0..23}
 - {"type":"threshold","metric":"orders_count|revenue_total_ws|aov_ws|engagement_score|predicted_clv_12m_ws|churn_risk","operator":"gte|gt|lte|lt","value":número}
+- Cuando algo NO pasa: {"type":"watch","moment":"clave de `momentos`","for":{"value":N,"unit":"minutes|hours|days"},"business_hours":true|false,"settings":{}}. Úsalo siempre que el pedido hable de algo que no pasó o que está por vencerse: «si nadie contesta en media hora», «si no paga en un día», «si no confirma la cita», «si el cliente deja de escribir», «si el pedido no ha salido», «antes de que se renueve». Nunca lo armes con un evento y una espera.
+  Elige solo entre los `momentos` que te dan, con un tiempo entre su mínimo y su máximo. `business_hours` en true cuenta solo las horas en que el negocio está abierto; ponlo en los que tienen `solo_horario` cuando el tiempo es de minutos u horas y le toca al equipo. En `settings`, solo los campos de `elegir` y sus IDs; si no piden uno en particular, déjalo vacío: quiere decir todos.
+  Se detiene sola en cuanto pasa (contestan, pagan, confirman): no agregues condiciones ni metas para revisarlo. Con ella, reentry_mode es "always".
 
 Grafo (graph_json): {"nodes":[{"id":"trigger","type":"trigger","config":{}}, ...],"edges":[{"from":"trigger","to":"a"}, ...]}
 Nodos (config):
@@ -89,6 +92,7 @@ Nodos (config):
 - send_whatsapp | send_email | send_sms: {"template_key":"clave","kind":"marketing"} rama normal y "failed"
 - coupon: {"kind":"percent|fixed_cart|free_shipping","amount":"10","expires_in_days":7,"prefix":"TEXTO"}
 - tag: {"add":["etiqueta"]} · give_points: {"points":N} · notify_team: {"channel":"email","template_key":"team_alert"} · exit: {}
+- Con el chat de la persona: assign_agent: {"mode":"team","team_id":"ID de `equipos`"}, {"mode":"other"} (a otra persona disponible), {"mode":"auto"} (por turnos) o {"mode":"user"} si piden a alguien por su nombre (la persona lo elige después; no escribas el nombre) · chat_label: {"add":["etiqueta"],"remove":[]} (la etiqueta del chat; tag es la del cliente) · chat_note: {"text":"nota para el equipo; el cliente no la ve"} · chat_pending: {"mode":"for","duration":{"value":N,"unit":"minutes|hours"}} (hasta un día) o {"mode":"tomorrow"} (en espera hasta mañana) · chat_ai: {"mode":"auto|off"} (prender o pausar la IA en ese chat) · chat_close: {"outcome":"clave de `resultados`"} o {"outcome":null}
 Reglas: un solo disparador con id "trigger"; todo conectado; un ciclo solo con una espera; las plantillas por template_key de la lista que te dan; los mensajes son de marketing salvo que se justifique otra cosa. Usa nombres de nodo cortos (a, b, wa1, em1…).
 TXT;
 
