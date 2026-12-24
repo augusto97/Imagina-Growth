@@ -17,6 +17,7 @@ use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Inbox\Support\NoteMentions;
 use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -431,7 +432,7 @@ final class UpdateConversation
      */
     public function note(Conversation $c, string $body, string $userId, bool $forAi = false, array $mentions = []): ConversationNote
     {
-        $body = trim($body);
+        $body = $forAi ? NoteMentions::withoutAt($c->workspace_id, trim($body)) : trim($body);
         if ($forAi && ($body === '' || mb_strlen($body) > ChatInstructions::MAX_CHARS)) {
             throw new InvalidArgumentException(__('La instrucción para la IA debe tener entre 1 y 500 caracteres.'));
         }

@@ -82,8 +82,9 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   asistente de la app tampoco le cuenta de esa persona.
 - **Lo que está por atender es de quien lleva el chat.** Un chat donde solo lo nombraron sale en «Todas», al buscar y en «Te nombraron», pero no suma en sus «No leídos» ni en «Esperan respuesta», y un
   mensaje nuevo del cliente no le suena. Una llamada del cliente sí le puede sonar si está disponible, después de quien lo atiende.
-- **El nombre es texto, no un código.** La nota guarda «@Laura Gómez» tal cual; el hub lee a quién nombra (`NoteMentions`: nombre completo o primer nombre, con o sin tildes) y guarda aparte lo escrito, para
-  resaltarlo aunque después cambie de nombre o se vaya. Si hay dos iguales vale la que se eligió en la lista; escrita a mano no se adivina y se le dice a quien la escribió.
+- **El nombre es texto, no un código.** La nota guarda «@Laura Gómez» tal cual; el hub lee a quién nombra (`NoteMentions`: el nombre completo o sus primeras palabras, con o sin tildes) y guarda aparte lo
+  escrito, para resaltarlo aunque después cambie de nombre o se vaya. Si hay dos iguales vale la que se eligió en la lista; escrita a mano no se adivina y se le dice a quien la escribió. El usuario de una
+  red («@laura.gomez», «@laura_gomez») no nombra a nadie. En una instrucción para la IA («Para la IA») no se nombra: el nombre se guarda sin la «@» y no avisa.
 - **Escribiste un nombre en un mensaje para el cliente:** al pasar una nota a «Responder» los nombres del equipo se quitan y se dice; si aun así queda uno al enviar, la app pregunta si era para tu equipo, con
   «Dejarlo como nota» a un toque.
 - **«Te nombraron» sale si hay alguno vigente**, también para quien ve todos los chats, con los abiertos y los cerrados. «Lo vio» es tener el chat a la vista, no que la app lo haya traído por adelantado.

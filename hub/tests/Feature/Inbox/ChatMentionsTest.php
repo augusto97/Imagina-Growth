@@ -99,6 +99,23 @@ it('lee a quién nombra el texto: nombre completo, primer nombre, equipos, tilde
     expect($read('@Laura y @Laura Gómez')['found'])->toHaveCount(1);
 });
 
+it('el usuario de una red social no nombra a nadie, y un nombre de dos palabras se entiende sin el apellido', function () {
+    ($this->in)(fn () => InboxTeam::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Ventas y soporte', 'member_ids' => [$this->mateo->id], 'method' => 'round_robin']));
+    $this->mateo->forceFill(['name' => 'Juan Pablo Ríos'])->save();
+    $this->ana->forceFill(['name' => 'Juan Camilo de la Peña'])->save();
+    $names = fn (string $body): array => ($this->in)(fn () => NoteMentions::read($this->ws->id, $body));
+
+    foreach (['escribe desde @laura.gomez', 'es @laura_gomez en Instagram', '@ventas.sonrisa y @laura-2', '@laura.gomez.oficial'] as $handle) {
+        expect($names($handle))->toBe(['found' => [], 'which' => []], $handle);
+    }
+    expect(array_column($names('ya hablé con @Laura. Falta @Laura Gómez.')['found'], 'label'))->toBe(['Laura'])
+        // Con dos que empiezan igual, el segundo nombre dice cuál es.
+        ->and($names('@Juan Pablo ¿lo llamas?')['found'])->toBe([['label' => 'Juan Pablo', 'user' => $this->mateo->id]])
+        ->and($names('@juan camilo de la otra sede')['found'])->toBe([['label' => 'juan camilo', 'user' => $this->ana->id]])
+        ->and($names('@Juan ¿lo llamas?'))->toBe(['found' => [], 'which' => ['Juan']])
+        ->and(array_column($names('@Ventas y @Laura')['found'], 'label'))->toBe(['Ventas', 'Laura']);
+});
+
 it('con dos que se llaman igual manda la que se eligió en la lista, y si no se eligió se dice', function () {
     $this->mateo->forceFill(['name' => 'Laura Gómez'])->save();
     $done = mentionsNote($this, '@Laura Gómez ¿la llamas?');
@@ -324,7 +341,9 @@ it('la lista no pregunta por cada fila: las mismas consultas con uno que con och
 });
 
 it('una instrucción para la IA no nombra a nadie, y al borrar los datos de la persona se va todo', function () {
-    $this->actingAs($this->ana)->postJson("{$this->api}/conversations/{$this->chat->publicId()}/notes", ['body' => 'Dile que @Laura Gómez lo llama', 'for_ai' => true])->assertCreated()->assertJson(['told' => []]);
+    // La IA la lee para escribirle al cliente: queda el nombre, sin la «@»; lo que no es de nadie del equipo no se toca.
+    $this->actingAs($this->ana)->postJson("{$this->api}/conversations/{$this->chat->publicId()}/notes", ['body' => '@Mateo, dile que @Laura Gómez lo llama y que nos siga en @tienda.sonrisa', 'for_ai' => true])
+        ->assertCreated()->assertJson(['told' => [], 'which' => [], 'body' => 'Mateo, dile que Laura Gómez lo llama y que nos siga en @tienda.sonrisa']);
     expect(ConversationMention::query()->withoutGlobalScopes()->count())->toBe(0);
     mentionsNote($this, '@Laura Gómez mira');
     ($this->in)(fn () => app(DeleteContactData::class)->handle($this->ws, Contact::query()->findOrFail($this->chat->contact_id)));
