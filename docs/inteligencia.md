@@ -1136,12 +1136,14 @@ mañana en la hora de cada negocio, también con el agente apagado):
 3. **Lo que devuelve se revisa:** un nombre largo, con datos de alguien, con una cifra que nadie escribió o que no dice nada («dudas») no se guarda; sin nombre, el
    renglón muestra lo que preguntan.
 4. **Sin IA** (apagada, sin saldo, en el tope o con falla) se juntan por las mismas palabras, comparando siempre con la pregunta que más se repite. Lo dudoso espera a
-   que la IA vuelva.
-5. Con 3 chats o más nace la pregunta (`origin = 'friction'`): hasta 5 nuevas por noche y 8 esperando. Lo que no llega a 3 espera, y no se vuelve a pagar por mirarlo.
+   que la IA vuelva. La IA lee hasta 480 por noche, en lotes de 80 (`igr-ai.frictions`), y no se la espera más de tres minutos: lo que no alcanzó a ver se suma por palabras a
+   lo que ella acaba de juntar, para no preguntar dos veces lo mismo, y lo demás sigue la noche siguiente.
+5. Con 3 chats o más nace la pregunta (`origin = 'friction'`): hasta 5 nuevas por noche y 8 esperando. Lo que no llega a 3 espera; sin nada nuevo, no se vuelve a pagar por mirarlo.
 
 **La cuenta es del código y está en un solo lugar** (`Agent\Queries\AgentFrictions`): chats distintos de los últimos 30 días cuyo turno quedó marcado con ese asunto
 (`ai_agent_turns.friction_id`). Una consulta agrupada, sin leer mensajes. El renglón, «Para hoy», la pregunta en «Te pregunta» y «Ver los chats» salen de ahí, así que dicen
-lo mismo y cuadran solos al borrar a una persona, unir contactos o purgar lo viejo.
+lo mismo y cuadran solos al borrar a una persona, unir contactos o purgar lo viejo. Medido con 20.000 respuestas de la IA en 30 días, 2.750 de ellas sin saber o sin
+espacio: la tarjeta tarda unos 60 ms y «Ver los chats», lo mismo; el trabajo de la noche, 3 segundos la primera vez y 1 las siguientes, sin contar a la IA.
 
 **Lo que respondió el equipo** (`PrepareFrictionAnswers`, `FrictionReplies`): de noche se lee lo que alguien del equipo respondió en esos chats, desde la bandeja, el
 celular o a la pregunta de la IA. Si todos dijeron lo mismo, esa respuesta queda lista para revisar, **tal cual la escribieron**. Si dijeron cosas distintas («3 días» y «8

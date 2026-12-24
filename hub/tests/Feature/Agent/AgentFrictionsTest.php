@@ -222,6 +222,19 @@ it('lo que la IA no alcanzó a ver se suma a lo que acaba de juntar, sin hacer o
         ->and($this->frictions()['data'][0])->toMatchArray(['theme' => 'tus tiempos de entrega', 'count' => 14]);
 });
 
+it('si la IA se demora, no la espera toda la noche: guarda lo que juntó y suma lo demás por palabras', function () {
+    config(['igr-ai.frictions.batch' => 10]);
+    for ($i = 0; $i < 12; $i++) {
+        $this->passed($this->chatOf(), '¿Cuánto se demora el envío?', query: 'tiempo de entrega');
+    }
+    $ai = FakeAiGateway::install()->during(fn () => $this->travel(4)->minutes())->replyJson(['asuntos' => [
+        $this->theme('tus tiempos de entrega', array_map(fn (int $i): string => 's'.$i, range(1, 10)), '¿En cuánto entregan?', '¿Cuánto se demora el envío?'),
+    ], 'ajenas' => []]);
+    $this->group();
+
+    expect($ai->requests)->toHaveCount(1)->and($this->frictions()['data'][0])->toMatchArray(['theme' => 'tus tiempos de entrega', 'count' => 12]);
+});
+
 it('no guarda un nombre que no dice nada, con datos de alguien o con una cifra que nadie dijo', function (string $name) {
     for ($i = 0; $i < 3; $i++) {
         $this->passed($this->chatOf(), '¿Cuánto se demora el envío?', query: 'tiempo de entrega');
