@@ -159,6 +159,9 @@ final class IndexKnowledgeSource
         if ($source->file_path === null || ! $disk->exists($source->file_path)) {
             throw new KnowledgeFailure('file_missing');
         }
+        if ($source->isPhoto()) {
+            return (new TextExtractor)->extract((string) $source->body); // «Qué trae» (0.87.0)
+        }
         $path = $disk->path($source->file_path);
 
         return match (strtolower(pathinfo((string) $source->file_name, PATHINFO_EXTENSION))) {

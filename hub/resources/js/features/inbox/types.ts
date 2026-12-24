@@ -80,6 +80,8 @@ export interface ConversationSummary {
         text: string | null;
         /** `image`, `audio`, `document`… (0.9.0): la lista lo dice cuando el mensaje es un archivo sin texto. */
         type?: string;
+        /** Cómo se llama el archivo (0.87.0). */
+        file?: string | null;
         /** `ai` (0.23.2) cuando el último mensaje lo escribió la IA: la lista dice «IA:» en vez de «Tú:». */
         by?: 'ai' | null;
         /** Si no fue la IA, quién lo escribió (0.81.0): `me` es quien mira la lista; `auto`, una campaña o una automatización. */
@@ -221,6 +223,8 @@ export interface AiReview {
     due_at: string | null;
     stale: boolean;
     text?: string | null;
+    /** Los archivos de la biblioteca que salen con la respuesta al aprobarla (0.87.0). */
+    files?: SuggestedFile[];
 }
 
 /** Una cuenta que conversa en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web) y su estado. */
@@ -452,6 +456,8 @@ export interface ChatAttachment {
     kind: string;
     mime: string | null;
     caption: string | null;
+    /** Con qué nombre se mandó (0.87.0): «Lista de precios 2027.pdf». */
+    name?: string | null;
     size?: number | null;
     ready?: boolean;
     /** Por qué no se pudo bajar (0.23.4, `InboxMedia::PROBLEMS`): la burbuja lo dice y deja volver a intentar. */
@@ -750,8 +756,32 @@ export interface AiSuggestion {
     text: string;
     flagged: boolean;
     sources?: SuggestionSource[];
+    /** Los archivos de la biblioteca que mandaría con la respuesta (0.87.0). */
+    files?: SuggestedFile[];
     /** El mensaje del cliente al que responde. */
     message_id?: string;
+}
+
+/** Un archivo de la biblioteca que va con una respuesta de la IA: su id (`kns_…`) y con qué nombre le llega al cliente. */
+export interface SuggestedFile {
+    id: string;
+    name: string;
+}
+
+/** Uno de los que se pueden mandar («@» en el editor, 0.87.0): los que el negocio marcó en la biblioteca del agente. */
+export interface LibraryFile extends SuggestedFile {
+    /** Su nombre, sin la extensión. */
+    label: string;
+    kind: 'document' | 'image';
+    size: number;
+    /** Cuándo mandarlo, en palabras del negocio. */
+    when: string | null;
+}
+
+/** Lo que queda al elegir uno en un chat: el adjunto listo o, donde no salen archivos, el texto con su nombre y el enlace. */
+export interface LibraryFileUse {
+    text: string;
+    upload: InboxUpload | null;
 }
 
 export interface ContactPanelData {

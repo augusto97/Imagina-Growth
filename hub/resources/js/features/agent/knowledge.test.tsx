@@ -205,7 +205,7 @@ describe('lo que sabe el agente: pantalla', () => {
         render(wrap(<KnowledgeTab store={false} />));
         await user.click(await screen.findByRole('button', { name: 'Agregar' }));
         const add = await screen.findByRole('menu');
-        expect(within(add).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Pregunta y respuesta', 'Texto', 'Archivo', 'Página web', 'Traer páginas de mi web']);
+        expect(within(add).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Pregunta y respuesta', 'Texto', 'Archivo o foto', 'Página web', 'Traer páginas de mi web']);
         await user.click(within(add).getByRole('menuitem', { name: 'Pregunta y respuesta' }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).getByLabelText('Pregunta')).toHaveValue('');

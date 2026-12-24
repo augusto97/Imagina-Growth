@@ -4,6 +4,7 @@ use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Http\InboxMediaController;
 use App\Domain\Inbox\Http\InboxSettingsController;
 use App\Domain\Inbox\Http\InboxTeamController;
+use App\Domain\Inbox\Http\LibraryFileController;
 use App\Domain\Inbox\Http\QuickReplyController;
 use Illuminate\Support\Facades\Route;
 
@@ -82,3 +83,7 @@ Route::delete('inbox/quick-replies/{reply}/file', [QuickReplyController::class, 
 Route::get('inbox/quick-replies/{reply}/file', [QuickReplyController::class, 'file'])->where('reply', 'qr_[0-9A-Z]{26}');
 Route::post('inbox/conversations/{conversation}/quick-replies/{reply}/use', [QuickReplyController::class, 'use'])
     ->where(['conversation' => 'cnv_[0-9A-Z]{26}', 'reply' => 'qr_[0-9A-Z]{26}'])->middleware('throttle:120,1');
+// «@» en el editor (0.87.0): los archivos de la biblioteca que se pueden mandar, y dejar uno adjunto en un chat.
+Route::get('inbox/library-files', [LibraryFileController::class, 'index']);
+Route::post('inbox/conversations/{conversation}/library-files/{source}/use', [LibraryFileController::class, 'use'])
+    ->where(['conversation' => 'cnv_[0-9A-Z]{26}', 'source' => 'kns_[0-9A-Z]{26}'])->middleware('throttle:120,1');

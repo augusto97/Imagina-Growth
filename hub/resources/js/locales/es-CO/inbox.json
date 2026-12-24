@@ -450,6 +450,14 @@
             "kept": {
                 "coupon": "El cupón ya quedó creado. Te dejamos el código en el mensaje para enviarlo cuando se pueda.",
                 "payment_link": "El pedido ya quedó creado en la tienda. Te dejamos el enlace en el mensaje para enviarlo cuando se pueda."
+            },
+            "library": {
+                "title": "Archivos de tu biblioteca",
+                "placeholder": "Escribe tu respuesta… (/ para acciones y respuestas, @ para tus archivos)",
+                "hint": "Escribe @ para sacar uno de tu biblioteca.",
+                "more": "Un archivo de la biblioteca",
+                "pdf": "PDF",
+                "goesWith": "Archivos que van con la respuesta"
             }
         },
         "voice": {

@@ -184,12 +184,17 @@ final class SharedContent
     /**
      * El texto del mensaje para el agente, el clasificador y la memoria: el texto si lo hay (con lo que la IA vio en la
      * foto que acompaña); si no, lo que se entendió de la nota de voz, la foto o el PDF (0.16.0, `MediaUnderstanding`);
-     * si no, qué compartió.
+     * si no, qué compartió. De un archivo que mandó el negocio, cuál fue (0.87.0): así los resúmenes y la calificación del
+     * chat no creen que «aquí va la lista» quedó en el aire.
      *
      * @param  array<string, mixed>  $payload
      */
     public static function describe(array $payload): string
     {
+        $sent = self::sentFile($payload);
+        if ($sent !== null) {
+            return '[El negocio envió el archivo «'.$sent.'»]';
+        }
         $text = trim((string) (is_string($payload['text'] ?? null) ? $payload['text'] : ''));
         if (is_array($payload['order'] ?? null)) {
             return ltrim($text."\n[Hizo un pedido desde el catálogo de WhatsApp: ".self::orderLine($payload['order']).']');
@@ -215,6 +220,32 @@ final class SharedContent
         }
 
         return '';
+    }
+
+    /**
+     * Lo mismo, sin los archivos que mandó el negocio (0.87.0): para lo que repite o aprende lo que dijo. Si el agente leyera el
+     * corchete como algo suyo, lo escribiría en vez de mandar el archivo.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function withoutSentFiles(array $payload): string
+    {
+        return self::sentFile($payload) === null ? self::describe($payload) : '';
+    }
+
+    /**
+     * El nombre del documento o la foto que mandó el negocio sin escribir nada más (el pie de una foto de la biblioteca es su
+     * nombre), o null. Lo que manda el negocio lleva `media.type`; lo que llega del cliente, no.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function sentFile(array $payload): ?string
+    {
+        $media = $payload['media'] ?? null;
+        $name = is_array($media) && in_array($media['type'] ?? null, ['document', 'image'], true) ? self::line($media['filename'] ?? null, 120) : null;
+        $text = is_string($payload['text'] ?? null) ? trim($payload['text']) : '';
+
+        return $name !== null && ($text === '' || $text === pathinfo($name, PATHINFO_FILENAME)) ? $name : null;
     }
 
     /**

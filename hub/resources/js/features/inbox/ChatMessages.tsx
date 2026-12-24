@@ -793,8 +793,14 @@ function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: 
                 <FileText className="igr:size-4.5" aria-hidden />
             </span>
             <span className="igr:min-w-0 igr:flex-1">
-                <span className="igr:block igr:truncate igr:text-support igr:font-medium">{docLabel(a.mime, t)}</span>
-                <span className="igr-bubble-meta igr:block igr:text-caption">{formatBytes(a.size, workspace.locale)}</span>
+                {/* Con qué nombre se mandó (0.87.0); sin nombre, qué es. */}
+                <span className="igr:block igr:truncate igr:text-support igr:font-medium" title={a.name ?? undefined}>
+                    {a.name ?? docLabel(a.mime, t)}
+                </span>
+                <span className="igr-bubble-meta igr:block igr:text-caption">
+                    {a.name ? `${docLabel(a.mime, t)} · ` : ''}
+                    {formatBytes(a.size, workspace.locale)}
+                </span>
             </span>
             <Download className="igr-bubble-meta igr:size-4 igr:shrink-0" aria-hidden />
         </a>

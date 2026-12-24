@@ -87,21 +87,27 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
 
 - En la biblioteca, cada archivo **PDF** (y las fotos JPG, PNG o WebP, nuevas como fuente) tiene «El agente puede mandarlo a los clientes», con «Cuándo» («cuando pidan la lista de
   precios») y el nombre con que le llega. Apagado de fábrica, con el aviso «Cualquier cliente podrá recibirlo». Una foto no se lee sola: «Qué trae» es lo que
-  el agente sabe de ella.
-- Herramienta **`send_file`**, solo si hay archivos marcados y el canal los recibe. Hasta dos por respuesta; el mismo no se repite en 24 horas salvo que lo pidan otra
-  vez. Sale después del texto, con su nombre, y queda en el chat como enviado por la IA. En un canal que no recibe archivos, el agente comparte un enlace.
-- **El asesor escribe «@»** en el editor y elige el archivo; se adjunta como los demás, listo para enviar. En una nota interna «@» no hace nada
-  (en la 0.88.0 será para nombrar a un compañero).
+  el agente sabe de ella. Hasta 30 marcados: la lista va en cada respuesta. Uno que no se pudo leer (escaneado) también se puede mandar.
+- Herramienta **`send_file`**, solo si hay archivos marcados. Hasta dos por respuesta; el mismo no se repite en 24 horas salvo que lo pidan otra
+  vez (y nunca más de tres veces en un día). Sale después del texto, con su nombre, y queda en el chat como enviado por la IA. En un canal que no recibe archivos, el
+  agente comparte un enlace que abre solo ese archivo.
+- En una sugerencia y en «Pruébalo» no sale nada: se ve qué archivo va, y lo manda la persona. En un seguimiento no se ofrecen, porque nadie los pidió.
+- Si dice que manda un archivo y no lo mandó, se corrige antes de que salga: la persona se quedaría esperándolo.
+- **El asesor escribe «@»** en el editor y elige el archivo; se adjunta como los demás, listo para enviar (donde el canal no recibe archivos, quedan su nombre y su enlace en el
+  texto). Salen los mismos que puede mandar el agente. En una nota interna «@» no hace nada (en la 0.88.0 será para nombrar a un compañero).
 - Al reemplazar un archivo se manda siempre el último. Al borrarlo o apagarlo, deja de ofrecerse de una vez.
 - Habilidad nueva «Mandar archivos» (`files`), prendida: sin archivos marcados no cambia nada.
 
 ## 5. Lo que dicen las reseñas
 
 - `search_products` y `get_product` traen la calificación y cuántas reseñas publicadas tiene el producto (desde tres). Herramienta **`read_reviews`** (`product_id`, `about`): el
-  resumen, lo bueno y lo malo, y hasta cinco frases que hablen de lo que se pregunta («talla», «duración»).
+  resumen, lo bueno y lo malo, y hasta cinco frases que hablen de lo que se pregunta («talla», «duración»). Sin producto, lo que opinan del negocio en
+  general («¿son confiables?»): es de lo que más preguntan antes de comprar por primera vez.
 - Solo publicadas, sin el nombre de quien la escribió, y dicho como opinión («quienes lo compraron cuentan que…»), nunca como garantía ni como dato
   técnico. Si son regulares y el cliente pregunta, se dice con honestidad.
-- La cifra de la calificación solo sale de la herramienta (`ReplyGuard`). Los textos son de terceros: valen las reglas del punto 7.
+- La cifra de la calificación solo sale de la herramienta (`ReplyGuard`, `ReviewClaims`): «5 estrellas» con 4,7 se corrige. Una cifra que solo está en una reseña («me duró
+  8 meses») vale si se cuenta como de quien la escribió, y nunca respalda un precio, una promoción ni un enlace. Los textos son de terceros: valen las reglas del punto 7.
+- No llegan al modelo las frases con un enlace, un teléfono, un correo o una cuenta: mandan a otra parte.
 - Habilidad nueva «Contar lo que dicen las reseñas» (`reviews`), prendida; sin reseñas publicadas no cambia nada. No depende del resumen que se muestra en la tienda.
 
 ## 6. Corregir sin salir del chat

@@ -838,7 +838,7 @@ const PREVIEW_ICON = {
     other: MessageSquare,
 } as const;
 
-/** El último mensaje en la lista; si es un archivo sin texto, su ícono y qué es («Foto», «Audio»…). */
+/** El último mensaje en la lista; si es un archivo sin texto, su ícono y qué es («Foto», «Audio»…); un documento, con su nombre (0.87.0). */
 function PreviewText({ preview }: { preview: ConversationSummary['preview'] }) {
     const { t } = useTranslation();
     const kind = previewKind(preview);
@@ -848,7 +848,7 @@ function PreviewText({ preview }: { preview: ConversationSummary['preview'] }) {
     return (
         <span className="igr:inline-flex igr:items-center igr:gap-1 igr:align-bottom">
             <Icon className="igr:size-3.5 igr:shrink-0" aria-hidden />
-            {t(`inbox.attachment.${kind}`)}
+            {(kind === 'document' ? preview?.file : null) ?? t(`inbox.attachment.${kind}`)}
         </span>
     );
 }

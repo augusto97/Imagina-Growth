@@ -29,6 +29,7 @@ use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Inbox\Support\MetricsCsv;
 use App\Domain\Inbox\Support\NotYet;
+use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -597,7 +598,7 @@ final class InboxController
 
     /**
      * POST inbox/conversations/{id}/suggest: sugerencia del agente de IA, para el último mensaje o para uno del cliente
-     * (`message_id`, 0.16.0), con las fuentes que leyó («Según: …»).
+     * (`message_id`, 0.16.0), con las fuentes que leyó («Según: …») y los archivos que mandaría (0.87.0).
      */
     public function suggest(Request $request, string $conversation, ConversationAgent $agent): JsonResponse
     {
@@ -616,7 +617,7 @@ final class InboxController
         }
         $turn = $suggestion !== null ? AgentTurn::query()->where('conversation_id', $c->id)->where('status', 'suggested')->where('is_test', false)->latest('id')->first() : null;
 
-        return response()->json(['suggestion' => $suggestion, 'sources' => InboxQuery::sources($turn?->validation)]);
+        return response()->json(['suggestion' => $suggestion, 'sources' => InboxQuery::sources($turn?->validation), 'files' => $turn !== null ? SendTurnFiles::shown($turn) : []]);
     }
 
     /** GET inbox/products?q= (catálogo del hub; el precio y el stock en vivo se consultan al enviar) */
