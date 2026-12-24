@@ -6,6 +6,7 @@ namespace App\Domain\Flows;
 
 use App\Domain\Flows\Console\DateTriggersCommand;
 use App\Domain\Flows\Console\FlowHealthCommand;
+use App\Domain\Flows\Console\SuggestFlowChangesCommand;
 use App\Domain\Flows\Console\TickFlowsCommand;
 use App\Domain\Flows\Console\WaitingFlowsCommand;
 use App\Domain\Flows\Jobs\ActivateWaitingFlowsJob;
@@ -22,7 +23,7 @@ use Illuminate\Support\ServiceProvider;
  * ingesta, el scheduler de cada minuto y los disparadores por fecha cada hora. Las automatizaciones que esperan que
  * Meta apruebe sus textos de WhatsApp se revisan cuando cambia el estado de una plantilla y, de respaldo, cada hora. Si Meta
  * pausa o rechaza la de una activa, se avisa a dueños y administradores (0.84.0). Una vez al día se revisa si alguna dejó de
- * enviar (0.89.0, `Health\ReviewFlowHealth`).
+ * enviar (0.89.0, `Health\ReviewFlowHealth`) y cómo van las mejoras: una propuesta por semana (`Suggestions\ReviewSuggestions`).
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
@@ -38,7 +39,7 @@ final class ModuleServiceProvider extends ServiceProvider
 
         if ($this->app->runningInConsole()) {
             $this->commands([TickFlowsCommand::class, DateTriggersCommand::class, WaitingFlowsCommand::class]);
-            $this->commands([FlowHealthCommand::class]);
+            $this->commands([FlowHealthCommand::class, SuggestFlowChangesCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -47,6 +48,7 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:flows:waiting')->hourlyAt(35)->withoutOverlapping()->onOneServer();
             // Antes del aviso de la mañana: 5:20 a. m. en Bogotá.
             $schedule->command('igr:flows:health')->dailyAt('10:20')->withoutOverlapping()->onOneServer();
+            $schedule->command('igr:flows:suggest')->dailyAt('10:50')->withoutOverlapping()->onOneServer();
         });
     }
 }

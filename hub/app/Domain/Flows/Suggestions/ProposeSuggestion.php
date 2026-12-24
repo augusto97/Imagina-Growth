@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * La mejora de la semana de un negocio (0.89.0, docs/diseno/se-mantiene-solo.md §4): mira las automatizaciones que se pueden mejorar con lo que
@@ -53,7 +54,11 @@ final class ProposeSuggestion
 
     public function __construct(private readonly GraphValidator $validator, private readonly SubjectWriter $subjects) {}
 
-    /** La de esta semana, o null si ya hubo una o no hay nada que valga la pena. */
+    /**
+     * La de esta semana, o null si ya hubo una o no hay nada que valga la pena.
+     *
+     * @throws Throwable si no encontró ninguna y alguna regla falló
+     */
     public function handle(Workspace $workspace, ?CarbonImmutable $now = null): ?FlowSuggestion
     {
         $now ??= CarbonImmutable::now();
@@ -61,14 +66,15 @@ final class ProposeSuggestion
         if (FlowSuggestion::query()->where('week', $week)->exists()) {
             return null;
         }
-        foreach ($this->ranked($workspace, $now) as $proposal) {
+        $failed = null;
+        foreach ($this->ranked($workspace, $now, $failed) as $proposal) {
             $proposal = $this->ready($workspace, $proposal);
             if ($proposal !== null) {
                 return $this->save($workspace, $proposal, $week);
             }
         }
 
-        return null;
+        return $failed === null ? null : throw $failed; // no es que no haya nada: no se pudo mirar todo
     }
 
     /** El lunes de esa semana en la zona del negocio. */
@@ -77,8 +83,12 @@ final class ProposeSuggestion
         return $now->setTimezone((string) ($workspace->timezone ?: 'America/Bogota'))->startOfWeek(CarbonImmutable::MONDAY)->toDateString();
     }
 
-    /** @return list<Proposal> de la que le llega a más gente a la que menos */
-    private function ranked(Workspace $workspace, CarbonImmutable $now): array
+    /**
+     * De la que le llega a más gente a la que menos. Una regla que falla no quita las demás.
+     *
+     * @return list<Proposal>
+     */
+    private function ranked(Workspace $workspace, CarbonImmutable $now, ?Throwable &$failed): array
     {
         $flows = $this->candidates($now);
         $versions = FlowVersion::query()->whereKey($flows->pluck('current_version_id')->all())->where('published_at', '<=', $now->subDays(self::SETTLED_DAYS))->get()->keyBy('flow_id');
@@ -94,13 +104,17 @@ final class ProposeSuggestion
             }
             $case = new FlowCase($workspace, $flow, $version, $figures, $whatsapp, $connected->has('email'));
             foreach (self::RULES as $class) {
-                KeepGoing::run('flows.suggest', function () use ($class, $case, $closed, &$proposals): void {
+                KeepGoing::run('flows.suggest', function () use ($class, $case, $closed, &$proposals, &$failed): void {
                     $rule = new $class;
-                    $proposal = isset($closed[$case->flow->id.':'.$rule->key()]) ? null : $rule->propose($case);
+                    try {
+                        $proposal = isset($closed[$case->flow->id.':'.$rule->key()]) ? null : $rule->propose($case);
+                    } catch (Throwable $e) {
+                        throw $failed ??= $e;
+                    }
                     if ($proposal !== null) {
                         $proposals[] = $proposal;
                     }
-                }, ['workspace' => $workspace->id, 'flow' => $flow->id]);
+                }, ['workspace' => $workspace->id, 'flow' => $flow->id, 'rule' => $class]);
             }
         }
         usort($proposals, fn (Proposal $a, Proposal $b): int => $b->score() <=> $a->score());

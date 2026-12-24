@@ -85,14 +85,13 @@ final class NewMessages
     public function __construct(private readonly InstallLibraryTemplate $install) {}
 
     /**
-     * Crea los que falten y devuelve el recorrido con ellos. Los de la biblioteca se instalan; los de WhatsApp que lo necesiten van a la revisión de Meta.
+     * Instala los de la biblioteca que falten; los de WhatsApp que lo necesiten van a la revisión de Meta. Repetirlo no los manda dos veces.
      *
      * @param  Change  $change
-     * @return array{graph: array<string, mixed>, pending: list<string>} `pending`: los mensajes que Meta todavía está revisando
      *
-     * @throws InvalidFlow si Meta no lo aceptó o el mensaje ya no se puede usar, en palabras
+     * @throws InvalidFlow si Meta no aceptó alguno, en palabras
      */
-    public function create(Workspace $workspace, array $change, ?string $userId): array
+    public function install(Workspace $workspace, array $change, ?string $userId): void
     {
         foreach (self::missing($workspace, $change) as [$key, $account]) {
             $sent = $this->install->handle($workspace, $key, userId: $userId, account: $account)['whatsapp'];
@@ -100,6 +99,18 @@ final class NewMessages
                 throw new InvalidFlow(['graph' => $sent['message'] ?? __('Meta no aceptó el mensaje de WhatsApp. Inténtalo otra vez en unos minutos.')]);
             }
         }
+    }
+
+    /**
+     * Crea los propios de la propuesta y devuelve el recorrido con todos.
+     *
+     * @param  Change  $change
+     * @return array{graph: array<string, mixed>, pending: list<string>} `pending`: los mensajes que Meta todavía está revisando
+     *
+     * @throws InvalidFlow si uno ya no se puede usar, en palabras
+     */
+    public function create(Workspace $workspace, array $change, ?string $userId): array
+    {
         $graph = self::own($workspace, $change, $userId);
         $check = WaitingForMeta::check($workspace->id, $graph);
         if ($check['blocked'] !== []) {

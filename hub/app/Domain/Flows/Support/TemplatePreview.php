@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Support;
 
+use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\TemplateNeeds;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use Illuminate\Support\Facades\DB;
@@ -23,18 +24,19 @@ final class TemplatePreview
     public const MAX = 600;
 
     /**
+     * @param  list<string>|null  $ids  solo esas (ULID); null, todas
      * @return list<array{id: string, name: string, channel: string, category: string, library_key: string|null, status: string,
      *     subject: string|null, preview: string|null, wa_status: string|null, wa_rejected_reason: string|null, about: list<string>, needs: list<string>}>
      */
-    public static function options(string $workspaceId): array
+    public static function options(string $workspaceId, ?array $ids = null): array
     {
-        $rows = DB::table('templates')->where('workspace_id', $workspaceId)->whereNull('campaign_id')->where('status', '!=', 'archived')->orderBy('name')
+        $rows = DB::table('templates')->where('workspace_id', $workspaceId)->whereNull('campaign_id')->where('status', '!=', 'archived')->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->orderBy('name')
             ->get(['id', 'name', 'channel', 'category', 'library_key', 'status', 'subject', 'preheader', 'body_text', 'body_html', 'variables', 'wa_template_id']);
         $waIds = $rows->pluck('wa_template_id')->filter()->unique()->values()->all();
         $wa = $waIds === [] ? collect() : DB::table('wa_templates')->where('workspace_id', $workspaceId)->whereIn('id', $waIds)
             ->get(['id', 'status', 'rejected_reason', 'components'])->keyBy('id');
 
-        $needs = TemplateNeeds::forWorkspace($workspaceId);
+        $needs = TemplateNeeds::forWorkspace($workspaceId, $ids);
         $out = [];
         foreach ($rows as $t) {
             $linked = $t->wa_template_id !== null ? $wa->get((string) $t->wa_template_id) : null;
@@ -56,6 +58,23 @@ final class TemplatePreview
         }
 
         return $out;
+    }
+
+    /**
+     * Lo mismo de un mensaje que todavía no se guarda (0.89.0): el que una mejora propone.
+     *
+     * @return array{id: string, name: string, channel: string, category: string, library_key: string|null, status: string,
+     *     subject: string|null, preview: string|null, wa_status: string|null, wa_rejected_reason: string|null, about: list<string>, needs: list<string>}
+     */
+    public static function unsaved(string $id, Template $template): array
+    {
+        $row = (object) $template->only(['channel', 'preheader', 'body_html', 'body_text']);
+
+        return [
+            'id' => $id, 'name' => $template->name, 'channel' => $template->channel, 'category' => $template->category, 'library_key' => $template->library_key, 'status' => $template->status,
+            'subject' => $template->channel === 'email' && trim((string) $template->subject) !== '' ? self::cut((string) $template->subject, 200) : null, 'preview' => self::text($row, null),
+            'wa_status' => null, 'wa_rejected_reason' => null, 'about' => [], 'needs' => [],
+        ];
     }
 
     private static function text(\stdClass $t, ?\stdClass $linked): ?string

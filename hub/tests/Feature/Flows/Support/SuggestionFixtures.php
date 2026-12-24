@@ -224,6 +224,7 @@ trait SuggestionFixtures
                     $this->libraryTemplate($node['config']['template_key']);
                 }
             }
+            app(NewMessages::class)->install($this->ws, $proposal->change(), null);
             $change = app(NewMessages::class)->create($this->ws, $proposal->change(), null);
             $flow = $proposal->case->flow->refresh();
             app(SaveFlow::class)->saveDraft($flow, $change['graph']);
