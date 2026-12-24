@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTestController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTrainingController;
+use App\Domain\Intelligence\Ai\Agent\Http\AppActionController;
 use App\Domain\Intelligence\Ai\Agent\Http\FollowUpController;
 use App\Domain\Intelligence\Ai\Agent\Http\SheetActionController;
 use App\Domain\Intelligence\Ai\Agent\Http\TeamQuestionController;
@@ -155,6 +156,13 @@ Route::post('agent/sheet-actions/unnote', [SheetActionController::class, 'unnote
 Route::post('agent/sheet-actions', [SheetActionController::class, 'store'])->middleware('throttle:60,1');
 Route::put('agent/sheet-actions/{action}', [SheetActionController::class, 'update'])->where('action', $aga);
 Route::post('agent/actions/{action}/refresh', [SheetActionController::class, 'refresh'])->where('action', $aga)->middleware('throttle:20,1');
+
+// Las listas para elegir de otras apps (0.90.0, docs/diseno/conexiones-abiertas.md §3): `ws.manageWorkspace`.
+Route::get('agent/action-gallery', [AppActionController::class, 'index']);
+Route::post('agent/app-actions/options', [AppActionController::class, 'options'])->middleware('throttle:60,1');
+Route::post('agent/app-actions/test', [AppActionController::class, 'test'])->middleware('throttle:30,1');
+Route::post('agent/app-actions', [AppActionController::class, 'store'])->middleware('throttle:60,1');
+Route::put('agent/app-actions/{action}', [AppActionController::class, 'update'])->where('action', $aga);
 
 // El revisor en el chat: aprobar, descartar o preparar otra respuesta (permisos del chat, InboxAccess).
 $cnv = 'cnv_[0-9A-Z]{26}';

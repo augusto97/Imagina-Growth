@@ -244,12 +244,16 @@ final class ActionTools
         }
     }
 
-    /** La misma acción con los mismos datos que ya se hizo (o está a medias) en este chat, o null. */
+    /**
+     * La misma acción con los mismos datos que ya se hizo (o está a medias) en este chat, o null. También la que falló sin saberse si quedó hecha
+     * (Notion lo dice así de una fila que quizá guardó): repetirla la haría dos veces.
+     */
     private static function alreadyDone(AgentRun $run, ActionCall $call): ?AgentActionRun
     {
         // Los datos van cifrados: se comparan aquí. Un chat no hace más de `per_conversation_hour` por hora.
         return AgentActionRun::query()->where('workspace_id', $run->workspace->id)->where('conversation_id', $run->conversation?->id)->where('action_id', $call->action->id)
-            ->whereIn('status', ['succeeded', 'confirmed'])->where('is_test', false)->where('created_at', '>=', now()->subHours(self::ONCE_HOURS))
+            ->where(fn ($q) => $q->whereIn('status', ['succeeded', 'confirmed'])->orWhere(fn ($q) => $q->where('status', 'failed')->whereIn('error', ['no_result', 'timeout'])))
+            ->where('is_test', false)->where('created_at', '>=', now()->subHours(self::ONCE_HOURS))
             ->orderByDesc('created_at')->limit(50)->get()->first(fn (AgentActionRun $r): bool => (array) ($r->input ?? []) == $call->values);
     }
 

@@ -1,0 +1,47 @@
+{
+    "app": "n8n",
+    "name": "Mandar datos a n8n",
+    "does": "Le pasa a tu flujo lo que pidió el cliente y sus datos, para que siga en tus otras apps.",
+    "group": "automation",
+    "icon": "workflow",
+    "position": 60,
+    "search": ["webhook", "flujo", "nodo", "automatizar", "conectar otra app"],
+    "kind": "write",
+    "checked": "2026-12-24",
+    "docs": ["https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/"],
+    "steps": [
+        {"text": "En n8n, crea un flujo y agrega el nodo **Webhook** como disparador. En **HTTP Method** elige **POST**."},
+        {"text": "Para que solo tu agente lo use, ponle una clave: en **Authentication** elige **Header auth** y escribe el mismo nombre y el mismo valor que pones aquí."},
+        {"text": "Arriba del panel elige **Production URL**, no **Test URL**: esa solo funciona mientras pruebas. Cópiala y pégala aquí."},
+        {"text": "Publica el flujo."}
+    ],
+    "inputs": [
+        {"key": "cabecera", "type": "text", "default": "X-Api-Key", "max": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$", "label": "El nombre, en Header auth", "wrong": "El nombre va sin espacios ni tildes, como X-Api-Key."},
+        {"key": "clave", "type": "secret", "optional": true, "generate": true, "max": 500, "label": "El valor, en Header auth", "help": "Es la clave y la inventas tú: pon la misma en los dos lados."},
+        {"key": "direccion", "type": "address", "secret": true, "label": "La dirección de tu flujo", "placeholder": "Pega aquí la Production URL",
+            "help": "La guardamos cifrada y no la volvemos a mostrar completa."}
+    ],
+    "when": "Cuando el cliente ya dijo lo que necesita y hay que pasarlo a las otras apps del negocio.",
+    "columns": {
+        "mode": "send",
+        "start": [
+            {"title": "nombre", "source": "name"},
+            {"title": "telefono", "source": "phone"},
+            {"title": "solicitud", "source": "field", "field": {"label": "Qué necesita", "description": "En una o dos frases, lo que pidió el cliente.", "example": "Quiere 20 unidades para el viernes."}},
+            {"title": "chat", "source": "chat"}
+        ]
+    },
+    "request": {"method": "POST", "url": "[[direccion]]", "body": "[[columnas]]"},
+    "auth": {"type": "header", "header": "[[cabecera]]", "value": "[[clave]]"},
+    "response": {"ignore": ["Workflow got started"], "note": "n8n recibió los datos. No se sabe si lo demás salió bien: dile al cliente que su solicitud quedó enviada, no que ya está hecha."},
+    "confirm": "Voy a enviar tu solicitud:",
+    "done": "Listo, tu solicitud quedó enviada.",
+    "test": "Le manda a tu flujo los datos de un cliente de ejemplo.",
+    "success": "n8n recibió los datos.",
+    "example": "Workflow got started",
+    "errors": [
+        {"key": "bad_key", "status": [401, 403], "fault": "auth", "sure": true, "fix": "key", "text": "n8n no nos dejó entrar. Revisa que el nombre y el valor de «Header auth» sean los mismos que pusiste aquí, y que «IP(s) Allowlist» esté vacía."},
+        {"key": "unpublished", "status": 404, "fault": "gone", "sure": true, "fix": "address", "text": "n8n no encuentra ese flujo. Revisa que esté publicado y que hayas copiado la «Production URL», no la «Test URL»."},
+        {"key": "flow_failed", "status": 500, "fault": "http_5xx", "fix": "retry", "text": "Tu flujo falló antes de contestar. Ábrelo en n8n y mira en qué nodo."}
+    ]
+}

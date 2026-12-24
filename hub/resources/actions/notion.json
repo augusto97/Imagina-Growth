@@ -1,0 +1,62 @@
+{
+    "app": "Notion",
+    "name": "Anotar en Notion",
+    "does": "Agrega una fila a tu base con lo que pidió el cliente: un pedido, un interesado o un reclamo.",
+    "group": "tables",
+    "icon": "notebook",
+    "position": 30,
+    "search": ["base de datos", "pagina", "fila", "guardar", "crear", "pedidos"],
+    "kind": "write",
+    "checked": "2026-12-24",
+    "docs": ["https://developers.notion.com/guides/connections-and-tokens/internal-connections.md", "https://developers.notion.com/reference/post-page", "https://developers.notion.com/reference/page-property-values",
+        "https://developers.notion.com/reference/post-search", "https://developers.notion.com/reference/retrieve-a-data-source", "https://developers.notion.com/reference/status-codes", "https://developers.notion.com/reference/request-limits"],
+    "needs": "La conexión la crea un dueño del espacio de trabajo de Notion.",
+    "steps": [
+        {"text": "Abre las conexiones de Notion. En **Developer connections** toca **New connection** y ponle un nombre.", "url": "https://app.notion.com/developers/connections"},
+        {"text": "En **Authentication method** elige **API token** y toca **Create connection**."},
+        {"text": "En la pestaña **Configuration** copia el **API token** y pégalo aquí."},
+        {"text": "En Notion, abre tu base, toca **•••** arriba a la derecha, **Connections** y **+ Add connection**, y elige la conexión que creaste. Sin este paso, Notion no la deja ver."}
+    ],
+    "inputs": [
+        {"key": "token", "type": "secret", "max": 500, "label": "El API token", "placeholder": "ntn_…", "help": "Lo guardamos cifrado y no lo volvemos a mostrar."},
+        {"key": "base", "type": "choice", "label": "Tu base", "search": "El nombre de tu base, como sale en Notion",
+            "from": {"method": "POST", "url": "https://api.notion.com/v1/search", "headers": {"Notion-Version": "2026-12-01"},
+                "body": {"query": "[[busqueda]]", "filter": {"property": "object", "value": "data_source"}}, "items": "results", "value": "id", "describe": "columns",
+                "empty": "Notion no nos muestra ninguna base con ese nombre. Casi siempre falta el último paso: abre la base, toca «•••», «Connections», «+ Add connection» y elige tu conexión."}}
+    ],
+    "when": "Cuando el cliente quiera hacer un pedido, una reserva o un reclamo y ya dio sus datos.",
+    "columns": {
+        "mode": "fill",
+        "from": {"method": "GET", "url": "https://api.notion.com/v1/data_sources/[[base]]", "headers": {"Notion-Version": "2026-12-01"}, "keys": "properties", "type": "type",
+            "empty": "Esa base no tiene columnas que se puedan llenar desde aquí."},
+        "types": {
+            "title": {"as": {"title": [{"text": {"content": "{{valor}}"}}]}, "sources": ["name", "phone", "email", "date", "chat", "field"]},
+            "rich_text": {"as": {"rich_text": [{"text": {"content": "{{valor}}"}}]}, "sources": ["name", "phone", "email", "date", "chat", "field"]},
+            "email": {"as": {"email": "{{valor}}"}, "sources": ["email", "field"]},
+            "phone_number": {"as": {"phone_number": "{{valor}}"}, "sources": ["phone", "field"]},
+            "number": {"as": {"number": "{{valor}}"}, "sources": ["field"], "field": "number"},
+            "date": {"as": {"date": {"start": "{{valor}}"}}, "sources": ["date", "field"], "field": "date"},
+            "select": {"as": {"select": {"name": "{{valor}}"}}, "sources": ["field"], "field": "enum"},
+            "url": {"as": {"url": "{{valor}}"}, "sources": ["chat", "field"]}
+        }
+    },
+    "omit_empty": true,
+    "request": {"method": "POST", "url": "https://api.notion.com/v1/pages", "headers": {"Notion-Version": "2026-12-01"},
+        "body": {"parent": {"data_source_id": "[[base]]"}, "properties": "[[columnas]]"}},
+    "auth": {"type": "bearer", "value": "[[token]]"},
+    "response": {"none": true, "open": "url", "note": "La fila quedó en la base del negocio. Díselo sin prometer una hora."},
+    "confirm": "Voy a anotar esto:",
+    "done": "Listo, quedó anotado.",
+    "test": "Agrega una fila de verdad a tu base, con un cliente de ejemplo. Bórrala después en Notion.",
+    "success": "La fila de prueba quedó en tu base.",
+    "example": {"id": "p1", "url": "https://www.notion.so/p1"},
+    "errors": [
+        {"key": "bad_key", "status": 401, "fault": "auth", "sure": true, "fix": "key", "text": "Notion no reconoce el token. Cópialo otra vez de la pestaña «Configuration» y pégalo aquí."},
+        {"key": "restricted", "status": 403, "fault": "auth", "sure": true, "fix": "key", "text": "La conexión no tiene permiso para agregar filas. Revísala en Notion con un dueño del espacio de trabajo."},
+        {"key": "not_shared", "status": 404, "fault": "gone", "sure": true, "fix": "share", "text": "Notion no deja ver esa base. Ábrela, toca «•••» arriba a la derecha, «Connections» y «+ Add connection», elige tu conexión y prueba otra vez."},
+        {"key": "column_changed", "status": 400, "fault": "changed", "sure": true, "fix": "columns", "text": "Una columna de la base cambió de nombre o de tipo. Vuelve a elegir qué va en cada una."},
+        {"key": "conflict", "status": 409, "fault": "busy", "fix": "retry", "text": "Notion estaba guardando otra cosa en esa base. Vuelve a intentarlo en un momento."},
+        {"key": "busy", "status": 429, "fault": "busy", "fix": "retry", "text": "A Notion le llegaron más filas de las que recibe en un minuto. Vuelve a intentarlo en un rato."},
+        {"key": "maybe_saved", "status": 503, "fault": "no_result", "fix": "retry", "text": "Notion no alcanzó a confirmar. La fila puede haber quedado: mira la base antes de repetirla."}
+    ]
+}

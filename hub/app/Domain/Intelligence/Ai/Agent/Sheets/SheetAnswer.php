@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Sheets;
 
 use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
+use App\Domain\Intelligence\Ai\Agent\Support\AnswerRows;
 use App\Domain\Sheets\Data\SheetMatches;
 use App\Domain\Sheets\Data\SheetSnapshot;
 use App\Domain\Sheets\Support\SheetTable;
@@ -19,12 +20,6 @@ use App\Domain\Sheets\Support\SheetTable;
  */
 final class SheetAnswer
 {
-    /** Lo que recibe la IA cabe en lo que guarda el historial (`AgentActionRun::OUTPUT_MAX`). */
-    private const MAX_BYTES = 3700;
-
-    /** Hasta dónde se corta cada dato y cuántas columnas van de cada fila, hasta que quepa. */
-    private const FITS = [[300, 30], [160, 30], [80, 30], [60, 12], [50, 5]];
-
     private const TITLE_MAX = 40;
 
     /** Minutos desde los que se dice de cuándo es la copia: antes de eso es la de siempre. */
@@ -83,7 +78,7 @@ final class SheetAnswer
     }
 
     /**
-     * Cada dato con el título de su columna; con varias filas, cada una en un valor.
+     * Lo que recibe la IA (`AnswerRows`).
      *
      * @return array<string, string>
      */
@@ -92,26 +87,8 @@ final class SheetAnswer
         if (! $this->found()) {
             return [__('Resultado') => __('No está en la hoja')] + ($this->alike === [] ? [] : [__('Parecidos') => implode("\n", $this->alike)]);
         }
-        $values = [];
-        foreach (self::FITS as [$long, $wide]) {
-            $values = [];
-            foreach ($this->rows as $n => $row) {
-                $said = [];
-                foreach (array_slice($row, 0, $wide) as $i => $cell) {
-                    $said[$this->titles[$i]] = $cell === '' ? __('sin dato') : (mb_strlen($cell) > $long ? mb_substr($cell, 0, $long - 1).'…' : $cell);
-                }
-                if (count($this->rows) === 1) {
-                    $values = $said;
-                } else {
-                    $values[__('Opción :n', ['n' => $n + 1])] = implode("\n", array_map(fn (string $title, string $cell): string => $title.': '.$cell, array_map(strval(...), array_keys($said)), $said));
-                }
-            }
-            if (strlen((string) json_encode($values, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) <= self::MAX_BYTES) {
-                break;
-            }
-        }
 
-        return $values;
+        return AnswerRows::values($this->titles, $this->rows);
     }
 
     /** Qué hace la IA con esto. */
@@ -124,7 +101,7 @@ final class SheetAnswer
                 default => 'No está en la hoja del negocio. Dile que no lo encontraste, sin inventar un dato ni ofrecer otro como si fuera ese. Si se puede llamar de otra forma, búscalo una vez más con ese nombre; si no, ofrécele confirmarlo con una persona.',
             }.($this->cut ? ' La hoja es más larga de lo que se alcanza a leer: puede que esté más abajo, así que no digas que no lo manejan.' : '').$old;
         }
-        $empty = in_array('', array_merge(...$this->rows), true) ? ' Lo que dice «sin dato» no está escrito en la hoja: dile que no lo tienes a mano; no lo calcules ni lo inventes.' : '';
+        $empty = AnswerRows::emptyNote($this->rows);
         $shown = count($this->rows);
 
         return match (true) {

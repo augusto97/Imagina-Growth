@@ -10,6 +10,8 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSheetRow;
 use App\Domain\Intelligence\Ai\Agent\Sheets\SheetProblem;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
+use App\Domain\Intelligence\Ai\Agent\Support\AskedSummary;
+use App\Domain\Intelligence\Ai\Agent\Support\ChatLink;
 use App\Domain\Sheets\Contracts\SheetsApi;
 use App\Domain\Sheets\Data\SheetCell;
 use App\Domain\Sheets\Data\SheetChanges;
@@ -19,7 +21,6 @@ use App\Domain\Sheets\Support\SheetCopy;
 use App\Domain\Sheets\Support\SheetSearch;
 use App\Domain\Sheets\Support\SheetsError;
 use App\Domain\Sheets\Support\SheetTable;
-use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -64,10 +65,7 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
     /** Segundos después de los que no se le insiste a Google: hay alguien esperando. */
     private const PATIENCE = 20;
 
-    /** Lo que cabe en el resumen que confirma el cliente. */
-    private const SUMMARY_MAX = 800;
-
-    public function __construct(private readonly SheetsApi $sheets, private readonly Branding $branding) {}
+    public function __construct(private readonly SheetsApi $sheets) {}
 
     public static function codeTitle(): string
     {
@@ -106,22 +104,9 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
 
     public function summary(ActionCall $call): string
     {
-        if (($written = ActionTemplate::text((string) $call->action->confirm_template, $call->vars)) !== '') {
-            return $written;
-        }
-        $said = [];
-        foreach ($call->action->fieldList() as $f) {
-            if (($value = self::said($call->values[$f['key']] ?? null, $f['type'])) !== '') {
-                $said[$f['label']] = $value;
-            }
-        }
-        if ($said === []) {
-            return __('Voy a dejar anotados tus datos para que el equipo te contacte. ¿Está bien?');
-        }
-        $each = intdiv(self::SUMMARY_MAX, count($said));
-        $lines = array_map(fn (string $label, string $value): string => '• '.mb_strimwidth($label.': '.$value, 0, $each, '…'), array_map(strval(...), array_keys($said)), $said);
+        $written = ActionTemplate::text((string) $call->action->confirm_template, $call->vars);
 
-        return (isset($call->values[self::AGAIN]) ? __('Voy a anotar otro igual:') : __('Voy a anotar esto:'))."\n".implode("\n", $lines)."\n\n".__('¿Está bien?');
+        return $written !== '' ? $written : AskedSummary::text(isset($call->values[self::AGAIN]) ? __('Voy a anotar otro igual:') : __('Voy a anotar esto:'), $call);
     }
 
     /** La fila como va a quedar, con el título de cada columna. */
@@ -402,7 +387,7 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
                 $c['source'] === 'name' => self::text($call->vars['contacto.nombre'] ?? null),
                 $c['source'] === 'phone' => self::text($call->vars['contacto.telefono'] ?? null),
                 $c['source'] === 'email' => self::text($call->vars['contacto.correo'] ?? null),
-                $c['source'] === 'chat' => $this->chat($workspace, $call),
+                $c['source'] === 'chat' => ChatLink::to($workspace, $call->conversation),
                 $c['source'] === 'code' => $code,
                 default => null,
             }];
@@ -412,11 +397,6 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
         }
 
         return $out;
-    }
-
-    private function chat(Workspace $workspace, ActionCall $call): string
-    {
-        return rtrim((string) ($this->branding->for($workspace)->panelUrl ?: config('app.url')), '/').'/w/'.$workspace->publicId().'/bandeja'.($call->conversation === null ? '' : '/'.$call->conversation->publicId());
     }
 
     /** Lo mismo de la misma persona hace menos de un día en esa misma hoja, o null. */
@@ -476,11 +456,6 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
     }
 
     /** Como lo lee la persona, no la IA. */
-    private static function said(mixed $value, string $type): string
-    {
-        return self::seen(self::value($value, $type));
-    }
-
     private static function seen(string|int|float|bool|SheetDate|null $value): string
     {
         return match (true) {

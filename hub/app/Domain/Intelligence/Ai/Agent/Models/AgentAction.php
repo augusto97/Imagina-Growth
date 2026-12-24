@@ -21,14 +21,16 @@ use Illuminate\Support\Carbon;
  * Desde la 0.90.0 no toda acción es una llamada: `type` dice quién la hace (`Runners\ActionRunner`) y `permission`, qué hace falta
  * para hacerla. Que cambie algo (`kind = write`) ya no decide si pregunta: eso lo dice el permiso, que nace preguntando.
  *
- * Una hecha desde la lista (0.90.0, `Gallery\ActionGallery`) dice de cuál salió (`template`). Si la dirección es la clave (Slack, Zapier),
- * va cifrada en `hidden_url` y en `request.url` queda solo de quién es: la completa la da `callUrl()` y nunca sale por la API.
+ * Una hecha desde la lista (0.90.0, `Gallery\ActionGallery`) dice de cuál salió (`template`) y qué se eligió al configurarla
+ * (`template_setup`), para volver a mostrarlo. Si la dirección es la clave (Slack, Zapier), va cifrada en `hidden_url` y en `request.url` queda
+ * solo de quién es: la completa la da `callUrl()` y nunca sale por la API.
  *
  * @property string $id
  * @property string $workspace_id
  * @property string $key
  * @property string $type http | sheet_lookup | sheet_append | mcp (0.90.0)
  * @property string|null $template de qué acción de la lista salió (0.90.0)
+ * @property array<string, mixed>|null $template_setup lo que se eligió para armarla, sin claves; vacío si después la cambiaron toda (0.90.0)
  * @property string $name
  * @property string $kind read | write
  * @property string $permission alone | customer | team (0.90.0). Apagada no es un permiso: es `status` (`mode()`)
@@ -112,7 +114,7 @@ class AgentAction extends Model
 
     protected $table = 'ai_agent_actions';
 
-    protected $fillable = ['workspace_id', 'key', 'type', 'template', 'name', 'kind', 'permission', 'when', 'fields', 'request', 'hidden_url', 'auth_type', 'auth_header', 'auth_secret', 'response_fields',
+    protected $fillable = ['workspace_id', 'key', 'type', 'template', 'template_setup', 'name', 'kind', 'permission', 'when', 'fields', 'request', 'hidden_url', 'auth_type', 'auth_header', 'auth_secret', 'response_fields',
         'confirm_template', 'done_template', 'status', 'version_hash', 'tested_hash', 'tested_at', 'test_result', 'uses_count', 'last_used_at', 'created_by', 'updated_by'];
 
     protected $hidden = ['auth_secret', 'hidden_url'];
@@ -134,6 +136,7 @@ class AgentAction extends Model
             'request' => 'array',
             'auth_secret' => 'encrypted',
             'hidden_url' => 'encrypted',
+            'template_setup' => 'array',
             'response_fields' => 'array',
             'test_result' => 'array',
             'tested_at' => 'datetime',
@@ -263,12 +266,22 @@ class AgentAction extends Model
      * @param  array<string, mixed>  $request
      * @param  list<array<string, mixed>>  $fields
      * @param  list<array<string, mixed>>  $responseFields
+     * @param  string|null  $hiddenUrl  la dirección completa si va oculta (0.90.0); sin ella, la huella es la de siempre
      */
-    public static function hashFor(string $kind, array $request, array $fields, string $authType, ?string $authHeader, ?string $secret, array $responseFields): string
+    public static function hashFor(string $kind, array $request, array $fields, string $authType, ?string $authHeader, ?string $secret, array $responseFields, ?string $hiddenUrl = null): string
     {
         $fieldShape = array_map(fn (array $f) => [$f['key'] ?? null, $f['type'] ?? null, $f['options'] ?? []], $fields);
 
-        return sha1((string) json_encode([$kind, $request, $fieldShape, $authType, $authHeader, $secret !== null ? hash('sha256', $secret) : null, $responseFields],
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return sha1((string) json_encode([$kind, $request, $fieldShape, $authType, $authHeader, $secret !== null ? hash('sha256', $secret) : null, $responseFields,
+            ...($hiddenUrl === null ? [] : [hash('sha256', $hiddenUrl)])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /** De quién es una dirección, sin lo demás: `https://hooks.slack.com/`. */
+    public static function hostOnly(string $url): string
+    {
+        $parts = parse_url($url);
+        $port = is_array($parts) ? $parts['port'] ?? null : null;
+
+        return is_array($parts) && isset($parts['host']) ? strtolower(($parts['scheme'] ?? 'https').'://'.$parts['host']).($port === null ? '' : ':'.$port).'/' : '';
     }
 }

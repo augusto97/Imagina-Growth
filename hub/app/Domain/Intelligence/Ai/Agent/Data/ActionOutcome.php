@@ -11,8 +11,8 @@ namespace App\Domain\Intelligence\Ai\Agent\Data;
  * frase de siempre no alcanza (0.90.0: «no hay ninguna igual: no digas la más parecida como si fuera esa»).
  *
  * También desde la 0.90.0, lo que solo sabe quien la hizo: `found`, si una búsqueda que contestó encontró algo; `sure`, que esa falla no se
- * arregla esperando (la columna ya no está, la clave se venció) y no hacen falta tres para pausarla; y `hint`, qué fue lo que pasó, para decir
- * qué revisar (`ActionRunner::check`).
+ * arregla esperando (la columna ya no está, la clave se venció) y no hacen falta tres para pausarla; `hint`, qué fue lo que pasó, para decir
+ * qué revisar (`ActionRunner::check`); y `link`, dónde quedó lo que se creó, para abrirlo desde la prueba (nunca le llega a la IA).
  */
 final class ActionOutcome
 {
@@ -34,6 +34,7 @@ final class ActionOutcome
         public readonly ?bool $found = null,
         public readonly bool $sure = false,
         public readonly ?string $hint = null,
+        public readonly ?string $link = null,
     ) {}
 
     public static function failed(string $error, int $ms, ?int $httpStatus = null, ?string $preview = null, ?string $note = null, bool $sure = false, ?string $hint = null): self

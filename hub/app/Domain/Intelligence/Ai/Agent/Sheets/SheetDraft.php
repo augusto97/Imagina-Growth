@@ -7,12 +7,12 @@ namespace App\Domain\Intelligence\Ai\Agent\Sheets;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Runners\SheetAppendRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\SheetLookupRunner;
+use App\Domain\Intelligence\Ai\Agent\Support\AskedField;
 use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Sheets\Support\SheetTable;
 use App\Domain\Sheets\Support\SheetText;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -29,8 +29,6 @@ final class SheetDraft
     public const SEARCH_MAX = 3;
 
     public const COLUMNS_MAX = 30;
-
-    private const RESERVED = ['contacto', 'conversacion', 'respuesta', SheetAppendRunner::AGAIN];
 
     /**
      * @param  array<string, mixed>  $attributes  de `AgentAction`
@@ -63,14 +61,7 @@ final class SheetDraft
             'columns.*.search' => ['sometimes', 'boolean'],
             'columns.*.source' => ['required_if:type,sheet_append', Rule::in(['field', ...SheetAppendRunner::PUTS])],
             'columns.*.field' => ['sometimes', 'nullable', 'array'],
-            'columns.*.field.key' => ['sometimes', 'nullable', 'string', 'regex:/^[a-z0-9_]{1,32}$/'],
-            'columns.*.field.label' => ['sometimes', 'nullable', 'string', 'max:60'],
-            'columns.*.field.type' => ['sometimes', Rule::in(AgentAction::FIELD_TYPES)],
-            'columns.*.field.required' => ['sometimes', 'boolean'],
-            'columns.*.field.description' => ['sometimes', 'nullable', 'string', 'max:'.AgentAction::FIELD_DESCRIPTION_MAX],
-            'columns.*.field.options' => ['sometimes', 'nullable', 'array', 'max:'.AgentAction::OPTIONS_MAX],
-            'columns.*.field.options.*' => ['string', 'max:60'],
-            'columns.*.field.from_customer' => ['sometimes', 'boolean'],
+            ...AskedField::rules('columns.*.field'),
             'confirm_template' => ['sometimes', 'nullable', 'string', 'max:'.AgentAction::TEMPLATE_MAX],
             'done_template' => ['sometimes', 'nullable', 'string', 'max:'.AgentAction::TEMPLATE_MAX],
         ], [
@@ -131,7 +122,7 @@ final class SheetDraft
         foreach ($columns as $i => $c) {
             $source = (string) $c['source'];
             if ($source === 'field') {
-                $field = self::field((array) ($c['field'] ?? []), $c['title'], $i, array_column($fields, 'key'));
+                $field = AskedField::read((array) ($c['field'] ?? []), $c['title'], "columns.$i.field", array_column($fields, 'key'));
                 $fields[] = $field;
                 $source = SheetAppendRunner::FIELD.$field['key'];
             }
@@ -170,31 +161,5 @@ final class SheetDraft
             'use' => $use, 'subject' => AgentAction::SHEET_SUBJECT, 'file_id' => (string) $sheet['file_id'], 'file_name' => trim((string) $sheet['file_name']),
             'tab_id' => (int) $sheet['tab_id'], 'tab_name' => trim((string) $sheet['tab_name']), 'columns' => $columns, 'options' => $options,
         ], AgentAction::fingerprint((string) $data['type'], [$sheet['file_id'], (int) $sheet['tab_id'], $columns, $shape]));
-    }
-
-    /**
-     * Lo que pregunta el agente para una columna. Su nombre corto sale de cómo se llama y ya no cambia: con otro habría que probarla otra vez.
-     *
-     * @param  array<string, mixed>  $f
-     * @param  list<string>  $taken
-     * @return array{key: string, label: string, type: string, required: bool, description: string|null, options: list<string>, from_customer: bool}
-     */
-    private static function field(array $f, string $title, int $index, array $taken): array
-    {
-        $label = trim((string) ($f['label'] ?? ''));
-        $label = $label !== '' ? $label : mb_substr($title, 0, 60);
-        $type = (string) ($f['type'] ?? 'string');
-        $options = array_values(array_unique(array_filter(array_map(fn ($o): string => trim((string) $o), (array) ($f['options'] ?? [])), fn (string $o): bool => $o !== '')));
-        if ($type === 'enum' && $options === []) {
-            throw ValidationException::withMessages(["columns.$index.field.options" => __('Escribe las opciones de la lista.')]);
-        }
-        $base = is_string($f['key'] ?? null) && $f['key'] !== '' ? $f['key'] : trim(substr(trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower(Str::ascii($label))), '_'), 0, 28), '_');
-        $base = $base === '' || in_array($base, self::RESERVED, true) ? 'dato' : $base;
-        for ($n = 1, $key = $base; in_array($key, $taken, true); $key = $base.'_'.(++$n)) {
-        }
-        $description = is_string($f['description'] ?? null) ? trim($f['description']) : '';
-
-        return ['key' => $key, 'label' => $label, 'type' => $type, 'required' => (bool) ($f['required'] ?? true), 'description' => $description !== '' ? $description : null,
-            'options' => $type === 'enum' ? $options : [], 'from_customer' => (bool) ($f['from_customer'] ?? false)];
     }
 }

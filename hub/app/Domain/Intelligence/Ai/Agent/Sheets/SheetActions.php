@@ -18,8 +18,6 @@ use App\Domain\Sheets\Support\SheetCopy;
 use App\Domain\Sheets\Support\SheetsError;
 use App\Domain\Sheets\Support\SheetTable;
 use App\Domain\Workspaces\Models\Workspace;
-use Illuminate\Http\Exceptions\ThrottleRequestsException;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -67,7 +65,7 @@ final class SheetActions
      */
     public function search(Workspace $workspace, SheetDraft $draft, string $query): array
     {
-        $this->take($workspace, 'sheet-tries', self::TRIES);
+        TriedActions::take($workspace->id, 'sheet-tries', self::TRIES);
         $action = $draft->action($workspace);
         [$values, $problem] = $this->lookup->values($action, [SheetLookupRunner::FIELD => $query]);
         if ($problem !== null) {
@@ -113,7 +111,7 @@ final class SheetActions
         if (! $write) {
             return $out;
         }
-        $this->take($workspace, 'action-tests', max(1, (int) config('igr-ai.actions.tests_per_hour', 20)));
+        TriedActions::take($workspace->id, 'action-tests', max(1, (int) config('igr-ai.actions.tests_per_hour', 20)));
         $outcome = $this->append->run($call);
         TriedActions::keep($workspace->id, $draft->hash, $outcome);
 
@@ -141,10 +139,7 @@ final class SheetActions
             throw ValidationException::withMessages(['type' => __('Esta acción es de otro tipo: se cambia desde su propia pantalla.')]);
         }
         $sheet = $draft->type === 'sheet_lookup' ? $this->checked($workspace, $draft) : $draft->sheet;
-        $tried = TriedActions::result($workspace->id, $draft->hash);
-        if ($activate && $tried === [] && ! ($action !== null && $action->version_hash === $draft->hash && $action->testedCurrent())) {
-            throw ValidationException::withMessages(['tested' => __('Pruébala primero: así sabes que funciona antes de que la use un cliente.')]);
-        }
+        $tried = TriedActions::toSave($workspace->id, $draft->hash, $action, $activate);
         $data = ['key' => $action->key ?? SaveAgentAction::keyFor($workspace->id, (string) $draft->attributes['name'])] + $draft->attributes + $tried + ($activate ? ['status' => 'active'] : []);
 
         $saved = $this->save->store($workspace, $action, $draft->type, $data, $draft->hash, $userId, function (AgentAction $saved) use ($workspace, $sheet, $tried, $userId): void {
@@ -174,7 +169,7 @@ final class SheetActions
      */
     public function refresh(Workspace $workspace, AgentAction $action, ?string $userId): array
     {
-        $this->take($workspace, 'sheet-reads', 120);
+        TriedActions::take($workspace->id, 'sheet-reads', 120);
         $problem = $this->recheck($action, $userId);
 
         return ['ok' => $problem === null, 'problem' => $problem === null ? null : self::problem($problem)];
@@ -232,14 +227,5 @@ final class SheetActions
         $sheet['options'] = ['header_row' => $table->header, 'hidden' => max(0, $titled - count($columns))];
 
         return $sheet;
-    }
-
-    private function take(Workspace $workspace, string $what, int $max): void
-    {
-        $key = 'ws:'.$workspace->id.':'.$what;
-        if (RateLimiter::tooManyAttempts($key, $max)) {
-            throw new ThrottleRequestsException(__('Hiciste muchas pruebas en la última hora. Espera un poco y vuelve a probar.'));
-        }
-        RateLimiter::hit($key, 3600);
     }
 }
