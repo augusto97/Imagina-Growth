@@ -51,6 +51,12 @@ final class KitText
         }, $text);
     }
 
+    /** ¿Está ese bloque en el texto, en sus propios renglones? */
+    public static function hasBlock(string $text, string $block): bool
+    {
+        return $block !== '' && str_contains("\n{$text}\n", "\n{$block}\n");
+    }
+
     private static function inline(string $value): string
     {
         $lines = array_values(array_filter(array_map(fn (string $line): string => trim($line, " \t.;,"), preg_split('/\R/u', $value) ?: []), fn (string $line): bool => $line !== ''));

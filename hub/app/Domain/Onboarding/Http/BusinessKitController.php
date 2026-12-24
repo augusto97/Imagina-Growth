@@ -6,6 +6,7 @@ namespace App\Domain\Onboarding\Http;
 
 use App\Domain\Onboarding\Kits\ApplyKit;
 use App\Domain\Onboarding\Kits\Kit;
+use App\Domain\Onboarding\Kits\KitAnswers;
 use App\Domain\Onboarding\Kits\KitCatalog;
 use App\Domain\Onboarding\Kits\KitParts;
 use App\Domain\Onboarding\Kits\KitPreview;
@@ -25,7 +26,7 @@ use Illuminate\Validation\Rule;
  * «Negocio listo por oficio» (0.89.0, docs/diseno/se-mantiene-solo.md §5). Para quien administra el negocio (`manageWorkspace`).
  *
  * - `GET onboarding/kits?vertical=&business_type=`: los oficios, cuáles son de su tipo de negocio (`fits`), el que más se parece
- *   (`suggested`) y el que ya aplicó. Los dos parámetros son lo que se acaba de elegir en la primera vez, todavía sin guardar.
+ *   (`suggested`) y el que ya aplicó, con los datos que le faltan (`missing`). Los dos parámetros son lo que se acaba de elegir en la primera vez, todavía sin guardar.
  * - `GET onboarding/kits/{kit}`: lo que trae frente a lo que ya tiene, y los datos por completar. No cambia nada.
  * - `POST onboarding/kits/{kit}/apply {parts?, answers?, shown?}`: agrega lo que falta, todo en borrador o apagado.
  * - `POST onboarding/kits/{kit}/undo`: quita lo que agregó y nadie tocó.
@@ -44,11 +45,16 @@ final class BusinessKitController
         $type = (string) ($data['business_type'] ?? $context->businessType());
         $kits = KitCatalog::all($ws->country);
         $fits = array_values(array_filter($kits, fn (Kit $kit): bool => KitCatalog::serves($kit, $vertical, $type)));
+        $row = BusinessKit::lastApplied();
+        $applied = KitPreview::applied($row);
+        if ($row !== null && ($kit = KitCatalog::find($row->kit, $ws->country)) !== null) {
+            $applied['missing'] = count(array_filter(KitAnswers::known($ws, $kit, $row), fn (array $known): bool => $known['value'] === ''));
+        }
 
         return response()->json([
             'kits' => array_map(fn (Kit $kit): array => KitPreview::head($kit) + ['fits' => in_array($kit, $fits, true)], $kits),
             'suggested' => KitCatalog::suggest($ws, $fits),
-            'applied' => KitPreview::applied(BusinessKit::lastApplied()),
+            'applied' => $applied,
         ]);
     }
 

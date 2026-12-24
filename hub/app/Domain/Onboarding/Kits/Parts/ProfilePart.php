@@ -75,7 +75,7 @@ final class ProfilePart extends KitPart
             }
             $part = (string) $entry['id'];
             $mine = $this->mine($run, $entry['item']);
-            if ($mine !== null && self::has($texts[$part] ?? '', $mine['line'])) {
+            if ($mine !== null && KitText::hasBlock($texts[$part] ?? '', $mine['line'])) {
                 $texts[$part] = self::swap($texts[$part], $mine['line'], $mine['was']);
             } else {
                 $kept[] = $run->kit->blank($entry['item'])['label'] ?? $entry['item'];
@@ -97,9 +97,9 @@ final class ProfilePart extends KitPart
         if ($run->known[$key]['source'] === 'hours') {
             return $text;
         }
-        $line = self::line($run->kit, $blank, $run->values[$key]);
+        $line = KitAnswers::line($run->kit, $blank, $run->values[$key]);
         $mine = $this->mine($run, $key);
-        if ($mine !== null && self::has($text, $mine['line'])) {
+        if ($mine !== null && KitText::hasBlock($text, $mine['line'])) {
             if ($line !== $mine['line']) {
                 $this->remember($run, $blank, $line, $mine['was']);
                 $text = self::swap($text, $mine['line'], $line);
@@ -108,11 +108,11 @@ final class ProfilePart extends KitPart
             return $text;
         }
         // La escribió el oficio y alguien la cambió después en el estudio: manda lo de la persona, salvo que lo vuelva a escribir aquí.
-        if ($line === '' || ($mine !== null && ! isset($run->typed[$key])) || self::has($text, $line) || self::has($text, $run->values[$key])) {
+        if ($line === '' || ($mine !== null && ! isset($run->typed[$key])) || KitText::hasBlock($text, $line) || KitText::hasBlock($text, $run->values[$key])) {
             return $text;
         }
-        $seen = $run->rewrites($key) ? (KitAnswers::alone($run->kit, $blank['profile']) ? $text : self::line($run->kit, $blank, $run->known[$key]['value'])) : '';
-        if ($seen !== '' && self::has($text, $seen)) {
+        $seen = $run->rewrites($key) ? (KitAnswers::alone($run->kit, $blank['profile']) ? $text : KitAnswers::line($run->kit, $blank, $run->known[$key]['value'])) : '';
+        if ($seen !== '' && KitText::hasBlock($text, $seen)) {
             $this->remember($run, $blank, $line, $seen);
 
             return self::swap($text, $seen, $line);
@@ -137,16 +137,6 @@ final class ProfilePart extends KitPart
             $this->save->handle($run->workspace, $changed, $run->userId, draft: true, base: ['profile' => $base]);
             $run->agentChanged();
         }
-    }
-
-    /** @param  array{key: string, label: string, question: string, example: string, profile: string}  $blank */
-    private static function line(Kit $kit, array $blank, string $value): string
-    {
-        if ($value === '') {
-            return '';
-        }
-
-        return KitAnswers::alone($kit, $blank['profile']) ? $value : $blank['label'].': '.str_replace("\n", '; ', $value);
     }
 
     /** @return array{line: string, was: string}|null lo que escribió el oficio de ese dato y lo que había antes */
@@ -190,12 +180,6 @@ final class ProfilePart extends KitPart
         }
 
         return __('kits.why.profile');
-    }
-
-    /** ¿Está ese bloque en el texto, en sus propios renglones? */
-    private static function has(string $text, string $block): bool
-    {
-        return $block !== '' && str_contains("\n{$text}\n", "\n{$block}\n");
     }
 
     private static function swap(string $text, string $old, string $new): string

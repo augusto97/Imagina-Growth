@@ -127,6 +127,26 @@ it('nunca reemplaza un texto de la ficha que la persona no vio completo', functi
     expect($this->agentDraft()->profileTexts()['payment_methods'])->toBe('Efectivo y tarjeta');
 });
 
+it('un contacto que no es una dirección no se usa como dirección, y lo del oficio se distingue de lo que ya había', function (string $contact, bool $address) {
+    $this->inWs(fn () => AgentSettings::current($this->ws->id)->fill(['workspace_id' => $this->ws->id, 'profile' => ['contact' => $contact]])->save());
+    expect(kitBlanks($this)['direccion'])->toBe($address ? ['value' => $contact, 'source' => 'profile', 'note' => null] : ['value' => '', 'source' => null, 'note' => $contact]);
+    if ($address) {
+        return;
+    }
+
+    $this->applyKit(['direccion' => 'Calle 10 número 20', 'horario' => 'Lunes a viernes']);
+    // Lo suyo se queda en la ficha, pero a quien pregunta dónde quedan se le dice la dirección y nada más.
+    expect($this->agentDraft()->profileTexts()['contact'])->toBe($contact."\nCalle 10 número 20")
+        ->and(kitBlanks($this)['direccion'])->toBe(['value' => 'Calle 10 número 20', 'source' => 'typed', 'note' => null])
+        ->and($this->states('quick_replies')['Dirección y horario'])->toBe('have');
+    $this->applyKit(['direccion' => 'Avenida 5 número 8'], null, 'clinica_dental', ['direccion' => 'Calle 10 número 20']);
+    expect($this->agentDraft()->profileTexts()['contact'])->toBe($contact."\nAvenida 5 número 8")
+        ->and($this->inWs(fn () => QuickReply::query()->where('shortcut', 'llegar')->value('body')))->not->toContain('300 123')->toContain('Avenida 5 número 8');
+})->with([
+    'solo un teléfono' => ['WhatsApp +57 300 123 4567.', false], 'un correo y las redes' => ['Escríbenos a hola@clinica.co o en Instagram, estamos en línea', false],
+    'una calle' => ['Calle 45 # 12-30, segundo piso', true], 'una referencia' => ['Frente al parque principal. WhatsApp 300 123 4567', true],
+]);
+
 it('limpia lo que escribe la persona para que no parezca un espacio ni una variable', function () {
     expect(KitAnswers::clean("  Calle [5]  \r\n\r\n  {{ contacto.nombre }} {% if %}  "))->toBe("Calle (5)\n( contacto.nombre ) ( if )")
         ->and(mb_strlen(KitAnswers::clean(str_repeat('a ', 900))))->toBeLessThanOrEqual(KitAnswers::MAX);

@@ -69,7 +69,8 @@ it('se aplica y se deshace desde el panel, y queda en el registro de actividad s
     $applied = $this->actingAs($this->owner)->postJson("{$this->api}/clinica_dental/apply", ['answers' => $answers, 'parts' => ['labels', 'faqs']])->assertOk()->json();
     expect($applied['done']['labels']['added'])->toBe(6)->and($applied['failed'])->toBe([])->and($applied['preview']['applied'])->toMatchArray(['kit' => 'clinica_dental', 'can_undo' => true])
         ->and(array_unique(array_column(kitPart($applied['preview'], 'labels')['items'], 'state')))->toBe(['have']);
-    $this->actingAs($this->owner)->getJson($this->api)->assertJsonPath('applied.kit', 'clinica_dental');
+    // La tarjeta de «Tu negocio» dice cuántos datos quedaron sin escribir.
+    $this->actingAs($this->owner)->getJson($this->api)->assertJsonPath('applied.kit', 'clinica_dental')->assertJsonPath('applied.missing', count($this->kit()->blanks) - count($answers));
 
     $log = (string) DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'kit.applied')->value('changes');
     expect(json_decode($log, true))->toMatchArray(['kit' => 'clinica_dental', 'added' => ['labels' => 6, 'faqs' => 9]])->and($log)->not->toContain('Calle 10');

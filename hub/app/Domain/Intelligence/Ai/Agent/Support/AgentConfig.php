@@ -198,8 +198,10 @@ final class AgentConfig
      *
      * @param  array<string, string>  $profileBefore  la ficha publicada antes del cambio (`profileTexts()`)
      * @param  list<array{key: string, title: string, body: string, conditions: array<string, mixed>}>  $sectionsBefore
+     * @param  array<string, string>  $approved  las partes de la ficha que la persona vio completas, como están en el borrador, y
+     *                                           aprobó: quedan así, sin sumarlas a nada
      */
-    public static function carryToDraft(AgentSettings $published, array $profileBefore, array $sectionsBefore): void
+    public static function carryToDraft(AgentSettings $published, array $profileBefore, array $sectionsBefore, array $approved = []): void
     {
         $fields = self::draftFields($published);
         if ($fields === []) {
@@ -209,7 +211,9 @@ final class AgentConfig
             $draftProfile = array_map('strval', (array) ($fields['profile'] ?? []));
             $now = $published->profileTexts();
             foreach (AgentSettings::PROFILE_KEYS as $k) {
-                if (($profileBefore[$k] ?? '') !== ($now[$k] ?? '')) {
+                if (isset($approved[$k])) {
+                    $draftProfile[$k] = $approved[$k];
+                } elseif (($profileBefore[$k] ?? '') !== ($now[$k] ?? '')) {
                     $draftProfile[$k] = self::carryText($profileBefore[$k] ?? '', $now[$k] ?? '', trim($draftProfile[$k] ?? ''));
                 }
             }
