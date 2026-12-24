@@ -227,7 +227,7 @@ function Head({ c, menu, extend, children }: { c: CaseRow; menu?: ReactNode; ext
             </div>
             <SheetTitle className="igr:line-clamp-3 igr:break-words">{c.title}</SheetTitle>
             {/* En el celular, la fecha en su renglón y lo que falta debajo. */}
-            <div className="igr:flex igr:flex-col igr:text-support igr:sm:flex-row igr:sm:flex-wrap igr:sm:gap-x-1.5">
+            <div className="igr:flex igr:flex-col igr:text-support igr:sm:flex-row igr:sm:flex-wrap igr:sm:gap-x-1">
                 {day !== null ? (
                     <p>
                         {day}
