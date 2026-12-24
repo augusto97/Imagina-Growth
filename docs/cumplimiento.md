@@ -154,11 +154,13 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 | Tipo | Ejemplos | ¿Aplica la ventana? |
 |---|---|---|
-| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0) | No (art. 8) **[validar el caso de la cita]** |
+| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0), el código para comprobar quién es en el chat de la web (0.90.0) | No (art. 8) **[validar el caso de la cita]** |
 | `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, la copia del cupón que la persona ya vio en un formulario del sitio (0.78.0) | **Sí** |
 | Ambiguo → **marketing por defecto** | recordatorio de pago pendiente, aviso de stock solicitado por la persona | Sí por defecto; el cliente puede reclasificarlo con una justificación (auditoría) **[validar]** |
 
 **El cupón que no se alcanzó a ver (0.84.0, `SendAskedCoupon`):** quien llena un formulario del sitio ve su cupón en la pantalla, y la copia que se le manda es marketing. Pero si la tienda tarda más de 3 segundos en crearlo, la pantalla le dice que se lo enviamos: ese único mensaje responde a lo que acaba de pedir, así que sale aunque no haya aceptado publicidad. Lleva solo el código, qué descuenta, hasta cuándo sirve y dónde usarlo; va una sola vez por cupón, por el canal que dejó en ese formulario y como mucho tres veces al día al mismo número o correo; no sale si ya lo vio en la pantalla y no cuenta como consentimiento para nada más. Por WhatsApp oficial solo con la conversación abierta (24 horas) **[validar]**.
+
+**El código para comprobar quién es (0.90.0, `CheckMessage`, tipo `authentication`):** lo pide la persona en ese momento, desde el chat de la web, así que sale a cualquier hora y sin consentimiento de marketing. Lleva solo el código, el nombre del negocio, cuánto dura y qué hacer si no lo pidió: ninguna oferta. **Solo sale a un correo o un número que ya es de un contacto del negocio;** si no es de nadie no se manda nada, para que nadie use el chat para molestar a otra persona, y tampoco sale a un correo que rebotó o se quejó. Como mucho tres por hora y cinco al día al mismo destino. Por WhatsApp, con una plantilla de autenticación aprobada por Meta que el dueño crea con un clic (cada código cuesta) **[verificar con Meta]**. Recibirlo no cuenta como consentimiento ni abre un chat.
 
 **«Recordar» un cobro (0.81.0, `SendPolicy::reminder`):** lo toca una persona en «Cobros», una vez por enlace y por día. Nunca sale a quien se dio de baja, ni fuera del horario legal. Si el cliente escribió en las últimas 24 horas es de servicio; si no, cumple las reglas de un mensaje de marketing (consentimiento y frecuencia), y con la ventana de WhatsApp cerrada no sale **[validar]**.
 
@@ -297,7 +299,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 
 - **Solicitudes:** formulario público por espacio de trabajo (`/legal/datos/{ws_…}`, desde la 0.78.0; responde lo mismo exista o no la persona) y registro manual (`data_requests`), con plazo visible (15 días hábiles en Colombia para consultas; los reclamos tienen sus propios plazos) **[validar los plazos por tipo y país]**.
   - **Que ninguna se venza (0.78.0):** la lista muestra quién la pidió, y el equipo recibe un aviso cuando llega y otro tres días antes del plazo (`igr:privacy:remind`). Antes de entregar o borrar, el negocio confirma que quien escribe es la persona: el formulario no lo comprueba.
-- **Acceso o exportación:** un JSON con el perfil, los eventos, los pedidos espejo, los mensajes con su texto, los consentimientos y la fidelización, y desde la 0.78.0 un PDF en español que la persona puede leer (`ContactDataPdf`; se arma al descargarlo, no se guarda otra copia).
+- **Acceso o exportación:** un JSON con el perfil, los eventos, los pedidos espejo, los mensajes con su texto, los consentimientos y la fidelización, y desde la 0.78.0 un PDF en español que la persona puede leer (`ContactDataPdf`; se arma al descargarlo, no se guarda otra copia). Desde la 0.90.0 los dos dicen en qué hojas de Google del negocio está.
 - **Supresión de punta a punta:**
   1. Marcar el contacto y bloquear envíos.
   2. Borrado físico en MariaDB (contacto, identidades, mensajes, consentimientos excepto la evidencia mínima de la revocación).
@@ -316,6 +318,16 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   respondió por el chat (`chat_questions`) y sus enlaces personales (`personal_booking_links`, sin el enlace); la supresión
   los borra. Si había un pago sin hora o por devolver, el equipo recibe un aviso para devolverlo: la plata sigue siendo de
   la persona.
+- **Lo que el agente anotó en una hoja del negocio (0.90.0):** la hoja es del negocio, pero los datos son de la persona. La
+  exportación dice qué filas son suyas (`sheet_rows`: la hoja, la pestaña, el código y la fecha; lo que dicen está en
+  `ai_agent_actions`). La supresión **vacía esas filas en Google**: las encuentra por su código, borra solo las celdas que
+  escribió la app y deja quieto lo que el equipo escribió al lado. Pasa en el mismo trabajo que ClickHouse, así que si Google
+  no contesta se repite hasta terminar. Si la hoja ya no se puede abrir o cambió tanto que no se sabe dónde están los datos,
+  repetir no serviría: el equipo recibe un aviso con los códigos de las filas que debe borrar (`privacy.sheet_rows`, sin decir
+  de quién eran) y la solicitud lo deja escrito (`sheet_rows_by_hand`). Vale también para la hoja que una acción usaba antes
+  y para una acción borrada.
+- **Comprobar quién es en el chat de la web (0.90.0):** la exportación dice cuándo se le pidió, por dónde y cuándo lo comprobó (`identity_checks`), sin el código y sin decir si otro correo que haya escrito es de un cliente. La supresión borra sus
+  comprobaciones y las de sus chats, con el correo o el número guardado para «Mandar otro», y el navegador donde lo comprobó ya no abre ese chat.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Datos de la cita en el calendario (0.80.0):** el evento en Google Calendar u Outlook lleva el nombre, el teléfono y el correo del cliente, para que quien atiende sepa con quién se reúne, y lo invita (solo si dejó su correo al agendar). El calendario es la cuenta que el negocio conectó; los invitados no se ven entre sí. El negocio elige en Agenda → Personas y horarios: con el cliente invitado, con sus datos sin invitarlo o solo el servicio. Al borrar a la persona se quitan los eventos de todas sus citas, también las pasadas; la copia que quedó en el calendario del propio cliente es suya.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
@@ -328,6 +340,8 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 - **Accesos:** 2FA obligatoria para los administradores, roles mínimos, sesiones revocables, acceso de soporte de la agencia auditado y datos enmascarados según el rol.
 - **Conexión de sitios:** HMAC con marca de tiempo (±300 s) y nonce contra repetición, rotación de secretos, IPs del hub publicadas para listas blancas.
 - **Los formularios del sitio no revelan quién es cliente (0.78.0):** cualquiera puede escribir el correo o el WhatsApp de otra persona, así que la respuesta es la misma haya comprado o no; las compras de alguien solo se usan o se mencionan si su navegador ya estaba unido a esa persona o si escribe por WhatsApp.
+- **El chat de la web no da los datos de otra persona (0.90.0, apagado de fábrica):** con «Comprobar quién es», ver o cambiar un pedido, una cita o un cobro pide un código que llega al correo o al WhatsApp de esa persona; ni el número del pedido, ni el correo, ni una cuenta
+  en la tienda bastan. El chat contesta lo mismo si ese dato es de un cliente o de nadie. El código nunca se guarda: solo su huella, y en los mensajes queda tapado.
 - **Retención por defecto (configurable):**
 
 | Dato | Retención |
@@ -341,9 +355,11 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
 | Lo que se dijo sobre la nota de un chat: el comentario, la respuesta y por qué pidió revisarla (0.88.0, cifrado) | 180 días |
 | Lo que el equipo escribió y todavía podía deshacer (0.88.0, cifrado) | 1 día después de salir o deshacerse; 7 días si no pudo salir, con su archivo |
+| Comprobar quién es en el chat de la web (0.90.0: el código en huella y el correo o el número tapado) | 31 días las que nadie terminó; las comprobadas, 24 meses, como los mensajes de ese chat |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Las respuestas rápidas que se mandaron a varios chats (0.88.0: qué chats, si salió y por qué no; sin nada escrito por los clientes) | 30 días |
 | Pasos de flujos | 6 meses |
+| Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
 
@@ -374,7 +390,18 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   los 180 días (`igr:retention:purge`); entran en la exportación y el borrado de los datos de un contacto (§9). Los logs
   no llevan la URL con valores, el cuerpo ni la respuesta.
 - **Cambios con confirmación:** una acción que cambia algo en el sistema del negocio nunca se ejecuta sin que el cliente
-  la confirme en el chat; la confirmación queda registrada con el mensaje que la dio.
+  la confirme en el chat; la confirmación queda registrada con el mensaje que la dio. Desde la 0.90.0 el dueño puede dejar
+  una en «La usa sola», eligiéndolo él y con el aviso de que nadie la revisa antes (`docs/diseno/conexiones-abiertas.md` §5).
+- **Otras apps con su enlace (0.90.0, `docs/diseno/conexiones-abiertas.md` §4):** la cuenta en Zapier, Make, n8n, Notion u otra app es del
+  propio negocio (Responsable), que la conecta y prende una por una las cosas que el agente puede hacer con ella; no son un subencargado
+  nuestro. A cada app solo le llegan los datos que pide la que se usó, y antes de prenderla se ven cuáles son y de dónde sale cada
+  uno. El enlace, la clave y el permiso de la cuenta van cifrados y no vuelven a la API, a la auditoría ni a los registros. Al desconectarla se
+  borran, y si se entró con la cuenta se le avisa a la app para que ese permiso deje de servir. Lo que se guarda de cada uso sigue lo de arriba:
+  cifrado, 180 días, y dentro de la exportación y el borrado de la persona.
+- **Hojas de Google (0.90.0):** la cuenta y la hoja son del negocio, que las conecta. Al buscar, la IA y el chat reciben solo
+  las columnas que el dueño marcó «Puede decirla»; las demás no salen del código: ni a la IA, ni al historial, ni a los
+  registros. Al anotar va lo que el dueño eligió, y la pantalla le recuerda que la hoja tendrá datos de sus clientes. La copia
+  que se guarda para contestar rápido va cifrada, dura una hora y se borra al desconectar la cuenta.
 
 ### 10.3 Cobros con Mercado Pago y Wompi (0.51.0)
 
@@ -487,6 +514,16 @@ La nota de un chat habla de cómo atendió alguien del equipo: es un dato person
 - **La frase no lleva datos del cliente:** el mensaje que explica la nota sale sin su nombre, correos ni teléfonos, y solo a quien puede abrir ese chat.
 - **Conviene avisarle al equipo** que sus chats de trabajo se califican con IA, como se le avisa que las conversaciones quedan guardadas. **[validar con el abogado]** el aviso y si en el país del negocio hace falta que lo firmen.
 - El comentario, la respuesta y el motivo de una revisión van cifrados y se borran a los 180 días. Si el cliente pide sus datos, la copia dice que hay una nota interna sin mostrarla.
+
+### 10.15 Guardar en una hoja de Google (0.90.0)
+
+La hoja es del negocio y vive en la cuenta de Google que conectó. La app escribe en ella porque el negocio lo pidió, con el permiso más pequeño que da Google (`drive.file`): solo ve las hojas que crea o que se eligen.
+
+- **Quién la enciende:** solo dueño o administrador, y antes de empezar la pantalla dice «La hoja tendrá datos de tus clientes: cuida con quién la compartes». Empezar, cambiar, arreglar y dejar de guardar quedan en la actividad del negocio, sin datos de nadie.
+- **Qué guarda la app de lo que escribió:** de quién es cada fila y una huella para saber si cambió, nunca el dato (`sheet_rows`).
+- **Si una persona pide que borren sus datos,** su fila se vacía en la hoja, también si está en pausa, y queda «Se borró en la app» donde iba el nombre. Sus pedidos y sus cobros se quedan con sus cifras y sin la persona, como en la app. La app no puede borrar lo que el negocio escribió en sus propias columnas, lo que copió a otra parte ni las versiones anteriores que guarda Google: eso le toca al negocio **[validar con abogado]**.
+- **Si ya no se puede escribir** (la cuenta se desconectó o la hoja se borró), la fila queda por vaciar y se vacía al volver a conectar. Al «Dejar de guardar» con filas por vaciar, la app lo intenta una vez más y, si no puede, muestra los códigos para que el negocio las borre a mano.
+- **Google como encargado:** el negocio ya tiene su propia relación con Google por esa cuenta; la plataforma nombra Google Sheets en su política de privacidad (24 de diciembre de 2026), como pide Google para aprobar el permiso.
 
 ## 11. Documentos legales a preparar (con abogado)
 
