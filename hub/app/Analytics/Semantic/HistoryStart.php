@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Analytics\Semantic;
 
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Cache\RequestMemo;
 use App\Support\Tenancy\RedisKey;
@@ -38,7 +39,7 @@ final class HistoryStart
     {
         return self::first($workspace, 'services', [
             // Sin índice por fecha de creación: se recorre el embudo del negocio a lo más una vez por hora.
-            'leads' => fn () => Cache::remember(RedisKey::for($workspace->id, 'analytics:first-lead'), 3600, fn () => DB::table('leads')->where('workspace_id', $workspace->id)->min('created_at')),
+            'leads' => fn () => Cache::remember(RedisKey::for($workspace->id, 'analytics:first-lead'), 3600, fn () => BroughtLeads::newHere(DB::table('leads')->where('workspace_id', $workspace->id))->min('created_at')),
             'charges' => fn () => DB::table('payment_links')->where('workspace_id', $workspace->id)->where('status', 'paid')->whereNotNull('paid_at')->orderBy('paid_at')->value('paid_at'),
         ]);
     }

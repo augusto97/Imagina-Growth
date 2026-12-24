@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Queries;
 
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadFacts;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use Carbon\CarbonImmutable;
@@ -31,7 +32,7 @@ final class LeadKpis
         $only = fn (Builder $q): Builder => $q->when(! $everyFunnel, fn ($q) => $q->where($inFunnel))->when($ownerId !== null, fn ($q) => $q->where('leads.owner_id', $ownerId));
         $base = fn () => $only(DB::table('leads')->where('leads.workspace_id', $workspaceId));
         $money = fn () => LeadMoney::entries($workspaceId, $from, $to, $only);
-        $cohort = fn () => $base()->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc());
+        $cohort = fn () => BroughtLeads::newHere($base()->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc()));
 
         $total = (int) $cohort()->count();
 
@@ -83,7 +84,7 @@ final class LeadKpis
         $median = $answered > 0 ? ($answered % 2 === 1 ? $responses[intdiv($answered, 2)] : intdiv($responses[$answered / 2 - 1] + $responses[$answered / 2], 2)) : null;
         $within15 = count(array_filter($responses, fn (int $s) => $s <= 900));
 
-        $won = $base()->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc())->count();
+        $won = BroughtLeads::wonHere($base()->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc()))->count();
         $open = $base()->whereNull('won_at')->whereNull('lost_at')->selectRaw("COUNT(*) AS n, SUM(temperature = 'hot') AS hot, SUM(first_response_at IS NULL) AS unanswered")->first();
         $wonCohort = (int) $cohort()->whereNotNull('won_at')->count();
         $bySource = $this->bySource($base, $money, $from, $to);
@@ -121,17 +122,18 @@ final class LeadKpis
     private function bySource(Closure $base, Closure $money, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $range = [$from->utc()->toDateTimeString(), $to->utc()->toDateTimeString()];
-        $arrived = 'created_at >= ? AND created_at < ?';
-        $won = 'won_at >= ? AND won_at < ?';
+        // Lo que pasó antes de llegar en un archivo de otro programa no cuenta en el periodo (0.92.0, `BroughtLeads`).
+        $arrived = 'created_at >= ? AND created_at < ? AND '.BroughtLeads::NEW_HERE;
+        $won = 'won_at >= ? AND won_at < ? AND '.BroughtLeads::WON_HERE;
         $values = $money()->selectRaw("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(leads.source, '$.channel')), 'unknown') AS channel, SUM(money.amount) AS v")
             ->groupBy('channel')->pluck('v', 'channel')->map(fn ($v) => (float) $v)->all();
         $rows = $base()->where(fn ($q) => $q
-            ->where(fn ($w) => $w->where('created_at', '>=', $range[0])->where('created_at', '<', $range[1]))
-            ->orWhere(fn ($w) => $w->where('won_at', '>=', $range[0])->where('won_at', '<', $range[1]))
-            ->orWhere(fn ($w) => $w->where('lost_at', '>=', $range[0])->where('lost_at', '<', $range[1])))
+            ->where(fn (Builder $w) => BroughtLeads::newHere($w->where('created_at', '>=', $range[0])->where('created_at', '<', $range[1])))
+            ->orWhere(fn (Builder $w) => BroughtLeads::wonHere($w->where('won_at', '>=', $range[0])->where('won_at', '<', $range[1])))
+            ->orWhere(fn (Builder $w) => BroughtLeads::lostHere($w->where('lost_at', '>=', $range[0])->where('lost_at', '<', $range[1]))))
             ->selectRaw("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(source, '$.channel')), 'unknown') AS channel,
                 COALESCE(SUM({$arrived}), 0) AS leads, COALESCE(SUM({$arrived} AND won_at IS NOT NULL), 0) AS converted,
-                COALESCE(SUM({$won}), 0) AS won, COALESCE(SUM(lost_at >= ? AND lost_at < ?), 0) AS lost", array_merge(...array_fill(0, 4, $range)))
+                COALESCE(SUM({$won}), 0) AS won, COALESCE(SUM(lost_at >= ? AND lost_at < ? AND ".BroughtLeads::LOST_HERE.'), 0) AS lost', array_merge(...array_fill(0, 4, $range)))
             ->groupBy('channel')->orderByDesc('leads')->orderByDesc('won')->get()->keyBy(fn ($r) => (string) $r->channel);
         $list = [];
         foreach (array_unique([...$rows->keys()->all(), ...array_map('strval', array_keys($values))]) as $channel) {

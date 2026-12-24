@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Queries;
 
 use App\Domain\Inbox\Queries\InboxMetrics;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
@@ -79,8 +80,8 @@ final class SalesPace
         $ws = $workspace->id;
         $between = fn (string $column) => fn ($q) => $q->where($column, '>=', $from->utc())->where($column, '<', $to->utc());
         $leads = fn () => DB::table('leads')->where('workspace_id', $ws)->where('owner_id', $userId);
-        $wonCount = $leads()->whereNotNull('won_at')->where($between('won_at'))->count();
-        $lostCount = $leads()->whereNotNull('lost_at')->where($between('lost_at'))->count();
+        $wonCount = BroughtLeads::wonHere($leads()->whereNotNull('won_at')->where($between('won_at')))->count();
+        $lostCount = BroughtLeads::lostHere($leads()->whereNotNull('lost_at')->where($between('lost_at')))->count();
         $sales = $this->inbox->salesByPerson($workspace, $from, $to)['by'][$userId] ?? ['orders' => 0, 'revenue' => '0.00'];
 
         return [
@@ -88,7 +89,7 @@ final class SalesPace
             'won_value' => Decimal::of((string) $this->money($ws, $userId, $from, $to)->sum('money.amount')),
             'lost' => $lostCount,
             'close_rate' => $wonCount + $lostCount > 0 ? round($wonCount / ($wonCount + $lostCount), 4) : null,
-            'attended' => $leads()->whereNotNull('first_response_at')->where($between('first_response_at'))->count(),
+            'attended' => BroughtLeads::newHere($leads()->whereNotNull('first_response_at')->where($between('first_response_at')))->count(),
             'tasks_done' => DB::table('lead_tasks')->where('workspace_id', $ws)->where('status', 'done')->where('done_by', $userId)
                 ->where($between('done_at'))->count(),
             'chat_sales' => ['orders' => (int) $sales['orders'], 'revenue' => (string) $sales['revenue']],

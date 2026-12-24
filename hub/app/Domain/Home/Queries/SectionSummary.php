@@ -11,6 +11,7 @@ use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Intelligence\Insights\Queries\OpenInsights;
 use App\Domain\Services\Leads\Assistant\TodayList;
+use App\Domain\Services\Leads\Support\BroughtLeads;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
@@ -115,7 +116,7 @@ final class SectionSummary
                     ->whereBetween('starts_at', [CarbonImmutable::now(), CarbonImmutable::now()->addDays(7)])
                     ->whereNotIn('status', ['cancelled', 'no_show'])->count(), 'count', 'agenda');
             }
-            $figures[] = self::figure('won_month', DB::table('leads')->where('workspace_id', $ws)->whereBetween('won_at', [$from, $to])->count(), 'count', 'leads');
+            $figures[] = self::figure('won_month', BroughtLeads::wonHere(DB::table('leads')->where('workspace_id', $ws)->whereBetween('won_at', [$from, $to]))->count(), 'count', 'leads');
             $people = DB::table('contacts')->where('workspace_id', $ws)->whereNull('deleted_at')->whereNull('merged_into_id')->exists();
             $next = match (true) {
                 $today > 0 => self::next('attend_today', 'hoy', ['count' => $today]),
