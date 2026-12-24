@@ -165,9 +165,7 @@ final class CampaignReport
         if ($campaign->holdout_pct <= 0 || $campaign->started_at === null) {
             return null;
         }
-        $days = max(1, (int) $workspace->setting('attribution.click_days', 5));
-        $from = CarbonImmutable::instance($campaign->started_at);
-        $to = $from->addDays($days);
+        ['days' => $days, 'from' => $from, 'to' => $to] = self::window($workspace, $campaign);
         $groups = DB::table('campaign_recipients as r')
             ->leftJoin('orders as o', function ($j) use ($workspace, $from, $to) {
                 $j->on('o.contact_id', '=', 'r.contact_id')->where('o.workspace_id', $workspace->id)
@@ -187,6 +185,21 @@ final class CampaignReport
             'window_days' => $days,
             'complete' => $to->lessThanOrEqualTo(CarbonImmutable::now()),
         ];
+    }
+
+    /**
+     * Desde cuándo y hasta cuándo se miran las compras: los días de atribución desde que empezó. Si sale por tandas (0.93.0) cuentan
+     * desde que salió la última: a quien le llegó el quinto día también se le dan sus días para comprar.
+     *
+     * @return array{days: int, from: CarbonImmutable, to: CarbonImmutable}
+     */
+    public static function window(Workspace $workspace, Campaign $campaign): array
+    {
+        $days = max(1, (int) $workspace->setting('attribution.click_days', 5));
+        $from = CarbonImmutable::instance($campaign->started_at ?? now());
+        $last = $campaign->pace === null ? $from : CarbonImmutable::instance($campaign->finished_at ?? now());
+
+        return ['days' => $days, 'from' => $from, 'to' => $last->addDays($days)];
     }
 
     /**

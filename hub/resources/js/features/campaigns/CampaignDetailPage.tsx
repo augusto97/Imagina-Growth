@@ -23,6 +23,7 @@ import { CouponPauseNotice } from './CampaignCoupon';
 import { CampaignHoldNotice } from './CampaignHold';
 import { ChannelLabel, isWaiting, StatusBadge } from './labels';
 import { MissingState } from './MissingState';
+import { PaceCard } from './pace/PaceCard';
 import { FunnelCard, MoneyCard, PeopleCard, UpliftCard, VariantsCard } from './ReportCards';
 import { ReportSide } from './ReportSide';
 import { whenLabel } from './sendWindow';
@@ -86,7 +87,7 @@ export function CampaignDetailPage() {
             <Header campaign={campaign} progress={report.progress ?? null} />
             <div className={COLUMNS}>
                 <div className="igr:min-w-0 igr:space-y-4">
-                    {report.progress ? <SendingProgress progress={report.progress} paused={campaign.status === 'paused'} auto={campaign.hold?.auto === true} /> : null}
+                    {campaign.pace && campaign.status !== 'draft' ? <PaceCard campaign={campaign} progress={report.progress ?? null} /> : report.progress ? <SendingProgress progress={report.progress} paused={campaign.status === 'paused'} auto={campaign.hold?.auto === true} /> : null}
                     <Overview campaign={campaign} report={report} />
                 </div>
                 <ReportSide campaign={campaign} />

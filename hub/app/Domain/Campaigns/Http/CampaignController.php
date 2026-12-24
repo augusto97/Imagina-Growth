@@ -14,6 +14,9 @@ use App\Domain\Campaigns\Actions\WaitForMetaApproval;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Audience\AudienceReach;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Pace\CampaignPace;
+use App\Domain\Campaigns\Pace\FirstBatch;
+use App\Domain\Campaigns\Pace\Pace;
 use App\Domain\Campaigns\Queries\CampaignList;
 use App\Domain\Campaigns\Queries\CampaignListDetails;
 use App\Domain\Campaigns\Queries\CampaignListResults;
@@ -156,6 +159,8 @@ final class CampaignController
             // «No enviar después de…» y repartirla en días (0.78.0); null los quita.
             'send_until' => ['sometimes', 'nullable', 'date'],
             'daily_cap' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            // Por tandas, al ritmo del equipo (0.93.0): null = sale de una vez.
+            ...['pace' => ['sometimes', 'nullable', 'array']] + CampaignPaceController::rules(),
         ]);
         if (array_key_exists('audience', $data)) {
             try {
@@ -170,6 +175,12 @@ final class CampaignController
             $data['daily_cap'] = null; // el límite diario es de Meta
         } elseif (isset($data['channel_account_id'])) {
             $data['channel_account_id'] = $this->number($data['channel_account_id']);
+        }
+        if (array_key_exists('pace', $data)) {
+            $data['pace'] = Pace::from($data['pace'])?->toArray();
+            if ($data['pace'] !== null) {
+                $data['daily_cap'] = null; // el ritmo ya cuenta el tope del número: que decida una sola cosa
+            }
         }
         $templateFields = array_intersect(['template_id', 'variants'], array_keys($data)) !== [];
         // Otro canal sin mensaje nuevo: los mensajes de antes ya no sirven (0.62.0) y se borran al guardar.
@@ -299,7 +310,7 @@ final class CampaignController
         /** @var User $user */
         $user = $request->user();
         $copy = DB::transaction(function () use ($model, $user): Campaign {
-            $copy = $model->replicate(['status', 'cost_estimate', 'compliance_check', 'stats', 'started_at', 'finished_at', 'winner_variant', 'meta_wait', 'send_until']);
+            $copy = $model->replicate(['status', 'cost_estimate', 'compliance_check', 'stats', 'started_at', 'finished_at', 'winner_variant', 'meta_wait', 'send_until', 'pace_state']);
             $copy->forceFill(['name' => mb_substr(__('Copia de :name', ['name' => $model->name]), 0, 160), 'status' => Campaign::DRAFT, 'created_by' => $user->id])->save();
             // Sus mensajes propios pasan a la copia como mensajes nuevos de ella (0.62.0).
             CampaignMessages::duplicateInto($model, $copy, $user->id);
@@ -373,8 +384,9 @@ final class CampaignController
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
         ApproveCampaign::assertReady($model);
+        $result = $review->handle($this->current->get(), $model);
 
-        return response()->json($review->handle($this->current->get(), $model) + ['campaign' => CampaignPresenter::make($model->refresh(), true)]);
+        return response()->json(['cost' => $result['cost'], 'compliance' => CampaignPresenter::compliance($result['compliance']), 'campaign' => CampaignPresenter::make($model->refresh(), true)]);
     }
 
     /** POST campaigns/{campaign}/schedule: aprueba y programa (o envía ya). */
@@ -513,6 +525,9 @@ final class CampaignController
             }]);
         }
         if ($action === 'resume') {
+            if (($held['reason'] ?? null) === FirstBatch::REASON) {
+                CampaignPace::accept($model, auth()->id() !== null ? (string) auth()->id() : null); // vio cómo salió la prueba y dice que siga (0.93.0)
+            }
             if ($heldBy !== null) {
                 app(ChannelHealth::class)->retry($heldBy); // la detuvo un problema del canal (0.77.0): quien reanuda dice que ya lo arregló
             }
