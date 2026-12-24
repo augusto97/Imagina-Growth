@@ -124,7 +124,7 @@ Guarda: `flow_health` (una fila por automatización activa: estado, causa, cifra
 ### 4.1 Qué se ve
 
 - **Una sola por negocio y por semana** (el lunes, en la zona del negocio), la que le llega a más gente, con datos suficientes. Sale arriba de la lista de automatizaciones, en «Para hoy» y dentro de la automatización.
-- La tarjeta dice de cuál es, qué pasa hoy y qué cambiaría: «Hoy el primer mensaje sale 6 horas después de que la persona deja su carrito. Con el cambio sale una hora después…». **Ver el cambio** abre el antes y después.
+- La tarjeta dice de cuál es, qué pasa hoy y qué cambiaría: «Hoy el primer mensaje sale 6 horas después de que el carrito queda abandonado. Con el cambio sale una hora después…». **Ver el cambio** abre el antes y después.
 - **Antes y después:** el recorrido con lo que cambia resaltado y una palabra que lo dice (Nuevo, Cambia, Cambia de lugar, Se quita), y «Hoy» para ver el de ahora. El mensaje nuevo se ve completo, como le llega a la persona. Si agrega un WhatsApp, cuánto cuesta
   cada uno y cuántos habrían salido como mucho en los últimos 30 días.
 - **Aplicar** publica el cambio. **Ver y ajustar** lo deja en el borrador y abre el mensaje nuevo (en el computador). **No, gracias** no lo vuelve a proponer. Mirar no crea nada ni manda nada a Meta.
@@ -135,15 +135,17 @@ Guarda: `flow_health` (una fila por automatización activa: estado, causa, cifra
 | Regla | Cuándo | Qué cambia |
 |---|---|---|
 | Escribe también por WhatsApp | Solo manda correos, entraron 20 personas o más en 30 días y por lo menos 4 de cada 10 aceptaron WhatsApp | El primer mensaje sale por WhatsApp; a quien no lo acepta le llega el correo de siempre. Nadie recibe más mensajes que hoy |
-| Insiste una vez más | Carrito, pago pendiente o cotización con un solo mensaje, y 20 personas o más que lo recibieron no lograron la meta | Otro mensaje un día después, sin descuento, para quien no compró ni respondió. Por correo si ya manda correos (no cuesta); si no, por WhatsApp |
+| Insiste una vez más | Carrito, pago pendiente o cotización con un solo mensaje, y 20 personas o más que lo recibieron no lograron la meta ni compraron | Otro mensaje un día después, sin descuento, para quien no compró ni respondió. Por correo si ya manda correos (no cuesta); si no, por WhatsApp |
 | Escribe antes | El primer mensaje de un carrito sale 4 horas después o más | Sale una hora después |
 | Entérate cuando respondan | 5 personas o más respondieron su WhatsApp y pasó un día sin que nadie les contestara | Avisa al dueño por correo (o, si no hay correo, le deja el chat a alguien del equipo), y esa persona deja de recibir lo que sigue |
 | Deja el descuento para el final | El cupón va en el primer mensaje de un carrito, un pago pendiente o un producto visto | El primero recuerda sin descuento y el cupón sale en el último |
 | Prueba otro asunto | Un correo con 100 envíos o más que abre menos del 15 % | La mitad recibe otro asunto (A/B), escrito por la IA con lo que ya dice ese correo |
-| Quita el último mensaje | El último salió 100 veces o más y después nadie logró la meta, hizo clic ni respondió | Termina un mensaje antes |
+| Quita el último mensaje | El último salió 100 veces o más y después nadie logró la meta, compró, hizo clic ni respondió | Termina un mensaje antes |
 
 - **El cambio se prueba antes de proponerlo:** si el recorrido como quedaría no se puede publicar tal cual, no se propone. Conserva mensajes, textos, condiciones, grupo de control y ajustes. Con una pregunta, una hora fija u otro paso pensado por el negocio en el
   medio, la regla se abstiene.
+- **Un pedido contraentrega o por pagar es una compra,** aunque la meta «pedido pagado» no lo cuente hasta que lo entreguen: quien lo hizo no sale en «no compraron», y un mensaje con un pedido en la semana siguiente no sobra. Si la meta es otra (que respondan, por
+  ejemplo), la tarjeta no dice que no compraron.
 - **Se abstiene** si la automatización tiene un borrador sin publicar, lleva menos de 14 días con esa versión, no está enviando, o tiene otra mejora puesta que todavía se está midiendo.
 - **No insiste:** la descartada y la que se devolvió no vuelven nunca. La que nadie contestó sigue a la vista hasta que salga otra o pasen cuatro semanas, y no vuelve antes de ese tiempo; la aplicada, antes de 90 días.
 - El descuento que se guarda, el asunto y el mensaje que sobra pesan menos que lo que puede traer ventas: entre dos con la misma gente, gana la que vende.

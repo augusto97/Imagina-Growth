@@ -62,7 +62,7 @@ final class FlowCase
     }
 
     /**
-     * Personas del último mes que recibieron alguno de esos mensajes, y las que no han logrado la meta.
+     * Personas del último mes que recibieron alguno de esos mensajes, y las que no han logrado la meta ni comprado.
      *
      * @param  list<array{id: string, type: string, config: array<string, mixed>, position?: array{x: float, y: float}}>  $nodes
      * @return array{people: int, missed: int, countries: array<string, int>}

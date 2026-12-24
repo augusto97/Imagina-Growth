@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Flows\Models\FlowSuggestion;
 use App\Domain\Flows\Suggestions\Rules\CouponFirst;
 use App\Domain\Flows\Suggestions\Rules\IdleLast;
 use App\Domain\Flows\Suggestions\Rules\LateStart;
@@ -7,6 +8,7 @@ use App\Domain\Flows\Suggestions\Rules\MissingChannel;
 use App\Domain\Flows\Suggestions\Rules\NoOpens;
 use App\Domain\Flows\Suggestions\Rules\SingleTry;
 use App\Domain\Flows\Suggestions\Rules\UnseenReplies;
+use App\Domain\Flows\Suggestions\SuggestionText;
 use App\Domain\Templates\Models\Template;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -230,6 +232,37 @@ describe('un solo intento', function () {
             ->and($graph->nodesOfType('condition')[0]['config'])->toEqual(ASKS)
             ->and($graph->next($graph->nodesOfType('condition')[0]['id'], 'yes'))->toBe('em2');
     });
+
+    it('«no compraron» no incluye a quien pidió contraentrega ni a quien compró en otra vuelta', function () {
+        $this->libraryTemplate('abandoned_cart_1');
+        $flow = $this->handmade('cart.abandoned', ['em1' => ['send_email', ['template_key' => 'abandoned_cart_1']]]);
+        $this->people($flow, 21, ['em1' => '']);
+        $cod = $this->people($flow, 9, ['em1' => '']);
+        $this->ordered(array_slice($cod, 0, 8), ago: 9);
+        $this->ordered([$cod[8]], ago: 9, status: 'cancelled');
+        // Cuatro que no compraron la primera vez y sí la segunda.
+        $again = $this->people($flow, 4, ['em1' => '']);
+        foreach ($this->people($flow, 4, ['em1' => ''], ['won' => true, 'ago' => 3]) as $i => $same) {
+            DB::table('flow_runs')->where('contact_id', $same)->update(['contact_id' => $again[$i]]);
+            DB::table('messages')->where('contact_id', $same)->update(['contact_id' => $again[$i]]);
+        }
+
+        expect($this->propose(new SingleTry, $flow)?->facts)->toMatchArray(['people' => 34, 'missed' => 22]);
+    });
+
+    it('dice que no compraron solo si se sabe', function (?string $goal, string $why) {
+        $this->libraryTemplate('abandoned_cart_1');
+        $flow = $this->handmade('cart.abandoned', ['em1' => ['send_email', ['template_key' => 'abandoned_cart_1']]], more: ['goal' => $goal === null ? null : ['event' => $goal]]);
+        $this->people($flow, 30, ['em1' => '']);
+
+        $facts = $this->propose(new SingleTry, $flow)?->facts;
+
+        expect(SuggestionText::why((new FlowSuggestion)->forceFill(['rule' => 'single_try', 'facts' => $facts])))->toBe('En los últimos 30 días, 30 personas recibieron '.$why);
+    })->with([
+        'la meta es comprar' => ['order.paid', 'el único mensaje y 30 no compraron.'],
+        'sin meta, por sus pedidos' => [null, 'el único mensaje y 30 no compraron.'],
+        'la meta es que respondan' => ['message.replied', 'un mensaje y nada más.'],
+    ]);
 
     it('no propone el segundo si ya hay más, si algo decide después o si casi todos compran', function (Closure $case) {
         expect($this->propose(new SingleTry, $case->call($this)))->toBeNull();
@@ -457,6 +490,20 @@ describe('mensaje que sobra', function () {
         expect($proposal->facts)->toMatchArray(['sent' => 105, 'before' => 3, 'after' => 2, 'event' => 'order.paid'])
             ->and($proposal->edit->marks()['removed'])->toEqualCanonicalizing(['wa2', 'em2', 'cpn', 'w3'])
             ->and($this->messagesOf($graph))->toBe([['wa1' => 'wa_abandoned_cart_1'], ['em1' => 'abandoned_cart_1']]);
+    });
+
+    it('no lo quita si alguien hizo un pedido después, aunque lo pague al recibirlo', function () {
+        $flow = $this->libraryFlow('abandoned_cart');
+        $people = $this->people($flow, 150, ['wa1' => '', 'em1' => '', 'wa2' => ''], ['ago' => 20]);
+        // Antes del último mensaje, mucho después o cancelado: no fue por él.
+        $this->ordered([$people[0]], ago: 19);
+        $this->ordered([$people[1]], ago: 2);
+        $this->ordered([$people[2]], ago: 17, status: 'cancelled');
+        expect($this->propose(new IdleLast, $flow))->not->toBeNull();
+
+        $this->ordered([$people[3]], ago: 17);
+
+        expect($this->propose(new IdleLast, $flow))->toBeNull();
     });
 
     it('no lo quita si alguien compró, hizo clic o respondió después, si son pocos o si no hay una meta', function (string $did, int $n, bool $won, bool $goal) {

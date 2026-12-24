@@ -11,8 +11,8 @@ use App\Domain\Flows\Suggestions\MessagePath;
 use App\Domain\Flows\Suggestions\Proposal;
 
 /**
- * Mensaje que sobra: el último salió 100 veces o más y después nadie logró la meta, hizo clic ni respondió. Lo quita, con la espera y el cupón
- * que eran solo suyos. Sin una meta no se sabe si sirvió, así que no se propone.
+ * Mensaje que sobra: el último salió 100 veces o más y después nadie logró la meta, compró, hizo clic ni respondió. Lo quita, con la espera y
+ * el cupón que eran solo suyos. Sin una meta no se sabe si sirvió, así que no se propone.
  */
 final class IdleLast implements SuggestionRule
 {
@@ -38,7 +38,7 @@ final class IdleLast implements SuggestionRule
             }
             $sent += $stats['sent'];
         }
-        if ($sent < self::MIN_SENT) {
+        if ($sent < self::MIN_SENT || $case->figures->orderedAfter($case->flow->id, array_column($last, 'id'))) {
             return null;
         }
         $edit = new GraphEdit($case->graph);

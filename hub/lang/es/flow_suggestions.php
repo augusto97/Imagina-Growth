@@ -14,8 +14,8 @@ return [
         ],
         'late' => [
             'title' => 'Escribe antes',
-            'why_cart' => 'Hoy el primer mensaje sale :time después de que la persona deja su carrito.',
-            'why_checkout' => 'Hoy el primer mensaje sale :time después de que la persona deja la compra a medias.',
+            'why_cart' => 'Hoy el primer mensaje sale :time después de que el carrito queda abandonado.',
+            'why_checkout' => 'Hoy el primer mensaje sale :time después de que la persona empieza a pagar y no termina.',
             'change' => 'Con el cambio sale una hora después, cuando todavía tiene la compra en mente. Los textos y los demás mensajes quedan igual.',
         ],
         'single_try' => [
@@ -81,7 +81,7 @@ return [
             'engaged' => 'hacen clic o responden',
         ],
         'opens' => 'El asunto nuevo lo abren :after de cada 100 personas; el de siempre, :before.',
-        'replies' => '{0} Desde el cambio respondieron :people personas y ninguna recibió respuesta el mismo día.|{1} Desde el cambio respondieron :people personas y una recibió respuesta en menos de un día.|[2,*] Desde el cambio respondieron :people personas y :count recibieron respuesta en menos de un día.',
+        'replies' => '{0} Desde el cambio respondieron :people personas y ninguna recibió respuesta en menos de un día.|{1} Desde el cambio respondieron :people personas y una recibió respuesta en menos de un día.|[2,*] Desde el cambio respondieron :people personas y :count recibieron respuesta en menos de un día.',
         'replies_before' => '{0} Antes, ninguna de :people.|{1} Antes, una de :people.|[2,*] Antes, :count de :people.',
         'coupons' => 'Descuentos entregados: :after; antes, :before.',
         'span' => 'Comparamos los :days días de antes con los :days de después.',

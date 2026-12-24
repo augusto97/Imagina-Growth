@@ -24,6 +24,9 @@ final class SingleTry implements SuggestionRule
 {
     private const KINDS = ['cart.abandoned' => 'cart', 'checkout.started' => 'cart', 'order.payment_pending' => 'payment', 'quote.sent' => 'quote'];
 
+    /** Con qué metas se sabe que no compraron, no pagaron o no se decidieron. Sin una, lo dicen sus pedidos. */
+    private const KNOWN = ['cart' => [null, 'order.created', 'order.paid', 'order.completed'], 'payment' => [null, 'order.paid', 'order.completed'], 'quote' => ['lead.won']];
+
     private const DAY = ['value' => 1, 'unit' => 'days'];
 
     public function key(): string
@@ -71,7 +74,7 @@ final class SingleTry implements SuggestionRule
         $open = $kind === 'quote' ? $edit->after([$from], NodeTypes::CONDITION, self::openLead(), 'c', 'yes') : null;
         $edit->after([$open !== null ? [$open, 'yes'] : $from], $like['type'], $message['config'] + array_intersect_key($like['config'], ['kind' => 1, 'reclassify_reason' => 1, 'channel_account_id' => 1]), $email !== null ? 'em' : 'wa');
 
-        return new Proposal($this->key(), $case, $edit, ['kind' => $kind, 'people' => $received['people'], 'missed' => $received['missed'], 'channel' => $email !== null ? 'email' : 'whatsapp', 'goal' => $case->flow->goalEvent() !== null],
+        return new Proposal($this->key(), $case, $edit, ['kind' => $kind, 'people' => $received['people'], 'missed' => $received['missed'], 'channel' => $email !== null ? 'email' : 'whatsapp', 'known' => in_array($case->flow->goalEvent(), self::KNOWN[$kind], true)],
             $received['missed'], 0.7, $message['templates'], $email !== null ? null : $received['countries']);
     }
 

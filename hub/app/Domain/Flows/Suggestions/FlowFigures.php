@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Suggestions;
 
+use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -77,17 +78,22 @@ final class FlowFigures
     }
 
     /**
-     * Personas que recibieron alguno de esos mensajes en los últimos 30 días, hace más de un día, por país; `missed`, las que no han logrado
-     * la meta.
+     * Personas que recibieron alguno de esos mensajes en los últimos 30 días, hace más de un día, por país; `missed`, las que desde que entraron
+     * no han logrado la meta ni comprado. Un pedido contraentrega o por pagar es una compra (`PurchaseSinceTrigger`), aunque la meta
+     * «pedido pagado» no lo cuente hasta que lo entreguen.
      *
      * @param  list<string>  $nodeIds
-     * @return array{people: int, missed: int, countries: array<string, int>} `countries`: las que no la han logrado
+     * @return array{people: int, missed: int, countries: array<string, int>} `countries`: las de `missed`
      */
     public function received(string $flowId, array $nodeIds): array
     {
-        $rows = $this->sent([$flowId], [$this->versions[$flowId] ?? ''], $this->now->subDays(self::DAYS), $this->now->subDay())
+        $people = $this->sent([$flowId], [$this->versions[$flowId] ?? ''], $this->now->subDays(self::DAYS), $this->now->subDay())
             ->leftJoin('contacts as c', 'c.id', '=', 'm.contact_id')->whereIn(DB::raw(self::NODE), $nodeIds)
-            ->selectRaw("UPPER(COALESCE(NULLIF(c.country, ''), ?)) AS to_country, COUNT(DISTINCT m.contact_id) AS people, COUNT(DISTINCT CASE WHEN COALESCE(r.exit_reason, '') <> 'goal_reached' THEN m.contact_id END) AS missed", [$this->country()])
+            ->selectRaw("m.contact_id, UPPER(COALESCE(NULLIF(MAX(c.country), ''), ?)) AS to_country, MAX(COALESCE(r.exit_reason, '') = 'goal_reached') AS won, MIN(r.started_at) AS entered", [$this->country()])
+            ->groupBy('m.contact_id');
+        $not = implode(', ', array_fill(0, count(PurchaseSinceTrigger::NOT_A_PURCHASE), '?'));
+        $rows = DB::query()->fromSub($people, 'p')->selectRaw("to_country, COUNT(*) AS people, SUM(won = 0 AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.workspace_id = ? AND o.contact_id = p.contact_id
+            AND o.status NOT IN ({$not}) AND (o.created_at >= p.entered OR o.paid_at >= p.entered))) AS missed", [$this->workspace->id, ...PurchaseSinceTrigger::NOT_A_PURCHASE])
             ->groupBy('to_country')->get();
         $countries = [];
         foreach ($rows as $row) {
@@ -95,6 +101,19 @@ final class FlowFigures
         }
 
         return ['people' => (int) $rows->sum('people'), 'missed' => array_sum($countries), 'countries' => array_filter($countries)];
+    }
+
+    /**
+     * ¿Alguien que recibió alguno de esos mensajes hizo un pedido en la semana siguiente? También los que se pagan al recibirlos, que la meta
+     * todavía no cuenta.
+     *
+     * @param  list<string>  $nodeIds
+     */
+    public function orderedAfter(string $flowId, array $nodeIds): bool
+    {
+        return $this->sent([$flowId], [$this->versions[$flowId] ?? ''], $this->now->subDays(self::MESSAGE_DAYS), $this->now->subDays(self::SETTLED_DAYS))->whereIn(DB::raw(self::NODE), $nodeIds)
+            ->whereExists(fn (Builder $q) => $q->selectRaw('1')->from('orders as o')->whereColumn('o.workspace_id', 'm.workspace_id')->whereColumn('o.contact_id', 'm.contact_id')
+                ->whereNotIn('o.status', PurchaseSinceTrigger::NOT_A_PURCHASE)->whereRaw('o.created_at BETWEEN '.self::SENT_AT.' AND '.self::SENT_AT.' + INTERVAL '.self::SETTLED_DAYS.' DAY'))->exists();
     }
 
     /**

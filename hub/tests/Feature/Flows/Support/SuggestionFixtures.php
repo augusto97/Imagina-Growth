@@ -171,6 +171,21 @@ trait SuggestionFixtures
         return array_column($rows['contacts'], 'id');
     }
 
+    /**
+     * Pedidos contraentrega de esas personas: compraron y todavía no han pagado.
+     *
+     * @param  list<string>  $contacts
+     * @param  int  $ago  hace cuántos días
+     */
+    public function ordered(array $contacts, int $ago, string $status = 'processing'): void
+    {
+        $at = CarbonImmutable::now()->subDays($ago)->utc()->toDateTimeString();
+        DB::table('orders')->insert(array_map(fn (string $contact): array => [
+            'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => (string) Str::ulid(), 'contact_id' => $contact, 'status' => $status,
+            'is_paid' => false, 'is_cod' => true, 'currency' => 'COP', 'total' => 90000, 'created_at' => $at, 'updated_at' => $at,
+        ], $contacts));
+    }
+
     public function figures(Flow $flow): FlowFigures
     {
         return new FlowFigures($this->ws->refresh(), [$flow->id => (string) $flow->refresh()->current_version_id], CarbonImmutable::now());

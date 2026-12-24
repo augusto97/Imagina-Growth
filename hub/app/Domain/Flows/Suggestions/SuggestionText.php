@@ -27,7 +27,7 @@ final class SuggestionText
 
         return match ($suggestion->rule) {
             'late' => self::rule('late', ($facts['event'] ?? null) === 'checkout.started' ? 'why_checkout' : 'why_cart', ['time' => self::time((int) ($facts['seconds'] ?? 0))]),
-            'single_try' => self::rule('single_try', ($facts['goal'] ?? false) ? 'why_'.($facts['kind'] ?? 'cart') : 'why_plain', $values),
+            'single_try' => self::rule('single_try', ($facts['known'] ?? false) ? 'why_'.($facts['kind'] ?? 'cart') : 'why_plain', $values),
             'idle_last' => self::rule('idle_last', str_starts_with((string) ($facts['event'] ?? ''), 'order.') ? 'why_order' : 'why_other', $values),
             default => self::rule($suggestion->rule, 'why', $values),
         };
