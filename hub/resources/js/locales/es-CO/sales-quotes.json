@@ -89,6 +89,7 @@
             "discount": "Escribe el descuento en números.",
             "percent": "El descuento no pasa del 100 %.",
             "rate": "Escribe un porcentaje entre 0 y 100.",
+            "big": "Es un número demasiado grande.",
             "rateNeeded": "Escribe qué porcentaje se suma.",
             "depositNeeded": "Escribe de cuánto es el anticipo.",
             "depositPercent": "Escribe un porcentaje entre 1 y 100."

@@ -103,8 +103,11 @@ const cellOf = (box: HTMLElement | null, col: string | null) => (col === null ? 
 function Fields({ line, currency, rate, wrong, server, told, acts, focus, onPasted, onDone }: LineProps & { focus: string | null; onPasted: () => void; onDone: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const notes = useId();
     const name = useId();
+    // Lo que hay que mirar va junto a su campo: lo del producto debajo del nombre y lo de los números debajo de ellos.
+    const ofName = useId();
+    const ofNumbers = useId();
+    const notes = { line, currency, wrong, server, told, acts };
     const fields = useLineFields({ line, currency, acts });
     const body = useRef<HTMLDivElement>(null);
     const [first] = useState(focus);
@@ -137,7 +140,7 @@ function Fields({ line, currency, rate, wrong, server, told, acts, focus, onPast
                     line={line}
                     currency={currency}
                     aria-invalid={wrongs('name')}
-                    aria-describedby={notes}
+                    aria-describedby={ofName}
                     placeholder={t('salesQuotes.line.placeholder')}
                     onPatch={(patch) => acts.patch(line.key, patch)}
                     onPasteRows={(text) => {
@@ -146,31 +149,34 @@ function Fields({ line, currency, rate, wrong, server, told, acts, focus, onPast
                         return taken;
                     }}
                 />
-                <LineNotes id={notes} line={line} currency={currency} wrong={wrong} server={server} told={told} acts={acts} />
+                <LineNotes {...notes} id={ofName} about="name" />
             </div>
-            <div className="igr:grid igr:grid-cols-2 igr:gap-3">
-                <Field label={t('salesQuotes.line.quantity')}>
-                    {(field) => (
-                        <div className="igr:flex igr:items-center igr:gap-1">
-                            <Button type="button" variant="outline" size="icon" aria-label={t('salesQuotes.line.less')} disabled={!isNumber(line.quantity) || Number(line.quantity) <= 1} onClick={() => step(-1)}>
-                                <Minus />
-                            </Button>
-                            <NumberCell {...fields.quantity} {...field} data-col="quantity" aria-invalid={wrongs('quantity')} className="igr:px-1 igr:text-center" />
-                            <Button type="button" variant="outline" size="icon" aria-label={t('salesQuotes.line.plus')} onClick={() => step(1)}>
-                                <Plus />
-                            </Button>
-                        </div>
-                    )}
-                </Field>
-                <Field label={t('salesQuotes.line.unit')}>
-                    {(field) => (
-                        <Input {...field} maxLength={MAX_UNIT} autoComplete="off" autoCapitalize="none" value={line.unit} placeholder={t('salesQuotes.line.unitPlaceholder')} onChange={(e) => acts.patch(line.key, { unit: e.target.value })} />
-                    )}
-                </Field>
-                <Field label={t('salesQuotes.line.price')}>{(field) => <NumberCell {...fields.price} {...field} data-col="price" aria-invalid={wrongs('price')} enterKeyHint="done" className="igr:text-left" />}</Field>
-                <Field label={t('salesQuotes.line.discount')}>
-                    {(field) => <DiscountField wide line={line} currency={currency} acts={acts} marks={{ id: field.id, 'aria-invalid': wrongs('discount') }} />}
-                </Field>
+            <div className="igr:space-y-2">
+                <div className="igr:grid igr:grid-cols-2 igr:gap-3">
+                    <Field label={t('salesQuotes.line.quantity')}>
+                        {(field) => (
+                            <div className="igr:flex igr:items-center igr:gap-1">
+                                <Button type="button" variant="outline" size="icon" aria-label={t('salesQuotes.line.less')} disabled={!isNumber(line.quantity) || Number(line.quantity) <= 1} onClick={() => step(-1)}>
+                                    <Minus />
+                                </Button>
+                                <NumberCell {...fields.quantity} {...field} data-col="quantity" aria-invalid={wrongs('quantity')} aria-describedby={ofNumbers} className="igr:px-1 igr:text-center" />
+                                <Button type="button" variant="outline" size="icon" aria-label={t('salesQuotes.line.plus')} onClick={() => step(1)}>
+                                    <Plus />
+                                </Button>
+                            </div>
+                        )}
+                    </Field>
+                    <Field label={t('salesQuotes.line.unit')}>
+                        {(field) => (
+                            <Input {...field} maxLength={MAX_UNIT} autoComplete="off" autoCapitalize="none" value={line.unit} placeholder={t('salesQuotes.line.unitPlaceholder')} onChange={(e) => acts.patch(line.key, { unit: e.target.value })} />
+                        )}
+                    </Field>
+                    <Field label={t('salesQuotes.line.price')}>{(field) => <NumberCell {...fields.price} {...field} data-col="price" aria-invalid={wrongs('price')} aria-describedby={ofNumbers} enterKeyHint="done" className="igr:text-left" />}</Field>
+                    <Field label={t('salesQuotes.line.discount')}>
+                        {(field) => <DiscountField wide line={line} currency={currency} acts={acts} marks={{ id: field.id, 'aria-invalid': wrongs('discount'), 'aria-describedby': ofNumbers }} />}
+                    </Field>
+                </div>
+                <LineNotes {...notes} id={ofNumbers} about="numbers" />
             </div>
             <InlineFold label={<span className="igr:font-medium">{t(rate === null ? 'salesQuotes.line.moreFieldsNoTax' : 'salesQuotes.line.moreFields')}</span>} defaultOpen={extras}>
                 <div className="igr:space-y-4 igr:pt-3">
@@ -200,7 +206,7 @@ function Fields({ line, currency, rate, wrong, server, told, acts, focus, onPast
                                     </Select>
                                     {taxKind === 'other' ? (
                                         <>
-                                            <NumberCell {...fields.tax} data-col="tax" aria-label={t('salesQuotes.line.taxOf')} aria-invalid={wrongs('tax_rate')} className="igr:w-20 igr:shrink-0" />
+                                            <NumberCell {...fields.tax} data-col="tax" aria-label={t('salesQuotes.line.taxOf')} aria-invalid={wrongs('tax_rate')} aria-describedby={ofNumbers} className="igr:w-20 igr:shrink-0" />
                                             <span aria-hidden>%</span>
                                         </>
                                     ) : null}

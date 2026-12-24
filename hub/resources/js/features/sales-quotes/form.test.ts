@@ -37,6 +37,9 @@ describe('el editor de una cotización', () => {
         expect(Object.keys(problems(f).lines)).toHaveLength(1);
         expect(totalsOf(f, 'COP').missing).toBe(2);
         expect(problems(form({ lines: [line({ quantity: '1.2345' })] })).count).toBe(1);
+        // Son números, pero no caben: no se le pide que los escriba en números.
+        const big = line({ quantity: '1000000', price: '10000000000', discount: '10000000000', discount_type: 'amount' });
+        expect(problems(form({ lines: [big], deposit_type: 'amount', deposit: '10000000000' }))).toMatchObject({ lines: { [big.key]: { quantity: 'big', price: 'big', discount: 'big' } }, deposit: 'big', count: 4 });
         expect(problems(form({ lines: [line({ discount_type: 'percent', discount: '100' })], taxes: 'included', tax_rate: '' })).count).toBe(0);
     });
 

@@ -419,6 +419,20 @@ describe('en el celular', () => {
         expect(await screen.findByRole('dialog', { name: 'Renglón 2 de 2' })).toBeInTheDocument();
     });
 
+    it('lo que hay que mirar en un número se dice junto a los números, y lo del producto junto a su nombre', async () => {
+        onPhone();
+        hub();
+        const user = userEvent.setup();
+        show(<Editor start={of([{ name: 'Uno', price: '99999999999' }, { name: 'Dos', price: '1000', product_id: 'prd_1', gone: true }])} />);
+        await user.click(within(rows()[0] as HTMLElement).getByRole('button', { name: /Uno/ }));
+        expect(await screen.findByLabelText('Precio')).toHaveAccessibleDescription('Es un número demasiado grande.');
+        expect(screen.getByLabelText('Qué es')).not.toHaveAccessibleDescription();
+        await user.click(screen.getByRole('button', { name: 'Listo' }));
+        await user.click(within(rows()[1] as HTMLElement).getByRole('button', { name: /Dos/ }));
+        await waitFor(() => expect(screen.getByLabelText('Qué es')).toHaveAccessibleDescription('Ya no está en tu catálogo. Revisa si todavía lo vendes.'));
+        expect(screen.getByLabelText('Precio')).not.toHaveAccessibleDescription();
+    });
+
     it('al quererla mandar se completan los precios que faltan uno tras otro, sin volver a la lista', async () => {
         onPhone();
         hub();

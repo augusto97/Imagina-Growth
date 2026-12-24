@@ -165,11 +165,11 @@ export function readDiscount(raw: string, type: LineDraft['discount_type']): Pic
 }
 
 /** Lo que no se puede guardar así, por campo. Las claves son las de `salesQuotes.errors`. */
-export type LineProblem = Partial<Record<'name' | 'quantity' | 'price' | 'discount' | 'tax_rate', 'name' | 'quantity' | 'price' | 'discount' | 'percent' | 'rate'>>;
+export type LineProblem = Partial<Record<'name' | 'quantity' | 'price' | 'discount' | 'tax_rate', 'name' | 'quantity' | 'price' | 'discount' | 'percent' | 'rate' | 'big'>>;
 export interface Problems {
     lines: Record<string, LineProblem>;
     tax_rate: 'rate' | 'rateNeeded' | null;
-    deposit: 'depositNeeded' | 'depositPercent' | 'price' | null;
+    deposit: 'depositNeeded' | 'depositPercent' | 'price' | 'big' | null;
     count: number;
 }
 
@@ -180,9 +180,10 @@ export function problems(form: QuoteForm): Problems {
         if (isBlank(l)) continue;
         const wrong: LineProblem = {};
         if (l.name.trim() === '') wrong.name = 'name';
-        if (!isNumber(l.quantity) || Number(l.quantity) <= 0 || Number(l.quantity) > QUOTE_LIMITS.quantity || places(l.quantity) > 3) wrong.quantity = 'quantity';
-        if (l.price !== '' && !money(l.price)) wrong.price = 'price';
-        if (l.discount !== '' && !money(l.discount)) wrong.discount = 'discount';
+        if (over(l.quantity, QUOTE_LIMITS.quantity)) wrong.quantity = 'big';
+        else if (!isNumber(l.quantity) || Number(l.quantity) <= 0 || places(l.quantity) > 3) wrong.quantity = 'quantity';
+        if (l.price !== '' && !money(l.price)) wrong.price = over(l.price) ? 'big' : 'price';
+        if (l.discount !== '' && !money(l.discount)) wrong.discount = over(l.discount) ? 'big' : 'discount';
         else if (l.discount_type === 'percent' && Number(l.discount) > 100) wrong.discount = 'percent';
         if (l.tax_rate !== null && !rate(l.tax_rate)) wrong.tax_rate = 'rate';
         const n = Object.keys(wrong).length;
@@ -195,6 +196,7 @@ export function problems(form: QuoteForm): Problems {
         : form.deposit === '' ? 'depositNeeded'
         : form.deposit_type === 'percent' ? (rate(form.deposit) && Number(form.deposit) >= 1 ? null : 'depositPercent')
         : money(form.deposit) && Number(form.deposit) > 0 ? null
+        : over(form.deposit) ? 'big'
         : 'price';
     return { lines, tax_rate, deposit, count: count + (tax_rate === null ? 0 : 1) + (deposit === null ? 0 : 1) };
 }
@@ -219,6 +221,7 @@ export function pending(form: QuoteForm, wrong: Problems, template = false): Lin
 const places = (value: string) => value.split('.')[1]?.length ?? 0;
 const money = (value: string) => isNumber(value) && Number(value) <= QUOTE_LIMITS.price && places(value) <= 2;
 const rate = (value: string) => isNumber(value) && Number(value) <= 100 && places(value) <= 2;
+const over = (value: string, limit: number = QUOTE_LIMITS.price) => isNumber(value) && Number(value) > limit;
 
 /** Lo que se manda al hub: sin los renglones en blanco y con todo leído. Solo si `problems` no encontró nada. */
 export function toData(form: QuoteForm): QuoteFormData {

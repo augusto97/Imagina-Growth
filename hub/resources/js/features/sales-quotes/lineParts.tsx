@@ -94,29 +94,34 @@ export function DiscountField({ line, currency, acts, className, marks, wide = f
     );
 }
 
-/** Lo que hay que mirar en un renglón, con el arreglo al lado. */
-export function LineNotes({ line, currency, wrong, server, told, acts, id }: Pick<LineProps, 'line' | 'currency' | 'wrong' | 'server' | 'told' | 'acts'> & { id: string }) {
+/**
+ * Lo que hay que mirar en un renglón, con el arreglo al lado. `about`: solo lo que es del nombre o solo lo de sus números, donde cada cosa va
+ * junto a su campo.
+ */
+export function LineNotes({ line, currency, wrong, server, told, acts, id, about }: Pick<LineProps, 'line' | 'currency' | 'wrong' | 'server' | 'told' | 'acts'> & { id: string; about?: 'name' | 'numbers' }) {
     const { t } = useTranslation();
     const { money } = useLineFields({ line, currency, acts });
     const patch = (more: Partial<LineDraft>) => acts.patch(line.key, more);
-    const notes: Array<{ key: string; bad?: boolean; icon?: typeof CircleAlert; text: string; action?: ReactNode }> = [];
-    for (const [field, problem] of Object.entries(wrong ?? {})) notes.push({ key: field, bad: true, text: t(`salesQuotes.errors.${problem}`) });
-    for (const [field, message] of Object.entries(server ?? {})) if (wrong?.[field as keyof LineProblem] === undefined) notes.push({ key: `hub-${field}`, bad: true, text: message });
+    const all: Array<{ key: string; of: 'name' | 'numbers'; bad?: boolean; icon?: typeof CircleAlert; text: string; action?: ReactNode }> = [];
+    const of = (field: string) => (field === 'name' ? 'name' : 'numbers');
+    for (const [field, problem] of Object.entries(wrong ?? {})) all.push({ key: field, of: of(field), bad: true, text: t(`salesQuotes.errors.${problem}`) });
+    for (const [field, message] of Object.entries(server ?? {})) if (wrong?.[field as keyof LineProblem] === undefined) all.push({ key: `hub-${field}`, of: of(field), bad: true, text: message });
     const missing = line.price === '' && !isBlank(line);
     if (missing && line.hint === 'options') {
-        notes.push({ key: 'options', icon: Tags, text: t('salesQuotes.line.manyOptions'), action: <ChooseMenu line={line} currency={currency} onPatch={patch} label={t('salesQuotes.line.choose')} /> });
+        all.push({ key: 'options', of: 'name', icon: Tags, text: t('salesQuotes.line.manyOptions'), action: <ChooseMenu line={line} currency={currency} onPatch={patch} label={t('salesQuotes.line.choose')} /> });
     } else if (missing && (told || line.hint === 'missing')) {
-        notes.push({ key: 'missing', icon: CircleAlert, text: t(line.hint === 'missing' ? 'salesQuotes.line.notInCatalog' : 'salesQuotes.line.missingPrice') });
+        all.push({ key: 'missing', of: 'numbers', icon: CircleAlert, text: t(line.hint === 'missing' ? 'salesQuotes.line.notInCatalog' : 'salesQuotes.line.missingPrice') });
     }
     if (line.hint === 'similar') {
-        notes.push({ key: 'similar', icon: Tags, text: t('salesQuotes.line.similar', { count: line.similar }), action: <ChooseMenu line={line} currency={currency} onPatch={patch} label={t('salesQuotes.line.seeSimilar')} /> });
+        all.push({ key: 'similar', of: 'name', icon: Tags, text: t('salesQuotes.line.similar', { count: line.similar }), action: <ChooseMenu line={line} currency={currency} onPatch={patch} label={t('salesQuotes.line.seeSimilar')} /> });
     }
     if (line.gone) {
-        notes.push({ key: 'gone', icon: PackageX, text: t('salesQuotes.line.gone') });
+        all.push({ key: 'gone', of: 'name', icon: PackageX, text: t('salesQuotes.line.gone') });
     } else if (isMoved(line)) {
         const now = line.now;
-        notes.push({
+        all.push({
             key: 'moved',
+            of: 'numbers',
             icon: Tags,
             text: t('salesQuotes.line.moved', { price: money(now) }),
             action: (
@@ -126,7 +131,8 @@ export function LineNotes({ line, currency, wrong, server, told, acts, id }: Pic
             ),
         });
     }
-    if (isOver(line)) notes.push({ key: 'over', icon: CircleAlert, text: t('salesQuotes.line.discountOver') });
+    if (isOver(line)) all.push({ key: 'over', of: 'numbers', icon: CircleAlert, text: t('salesQuotes.line.discountOver') });
+    const notes = about === undefined ? all : all.filter((note) => note.of === about);
     if (notes.length === 0) return null;
     return (
         <ul id={id} className="igr:space-y-1">
