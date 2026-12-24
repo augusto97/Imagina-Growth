@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Agency\Http\AgencyBrandingController;
 use App\Domain\Agency\Http\AgencyController;
+use App\Domain\Agency\Http\AgencyRolloutController;
 use App\Domain\Agency\Http\AgencyStrategyController;
 use App\Domain\Agency\Http\AgencyTeamController;
 use App\Domain\Agency\Http\AgencyTemplateController;
@@ -45,6 +46,23 @@ Route::post('agency/strategies/copy', [AgencyStrategyController::class, 'copy'])
 Route::get('agency/kits', [AgencyStrategyController::class, 'kits']);
 Route::post('agency/kits', [AgencyStrategyController::class, 'storeKit'])->middleware('throttle:30,1');
 Route::delete('agency/kits/{kit}', [AgencyStrategyController::class, 'destroyKit']);
+
+// «Llevar a mis clientes» (0.94.0): una mejora de una plantilla en varios clientes, y cómo va.
+Route::get('agency/pieces', [AgencyRolloutController::class, 'piece']);
+Route::get('agency/clients/{client}/pieces', [AgencyRolloutController::class, 'pieces']);
+Route::get('agency/templates/{template}/clients', [AgencyRolloutController::class, 'table'])->middleware('throttle:120,1');
+Route::get('agency/templates/{template}/clients/{client}', [AgencyRolloutController::class, 'client'])->middleware('throttle:120,1');
+Route::post('agency/templates/{template}/clients/{client}/detach', [AgencyRolloutController::class, 'detach'])->middleware('throttle:120,1');
+Route::post('agency/templates/{template}/clients/{client}/attach', [AgencyRolloutController::class, 'attach'])->middleware('throttle:120,1');
+Route::get('agency/templates/{template}/improvement', [AgencyRolloutController::class, 'improvement']);
+Route::post('agency/templates/{template}/versions', [AgencyRolloutController::class, 'improve'])->middleware('throttle:30,1');
+Route::post('agency/templates/{template}/join', [AgencyRolloutController::class, 'join'])->middleware('throttle:120,1');
+Route::post('agency/templates/{template}/rollouts', [AgencyRolloutController::class, 'store'])->middleware('throttle:30,1');
+Route::get('agency/rollouts/outdated', [AgencyRolloutController::class, 'outdated']);
+Route::get('agency/rollouts/{rollout}', [AgencyRolloutController::class, 'show']);
+Route::post('agency/rollouts/{rollout}/publish', [AgencyRolloutController::class, 'publish'])->middleware('throttle:120,1');
+Route::post('agency/rollouts/{rollout}/retry', [AgencyRolloutController::class, 'retry'])->middleware('throttle:120,1');
+Route::post('agency/rollouts/{rollout}/undo', [AgencyRolloutController::class, 'undo'])->middleware('throttle:120,1');
 
 Route::get('agency/reports', [MonthlyReportController::class, 'agencyIndex']);
 Route::post('agency/reports/send-all', [MonthlyReportController::class, 'agencySendAll'])->middleware('throttle:6,1');

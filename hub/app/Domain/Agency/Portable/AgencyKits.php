@@ -74,7 +74,7 @@ final class AgencyKits
     /**
      * El kit en un cliente. Si el cliente no dijo aún a qué se dedica, el kit de tienda o de servicios se lo deja dicho.
      *
-     * @return array{name: string, items: list<array{kind: string, name: string}>, warnings: list<string>}
+     * @return array{name: string, items: list<array{kind: string, name: string}>, pieces: list<array{kind: string, id: string}>, warnings: list<string>}
      */
     public function apply(Workspace $target, AgencyTemplate $kit, User $user): array
     {
@@ -83,12 +83,13 @@ final class AgencyKits
             throw ValidationException::withMessages(['kit_id' => __('El kit no tiene un formato válido.')]);
         }
         $this->declareBusiness($target, (string) ($payload['business'] ?? 'both'), $user);
-        $items = [];
+        $items = $pieces = [];
         $warnings = [];
         if (is_array($payload['agent'] ?? null)) {
             try {
                 $result = $this->importer->import($target, $payload['agent'], $user);
                 $items[] = ['kind' => 'agent', 'name' => $result['name']];
+                $pieces[] = ['kind' => 'agent', 'id' => $result['id']];
                 $warnings = [...$warnings, ...$result['warnings']];
             } catch (ValidationException $e) {
                 $warnings[] = __('El agente no se copió: :reason', ['reason' => (string) collect($e->errors())->flatten()->first()]);
@@ -99,6 +100,7 @@ final class AgencyKits
             try {
                 $result = $this->strategies->import($target, $package, $user);
                 $items[] = ['kind' => 'strategy', 'name' => $result['name']];
+                $pieces = [...$pieces, ...array_map(fn (array $i): array => ['kind' => $i['kind'], 'id' => $i['id']], $result['items'])];
                 $warnings = [...$warnings, ...$result['warnings']];
             } catch (ValidationException $e) {
                 $warnings[] = __('«:name» no se copió: :reason', ['name' => (string) ($package['name'] ?? ''), 'reason' => (string) collect($e->errors())->flatten()->first()]);
@@ -107,7 +109,7 @@ final class AgencyKits
         // El nombre del kit lo puso la agencia y puede nombrar a otro cliente: en el registro de este queda qué recibió (0.94.0).
         $this->audit->handle('agency.kit_applied', null, ['items' => count($items)], $target->id, (string) $target->account_id, $user->id);
 
-        return ['name' => $kit->name, 'items' => $items, 'warnings' => array_values(array_unique($warnings))];
+        return ['name' => $kit->name, 'items' => $items, 'pieces' => $pieces, 'warnings' => array_values(array_unique($warnings))];
     }
 
     /** @return array<string, mixed> */

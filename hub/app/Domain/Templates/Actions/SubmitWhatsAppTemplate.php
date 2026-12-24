@@ -167,6 +167,16 @@ final class SubmitWhatsAppTemplate
         return ['status' => 'change_submitted', 'message' => self::changeSent(), 'wa_template_id' => $wa->publicId(), 'wa_status' => $wa->status];
     }
 
+    /** ¿Meta ya tiene este mismo texto, aprobado o en revisión? (0.94.0) */
+    public function sent(Template $template): bool
+    {
+        $id = $template->wa_next_template_id ?? $template->wa_template_id;
+        $wa = $id === null ? null : WaTemplate::query()->find($id);
+        $text = trim((string) $template->body_text);
+
+        return $wa !== null && ($text === '' || WhatsAppSender::content($wa->components) === WhatsAppSender::content(WhatsAppLibrary::components(WhatsAppLibrary::compile($this->entry($template), $text))));
+    }
+
     private static function changeSent(): string
     {
         return __('Enviamos el cambio a Meta. Mientras lo revisa sigue saliendo el mensaje de antes; cuando lo apruebe, se cambia solo.');
