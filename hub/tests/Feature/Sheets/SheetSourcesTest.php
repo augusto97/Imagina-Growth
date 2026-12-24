@@ -1,0 +1,288 @@
+<?php
+
+use App\Domain\Capture\Models\FormSubmission;
+use App\Domain\Capture\Models\LandingPage;
+use App\Domain\Capture\Models\LandingSubmission;
+use App\Domain\Capture\Models\LeadAdLead;
+use App\Domain\Capture\Models\LeadAdSource;
+use App\Domain\Capture\Models\SiteForm;
+use App\Domain\Commerce\Models\Order;
+use App\Domain\Onsite\Models\OnsiteWidget;
+use App\Domain\Onsite\Models\Quiz;
+use App\Domain\Onsite\Models\WidgetCapture;
+use App\Domain\Sheets\Exports\ExportScope;
+use App\Domain\Sheets\Exports\ExportSubjects;
+use App\Domain\Sheets\Exports\Jobs\WriteSheet;
+use App\Domain\Sheets\Models\SheetLink;
+use App\Domain\Sheets\Models\SheetRow;
+use App\Domain\Workspaces\Support\WorkspaceClosure;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Feature\Sheets\Support\SheetsWorld;
+
+/*
+ * Lo que se guarda en cada hoja (0.90.0): lo que cambia en la app llega solo a la cola, y las cifras y las palabras son las de la app.
+ */
+
+uses(SheetsWorld::class);
+
+beforeEach(fn () => $this->setUpSheets());
+
+/** Un pedido guardado como lo guarda la app (con sus eventos). */
+function sheetOrder(object $t, float $total, array $more = [], ?string $contactId = null): Order
+{
+    return $t->in(fn () => Order::query()->create($more + ['workspace_id' => $t->ws->id, 'site_id' => 'S1', 'external_id' => (string) random_int(1000, 999_999), 'number' => '1024', 'status' => 'processing', 'is_paid' => true,
+        'paid_at' => now(), 'currency' => 'COP', 'total' => $total, 'total_ws' => $total, 'contact_id' => $contactId, 'created_at' => now(), 'updated_at' => now()]));
+}
+
+it('sin ninguna hoja no toca la base ni la cola: la app sigue igual que antes', function () {
+    $lead = $this->lead();   // la lista de hojas del negocio (vacía) queda en caché cinco minutos
+    $queries = [];
+    DB::listen(function ($q) use (&$queries): void {
+        $queries[] = $q->sql;
+    });
+    $this->changed($lead, ['stage' => 'quoted']);
+    $this->changed($lead, ['stage' => 'new']);
+    $visit = $this->visit($this->person('Luis', null, 'luis@example.com'));
+    $this->changed($visit, ['status' => 'confirmed']);
+    expect(array_filter($queries, fn (string $sql) => str_contains($sql, 'sheet_')))->toBe([])->and(DB::table('sheet_rows')->count())->toBe(0);
+    Queue::assertNotPushed(WriteSheet::class);
+});
+
+it('una cita movida tres veces en un minuto es una sola corrección, con su hora en la zona del negocio', function () {
+    $link = $this->keep('appointments');
+    $visit = $this->visit(more: ['price' => 90000]);
+    $this->write($link);
+    expect($this->sheet($link)[0])->toBe(['Código', 'Fecha y hora', 'Servicio', 'Cliente', 'Teléfono', 'Con quién', 'Estado'])
+        ->and($this->lines($link))->toBe([['Código' => $visit->publicId(), 'Fecha y hora' => '11/02/2027 15:00', 'Servicio' => 'Limpieza facial', 'Cliente' => 'Ana María Gómez', 'Teléfono' => '+573001112233',
+            'Con quién' => '', 'Estado' => 'Pendiente']]);
+
+    $this->sheets->written = [];
+    foreach ([['21:00', 'rescheduled'], ['14:00', 'rescheduled'], ['16:30', 'confirmed']] as [$hour, $status]) {
+        $at = now()->addDays(3)->setTimeFromTimeString($hour);
+        $this->changed($visit, ['starts_at' => $at, 'ends_at' => $at->copy()->addHour(), 'status' => $status]);
+    }
+    expect(DB::table('sheet_rows')->count())->toBe(1);
+    $this->write($link);
+    expect($this->sheets->written)->toHaveCount(1)->and($this->sheets->written[0]['changes']->rows)->toBe([])
+        ->and($this->lines($link)[0])->toMatchArray(['Fecha y hora' => '13/02/2027 11:30', 'Estado' => 'Confirmada'])->and($this->sheet($link))->toHaveCount(2);
+});
+
+it('en Citas entran también las que ya estaban agendadas para después, pero no las que ya pasaron', function () {
+    $next = $this->visit();
+    $this->visit(more: ['starts_at' => now()->subDays(2), 'ends_at' => now()->subDays(2)->addHour(), 'created_at' => now()->subDays(5)]);
+    $link = $this->write($this->keep('appointments'));
+    expect(array_column($this->lines($link), 'Código'))->toBe([$next->publicId()]);
+});
+
+it('un pedido entra cuando se paga y, si se devuelve, su fila queda en cero y dice por qué', function () {
+    $link = $this->keep('sales');
+    $ana = $this->person();
+    $order = sheetOrder($this, 180000, ['is_paid' => false, 'paid_at' => null, 'status' => 'pending'], $ana->id);
+    $this->write($link);
+    expect($this->lines($link))->toBe([]);
+
+    $this->in(fn () => $order->forceFill(['is_paid' => true, 'paid_at' => now(), 'status' => 'processing'])->save());
+    $this->write($link);
+    expect($this->lines($link)[0])->toMatchArray(['Código' => 'ord_'.$order->id, 'Fecha' => '10/02/2027 10:00', 'Cliente' => 'Ana María Gómez', 'Valor' => '180000', 'Estado' => 'Procesando']);
+
+    // Devolvieron una parte: la venta sigue contando como en Resultados.
+    $this->in(fn () => $order->forceFill(['refunded' => 50000])->save());
+    $this->write($link);
+    expect($this->lines($link)[0]['Valor'])->toBe('180000');
+
+    $this->in(fn () => $order->forceFill(['is_paid' => false, 'refunded' => 180000, 'status' => 'refunded'])->save());
+    $this->write($link);
+    expect($this->lines($link))->toHaveCount(1)->and($this->lines($link)[0])->toMatchArray(['Valor' => '0', 'Estado' => 'Reembolsado', 'Fecha' => '10/02/2027 10:00']);
+});
+
+it('en Ventas, cada peso cuenta una vez: el pedido, el cliente que ganó el equipo y el cobro por enlace', function () {
+    $link = $this->keep('sales', days: 30);
+    [$won, $paid] = [$this->lead(['value_ws' => 900000, 'service' => 'Fachada']), $this->lead(['value_ws' => 500000], $this->person('Luis', null, 'luis@example.com'))];
+    $part = $this->charge($this->person('Zoe', null, 'zoe@example.com'), ['amount' => 120000, 'status' => 'paid', 'paid_at' => now(), 'paid_amount' => 120000, 'counts_in' => 'charge']);
+    $order = sheetOrder($this, 180000);
+    $this->changed($won, ['stage' => 'won', 'won_at' => now()]);
+    $this->changed($paid, ['stage' => 'won', 'won_at' => now(), 'won_order_id' => $order->id]);   // esta venta es la del pedido
+    $this->write($link);
+
+    $lines = collect($this->lines($link))->keyBy('Código');
+    expect($lines->keys()->sort()->values()->all())->toBe(collect([$won->publicId(), $part->publicId(), 'ord_'.$order->id])->sort()->values()->all())
+        ->and($lines[$won->publicId()])->toMatchArray(['Valor' => '900000', 'Estado' => 'Ganado', 'Qué compró' => 'Fachada', 'De dónde llegó' => 'WhatsApp'])
+        ->and($lines[$part->publicId()])->toMatchArray(['Valor' => '120000', 'Estado' => 'Pagado', 'Qué compró' => 'Anticipo de obra'])
+        ->and($lines->sum(fn (array $l) => (int) $l['Valor']))->toBe(1_200_000);
+
+    // Se reabrió: la fila se queda, en cero.
+    $this->changed($won, ['stage' => 'quoted', 'won_at' => null, 'last_win' => ['at' => now()->toIso8601String()]]);
+    $this->write($link);
+    expect(collect($this->lines($link))->keyBy('Código')[$won->publicId()])->toMatchArray(['Valor' => '0', 'Estado' => 'Se volvió a abrir']);
+});
+
+it('con ventas en otra moneda dice cuánto valen en la del negocio, cuánto se cobró y en qué moneda', function () {
+    $link = $this->keep('sales');
+    sheetOrder($this, 50, ['currency' => 'USD', 'total_ws' => 205000]);
+    $link = $this->in(function () use ($link) {
+        $link->delete();
+
+        return $this->keep('sales', days: 30);
+    });
+    $this->write($link);
+    expect($this->lines($link)[0])->toMatchArray(['Valor en COP' => '205000', 'Cobrado en su moneda' => '50', 'Moneda' => 'USD']);
+
+    // Un negocio en México guarda en pesos mexicanos, con dos decimales.
+    $mx = $this->workspaceFor($this->owner, 'Estética Roma');
+    $mx->forceFill(['currency' => 'MXN', 'timezone' => 'America/Mexico_City'])->save();
+    $columns = $this->in(fn () => ExportSubjects::source('sales')->columns(new ExportScope($mx, 'sales', now()->toImmutable())), $mx);
+    $value = collect($columns)->firstWhere('key', 'value');
+    expect([$value->title, $value->kind, $value->decimals])->toBe(['Valor', 'money', 2]);
+});
+
+it('un cobro por enlace se agrega al mandarlo y se corrige al pagarse, vencer o anularse', function () {
+    $link = $this->keep('charges');
+    $charge = $this->charge();
+    $this->write($link);
+    expect($this->lines($link)[0])->toMatchArray(['Código' => $charge->publicId(), 'Cliente' => 'Ana María Gómez', 'Concepto' => 'Anticipo de obra', 'Valor' => '120000', 'Estado' => 'Pendiente', 'Pagado el' => '']);
+    $this->changed($charge, ['status' => 'paid', 'paid_at' => now()->addMinutes(5), 'paid_amount' => 120000, 'counts_in' => 'charge']);
+    $this->write($link);
+    expect($this->lines($link))->toHaveCount(1)->and($this->lines($link)[0])->toMatchArray(['Estado' => 'Pagado', 'Pagado el' => '10/02/2027 10:05']);
+});
+
+it('un cliente nuevo entra una vez, y si cambia su nombre o su teléfono se corrige en todas sus filas', function () {
+    [$people, $leads] = [$this->keep('contacts', ['name', 'phone', 'email']), $this->keep('leads', ['name', 'phone', 'stage'])];
+    $ana = $this->person();
+    $this->lead(contact: $ana);
+    array_map(fn (SheetLink $l) => $this->write($l), [$people, $leads]);
+    expect($this->lines($people))->toBe([['Código' => $ana->publicId(), 'Nombre' => 'Ana María Gómez', 'Teléfono' => '+573001112233', 'Correo' => 'ana@example.com']]);
+
+    $this->changed($ana, ['last_name' => 'María Gómez Restrepo', 'phone' => '+573009998877']);
+    array_map(fn (SheetLink $l) => $this->write($l), [$people, $leads]);
+    expect($this->lines($people)[0])->toMatchArray(['Nombre' => 'Ana María Gómez Restrepo', 'Teléfono' => '+573009998877'])
+        ->and($this->lines($leads)[0])->toMatchArray(['Nombre' => 'Ana María Gómez Restrepo', 'Teléfono' => '+573009998877'])->and($this->lines($people))->toHaveCount(1);
+});
+
+it('las respuestas de un formulario del sitio van con cada pregunta en su columna, y solo las de ese formulario', function () {
+    [$form, $other] = $this->in(fn () => array_map(fn (string $id) => SiteForm::query()->create(['workspace_id' => $this->ws->id, 'site_id' => strtoupper((string) Str::ulid()), 'form_plugin' => 'wpforms', 'form_id' => $id, 'name' => 'Cotiza tu proyecto',
+        'questions' => [['key' => 'metros', 'label' => '¿Cuántos metros son?'], ['key' => 'cuando', 'label' => '¿Para cuándo?']]]), ['12', '13']));
+    $link = $this->keep('form', options: ['form' => 'site', 'form_id' => $form->id]);
+    $ana = $this->person();
+    $answer = fn (SiteForm $f, string $says) => $this->in(fn () => FormSubmission::query()->create(['workspace_id' => $this->ws->id, 'site_id' => $f->site_id, 'contact_id' => $ana->id, 'event_id' => (string) Str::uuid(), 'form_plugin' => 'wpforms',
+        'form_id' => $f->form_id, 'form_name' => $f->name, 'page_path' => '/cotiza', 'data' => [['key' => 'metros', 'question' => '¿Cuántos metros son?', 'answer' => $says]], 'created_at' => now()]));
+    $mine = $answer($form, '120 m²');
+    $answer($other, '80 m²');
+    $this->write($link);
+    expect($this->lines($link))->toBe([['Código' => $mine->publicId(), 'Llegó el' => '10/02/2027 10:00', 'Nombre' => 'Ana María Gómez', 'Teléfono' => '+573001112233', 'Correo' => 'ana@example.com', '¿Cuántos metros son?' => '120 m²',
+        '¿Para cuándo?' => '']])->and($link->refresh()->file_name)->toBe('Pinturas La 14 · Cotiza tu proyecto');
+});
+
+it('también las de una página de captura, una ventana y un formulario de anuncios', function () {
+    $ana = $this->person();
+    [$page, $widget, $source] = $this->in(function (): array {
+        $page = LandingPage::query()->create(['workspace_id' => $this->ws->id, 'slug' => 'pinta-tu-casa', 'name' => 'Pinta tu casa', 'status' => 'published', 'fields' => [['key' => 'name', 'label' => 'Tu nombre', 'type' => 'text'],
+            ['key' => 'barrio', 'label' => '¿En qué barrio?', 'type' => 'text']]]);
+        $widget = OnsiteWidget::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Encuentra tu color', 'kind' => 'quiz', 'status' => 'active']);
+        Quiz::query()->create(['widget_id' => $widget->id, 'questions' => [['id' => 'tono', 'text' => '¿Qué tono buscas?', 'options' => [['key' => 'c', 'label' => 'Cálido']]]], 'outcomes' => []]);
+        $source = LeadAdSource::query()->create(['workspace_id' => $this->ws->id, 'platform' => 'meta', 'external_id' => '55', 'name' => 'Pinturas en Facebook', 'status' => 'active', 'settings' => ['forms' => ['987' => ['name' => 'Cotiza ya']]]]);
+
+        return [$page, $widget, $source];
+    });
+    $row = fn (array $more = []) => ['workspace_id' => $this->ws->id, 'source_id' => $source->id, 'platform' => 'meta', 'external_id' => (string) random_int(1, 1e9), 'form_id' => '987', 'contact_id' => $ana->id, 'status' => 'processed', 'received_at' => now(),
+        'data' => ['answers' => ['presupuesto' => 'Más de 5 millones', 'email' => 'ana@example.com'], 'labels' => ['presupuesto' => '¿Cuál es tu presupuesto?'], 'campaign_name' => 'Febrero']] + $more;
+    $this->in(fn () => LeadAdLead::query()->create($row()));   // las preguntas salen de lo que ya respondieron
+    $links = [
+        'landing' => $this->keep('form', options: ['form' => 'landing', 'form_id' => $page->id]),
+        'widget' => $this->keep('form', options: ['form' => 'widget', 'form_id' => $widget->id]),
+        'ad' => $this->keep('form', options: ['form' => 'ad', 'form_id' => $source->id, 'form_key' => '987']),
+    ];
+    $this->travel(1)->minutes();
+    $this->in(function () use ($page, $widget, $ana, $row): void {
+        LandingSubmission::query()->create(['workspace_id' => $this->ws->id, 'page_id' => $page->id, 'contact_id' => $ana->id, 'via' => 'form', 'data' => ['name' => 'Ana', 'barrio' => 'Chapinero'], 'was_known' => false, 'created_at' => now()]);
+        WidgetCapture::query()->create(['workspace_id' => $this->ws->id, 'widget_id' => $widget->id, 'contact_id' => $ana->id, 'answers' => ['tono' => 'c'], 'was_known' => false, 'captured_at' => now()]);
+        LeadAdLead::query()->create($row(['status' => 'processed']));
+        LeadAdLead::query()->create(['is_test' => true] + $row());
+        LeadAdLead::query()->create(['form_id' => '111'] + $row());
+    });
+    array_map(fn (SheetLink $l) => $this->write($l), $links);
+    expect($this->lines($links['landing']))->toHaveCount(1)->and($this->lines($links['landing'])[0])->toMatchArray(['Nombre' => 'Ana María Gómez', '¿En qué barrio?' => 'Chapinero'])
+        ->and($this->lines($links['widget']))->toHaveCount(1)->and($this->lines($links['widget'])[0])->toMatchArray(['¿Qué tono buscas?' => 'Cálido'])
+        ->and($this->lines($links['ad']))->toHaveCount(2)->and($this->lines($links['ad'])[1])->toMatchArray(['¿Cuál es tu presupuesto?' => 'Más de 5 millones', 'Campaña' => 'Febrero'])
+        ->and($links['ad']->file_name)->toBe('Pinturas La 14 · Cotiza ya');
+});
+
+it('si cambia el nombre de una etapa, todas las filas lo dicen', function () {
+    $this->lead();
+    $link = $this->write($this->keep(columns: ['name', 'stage'], days: 30));
+    $this->in(function (): void {
+        $pipeline = $this->pipeline();
+        $stages = $pipeline->stages;
+        $stages[0]['label'] = 'Por atender';
+        $pipeline->forceFill(['stages' => $stages])->save();
+    });
+    $this->write($link);
+    expect($this->lines($link)[0]['Etapa'])->toBe('Por atender');
+});
+
+it('el repaso de la noche encuentra lo que cambió sin avisar, y si todo coincide no llama a Google', function () {
+    [$ana, $luis] = [$this->lead(['owner_id' => $this->owner->id]), $this->lead(contact: $this->person('Luis', null, 'luis@example.com'))];
+    $link = $this->write($this->keep(columns: ['name', 'stage', 'owner'], days: 30));
+    $sweep = function () use ($link): void {
+        $this->artisan('igr:sheets:write', ['--sweep' => true])->assertSuccessful();
+        Queue::assertPushed(WriteSheet::class, fn (WriteSheet $job) => $job->sweep && $job->linkId === $link->id);
+        app()->call([new WriteSheet($link->id, $this->ws->id, true), 'handle']);
+    };
+    $this->sheets->calls = [];
+    $this->in($sweep);
+    expect($this->sheets->calls)->toBe([])->and($link->refresh()->swept_at)->not->toBeNull();
+
+    // Por fuera de los eventos: cambió el nombre de alguien del equipo, borraron un registro y entró otro.
+    $this->owner->forceFill(['name' => 'Laura Restrepo'])->save();
+    DB::table('leads')->where('id', $luis->id)->delete();
+    $zoe = $this->person('Zoe', null, 'zoe@example.com');
+    DB::table('leads')->insert(['id' => $id = strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'pipeline_id' => $ana->pipeline_id, 'contact_id' => $zoe->id, 'stage' => 'new', 'created_at' => now(), 'updated_at' => now()]);
+    $this->in($sweep);
+    $lines = collect($this->lines($link))->keyBy('Código');
+    expect($lines[$ana->publicId()]['Responsable'])->toBe('Laura Restrepo')->and($lines[$luis->publicId()]['Nombre'])->toBe('Se borró en la app')->and($lines['ld_'.$id]['Nombre'])->toBe('Zoe')->and($lines)->toHaveCount(3);
+});
+
+it('cada minuto reparte por turnos: un negocio con muchas hojas pendientes no deja a los demás sin cupo', function () {
+    $links = [];
+    foreach (range(1, 3) as $i) {
+        $links[] = $this->write($this->keep(columns: ['name'], days: 0));
+    }
+    $other = $this->workspaceFor($this->owner, 'Estética Roma');
+    $this->sheets->connect($other->id);
+    $theirs = $this->write($this->keep(ws: $other));
+    $order = function (): array {
+        Queue::fake([WriteSheet::class]);
+        $this->artisan('igr:sheets:write')->assertSuccessful();
+
+        return Queue::pushed(WriteSheet::class)->pluck('workspaceIdValue')->all();
+    };
+    expect($order())->toBe([]);   // sin nada pendiente, ni un trabajo
+
+    $this->lead();
+    $this->lead(contact: $this->person('Zoe', null, 'zoe@example.com', ws: $other), ws: $other);
+    $ids = $order();
+    expect($ids)->toHaveCount(4)->and(array_unique(array_slice($ids, 0, 2)))->toHaveCount(2);
+
+    // Una que espera a Google, una rota sin permiso y un negocio cerrado no salen; una en pausa solo si hay que vaciar una fila.
+    DB::table('sheet_links')->where('id', $links[0]->id)->update(['next_at' => now()->addMinutes(3)]);
+    DB::table('sheet_links')->where('id', $links[1]->id)->update(['status' => 'broken', 'problem' => 'auth']);
+    DB::table('sheet_links')->where('id', $links[2]->id)->update(['status' => 'off']);
+    $other->forceFill(['status' => WorkspaceClosure::STATUS])->save();
+    expect($order())->toBe([]);
+    DB::table('sheet_rows')->where('link_id', $links[2]->id)->update(['erase' => 'deleted']);
+    expect($order())->toBe([$this->ws->id]);
+    unset($theirs);
+});
+
+it('un negocio cerrado o borrado no deja filas pendientes de nadie más', function () {
+    $this->lead();
+    $link = $this->write($this->keep(days: 30));
+    $other = $this->workspaceFor($this->owner, 'Estética Roma');
+    $this->sheets->connect($other->id);
+    $this->lead(contact: $this->person('Zoe', null, 'zoe@example.com', ws: $other), ws: $other);
+    $theirs = $this->write($this->keep(days: 30, ws: $other));
+    $this->changed($this->in(fn () => $this->lead(contact: $this->person('Luis', null, 'l@example.com'))), ['stage' => 'quoted']);
+    expect(SheetRow::withoutWorkspaceScope()->where('link_id', $theirs->id)->where('pending', true)->count())->toBe(0)
+        ->and(SheetRow::withoutWorkspaceScope()->where('link_id', $link->id)->where('pending', true)->count())->toBe(1);
+});

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Sheets\Exports;
 
 use App\Domain\Sheets\Models\SheetLink;
-use App\Domain\Sheets\Models\SheetRow;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
@@ -27,7 +26,7 @@ final class ExportQueue
     private const CHUNK = 1000;
 
     /**
-     * Un registro nació o cambió.
+     * Un registro nació, cambió o se borró (sin fechas: solo se corrige o se vacía si ya está).
      *
      * @param  array<string, CarbonInterface|null>  $dates  tema => la fecha con la que entraría; null: hoy no entra, solo se corrige si ya está
      * @param  (callable(array<string, mixed>): bool)|null  $only  en los formularios, si esa hoja es de este
@@ -50,33 +49,54 @@ final class ExportQueue
             DB::table('sheet_rows')->upsert($new, ['link_id', 'record_id'], ['pending' => DB::raw("IF(state = 'gone', 0, 1)"), 'old' => 0, 'rev' => DB::raw('rev + 1')]);
         }
         if ($known !== []) {
-            self::again(SheetRow::withoutWorkspaceScope()->toBase()->where('workspace_id', $workspaceId)->whereIn('link_id', $known)->where('record_id', $id));
-        }
-    }
-
-    /** Cambió el nombre, el teléfono o el correo de alguien: todas sus filas, en todas las hojas. */
-    public static function person(string $workspaceId, string $contactId): void
-    {
-        $links = array_column(ExportIndex::for($workspaceId), 'id');
-        if ($links !== []) {
-            self::again(SheetRow::withoutWorkspaceScope()->toBase()->where('workspace_id', $workspaceId)->where('contact_id', $contactId)->whereIn('link_id', $links));
+            self::again(DB::table('sheet_rows')->where('workspace_id', $workspaceId)->whereIn('link_id', $known)->where('record_id', $id));
         }
     }
 
     /**
-     * Esos registros ya no existen: su fila se vacía y queda la marca (`deleted`, `merged`), también en una hoja en pausa. Lo que no había
-     * salido sale de la cola.
+     * Cambió el nombre, el teléfono o el correo de alguien: todas sus filas, en todas las hojas.
      *
-     * @param  list<string>  $ids
+     * @param  list<string>  $contactIds
      */
-    public static function erase(string $workspaceId, string $record, array $ids, string $why = 'deleted'): void
+    public static function person(string $workspaceId, array $contactIds): void
     {
-        $links = $ids === [] ? [] : DB::table('sheet_links')->where('workspace_id', $workspaceId)->where('use', 'export')->pluck('id')->all();
-        foreach ($links === [] ? [] : array_chunk($ids, self::CHUNK) as $some) {
-            $rows = fn (): Builder => DB::table('sheet_rows')->where('workspace_id', $workspaceId)->whereIn('link_id', $links)->where('record', $record)->whereIn('record_id', $some);
-            $rows()->whereIn('state', $why === 'deleted' ? ['new', 'gone'] : ['new'])->delete();
-            $rows()->whereIn('state', ['written', 'sending'])->update(['erase' => $why, 'pending' => 1, 'old' => 0, 'hash' => null, 'rev' => DB::raw('rev + 1')] + ($why === 'deleted' ? ['contact_id' => null] : []));
+        if (ExportIndex::for($workspaceId) !== []) {
+            self::again(self::theirs($workspaceId, $contactIds));
         }
+    }
+
+    /**
+     * Alguien pidió que borraran sus datos (`DeleteContactData`, dentro de su transacción): lo suyo se vacía en la hoja, también en una en
+     * pausa. Un pedido y un cobro se quedan, como en la app, con sus cifras y sin la persona.
+     *
+     * @param  list<string>  $contactIds
+     * @return int filas que hay que vaciar
+     */
+    public static function forgetPerson(string $workspaceId, array $contactIds): int
+    {
+        $kept = "record IN ('order', 'charge')";
+        self::theirs($workspaceId, $contactIds)->whereIn('state', ['new', 'gone'])->whereRaw('NOT ('.$kept.')')->delete();
+        $count = self::theirs($workspaceId, $contactIds)->whereIn('state', ['sending', 'written'])->update(['erase' => DB::raw('IF('.$kept.", 'person', 'deleted')"), 'pending' => 1, 'old' => 0,
+            'hash' => null, 'contact_id' => null, 'rev' => DB::raw('rev + 1')]);
+        self::theirs($workspaceId, $contactIds)->update(['contact_id' => null, 'rev' => DB::raw('rev + 1')]);
+
+        return $count;
+    }
+
+    /** Se unieron dos contactos: lo del que ya no está pasó al que queda (`ContactTables`), y su propia fila en «Clientes nuevos» se vacía. */
+    public static function merged(string $workspaceId, string $winnerId, string $loserId): void
+    {
+        $theirs = fn (): Builder => DB::table('sheet_rows')->where('workspace_id', $workspaceId)->where('contact_id', $winnerId)->where('record', 'contact')->where('record_id', $loserId);
+        $theirs()->where('state', 'new')->delete();
+        $theirs()->whereIn('state', ['sending', 'written'])->update(['erase' => 'merged', 'pending' => 1, 'old' => 0, 'hash' => null, 'rev' => DB::raw('rev + 1')]);
+        self::person($workspaceId, [$winnerId]);
+    }
+
+    /** Se deshizo esa unión: cada uno vuelve a su fila. */
+    public static function split(string $workspaceId, string $winnerId, string $loserId): void
+    {
+        self::theirs($workspaceId, [$loserId])->where('erase', 'merged')->update(['erase' => null, 'hash' => null]);
+        self::person($workspaceId, [$winnerId, $loserId]);
     }
 
     /** Todo lo que ya está en la hoja se vuelve a escribir: cambiaron las columnas, el nombre de una etapa o la moneda del negocio. */
@@ -108,6 +128,12 @@ final class ExportQueue
         }
 
         return $added;
+    }
+
+    /** @param list<string> $contactIds */
+    private static function theirs(string $workspaceId, array $contactIds): Builder
+    {
+        return DB::table('sheet_rows')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds);
     }
 
     private static function again(Builder $rows): void

@@ -12,7 +12,6 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Sheets\Actions\SaveToSheet;
-use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sheets\Exports\ExportScope;
 use App\Domain\Sheets\Exports\Jobs\WriteSheet;
 use App\Domain\Sheets\Exports\SheetWriter;
@@ -92,11 +91,10 @@ trait SheetsWorld
         return array_map(fn (array $row): array => array_combine($titles, array_slice(array_pad($row, count($titles), ''), 0, count($titles))), $rows);
     }
 
-    /** El registro cambió: lo que hacen los enganches de los eventos. @param array<string, mixed> $with */
-    public function changed(Lead $lead, array $with = []): void
+    /** El registro cambió. Los eventos de la app lo dejan en la cola. */
+    public function changed(Lead|Appointment|PaymentLink|Contact $record, array $with): void
     {
-        $this->in(fn () => $lead->forceFill($with)->save());
-        $this->in(fn () => ExportQueue::touch($lead->workspace_id, 'lead', $lead->id, $lead->contact_id, ['leads' => $lead->created_at]));
+        $this->in(fn () => $record->forceFill($with)->save());
     }
 
     public function person(string $name = 'Ana María Gómez', ?string $phone = '+573001112233', ?string $email = 'ana@example.com', array $more = [], ?Workspace $ws = null): Contact
@@ -133,7 +131,7 @@ trait SheetsWorld
         return $this->in(function () use ($contact, $more): Appointment {
             $service = BookingService::query()->first() ?? BookingService::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Limpieza facial', 'slug' => 'limpieza', 'duration_min' => 60, 'price' => 90000]);
 
-            return Appointment::query()->create($more + ['workspace_id' => $this->ws->id, 'contact_id' => $contact->id, 'service_id' => $service->id, 'status' => 'booked', 'channel' => 'manual',
+            return Appointment::query()->forceCreate($more + ['workspace_id' => $this->ws->id, 'contact_id' => $contact->id, 'service_id' => $service->id, 'status' => 'booked', 'channel' => 'manual',
                 'starts_at' => now()->addDay()->setTime(20, 0), 'ends_at' => now()->addDay()->setTime(21, 0)]);
         });
     }
@@ -143,7 +141,7 @@ trait SheetsWorld
         $contact ??= $this->person();
 
         return $this->in(function () use ($contact, $more): PaymentLink {
-            $account = PaymentAccount::query()->first() ?? PaymentAccount::query()->create(['workspace_id' => $this->ws->id, 'provider' => PaymentAccount::MERCADO_PAGO, 'name' => 'Mercado Pago', 'status' => 'active', 'is_default' => true]);
+            $account = PaymentAccount::query()->first() ?? PaymentAccount::query()->create(['workspace_id' => $this->ws->id, 'provider' => PaymentAccount::MERCADO_PAGO, 'name' => 'Mercado Pago', 'status' => 'active', 'is_default' => true, 'config' => [], 'currency' => 'COP']);
 
             return PaymentLink::query()->create($more + ['workspace_id' => $this->ws->id, 'payment_account_id' => $account->id, 'provider' => PaymentAccount::MERCADO_PAGO, 'contact_id' => $contact->id,
                 'concept' => 'Anticipo de obra', 'amount' => 120000, 'currency' => 'COP', 'status' => 'pending', 'created_via' => 'inbox']);

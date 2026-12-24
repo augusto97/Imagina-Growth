@@ -151,7 +151,7 @@ final class SheetWriter
     {
         $ids = [];
         foreach ($rows as $row) {
-            if ($row->erase === null) {
+            if ($row->erase === null || $row->erase === 'person') {
                 $ids[$row->record][] = $row->record_id;
             }
         }
@@ -164,7 +164,7 @@ final class SheetWriter
 
                 continue;
             }
-            $line = $this->line($row->record, $row->record_id, $record, $row);
+            $line = SheetLine::of($this->link, $row->record, $row->record_id, $record, $row);
             $line->hash !== null && $row->state === 'written' && $row->hash === $line->hash ? $same[] = $row : $out[] = $line;
         }
         DB::transaction(function () use ($same, $drop): void {
@@ -359,7 +359,7 @@ final class SheetWriter
                 if ($line->row->erase === 'deleted') {
                     $row->delete();
                 } else {
-                    $row->update(['state' => 'written', 'claim' => null, 'sent_at' => null, 'written_at' => now(), 'pending' => 0, 'hash' => $line->hash]);
+                    $row->update(['state' => 'written', 'claim' => null, 'sent_at' => null, 'written_at' => now(), 'pending' => 0, 'hash' => $line->hash, 'erase' => $line->row->erase === 'merged' ? 'merged' : null]);
                     $row->where('rev', '<>', $line->row->rev)->update(['pending' => 1, 'hash' => null]);
                 }
             }
@@ -397,7 +397,7 @@ final class SheetWriter
         $rows = SheetRow::query()->where('link_id', $this->link->id)->whereIn('record_id', array_merge(...array_values($ids)))->get()->keyBy('record_id');
         foreach ($ids as $record => $some) {
             foreach ($some as $id) {
-                $out[] = $this->line($record, $id, $says[$id] ?? null, $rows->get($id));
+                $out[] = SheetLine::of($this->link, $record, $id, $says[$id] ?? null, $rows->get($id));
             }
         }
 
@@ -442,26 +442,6 @@ final class SheetWriter
         if ($first) {
             $this->alerts->broke($link);
         }
-    }
-
-    /** Lo que debe decir la fila de un registro; si ya no existe, vacía y con la marca donde iba el nombre, para que no parezca un hueco. */
-    private function line(string $record, string $id, ?ExportRecord $says, ?SheetRow $row): SheetLine
-    {
-        $code = ExportCodes::of($record, $id);
-        $keys = array_values(array_diff(array_column((array) $this->link->columns, 'key'), [ExportColumn::CODE]));
-        $values = array_fill_keys($keys, null);
-        if ($says !== null) {
-            $values = array_replace($values, array_intersect_key($says->values, $values));
-
-            return new SheetLine($code, $values, $row, SheetLine::hash($this->link->id, $values));
-        }
-        $why = $row->erase ?? 'deleted';
-        $row?->forceFill(['erase' => $why]);
-        if ($keys !== []) {
-            $values[in_array('name', $keys, true) ? 'name' : $keys[0]] = (string) __('sheets.erased.'.$why);
-        }
-
-        return new SheetLine($code, $values, $row);
     }
 
     /**

@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Schema;
  * - `state`: `new` nunca se ha escrito; `sending` se mandó y no se sabe si quedó (se busca por su código antes de repetirlo);
  *   `written` está en la hoja; `gone` la persona borró la fila y no vuelve.
  * - `rev` sube con cada cambio: lo que cambió mientras se escribía queda pendiente otra vez.
- * - `erase`: hay que vaciar la fila (`deleted`, el registro ya no existe; `merged`, se unió con otro contacto).
+ * - `erase`: hay que vaciar la fila, aunque la hoja esté en pausa: `deleted`, el registro ya no existe; `merged`, ese contacto se unió con
+ *   otro (se queda marcado por si se deshace); `person`, el registro queda y la persona no.
  */
 return new class extends Migration
 {

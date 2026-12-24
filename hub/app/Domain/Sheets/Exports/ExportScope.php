@@ -35,6 +35,12 @@ final class ExportScope
         return new self($workspace, (string) $link->subject, CarbonImmutable::parse($link->since ?? $link->created_at ?? now()), $text('pipeline_id'), $text('form'), $link->subject_id, $text('form_key'));
     }
 
+    /** Lo mismo, desde otra fecha. */
+    public function from(CarbonImmutable $since): self
+    {
+        return new self($this->workspace, $this->subject, $since, $this->pipelineId, $this->form, $this->formId, $this->formKey);
+    }
+
     public function timezone(): string
     {
         return $this->workspace->timezone ?: 'America/Bogota';

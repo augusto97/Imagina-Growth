@@ -115,7 +115,7 @@ return [
         'refunded' => 'Devuelto',
     ],
     'erased' => [
-        'deleted' => 'Datos borrados',
+        'deleted' => 'Se borró en la app',
         'merged' => 'Se unió con otro cliente',
     ],
 ];

@@ -21,7 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string $state new | sending | written | gone
  * @property bool $pending
  * @property bool $old
- * @property string|null $erase deleted | merged
+ * @property string|null $erase deleted | merged | person: hay que vaciar la fila (o quitarle la persona), también en una hoja en pausa
  * @property int $rev
  * @property string|null $hash
  * @property string|null $claim

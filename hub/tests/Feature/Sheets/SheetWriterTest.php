@@ -4,7 +4,6 @@ use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Sheets\Data\SheetCell;
 use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sheets\Exports\SheetWriter;
-use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Sheets\Models\SheetRow;
 use App\Domain\Sheets\Support\SheetsError;
 use Illuminate\Support\Facades\Cache;
@@ -70,9 +69,7 @@ it('respeta lo que la persona hizo: sus columnas, su orden, sus filas y dónde p
     });
     $this->changed($ana, ['stage' => 'quoted']);
     $this->lead(contact: $this->person('Zoe', null, 'zoe@example.com'));
-    $new = SheetLink::withoutWorkspaceScope()->first();
-    $this->in(fn () => ExportQueue::touch($this->ws->id, 'lead', $id = DB::table('leads')->latest('id')->value('id'), null, ['leads' => now()]));
-    $this->write($new);
+    $this->write($link);
 
     $rows = $this->sheet($link);
     expect($rows[0])->toBe(['CLIENTES DE FEBRERO'])->and($rows[2])->toBe(['Nombre', 'Mis notas', 'Etapa', 'Código', 'Valor'])
@@ -126,8 +123,7 @@ it('una que Google no confirmó se busca antes de repetirla, y se repite solo si
     expect($this->lines($link))->toHaveCount(1)->and($link->problem)->toBeNull()->and($link->next_at)->toBeNull();
 
     // No quedó: Google todavía puede estar en eso, así que se espera antes de volver a agregarla.
-    $otro = $this->lead(contact: $this->person('Luis', null, 'luis@example.com'));
-    $this->changed($otro);
+    $this->lead(contact: $this->person('Luis', null, 'luis@example.com'));
     $this->sheets->before('change', fn () => throw new SheetsError('connection'));
     $this->write($link);
     $this->write($link);
@@ -147,7 +143,7 @@ it('dos procesos a la vez no agregan dos veces la misma fila', function () {
     $this->write($link);
     expect($this->lines($link))->toHaveCount(1);
 
-    $this->changed($this->lead(contact: $this->person('Luis', null, 'luis@example.com')));
+    $this->lead(contact: $this->person('Luis', null, 'luis@example.com'));
     $this->sheets->before('change', function () use ($link): void {
         Cache::flush();
         $this->write($link);
@@ -192,7 +188,7 @@ it('una fila que la persona borró no vuelve, ni siquiera si la quita mientras s
 
     // Google rechaza corregir una fila que acaban de quitar: se vuelve a mirar, y lo nuevo de ese minuto entra igual.
     $this->changed($luis, ['stage' => 'quoted']);
-    $this->changed($this->lead(contact: $this->person('Zoe', null, 'zoe@example.com')));
+    $this->lead(contact: $this->person('Zoe', null, 'zoe@example.com'));
     $this->sheets->before('change', $without($luis->publicId()));
     $link = $this->write($link);
     expect(array_column($this->lines($link), 'Nombre'))->toBe(['Zoe'])->and($link->problem)->toBeNull();
@@ -202,7 +198,7 @@ it('si mueven una columna en ese segundo, lo escrito queda en su sitio', functio
     [$ana, $luis] = [$this->lead(), $this->lead(contact: $this->person('Luis', null, 'luis@example.com'))];
     $link = $this->write($this->keep(columns: ['name', 'stage', 'value'], days: 30));
     $this->changed($ana, ['stage' => 'quoted']);
-    $this->changed($this->lead(contact: $this->person('Zoe', null, 'zoe@example.com')));
+    $this->lead(contact: $this->person('Zoe', null, 'zoe@example.com'));
     // Agrega una columna suya al principio: las nuestras se corren una a la derecha.
     $this->sheets->before('change', fn () => $this->sheets->edit($link->file_id, $link->tab_id, fn (array $rows): array => array_map(fn (array $r, int $i): array => [$i === 0 ? 'Prioridad' : '', ...$r], $rows, array_keys($rows))));
     $this->write($link);
@@ -220,7 +216,7 @@ it('un título que la persona cambió se reconoce por lo que tiene escrito', fun
     $link = $this->write($this->keep(columns: ['created_at', 'name', 'value', 'stage'], days: 30));
     // Le cambió el nombre a tres columnas, y a la plata le puso el formato que quiso.
     $this->sheets->edit($link->file_id, $link->tab_id, fn (array $rows): array => [['ID', 'Fecha', 'Nombre', 'Cuánto', 'Etapa'], ['', '', 'Una fila mía', '', ''], [$rows[1][0], '10/02/2027 10:00:00', $rows[1][2], '$ 1.250.000', $rows[1][4]]]);
-    $this->changed($lead, ['stage' => 'quoted', 'value_ws' => 1250000]);
+    $this->changed($lead, ['stage' => 'quoted']);
     $link = $this->write($link);
     expect($link->status)->toBe('on')->and($link->layout['renamed'])->toEqual(['code' => 'ID', 'created_at' => 'Fecha', 'value' => 'Cuánto'])
         ->and($this->sheet($link)[2])->toBe([$lead->publicId(), '10/02/2027 10:00', 'Ana María Gómez', '1250000', 'Cotizado'])->and($this->sheet($link)[1])->toBe(['', '', 'Una fila mía', '', '']);
@@ -279,8 +275,7 @@ it('trae lo de antes de a 500 filas por vuelta y lo nuevo pasa primero', functio
         'origin' => 'form', 'service' => 'Obra '.$n, 'created_at' => now()->subDays(40)->addMinutes($n), 'updated_at' => now()], range(1, 620)));
     $link = $this->keep(columns: ['service'], days: 90);
     $this->write($link);
-    $new = $this->lead(['service' => 'La de hoy']);
-    $this->changed($new);
+    $this->lead(['service' => 'La de hoy']);
     expect($this->lines($link))->toHaveCount(500)->and($this->lines($link)[0]['Servicio'])->toBe('Obra 1')->and($this->sheets->written)->toHaveCount(1);
     $this->write($link);
     $services = array_column($this->lines($link), 'Servicio');
@@ -295,7 +290,7 @@ it('solo entra lo de la fecha elegida en adelante, y lo que ya entró se sigue c
         'stages' => [['key' => 'visit', 'label' => 'Visita técnica', 'color' => 'gray'], ['key' => 'won', 'label' => 'Ganado', 'color' => 'green', 'kind' => 'won'], ['key' => 'lost', 'label' => 'Perdido', 'color' => 'red', 'kind' => 'lost']]]));
     [$mine, $theirs] = [$this->lead(), $this->lead(['pipeline_id' => $other->id, 'stage' => 'visit'], $this->person('Luis', null, 'luis@example.com'))];
     $link = $this->write($this->keep(columns: ['name', 'pipeline', 'stage'], days: 30, options: ['pipeline_id' => $this->pipeline()->id]));
-    $this->changed($theirs, ['stage' => 'visit']);
+    $this->changed($theirs, ['value_ws' => 90000]);
     $this->changed($old, ['stage' => 'quoted']);
     $this->write($link);
     expect($link->tab_name)->toBe('Ventas')->and($this->lines($link))->toBe([['Código' => $mine->publicId(), 'Nombre' => 'Ana María Gómez', 'Embudo' => 'Ventas', 'Etapa' => 'Nuevo']]);
@@ -311,12 +306,11 @@ it('un nombre que empieza por «=» se guarda como texto y lo que no hay queda v
     expect($this->lines($link)[0])->toMatchArray(['Nombre' => '=HYPERLINK("http://malo.test") Pérez', 'Teléfono' => '', 'Valor' => '']);
 });
 
-it('la fila de alguien que se borró queda vacía, con su código y la marca de por qué', function () {
+it('la fila de un registro que ya no existe queda vacía, con su código y la marca de por qué', function () {
     [$ana, $luis] = [$this->lead(), $this->lead(contact: $this->person('Luis', null, 'luis@example.com'))];
     $link = $this->write($this->keep(columns: ['created_at', 'name', 'stage'], days: 30));
     $this->in(fn () => $ana->delete());
-    $this->in(fn () => ExportQueue::erase($this->ws->id, 'lead', [$ana->id]));
     $this->write($link);
-    expect($this->lines($link)[0])->toBe(['Código' => $ana->publicId(), 'Llegó el' => '', 'Nombre' => 'Datos borrados', 'Etapa' => ''])
+    expect($this->lines($link)[0])->toBe(['Código' => $ana->publicId(), 'Llegó el' => '', 'Nombre' => 'Se borró en la app', 'Etapa' => ''])
         ->and($this->lines($link)[1]['Nombre'])->toBe('Luis')->and(DB::table('sheet_rows')->pluck('record_id')->all())->toBe([$luis->id]);
 });
