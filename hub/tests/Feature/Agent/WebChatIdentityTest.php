@@ -12,7 +12,10 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
 use App\Domain\Intelligence\Ai\Agent\Tools\IdentityGate;
+use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WebChatCheck;
@@ -435,6 +438,22 @@ it('si a una acción se le olvida decir que toma algo de la ficha, no lo recibe'
     $chat = checkChat($this, checkAsked($this));
     $vars = fn (bool $profile): array => array_slice(($this->in)(fn () => ActionCall::for($action, ['dia' => 'lunes'], $this->ana, $chat, profile: $profile))->vars, 0, 4);
     expect($vars(true))->toMatchArray(['dia' => 'lunes', 'contacto.nombre' => 'Ana', 'contacto.correo' => 'ana@correo.co'])->and($vars(false))->toMatchArray(['dia' => 'lunes', 'contacto.nombre' => '', 'contacto.correo' => '']);
+});
+
+it('la puerta solo cambia quién contesta: a la IA le llegan las mismas herramientas, dichas igual, salvo la de sus pedidos', function () {
+    wciAction($this); // consulta con el correo de la ficha: la contesta la puerta
+    FakeAiGateway::install()->reply('¡Hola!');
+    $chat = checkChat($this, checkSay($this, 'Hola')->assertCreated()->json('chat_token'));
+    $tools = fn (): array => ($this->in)(fn () => collect(app(AgentToolbox::class)->for(new AgentRun($this->ws, AgentSettings::current($this->ws->id), $this->site, $chat, $this->ana)))
+        ->keyBy('name')->map(fn (AiTool $t): array => array_diff_key(get_object_vars($t), ['handler' => 1]))->all());
+    $asks = $tools();
+    checkSwitch($this, $this->widget, false);
+    $this->travel(1)->minutes();
+    $off = $tools();
+    expect($asks['get_order_status']['description'])->toContain('solo los suyos')->and($off['get_order_status']['description'])->toContain('el correo o el teléfono con que se hizo');
+    unset($asks['get_order_status'], $off['get_order_status']);
+    expect(array_keys($off))->toContain('get_loyalty_balance', 'action_mi_plan')->and(array_intersect_key($asks, $off))->toEqual($off)
+        ->and(array_values(array_diff(array_keys($asks), array_keys($off))))->toEqualCanonicalizing(['check_identity', 'request_order_change']);
 });
 
 it('cada herramienta del agente está en una de las dos listas: lo que es de alguien o lo de todos', function () {

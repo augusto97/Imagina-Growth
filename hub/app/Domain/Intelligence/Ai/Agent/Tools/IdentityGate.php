@@ -20,6 +20,7 @@ use App\Domain\Messaging\WebChat\Verify\ChatPass;
 use App\Domain\Messaging\WebChat\Verify\CheckAddress;
 use App\Domain\Messaging\WebChat\Verify\CheckChannels;
 use App\Domain\Messaging\WebChat\Verify\CheckRules;
+use Closure;
 
 /**
  * El único punto donde las herramientas del agente preguntan si ya sabemos quién es la persona del chat de la web (0.90.0,
@@ -110,7 +111,7 @@ final class IdentityGate
                 return $tool;
             }
 
-            return new AiTool($tool->name, $tool->description, $tool->inputSchema, fn (array $in): array => $this->fromHere($run, $tool, $in) ?? $this->ask($run));
+            return self::answering($tool, fn (array $in): array => $this->fromHere($run, $tool, $in) ?? $this->ask($run));
         }, $tools);
     }
 
@@ -139,10 +140,21 @@ final class IdentityGate
         return is_string($in['appointment_id'] ?? null) && in_array($in['appointment_id'], self::bookedHere($run), true) ? ($tool->handler)($in) : null;
     }
 
+    /**
+     * La misma herramienta con otra respuesta. Todo lo demás queda como la hizo quien la escribió, también lo que se le agregue después a
+     * `AiTool`: perderlo aquí cambiaría lo que se le manda a la IA solo en estos chats.
+     *
+     * @param  Closure(array<string, mixed>): array<string, mixed>  $answer
+     */
+    private static function answering(AiTool $tool, Closure $answer): AiTool
+    {
+        return new AiTool(...['handler' => $answer] + get_object_vars($tool));
+    }
+
     /** Las preguntas son de todos; lo que esa persona respondió antes, no. */
     private static function withoutAnswers(AgentRun $run, AiTool $tool): AiTool
     {
-        return ! $run->hidesProfile() ? $tool : new AiTool($tool->name, $tool->description, $tool->inputSchema, function (array $in) use ($tool): array {
+        return ! $run->hidesProfile() ? $tool : self::answering($tool, function (array $in) use ($tool): array {
             $out = ($tool->handler)($in);
 
             return isset($out['questions']) ? ['questions' => array_map(fn (array $q): array => array_diff_key($q, ['answer' => 1]), (array) $out['questions'])] + $out : $out;
