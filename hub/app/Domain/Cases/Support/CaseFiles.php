@@ -142,6 +142,17 @@ final class CaseFiles
         return DB::table('support_case_files')->whereIn('id', $rows->pluck('id')->all())->delete();
     }
 
+    /**
+     * Uno que se acaba de subir, antes de tener caso (`CaseUploads`): su nombre limpio, lo que de verdad es y cuánto pesa. Si no sirve,
+     * `CaseRefused`.
+     *
+     * @return array{name: string, mime: string, size: int, theirs: bool}
+     */
+    public static function check(UploadedFile $file): array
+    {
+        return self::uploaded($file);
+    }
+
     /** @return array{name: string, mime: string, size: int, theirs: bool} */
     private static function uploaded(UploadedFile $file): array
     {
