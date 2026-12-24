@@ -68,7 +68,7 @@ final class AgencyEarnings
             $left[$cost['currency']] = Decimal::sub($left[$cost['currency']] ?? '0', $cost['total']);
         }
         $left = self::mainFirst($left, $main);
-        $rows = array_values($open->map(fn (Workspace $w): array => $this->row($w, $charges[$w->id], $cost['clients'][$w->id], $cost['currency'], $month, $today))->all());
+        $rows = array_values($open->map(fn (Workspace $w): array => $this->row($w, $charges[$w->id], $cost['clients'][$w->id], $cost['currency'], $month, $today, $zone))->all());
 
         return [
             'id' => $account->publicId(),
@@ -82,6 +82,7 @@ final class AgencyEarnings
             'cost' => ['clients' => $open->count()] + $cost,
             'left' => self::byCurrency($left),
             'total' => $this->total($income, $cost, $main, $today),
+            'rates' => $this->rates($cost['currency'], [$main, ...$clients->pluck('currency')->all(), ...array_keys($income), ...array_keys($last)], $today),
             'missing' => count(array_filter($rows, fn (array $r): bool => $r['state'] === 'none')),
             'gone' => array_values(array_filter($gone)),
             'due' => collect($due)->sortBy([['on', 'desc'], ['name', 'asc']])->values()->all(),
@@ -116,7 +117,7 @@ final class AgencyEarnings
      * @param  array{plan: string, ai: string, total: string}  $cost
      * @return array<string, mixed>
      */
-    private function row(Workspace $client, ClientCharges $charges, array $cost, string $costCurrency, string $month, string $today): array
+    private function row(Workspace $client, ClientCharges $charges, array $cost, string $costCurrency, string $month, string $today, string $zone): array
     {
         $now = $charges->on($today);
         $price = $now ?? $charges->last();
@@ -136,6 +137,8 @@ final class AgencyEarnings
             'price' => $price === null ? null : [
                 'amount' => $price->amount, 'currency' => $price->currency, 'every' => $price->every, 'day' => $price->day, 'month' => $price->month, 'monthly' => $price->monthly(),
                 'from' => $price->starts_on->toDateString(), 'until' => $price->ends_on?->toDateString(), 'next_charge' => $charges->next($today)?->on,
+                // Corregirlo el mismo día no es un cambio de precio: no hay que preguntar por el cobro que ya pasó.
+                'saved_today' => $price->created_at?->setTimezone($zone)->toDateString() === $today,
             ],
             'counts' => $counts !== null,
             // Este mes cuenta con el precio de antes: su cobro ya había pasado cuando cambió.
@@ -179,6 +182,26 @@ final class AgencyEarnings
         $out = $this->convert($spent, $main, $today);
 
         return $in === null || $out === null ? null : ['currency' => $main, 'income' => $in, 'cost' => $out, 'left' => Decimal::sub($in, $out), 'fx' => $this->rates->conversionMeta($currencies, $main)];
+    }
+
+    /**
+     * Cuánto vale uno de la moneda del plan en las que usa la agencia: para ver lo que queda mientras se escribe un precio. Lo guardado se calcula aquí.
+     *
+     * @param  array<mixed>  $currencies
+     * @return array<string, float>
+     */
+    private function rates(string $from, array $currencies, string $date): array
+    {
+        $out = [$from => 1.0];
+        foreach (array_unique(array_map(fn ($c): string => (string) $c, $currencies)) as $currency) {
+            $rate = $this->rates->rate($from, $currency, $date);
+            if ($rate !== null) {
+                $out[$currency] = $rate;
+            }
+        }
+        ksort($out);
+
+        return $out;
     }
 
     /**

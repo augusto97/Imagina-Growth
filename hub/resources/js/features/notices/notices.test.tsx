@@ -400,6 +400,33 @@ describe('Avisos: pantallas', () => {
         expect(screen.queryByText('Clientes de tu agencia')).toBeNull();
     });
 
+    it('«Mis avisos»: el dueño de la agencia apaga el aviso de a quién le toca cobrarle, también desde el negocio de un cliente (0.94.0)', async () => {
+        const off = { appointments: {}, leads: {}, conversations: {}, cases: {}, campaigns: {}, connections: {}, daily_summary: {} };
+        const none = { appointments: [], leads: [], conversations: [], cases: [], campaigns: [], connections: [], daily_summary: [] };
+        const prefs: NoticePreferencesData = {
+            settings: { ...off, agency: { in_app: true }, agency_charges: { in_app: true, email: true } },
+            channels: { ...none, agency: ['in_app'], agency_charges: ['in_app', 'email'] },
+            hours: [],
+            can_choose_scope: false,
+            phone: null,
+            phone_hint: null,
+            manager: true,
+        };
+        for (const visiting of [{}, { support: true, support_via: 'agency' as const, abilities: [] }]) {
+            const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(json(prefs)));
+            vi.stubGlobal('fetch', fetchMock);
+            render(wrap(<NoticePreferencesForm />, false, visiting));
+            const group = (await screen.findByText('Cobros a tus clientes')).closest('fieldset') as HTMLElement;
+            expect(within(group).getAllByRole('switch')).toHaveLength(2);
+            fireEvent.click(within(group).getByRole('switch', { name: 'Correo' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
+            await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(1));
+            const body = JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string) as { settings: NoticePreferencesData['settings'] };
+            expect(body.settings).toMatchObject({ agency: { in_app: true }, agency_charges: { in_app: true, email: false } });
+            cleanup();
+        }
+    });
+
     it('«Mis avisos» de quien entra a un cliente por su agencia: solo lo que sí le llega, con el porqué (0.87.0)', async () => {
         const prefs: NoticePreferencesData = {
             settings: {

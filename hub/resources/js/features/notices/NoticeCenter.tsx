@@ -36,8 +36,11 @@ import { useNoticeCenter } from './model';
 
 // «Resumen de cada mañana» (0.15.0): cómo fue ayer y los puntos de «Para hoy», por correo, celular o WhatsApp (solo dueños y administradores).
 // «Clientes de tu agencia» (0.87.0): lo que se les cae a los clientes de la agencia de la persona; quien no es de una no la recibe.
+// «Cobros a tus clientes» (0.94.0): a quién le toca cobrarle hoy; solo para quien es dueño de la agencia.
 // «Casos» (0.91.0): solo en un negocio que los usa, para no preguntar por algo que todavía no pasa.
-const GROUPS: NoticeSection[] = ['appointments', 'leads', 'conversations', 'cases', 'campaigns', 'connections', 'agency', 'daily_summary'];
+const GROUPS: NoticeSection[] = ['appointments', 'leads', 'conversations', 'cases', 'campaigns', 'connections', 'agency', 'agency_charges', 'daily_summary'];
+/** Los de la agencia: valen para todos sus clientes y se eligen también desde el negocio de uno. */
+const AGENCY: readonly NoticeSection[] = ['agency', 'agency_charges'];
 /** Los que se pueden pedir de todo el negocio o solo de lo de uno. */
 const SCOPED: readonly NoticeSection[] = ['appointments', 'leads', 'conversations', 'cases'];
 
@@ -196,7 +199,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
     const [phone, setPhone] = useState(data.phone ?? '');
     const set = (group: NoticeSection, patch: NoticeGroupSettings) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
     const via = visitsVia(workspace);
-    const groups = via === null ? GROUPS : GROUPS.filter((g) => g === 'agency' && data.channels.agency !== undefined);
+    const groups = via === null ? GROUPS : AGENCY.filter((g) => data.channels[g] !== undefined);
     const canAddSelf = useCan('manageMembers') && via === 'agency';
     const wantsWhatsapp = groups.some((g) => draft[g]?.whatsapp === true);
     const phoneError = isApiError(save.error) ? save.error.fieldErrors.phone : undefined;
@@ -231,7 +234,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
             className="igr:space-y-5"
             onSubmit={(e) => {
                 e.preventDefault();
-                const mine = via === null ? { settings: draft, phone: phone.trim() === '' ? null : phone.trim() } : { settings: { agency: draft.agency } };
+                const mine = via === null ? { settings: draft, phone: phone.trim() === '' ? null : phone.trim() } : { settings: Object.fromEntries(groups.map((g) => [g, draft[g]])) };
                 save.mutate(mine, { onSuccess: () => toast.success(t('notices.prefs.saved')) });
             }}
         >

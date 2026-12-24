@@ -53,6 +53,10 @@
                     "title": "Clientes de tu agencia",
                     "help": "Cuando a uno se le cae un canal, la IA o la conexión con su web, y cuando vuelve. Si les pasa a varios a la vez, te llega un solo aviso. Vale para todos: no hace falta elegirlo en cada uno."
                 },
+                "agency_charges": {
+                    "title": "Cobros a tus clientes",
+                    "help": "El día que te toca cobrarle a uno, con lo que le cobras. Si son varios, te llega un solo aviso. Solo les llega a los dueños de la agencia."
+                },
                 "daily_summary": {
                     "title": "Resumen de cada mañana",
                     "help": "Cómo fue ayer y lo que hay que hacer hoy, con un botón para cada cosa. Si no hay nada nuevo que contarte, no llega."

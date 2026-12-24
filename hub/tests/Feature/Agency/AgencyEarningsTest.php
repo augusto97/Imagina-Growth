@@ -107,7 +107,9 @@ it('clientes en tres monedas, uno anual, uno sin precio y dos que se fueron a mi
         ->and(agearByCurrency($data['left']))->toBe(['COP' => '111000.00', 'USD' => '100.00', 'MXN' => '3000.00']);
     // El total, pasado a la moneda de la agencia y con su nota: nunca pesos sumados con dólares.
     expect($data['total'])->toMatchArray(['currency' => 'COP', 'income' => '1600000.00', 'cost' => '489000.00', 'left' => '1111000.00'])
-        ->and($data['total']['fx']['fx']['rate'])->toEqual(4000);
+        ->and($data['total']['fx']['fx']['rate'])->toEqual(4000)
+        // Para ver lo que queda mientras se escribe el precio: cuánto es un peso del plan en la moneda de cada cliente.
+        ->and($data['rates'])->toEqual(['COP' => 1, 'MXN' => 0.005, 'USD' => 0.00025]);
     expect(agearRow($data, 'Taller Ruta 40'))->toMatchArray(['state' => 'none', 'price' => null, 'left' => null, 'counts' => false]);
     $usd = agearRow($data, 'Café Sierra');
     expect($usd['cost'])->toMatchArray(['currency' => 'COP', 'total' => '122250.00'])
@@ -127,7 +129,7 @@ it('sin tasa de cambio no inventa un total: queda por moneda', function () {
     agearPrice($this, $this->w->b, 300, ['currency' => 'USD']);
 
     $data = agearSee($this);
-    expect($data['total'])->toBeNull()->and(agearByCurrency($data['left']))->toBe(['COP' => '10000.00', 'USD' => '300.00'])
+    expect($data['total'])->toBeNull()->and($data['rates'])->toEqual(['COP' => 1])->and(agearByCurrency($data['left']))->toBe(['COP' => '10000.00', 'USD' => '300.00'])
         ->and(agearRow($data, 'Café Sierra')['left'])->toBeNull();
 });
 
@@ -167,9 +169,10 @@ it('corregirlo el mismo día no deja un cambio', function () {
     agearAt($this, '2026-11-03 10:00:00');
     agearPrice($this, $this->w->a, 40000);
     agearPrice($this, $this->w->a, 400000);
-    expect(AgencyClientPrice::query()->where('client_id', $this->w->a->id)->count())->toBe(1);
+    expect(AgencyClientPrice::query()->where('client_id', $this->w->a->id)->count())->toBe(1)->and(agearRow(agearSee($this), 'Pinturas La 14')['price']['saved_today'])->toBeTrue();
     // Volver a guardar lo mismo tampoco.
     agearAt($this, '2026-12-10 10:00:00');
+    expect(agearRow(agearSee($this), 'Pinturas La 14')['price']['saved_today'])->toBeFalse();
     agearPrice($this, $this->w->a, 400000);
     expect(AgencyClientPrice::query()->where('client_id', $this->w->a->id)->count())->toBe(1);
     expect(agearSee($this)['last_month'][0]['amount'])->toBe('400000.00');
