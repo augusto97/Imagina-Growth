@@ -64,6 +64,9 @@ final class InternalContent
         'supplier' => [
             '\bnuestr[oa]s? proveedor(?:es|a|as)?\b[^.\n]{0,40}',
             '\bproveedor(?:es|a|as)?\s*:\s*\S+[^.\n]{0,30}',
+            '\b(?:listas?|listado|directorio|datos|contactos?|telefonos?|correos?|precios) (?:de |del )(?:los |las |mis |cada )?proveedor(?:es|a|as)?\b[^.\n]{0,30}',
+            // «Brochas: proveedor de Medellín»; «somos proveedores de ferreterías» le habla a un cliente.
+            ':\s*(?:el |la |un |una )?proveedor(?:a|as)?\b[^.\n]{0,30}',
             '\b(?:compramos|pedimos|traemos|importamos|encargamos|compra|pide)\b[^.\n]{0,20}\bproveedor(?:es|a|as)?\b[^.\n]{0,25}',
         ],
         'instruction' => [
@@ -192,9 +195,14 @@ final class InternalContent
     {
         $at = mb_strlen(substr($plain, 0, $byte));
         $length = mb_strlen(rtrim($match));
-        $snippet = trim((string) preg_replace('/\s+/u', ' ', mb_substr($text, $at, min($length, self::SNIPPET))));
+        // Con lo que sigue hasta el punto: «Nuestro costo» solo no dice qué hay que mirar. Si es larga, unas palabras y «…».
+        preg_match('/^(?:[^.\n;]|\.(?=\d))*/u', mb_substr($text, $at + $length, self::SNIPPET), $rest);
+        $phrase = trim((string) preg_replace('/\s+/u', ' ', mb_substr($text, $at, $length).($rest[0] ?? '')));
+        if (mb_strlen($phrase) > self::SNIPPET) {
+            $phrase = preg_replace('/[\s,:(–-]+\S*$/u', '', mb_substr($phrase, 0, self::SNIPPET)).'…';
+        }
 
-        return ['kind' => $kind, 'text' => $snippet, 'mark' => self::mark($kind, $key)];
+        return ['kind' => $kind, 'text' => $phrase, 'mark' => self::mark($kind, $key)];
     }
 
     /** Las palabras de lo encontrado, sin signos: la misma frase con otra coma es la misma. */

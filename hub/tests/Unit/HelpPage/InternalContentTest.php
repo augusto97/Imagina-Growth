@@ -46,6 +46,10 @@ it('aparta lo que es del negocio y no de sus clientes', function (string $kind, 
     ['supplier', 'Nuestro proveedor es Textiles del Sur.'],
     ['supplier', 'Proveedor: Importadora Andina'],
     ['supplier', 'Se lo compramos a un proveedor de Itagüí.'],
+    ['supplier', "Lista de proveedores\nImpermeabilizante: Distribuidora del Norte, pedido mínimo 20 cajas."],
+    ['supplier', 'Contactos de nuestros proveedores'],
+    ['supplier', 'Rodillos: Ferretería Central. Brochas: proveedor de Medellín.'],
+    ['supplier', 'Teléfono del proveedor de velas'],
     ['instruction', 'Dile al cliente que el envío tarda tres días.'],
     ['instruction', 'Pregúntale la talla y el color.'],
     ['instruction', 'Si el cliente insiste, pásalo con una persona.'],
@@ -78,6 +82,9 @@ it('deja pasar lo que un negocio sí les cuenta a sus clientes', function (strin
     'Tus datos son confidenciales y no los compartimos.',
     'No se puede decir con exactitud cuánto tarda la aduana.',
     'Trabajamos con los mejores proveedores del país.',
+    'Somos proveedores de ferreterías y constructoras.',
+    '¿Quieres ser proveedor? Escríbenos.',
+    'Proveedores de confianza en pinturas desde 1998.',
     '¿Quieres ser nuestro cliente mayorista? Escríbenos.',
     'Dile a un amigo y los dos reciben un cupón.',
     'Si el cliente no recibe el pedido en 8 días, le devolvemos su dinero.',
@@ -125,6 +132,14 @@ it('si después aparece otra cosa del mismo tipo, también la ve', function () {
         ->and($after[0]['mark'])->toBe($before[0])
         // La misma frase dos veces es una sola.
         ->and(InternalContent::find("Nos cuesta 8.500.\nNos cuesta 8.500.", $own))->toHaveCount(1);
+});
+
+it('muestra la frase completa, y si es muy larga la corta en una palabra y lo dice', function () {
+    $text = fn (string $t): string => InternalContent::find($t, new OwnContacts)[0]['text'];
+    expect($text('Se vende en 90.000. Nuestro costo es 40.000 y no se dice. Llega en dos días.'))->toBe('Nuestro costo es 40.000 y no se dice')
+        ->and($text("Nos cuesta\n8.500\ny ya."))->toBe('Nos cuesta')
+        ->and($text('A nosotros nos cuesta 8.500 con el transporte desde Barranquilla, la descarga en la bodega de Itagüí y el seguro.'))
+        ->toBe('nos cuesta 8.500 con el transporte desde Barranquilla, la descarga en la bodega de Itagüí…');
 });
 
 it('un texto larguísimo no se queda pensando', function () {
