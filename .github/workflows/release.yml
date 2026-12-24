@@ -112,9 +112,10 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Se arma mientras corre la CI (0.89.0), pero nada se firma ni se publica hasta que la CI está en verde.
   package:
     name: Paquete de la versión
-    needs: [prepare, ci, pubkey]
+    needs: [prepare, pubkey]
     if: needs.prepare.outputs.skip != '1'
     runs-on: ubuntu-24.04
     # Corre composer, npm y uv (código de terceros): sin el secreto de la firma y con el token de solo lectura.
@@ -182,7 +183,7 @@ jobs:
   # Firma en un job aparte (0.67.0, F7): solo openssl y los dos scripts de infra/release; nada de npm ni composer.
   sign:
     name: Firma (ed25519)
-    needs: [prepare, pubkey, package]
+    needs: [prepare, ci, pubkey, package]
     if: needs.prepare.outputs.skip != '1' && needs.pubkey.outputs.signed == '1'
     runs-on: ubuntu-24.04
     environment: release
@@ -230,9 +231,9 @@ jobs:
   # El único job que escribe en GitHub: sube lo que armaron «package» y «sign», sin checkout ni dependencias.
   publish:
     name: Publicar el release
-    needs: [prepare, pubkey, package, sign]
+    needs: [prepare, ci, pubkey, package, sign]
     if: >-
-      always() && needs.prepare.outputs.skip != '1' && needs.package.result == 'success' &&
+      always() && needs.prepare.outputs.skip != '1' && needs.ci.result == 'success' && needs.package.result == 'success' &&
       (needs.sign.result == 'success' || (needs.sign.result == 'skipped' && needs.pubkey.outputs.signed != '1'))
     runs-on: ubuntu-24.04
     permissions:

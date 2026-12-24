@@ -101,7 +101,9 @@ El workflow `release.yml` publica cada versión **solo**: un push que cambia el 
 `main` o en la rama de trabajo que lista el workflow) crea el tag `vX.Y.Z` en ese commit y el release, con notas
 generadas de los commits. Si el release ya existe no hace nada y, si `VERSION` es menor que la última publicada,
 falla. También corre al publicar a mano un release con tag `vX.Y.Z` (falla si no coincide con `VERSION`). Arma el
-paquete con `infra/release/build.sh <versión>` y sube estos assets:
+paquete con `infra/release/build.sh <versión>` mientras corre la CI completa (`ci.yml`), y no firma ni publica nada hasta que
+está en verde. Desde la 0.89.0, las pruebas van en partes que tardan lo mismo (`hub/tests/.pest/shards.json`, que se actualiza
+con `infra/ci/pest_timings.py`): una publicación toma unos 8 minutos, no 20. Sube estos assets:
 
 | Asset | Contenido |
 |---|---|
