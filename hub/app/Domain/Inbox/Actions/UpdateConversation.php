@@ -81,6 +81,9 @@ final class UpdateConversation
             if ($questions !== []) {
                 $data['questions_closed'] = $questions;
             }
+            if (! $survey) {
+                $data['survey'] = false; // varios a la vez (0.88.0): el chat de la web tampoco le pregunta (`ChatRating::unasked`)
+            }
             // Con `resolved_at`, el ciclo de `opened_at` ya se había cerrado y nadie empezó otro (un comentario respondido por
             // privado, un chat de antes de la 0.76.0): el tiempo sería el del ciclo viejo, así que no se mide.
             $opened = $c->resolved_at === null ? $c->opened_at : null;

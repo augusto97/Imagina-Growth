@@ -38,7 +38,8 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
    todos los chats.
 2. **Un solo aviso:** a quien le asignan 20 chats le llega «Te asignaron 20 chats», no veinte. Con uno solo, el aviso de siempre. Si van a un equipo donde nadie puede recibirlos, uno a cada miembro: «20 chats esperan en
    Ventas».
-3. **Cerrar varios no manda la encuesta** «¿Cómo te atendimos?» y lo dice antes: quien limpia la bandeja no quiere escribirle a 50 clientes.
+3. **Cerrar varios no manda la encuesta** «¿Cómo te atendimos?» y lo dice antes: quien limpia la bandeja no quiere escribirle a 50 clientes. Tampoco le salen las caras a quien vuelve al chat de la web
+   (el evento de cierre lleva `survey: false`).
 4. **Se queda como está**, con su motivo, el chat cerrado, el que espera que aprueben una respuesta de la IA y el que tomó otra persona mientras se elegía. Etiquetar y marcar como leído sí valen para los dos primeros: no
    cambian quién atiende ni le quitan el chat a nadie.
 5. **«Deshacer»** devuelve cada chat a como estaba, menos los que **otra persona** ya cambió; dice cuántos no se pudieron. Que el cliente escriba no lo impide. A quien había recibido los chats se le avisa que ya no los

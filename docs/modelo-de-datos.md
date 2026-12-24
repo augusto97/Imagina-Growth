@@ -900,7 +900,7 @@ Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled,
 | `next_at` | timestamp, null | Hasta cuándo se le espera: si pasó, `igr:inbox:later` lo retoma. Índice `inbox_bulk_sends_due (status, next_at)` |
 | `finished_at` | timestamp, null | Cuándo terminó; parado, cuando acaba el que iba saliendo |
 
-Sin migración: en `conversation_events`, `status` suma `until` (hasta cuándo se pospuso el chat; si ya estaba en espera, `from` y `to` son `pending`). Cómo estaba cada chat antes de cambiar varios a la vez no va en una tabla: queda 2 minutos en caché, para «Deshacer» (`Support\ChatSnapshot`).
+Sin migración: en `conversation_events`, `status` suma `until` (hasta cuándo se pospuso el chat; si ya estaba en espera, `from` y `to` son `pending`) y `survey: false` (se cerró junto con otros: no se le pregunta cómo lo atendimos). Cómo estaba cada chat antes de cambiar varios a la vez no va en una tabla: queda 2 minutos en caché, para «Deshacer» (`Support\ChatSnapshot`).
 
 ### Imagina Base de ida y vuelta (0.64.0)
 

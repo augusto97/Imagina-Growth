@@ -99,9 +99,11 @@ it('cerrar varios deja lo mismo que cerrarlos uno por uno, sin la encuesta, y di
     $res->assertJsonPath('done', 2)->assertJsonPath('skipped', [['reason' => 'closed', 'count' => 1], ['reason' => 'review', 'count' => 1]]);
     expect($res->json('undo'))->toBeString();
 
-    // La misma fila y la misma historia que el que se cerró solo.
+    // La misma fila y la misma historia que el que se cerró solo; ahí queda, además, que a estos no se les preguntó nada.
+    $asked = fn (Conversation $c) => array_map(fn (array $e) => $e[2]['survey'] ?? null, bulkStory($this, $c));
+    $story = fn (Conversation $c) => array_map(fn (array $e) => [$e[0], $e[1], is_array($e[2]) ? array_diff_key($e[2], ['survey' => 0]) : $e[2]], bulkStory($this, $c));
     $same = fn (Conversation $c) => array_intersect_key(bulkRow($c), array_flip(['status', 'unread_count', 'awaiting_since', 'resolved_at', 'ai_mode', 'ai_hold', 'assignee_id']));
-    expect($same($a))->toBe($same($alone))->and(bulkStory($this, $a))->toBe(bulkStory($this, $alone))
+    expect($same($a))->toBe($same($alone))->and($story($a))->toBe($story($alone))->and($asked($a))->toContain(false)->and($asked($alone))->not->toContain(false)
         ->and(bulkRow($review)['status'])->toBe('open')->and(bulkStory($this, $closed))->toBe([]);
     // Uno solo pregunta cómo te atendimos; varios, no.
     Queue::assertPushed(SendChatRating::class, 1);
