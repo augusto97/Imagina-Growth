@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Actions\RetireKnowledge;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentQuestionController;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
+use App\Domain\Intelligence\Ai\Agent\Queries\AgentFrictions;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Validation\ValidationException;
 
@@ -67,7 +68,7 @@ final class AnswerFix implements FixHandler
         $this->retire->handle($workspace, $request->list('replaces'), $request->user->id, [(string) AgentQuestionController::present($answered)['result_id']]);
         $rule = in_array($saveAs, ['lesson', 'handoff'], true);
         if (self::isFriction($point) && $saveAs !== 'handoff') {
-            return new FixResult(FixResult::DONE, __('brief.fix.answer.done.'.$saveAs), 'bandeja/agente?seccion=resumen&freno='.$question->publicId(), __('brief.fix.answer.try'));
+            return new FixResult(FixResult::DONE, __('brief.fix.answer.done.'.$saveAs), AgentFrictions::sheet($question), __('brief.fix.answer.try'));
         }
 
         return new FixResult(

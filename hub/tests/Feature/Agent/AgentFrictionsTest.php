@@ -311,7 +311,10 @@ it('si lo contestó y sigue pasando igual, vuelve con lo que hay que revisar', f
 
     $list = $this->frictions();
     expect($list['results'])->toBe([])->and($list['data'][0])->toMatchArray(['id' => $q->publicId(), 'kind' => 'again', 'count' => 3, 'theme' => 'tus tiempos de entrega'])
-        ->and($list['data'][0]['answered'])->toMatchArray(['days' => 8, 'before' => 4])->and($list['data'][0]['to'])->toBe('bandeja/agente?seccion=conocimiento&fuente=kns_'.$source);
+        ->and($list['data'][0]['since'])->toBe(($this->in)(fn () => $q->fresh()->answered_at->toIso8601String()))->and($list['data'][0]['to'])->toBe('bandeja/agente?seccion=resumen&freno='.$q->publicId());
+    // La hoja dice qué se le enseñó y dónde corregirlo.
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/agent/frictions/{$q->publicId()}/check")->json('to'))->toBe('bandeja/agente?seccion=conocimiento&fuente=kns_'.$source)
+        ->and($this->actingAs($this->owner)->getJson("{$this->api}/agent/frictions/{$q->publicId()}/chats")->json())->toMatchArray(['kind' => 'again', 'total' => 3]);
     $point = $this->brief($this->ws, $this->owner)->find('agent_friction_again:'.$q->publicId());
     expect($point?->fix['kind'])->toBe('link')->and($point?->title)->toBe('Ya le enseñaste tus tiempos de entrega, y 3 chats más se quedaron sin respuesta');
 });
@@ -401,10 +404,10 @@ it('quien no administra la bandeja lo ve sin poder contestar, y solo abre los ch
     $q = frictionDelivery($this, team: 'De 3 a 5 días hábiles.');
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
     $list = $this->frictions($agent);
-    expect($list['can_answer'])->toBeFalse()->and($list['data'][0])->toMatchArray(['count' => 3, 'theme' => 'tus tiempos de entrega'])->and($list['data'][0]['question'])->toBeNull();
+    expect($list['data'][0])->toMatchArray(['count' => 3, 'theme' => 'tus tiempos de entrega', 'question' => null, 'to' => null]);
 
     $chats = $this->actingAs($agent)->getJson("{$this->api}/agent/frictions/{$q->publicId()}/chats")->assertOk()->json();
-    expect($chats['total'])->toBe(3)->and($chats['visible'])->toBeLessThanOrEqual(3);
+    expect($chats)->toMatchArray(['kind' => 'unknown', 'theme' => 'tus tiempos de entrega', 'name' => null, 'total' => 3])->and($chats['visible'])->toBeLessThanOrEqual(3);
     $mine = ($this->in)(fn () => Conversation::query()->orderBy('id')->first());
     ($this->in)(fn () => Conversation::query()->where('id', '!=', $mine->id)->update(['assignee_id' => $this->owner->id]));
     ($this->in)(fn () => $mine->forceFill(['assignee_id' => $agent->id])->save());
@@ -434,5 +437,5 @@ it('corre de madrugada en la hora de cada negocio, una vez, también con el agen
 });
 
 it('un negocio sin frenos no ve nada', function () {
-    expect($this->frictions())->toMatchArray(['data' => [], 'results' => [], 'more' => 0]);
+    expect($this->frictions())->toMatchArray(['data' => [], 'results' => []]);
 });

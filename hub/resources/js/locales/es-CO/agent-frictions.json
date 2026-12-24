@@ -1,0 +1,129 @@
+{
+    "agentFrictions": {
+        "title": "Lo que más te frena",
+        "help": "Lo que deja más chats sin resolver en los últimos {{days}} días.",
+        "clear": "Por ahora no hay nada que la frene en varios chats. Así va lo último que le enseñaste.",
+        "reply": "responder «{{question}}»",
+        "toReply": "a responder «{{question}}»",
+        "row": {
+            "passed_one": "{{count}} chat pasó a tu equipo porque la IA no sabe {{about}}",
+            "passed_other": "{{count}} chats pasaron a tu equipo porque la IA no sabe {{about}}",
+            "missed_one": "En {{count}} chat la IA se quedó sin respuesta: no sabe {{about}}",
+            "missed_other": "En {{count}} chats la IA se quedó sin respuesta: no sabe {{about}}",
+            "again_one": "Ya le enseñaste {{about}}, y {{count}} chat más se quedó sin respuesta",
+            "again_other": "Ya le enseñaste {{about}}, y {{count}} chats más se quedaron sin respuesta",
+            "slots_one": "{{count}} persona pidió cita para «{{name}}» y no había espacio",
+            "slots_other": "{{count}} personas pidieron cita para «{{name}}» y no había espacio",
+            "action_zero": "La acción «{{name}}» está fallando",
+            "action_one": "La acción «{{name}}» está fallando: {{count}} chat la necesitó",
+            "action_other": "La acción «{{name}}» está fallando: {{count}} chats la necesitaron"
+        },
+        "why": {
+            "ready": "Tu equipo ya lo respondió en esos chats: revísalo, guárdalo y la IA contesta sola.",
+            "differ": "Tu equipo lo ha respondido de formas distintas: dile cuál es la correcta y la IA contesta sola.",
+            "plain": "Contéstalo una vez y la próxima vez la IA responde sola.",
+            "again": "Se lo enseñaste {{when}}. Revisa si alcanza a contestar lo que preguntan.",
+            "slots": "Abre más horas o suma a alguien que atienda, y la IA ofrece esos espacios.",
+            "action": "Falla desde {{when}}. Mientras tanto, la IA pasa esos chats a tu equipo."
+        },
+        "do": {
+            "unknown": "Contestar aquí",
+            "again": "Revisar la respuesta",
+            "slots": "Ver los horarios",
+            "action": "Revisar la acción"
+        },
+        "seeChats": "Ver los chats",
+        "result": {
+            "early": "Se lo enseñaste {{when}}: todavía es pronto para saber si sirvió.",
+            "quiet": "En los {{days}} días después de contestarlo, ningún chat se quedó sin respuesta por esto.",
+            "better_zero": "En los {{days}} días después de contestarlo, ningún chat se quedó sin respuesta por esto; en los {{days}} de antes, {{before}}.",
+            "better_one": "En los {{days}} días después de contestarlo, {{count}} chat se quedó sin respuesta por esto; en los {{days}} de antes, {{before}}.",
+            "better_other": "En los {{days}} días después de contestarlo, {{count}} chats se quedaron sin respuesta por esto; en los {{days}} de antes, {{before}}.",
+            "flat_one": "En los {{days}} días después de contestarlo, {{count}} chat se quedó sin respuesta por esto; en los {{days}} de antes, {{before}}. Sigue parecido.",
+            "flat_other": "En los {{days}} días después de contestarlo, {{count}} chats se quedaron sin respuesta por esto; en los {{days}} de antes, {{before}}. Sigue parecido."
+        },
+        "more_one": "Tu agente tiene {{count}} pregunta más para ti",
+        "more_other": "Tu agente tiene {{count}} preguntas más para ti",
+        "teach": {
+            "title": "Enséñale a tu agente",
+            "submit": "Enseñárselo",
+            "handoff": "Que lo atienda mi equipo",
+            "elsewhere": "Guardarla en otro lugar",
+            "empty": "Escribe la respuesta para enseñársela.",
+            "kept": {
+                "faq": "Queda en tus preguntas frecuentes y la usa desde ya.",
+                "lesson": "Queda como una regla y la sigue desde ya.",
+                "profile": "Queda en la ficha de tu negocio y la usa desde ya."
+            }
+        },
+        "replies": {
+            "title": "Tu equipo ha respondido distinto",
+            "help": "Elige la correcta o escribe otra. Son las respuestas de los últimos chats.",
+            "times_one": "Lo respondió {{count}} vez",
+            "times_other": "Lo respondió {{count}} veces"
+        },
+        "taught": {
+            "title": "Lo que le enseñaste",
+            "dismissed": "Dijiste que no aplica, y no te lo vuelve a preguntar.",
+            "gone": "Esta pregunta ya no está",
+            "goneHelp": "Se borró o ya no hace falta contestarla.",
+            "fix": "Corregir la respuesta",
+            "done": "Listo"
+        },
+        "check": {
+            "offer_one": "¿La probamos con {{count}} de esos chats?",
+            "offer_other": "¿La probamos con {{count}} de esos chats?",
+            "help": "Verás lo que contestaría ahora a lo que preguntaron. Tarda cerca de un minuto y usa la IA de tu plan. No le escribe a nadie.",
+            "start": "Probarla",
+            "again": "Probar otra vez",
+            "running": "Está contestando lo que preguntaron: {{done}} de {{total}}",
+            "runningHelp": "Puedes cerrar esta ventana: cuando vuelvas, aquí está el resultado.",
+            "good_one": "Ya la responde bien",
+            "good_other": "Respondió bien en los {{count}} chats",
+            "some": "Respondió bien en {{ok}} de {{total}} chats",
+            "none": "Todavía no la responde bien",
+            "failed": "No se pudo probar",
+            "failedHelp": "La IA no alcanzó a contestar. Tu respuesta quedó guardada; prueba otra vez en unos minutos.",
+            "asOf": "Probada {{when}}. No le escribió a nadie.",
+            "list": "Lo que contestaría ahora",
+            "asked": "Preguntó",
+            "said": "La IA respondería",
+            "results": {
+                "ok": "La responde bien",
+                "off": "Respondió otra cosa",
+                "passed": "Pasaría el chat a tu equipo",
+                "asks": "Le preguntaría a tu equipo",
+                "error": "No alcanzó a contestar"
+            },
+            "why": "{{result}}: {{why}}"
+        },
+        "chats": {
+            "count_one": "{{count}} chat sin respuesta en los últimos 30 días",
+            "count_other": "{{count}} chats sin respuesta en los últimos 30 días",
+            "loading": "Chats sin respuesta",
+            "title_zero": "Ya no hay chats sin respuesta",
+            "title_one": "{{count}} chat sin respuesta",
+            "title_other": "{{count}} chats sin respuesta",
+            "people_zero": "Ya no hay personas sin espacio",
+            "people_one": "{{count}} persona sin espacio",
+            "people_other": "{{count}} personas sin espacio",
+            "about": {
+                "unknown": "La IA no sabe {{about}}.",
+                "again": "Desde que le enseñaste {{about}}.",
+                "slots": "Pidieron cita para «{{name}}» y no había hora."
+            },
+            "how": {
+                "passed": "Pasó a tu equipo",
+                "asked": "Le preguntó a tu equipo",
+                "missed": "No lo supo",
+                "slots": "No había espacio"
+            },
+            "wanted": "Quería el {{date}}",
+            "noText": "Escribió sin texto",
+            "partial_one": "Ves {{visible}} de {{count}}: los demás los atienden otras personas.",
+            "partial_other": "Ves {{visible}} de {{count}}: los demás los atienden otras personas.",
+            "more": "Ver más",
+            "taught": "Ver lo que le enseñaste"
+        }
+    }
+}

@@ -287,6 +287,8 @@ El detalle de cómo se junta, se cuenta y se comprueba está en `inteligencia.md
 - **La acción que falla va de primera en «Cómo va»** y ya no sale además en «Para que responda mejor». En «Para hoy» conserva su punto de siempre, en rojo: no sale dos veces.
 - **Lo que descartaste o dejaste para tu equipo no vuelve,** aunque lo sigan preguntando.
 - **Con «Que me pregunte lo que no sabe» apagado,** se ve en «Cómo va» y no se pone en «Para hoy».
+- **Contestar, ver los chats y probar son una sola hoja al lado** (`?freno=…`), encima de lo que se está viendo: se abre igual desde «Cómo va», «Te pregunta» y «Para hoy», y al volver de un chat sigue ahí. Quien no administra la bandeja abre los chats.
+- **«Ver los horarios» llega a quien atiende ese servicio** y dice las dos salidas: más horas en su semana o sumar a otra persona.
 - **El hallazgo «Tu agente pasa muchos chats por…» le deja el lugar en «Para hoy»:** hablaba de lo mismo con menos que hacer.
 
 ## 7. Lo que no entra

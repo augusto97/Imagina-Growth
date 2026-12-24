@@ -136,7 +136,7 @@ final class AgentSource implements BriefSource, FindsBriefPoint
         $replies = $question?->replyGroups() ?? [];
 
         return OwnPoint::make($row->allPassed ? 'agent_friction_passed' : 'agent_friction', $this->group(), BriefPoint::GAIN,
-            ['kind' => 'answer', 'to' => 'bandeja/agente?seccion=resumen&freno='.$row->id, 'payload' => ['question' => $row->id]], $row->count,
+            ['kind' => 'answer', 'to' => (string) $row->to, 'payload' => ['question' => $row->id]], $row->count,
             ['about' => $theme !== '' ? $theme : (string) __('brief.friction.reply', ['question' => $question !== null ? FrictionRow::label($question) : ''])], key: self::FRICTION.$row->id,
             why: __('brief.friction.why_'.match (true) {
                 count($replies) > 1 => 'differ', $question?->proposed_answer !== null => 'ready', default => 'plain',

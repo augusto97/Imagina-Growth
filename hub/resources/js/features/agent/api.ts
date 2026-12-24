@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import type {
@@ -187,11 +187,16 @@ export interface AnswerQuestionInput {
     replaces?: string[];
 }
 
+/** Se enteran todas las pantallas que la muestran (0.89.0): «Te pregunta», «Cómo va», el Inicio y «Pregúntale a la IA». */
+function questionChanged(qc: QueryClient, ws: string): void {
+    for (const queryKey of [agentKeys.all(ws), ['ws', ws, 'home'], ['ws', ws, 'brief']]) void qc.invalidateQueries({ queryKey });
+}
+
 export function useAnswerQuestion(ws: string) {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: ({ id, ...body }: AnswerQuestionInput) => api.post<{ data: AgentQuestion }>(`${wsPath(ws)}/agent/questions/${id}/answer`, body),
-        onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
+        onSuccess: () => questionChanged(qc, ws),
     });
 }
 
@@ -199,7 +204,7 @@ export function useDismissQuestion(ws: string) {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (id: string) => api.post<{ data: AgentQuestion }>(`${wsPath(ws)}/agent/questions/${id}/dismiss`),
-        onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
+        onSuccess: () => questionChanged(qc, ws),
     });
 }
 

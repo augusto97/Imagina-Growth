@@ -47,10 +47,10 @@ final class CheckFriction
         private readonly IndexKnowledgeSource $index,
     ) {}
 
-    /** Con cuántos chats se puede probar: 0 si no enseñó una respuesta («que lo atienda mi equipo») o ya no quedan chats. */
+    /** Con cuántos chats se prueba su respuesta, o se probará cuando la tenga: 0 si la dejó para su equipo, si la descartó o si ya no quedan chats. */
     public function chats(AgentQuestion $question): int
     {
-        return self::taught($question) ? count($this->frictions->latestTurns($question->workspace_id, $question, self::CHATS)) : 0;
+        return $question->status === 'pending' || self::taught($question) ? count($this->frictions->latestTurns($question->workspace_id, $question, self::CHATS)) : 0;
     }
 
     /** @return array<string, mixed> cómo va, como `last` */

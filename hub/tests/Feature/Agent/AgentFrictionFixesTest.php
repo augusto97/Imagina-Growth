@@ -165,7 +165,7 @@ it('no prueba lo que no se ha contestado ni gasta dos veces por tocar dos veces'
     $url = "{$this->api}/agent/frictions/{$q->publicId()}/check";
     $ai = FakeAiGateway::install();
     $this->actingAs($this->owner)->postJson($url)->assertUnprocessable()->assertJsonValidationErrors(['check' => 'Contesta primero la pregunta']);
-    expect($this->actingAs($this->owner)->getJson($url)->json('chats'))->toBe(0);
+    expect($this->actingAs($this->owner)->getJson($url)->json())->toMatchArray(['chats' => 3, 'check' => null])->and($this->actingAs($this->owner)->getJson($url)->json('question'))->toMatchArray(['status' => 'pending', 'chats' => 3]);
 
     $this->actingAs($this->owner)->postJson("{$this->api}/agent/questions/{$q->publicId()}/answer", ['answer' => 'De 3 a 5 días hábiles.', 'save_as' => 'faq'])->assertOk();
     Queue::fake();
@@ -230,6 +230,6 @@ it('con más chats y más asuntos hace las mismas consultas', function () {
     FakeAiGateway::install()->enabled = false;
     $this->group();
     $list = $this->frictions();
-    expect($list['data'])->toHaveCount(3)->and($list['more'])->toBe(1);
+    expect($list['data'])->toHaveCount(3)->and(array_column($list['data'], 'count'))->toBe([11, 8, 8]);
     expect($ask('agent/frictions'))->toBeLessThanOrEqual($one[0] + 1)->and($ask("agent/frictions/{$q->publicId()}/chats"))->toBeLessThanOrEqual($one[1])->and($ask('home'))->toBeLessThanOrEqual($one[2] + 2);
 });

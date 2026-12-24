@@ -30,14 +30,10 @@ final class AgentFrictionController
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
         $manages = Gate::allows('ws.manageInbox');
-        $rows = $this->frictions->rows($ws->id);
-        $shown = array_slice($rows, 0, AgentFrictions::ROWS);
 
         return response()->json([
             'days' => AgentFrictions::DAYS,
-            'can_answer' => $manages,
-            'more' => count($rows) - count($shown),
-            'data' => array_map(fn (FrictionRow $row): array => self::present($row, $manages), $shown),
+            'data' => array_map(fn (FrictionRow $row): array => self::present($row, $manages), array_slice($this->frictions->rows($ws->id), 0, AgentFrictions::ROWS)),
             'results' => $manages ? array_map(fn (array $told): array => [
                 'id' => $told['question']->publicId(), 'theme' => $told['question']->theme, 'label' => FrictionRow::label($told['question']), 'state' => $told['state'],
                 'days' => $told['days'], 'before' => $told['before'], 'after' => $told['after'], 'answered_at' => $told['question']->answered_at?->toIso8601String(),
@@ -64,13 +60,16 @@ final class AgentFrictionController
         return response()->json(['check' => $check->start($this->current->get(), $q, InboxAccess::userId($request))], 202);
     }
 
-    /** GET agent/frictions/{question}/check: la pregunta con su respuesta, con cuántos chats se puede probar y cómo va o cómo salió la última prueba. */
+    /** GET agent/frictions/{question}/check: la pregunta (con su respuesta, si ya la tiene), con cuántos chats se prueba y cómo va o cómo salió la última prueba. */
     public function checked(string $question, CheckFriction $check): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $q = AgentQuestion::findByPublicId($question) ?? abort(404);
 
-        return response()->json(['question' => AgentQuestionController::present($q), 'to' => AgentFrictions::whereItIs($q), 'chats' => $check->chats($q), 'check' => $check->last($q)]);
+        return response()->json([
+            'question' => AgentQuestionController::present($q, $this->frictions->chatsByQuestion($q->workspace_id)[$q->id] ?? 0),
+            'to' => AgentFrictions::whereItIs($q), 'chats' => $check->chats($q), 'check' => $check->last($q),
+        ]);
     }
 
     /** @return array<string, mixed> */
@@ -78,7 +77,7 @@ final class AgentFrictionController
     {
         return [
             'id' => $row->id, 'kind' => $row->kind, 'theme' => $row->question?->theme, 'label' => $row->question !== null ? FrictionRow::label($row->question) : null, 'name' => $row->name,
-            'count' => $row->count, 'all_passed' => $row->allPassed, 'since' => $row->since, 'answered' => $row->answered,
+            'count' => $row->count, 'all_passed' => $row->allPassed, 'since' => $row->since,
             // Quien no administra la bandeja lo ve sin el botón.
             'to' => $manages ? $row->to : null,
             'question' => $manages && $row->question !== null ? AgentQuestionController::present($row->question, $row->count) : null,

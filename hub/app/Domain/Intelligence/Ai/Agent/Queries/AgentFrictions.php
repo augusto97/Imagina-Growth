@@ -52,6 +52,9 @@ final class AgentFrictions
 
     private const KNOWS = 'bandeja/agente?seccion=conocimiento';
 
+    /** La hoja de una pregunta en «Cómo va»: contestarla, probarla o ver qué se le enseñó. */
+    private const SHEET = 'bandeja/agente?seccion=resumen&freno=';
+
     /**
      * Todos los que se muestran, del que más cuesta al que menos: primero la acción que falla (hasta revisarla, la IA no puede hacerlo) y después
      * por chats.
@@ -67,11 +70,9 @@ final class AgentFrictions
         foreach ($questions as $question) {
             $count = $counts[$question->id];
             if ($question->status === 'pending' && $count['chats'] >= self::MIN) {
-                $rows[] = new FrictionRow($question->publicId(), FrictionRow::UNKNOWN, $count['chats'], $count['passed'] === $count['chats'], $question);
-            } elseif (isset($answered[$question->id]) && $answered[$question->id]['state'] === 'again') {
-                $told = $answered[$question->id];
-                $rows[] = new FrictionRow($question->publicId(), FrictionRow::AGAIN, $told['recent'], false, $question, to: self::whereItIs($question),
-                    answered: ['at' => (string) $question->answered_at?->toIso8601String(), 'days' => $told['days'], 'before' => $told['before']]);
+                $rows[] = new FrictionRow($question->publicId(), FrictionRow::UNKNOWN, $count['chats'], $count['passed'] === $count['chats'], $question, to: self::sheet($question));
+            } elseif (($answered[$question->id]['state'] ?? '') === 'again') {
+                $rows[] = new FrictionRow($question->publicId(), FrictionRow::AGAIN, $answered[$question->id]['recent'], false, $question, to: self::sheet($question), since: $question->answered_at?->toIso8601String());
             }
         }
         $left = array_diff_key($counts, $questions->keyBy('id')->all());
@@ -107,20 +108,20 @@ final class AgentFrictions
     }
 
     /**
-     * En cuántos chats se quedó sin saber cada pregunta (los últimos `DAYS` días), para ordenar y marcar «Te pregunta».
+     * En cuántos chats se quedó sin saber cada pregunta (los últimos `DAYS` días, desde `MIN`), para ordenar y marcar «Te pregunta».
      *
      * @return array<string, int> por `ai_agent_questions.id`
      */
     public function chatsByQuestion(string $workspaceId): array
     {
-        return array_map(fn (array $c): int => $c['chats'], $this->counts($workspaceId));
+        return array_filter(array_map(fn (array $c): int => $c['chats'], $this->counts($workspaceId)), fn (int $chats): bool => $chats >= self::MIN);
     }
 
     /**
-     * Los chats de un renglón, lo más reciente primero: los mismos que se contaron.
+     * Los chats de un renglón, lo más reciente primero: los mismos que se contaron, con lo que hace falta para decir de qué son.
      *
      * @param  EloquentBuilder<Conversation>|null  $visible  los que puede abrir esa persona (`VisibleTurns::chats`); null, todos
-     * @return array{total: int, visible: int, data: list<array<string, mixed>>}|null null si no existe
+     * @return array{kind: string, theme: string|null, label: string|null, name: string|null, total: int, visible: int, data: list<array<string, mixed>>}|null null si no existe
      */
     public function chats(string $workspaceId, string $publicId, ?EloquentBuilder $visible, int $page): ?array
     {
@@ -129,16 +130,21 @@ final class AgentFrictions
         if ($question === null && $service === null) {
             return null;
         }
+        $taught = $question?->status === 'answered' && $question->answered_at !== null;
         // Una persona con dos chats pidió la cita una vez.
         $by = $service !== null ? 'c.contact_id' : 't.conversation_id';
         $base = $this->turns($workspaceId)->where('t.friction_id', $question !== null ? $question->id : (string) $service?->id)->where('t.created_at', '>=', now()->subDays(self::DAYS))
             // Lo que ya contestó: los que siguieron quedando sin respuesta desde entonces.
-            ->when($question?->status === 'answered' && $question->answered_at !== null, fn (Builder $q) => $q->where('t.created_at', '>', $question?->answered_at));
+            ->when($taught, fn (Builder $q) => $q->where('t.created_at', '>', $question?->answered_at));
         $seen = (clone $base)->when($visible !== null, fn (Builder $q) => $q->whereIn('t.conversation_id', $visible));
         $total = (int) $base->distinct()->count($by);
         $rows = array_values((clone $seen)->groupBy($by)->selectRaw('MAX(t.id) AS turn')->orderByDesc('turn')->forPage($page, self::PER_PAGE)->pluck('turn')->map(fn ($id): string => (string) $id)->all());
 
-        return ['total' => $total, 'visible' => $visible === null ? $total : (int) $seen->distinct()->count($by), 'data' => $this->describe($rows, $service !== null)];
+        return [
+            'kind' => $service !== null ? FrictionRow::SLOTS : ($taught ? FrictionRow::AGAIN : FrictionRow::UNKNOWN), 'theme' => $question?->theme,
+            'label' => $question !== null ? FrictionRow::label($question) : null, 'name' => $service?->name,
+            'total' => $total, 'visible' => $visible === null ? $total : (int) $seen->distinct()->count($by), 'data' => $this->describe($rows, $service !== null),
+        ];
     }
 
     /**
@@ -221,12 +227,18 @@ final class AgentFrictions
         return $out;
     }
 
-    /** Dónde quedó lo que se contestó, para revisarlo. */
+    /** Dónde se contesta, se prueba y se ve qué se le enseñó. */
+    public static function sheet(AgentQuestion $question): string
+    {
+        return self::SHEET.$question->publicId();
+    }
+
+    /** Dónde quedó lo que se contestó, para corregirlo. */
     public static function whereItIs(AgentQuestion $question): string
     {
         return match (true) {
             $question->saved_as === 'faq' && $question->result_id !== null => self::KNOWS.'&fuente=kns_'.$question->result_id,
-            $question->saved_as === 'lesson' => self::KNOWS.'&parte=reglas',
+            in_array($question->saved_as, ['lesson', 'handoff'], true) => self::KNOWS.'&parte=reglas',
             default => self::KNOWS,
         };
     }
