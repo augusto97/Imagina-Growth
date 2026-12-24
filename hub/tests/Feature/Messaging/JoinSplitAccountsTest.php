@@ -116,6 +116,18 @@ it('une los chats, los mensajes, las plantillas y las reglas de la vieja en la q
     expect(ChannelAccount::withoutWorkspaceScope()->find($this->old->id))->not->toBeNull();
 });
 
+it('una mejora de las automatizaciones que espera respuesta pasa a nombrar la que queda', function () {
+    $id = strtoupper((string) Str::ulid());
+    $step = ['id' => 'wa1', 'type' => 'send_whatsapp', 'config' => ['template_key' => 'wa_abandoned_cart_1', 'channel_account_id' => $this->old->publicId()]];
+    DB::table('flow_suggestions')->insert(['id' => $id, 'workspace_id' => $this->ws->id, 'flow_id' => (string) Str::ulid(), 'rule' => 'single_try', 'week' => now()->startOfWeek()->toDateString(), 'status' => 'open', 'base_version_id' => (string) Str::ulid(),
+        'change' => json_encode(['graph' => ['nodes' => [$step], 'edges' => []], 'marks' => ['added' => ['wa1'], 'changed' => [], 'removed' => []], 'templates' => []]), 'score' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
+    ($this->repair)();
+
+    // Con el número viejo, «Aplicar» publicaría un paso que ya no tiene por dónde salir.
+    expect((string) DB::table('flow_suggestions')->where('id', $id)->value('change'))->toContain($this->new->publicId())->not->toContain($this->old->id);
+});
+
 it('si lo último que se habló fue por la vieja, queda ese chat, y también se deshace', function () {
     $chat = fn (ChannelAccount $a, string $at): string => ($this->row)('conversations', $a, ['contact_id' => $this->contact->id, 'status' => 'open', 'unread_count' => 1, 'last_inbound_at' => $at, 'last_message_at' => $at, 'awaiting_since' => $at]);
     [$old, $new] = [$chat($this->old, '2026-10-05 10:00:00'), $chat($this->new, '2026-10-01 10:00:00')];
