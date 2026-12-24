@@ -44,7 +44,8 @@ final class InboxLaterController
         $account = ChannelAccount::query()->find($c->channel_account_id);
         $channel = $account->channel ?? Channel::WhatsApp;
         $unofficial = $account?->isUnofficial() ?? false;
-        $reminders = InboxReminder::query()->where('conversation_id', $c->id)->where('user_id', $userId)->where('status', 'pending')->orderBy('remind_at')->get();
+        // El de un chat pospuesto (0.88.0) no va aquí: el chat ya dice cuándo vuelve (`snoozed_until`).
+        $reminders = InboxReminder::query()->where('conversation_id', $c->id)->where('user_id', $userId)->where('status', 'pending')->where('snooze', false)->orderBy('remind_at')->get();
         $scheduled = ScheduledInboxMessage::query()->where('conversation_id', $c->id)->whereIn('status', ['scheduled', 'sending'])->orderBy('send_at')->get();
         $users = User::query()->whereIn('id', $scheduled->pluck('user_id')->unique()->values())->get(['id', 'name'])->keyBy('id');
         $templateIds = $scheduled->where('type', 'template')->map(fn (ScheduledInboxMessage $s) => PrefixedId::decode(Template::ID_PREFIX, (string) (((array) $s->payload)['template_id'] ?? '')))->filter()->unique()->values();

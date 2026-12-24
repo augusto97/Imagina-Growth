@@ -9,11 +9,11 @@ use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\BlockChat;
+use App\Domain\Inbox\Actions\BulkChats;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Actions\RetryInboxMessage;
 use App\Domain\Inbox\Actions\SendInboxMessage;
@@ -444,9 +444,10 @@ final class InboxController
     /**
      * POST inbox/conversations/give-back {conversations}: «Devolver a la IA» varios chats a la vez (0.77.0), con lo mismo que
      * hacerlo en cada uno: solo los que la persona ve. Los cerrados, los que la IA ya atiende o a quienes no les responde
-     * (familia, equipo, proveedores) y los que esperan que alguien apruebe una respuesta se quedan como están.
+     * (familia, equipo, proveedores) y los que esperan que alguien apruebe una respuesta se quedan como están. Desde la 0.88.0 es
+     * `BulkChats` (el panel pide `POST inbox/bulk`, con «Deshacer»); esta ruta sigue para quien ya la usa.
      */
-    public function giveBack(Request $request, UpdateConversation $update): JsonResponse
+    public function giveBack(Request $request, BulkChats $bulk): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $data = $request->validate([
@@ -456,18 +457,7 @@ final class InboxController
         if (! AgentSettings::current($this->current->id())->enabled) {
             return response()->json(['message' => __('El agente con IA está apagado. Préndelo y vuelve a intentar.')], 422);
         }
-        $ids = array_values(array_unique(array_filter(array_map(fn (string $id) => PrefixedId::decode(Conversation::ID_PREFIX, $id), $data['conversations']))));
-        $userId = $this->userId($request);
-        $returned = 0;
-        $chats = $this->query->visible(Conversation::query(), $userId, $this->seesAll())->whereIn('id', $ids)->where('status', '!=', 'closed')
-            ->orderBy('awaiting_since')->get();
-        foreach ($chats as $c) {
-            if ($c->ai_hold === 'review' || ($c->ai_mode === 'auto' && $c->ai_hold !== 'handoff') || ! ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id))) {
-                continue;
-            }
-            $update->aiMode($c, 'auto', $userId);
-            $returned++;
-        }
+        $returned = $bulk->handle($this->current->get(), $this->userId($request), $this->seesAll(), 'give_back', array_values($data['conversations']))['done'];
 
         return response()->json(['returned' => $returned, 'skipped' => count($data['conversations']) - $returned]);
     }

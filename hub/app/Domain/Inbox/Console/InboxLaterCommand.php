@@ -38,7 +38,7 @@ final class InboxLaterCommand extends Command
             if ($workspace === null) {
                 continue;
             }
-            $current->run($workspace, function () use ($rows, $reminders, $workspace, &$fired): void {
+            $current->run($workspace, fn () => $reminders->together($workspace, function () use ($rows, $reminders, $workspace, &$fired): void {
                 foreach ($rows as $row) {
                     try {
                         $fired += $reminders->fire($workspace, (string) $row->id) ? 1 : 0;
@@ -46,7 +46,7 @@ final class InboxLaterCommand extends Command
                         report($e);
                     }
                 }
-            });
+            }));
         }
 
         $messages = DB::table('inbox_scheduled_messages')

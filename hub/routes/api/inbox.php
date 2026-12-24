@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Inbox\Http\InboxBulkController;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Http\InboxMediaController;
 use App\Domain\Inbox\Http\InboxNowController;
@@ -100,3 +101,7 @@ Route::post('inbox/now/people/{user}/hand-over', [InboxNowController::class, 'ha
 Route::post('inbox/now/share', [InboxNowController::class, 'share'])->middleware('throttle:30,1');
 Route::post('inbox/now/transfers/{transfer}/undo', [InboxNowController::class, 'undo'])->where('transfer', 'itr_[0-9A-Z]{26}')->middleware('throttle:30,1');
 Route::put('inbox/now/watch', [InboxNowController::class, 'watch'])->middleware('throttle:30,1');
+
+// Varios chats a la vez (0.88.0, §2): asignar, etiquetar, posponer, cerrar, marcar como leídos o devolver a la IA hasta 50, con «Deshacer».
+Route::post('inbox/bulk', [InboxBulkController::class, 'store'])->middleware('throttle:60,1');
+Route::post('inbox/bulk/undo', [InboxBulkController::class, 'undo'])->middleware('throttle:60,1');

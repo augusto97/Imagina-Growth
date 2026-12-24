@@ -74,6 +74,7 @@ return [
         'inbox.status_changed' => 'Cambió el estado de otra persona del equipo en la bandeja',
         'inbox.chats_transferred' => 'Pasó o repartió varios chats entre el equipo',
         'inbox.chats_returned' => 'Deshizo un cambio de chats entre el equipo',
+        'inbox.chats_bulk' => 'Cambió varios chats a la vez',
         'inbox.message_scheduled' => 'Programó un mensaje para enviar más tarde',
         'inbox.message_rescheduled' => 'Cambió un mensaje programado',
         'inbox.message_unscheduled' => 'Canceló un mensaje programado',

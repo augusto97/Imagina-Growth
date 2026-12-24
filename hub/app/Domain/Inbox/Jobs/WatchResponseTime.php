@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Jobs;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Actions\MarkAbsent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -84,6 +85,10 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
         }
         $since = $conversation->getAttribute('awaiting_since');
         if ($since === null || $since->getTimestamp() !== $this->since) {
+            return;
+        }
+        // Lo pospusieron a propósito (0.88.0): a esa hora vuelve y le avisa a quien lo tiene.
+        if (ChatReminders::snoozed($conversation)) {
             return;
         }
         $response = ServiceLevel::of($workspace)['response'];
