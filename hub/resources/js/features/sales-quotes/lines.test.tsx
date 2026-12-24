@@ -41,6 +41,21 @@ afterEach(() => {
 });
 
 describe('con cincuenta renglones', () => {
+    it('la lista que se abre en el último se trae a la vista, sin esconder lo que se está escribiendo', async () => {
+        hub([item(), item({ id: 'prd_2', name: 'Camiseta polo' })]);
+        const seen: Element[] = [];
+        Element.prototype.scrollIntoView = function (this: Element) { seen.push(this); };
+        try {
+            const user = userEvent.setup();
+            show(<Editor start={of([{ name: 'Visita', price: '1000' }, {}])} />);
+            await user.type(cell('Qué es', 2), 'cami');
+            const list = await screen.findByRole('listbox');
+            await waitFor(() => expect(seen.some((el) => el.contains(list))).toBe(true));
+            expect(seen.at(-1)).toBe(cell('Qué es', 2));
+        } finally {
+            Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+        }
+    });
     const fifty = () => of(Array.from({ length: 50 }, (_, i) => ({ key: `r${i + 1}`, name: `Renglón ${i + 1}`, price: '1000' })));
 
     it.each([['en el computador', false], ['en el celular', true]])('escribir en uno no vuelve a pintar los demás, %s', async (_, phone) => {

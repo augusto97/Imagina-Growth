@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronLeft, Package, Wrench } from 'lucide-react';
-import { type ClipboardEvent, type KeyboardEvent, useState } from 'react';
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -79,6 +79,15 @@ export function ItemField({
             onPicked?.();
         },
     });
+    // En el último renglón la lista queda debajo de lo que se ve: se trae a la vista entera, y lo que se está escribiendo no se esconde.
+    const box = useRef<HTMLDivElement>(null);
+    const count = items.length;
+    useEffect(() => {
+        const at = list.open ? box.current : null;
+        if (typeof at?.scrollIntoView !== 'function') return;
+        at.scrollIntoView({ block: 'nearest' });
+        at.parentElement?.querySelector('input')?.scrollIntoView({ block: 'nearest' });
+    }, [count, list.open, parent]);
 
     return (
         <div className={cn('igr:relative igr:min-w-0', className)}>
@@ -111,7 +120,7 @@ export function ItemField({
                 }}
             />
             {list.open ? (
-                <div className="igr:absolute igr:top-full igr:left-0 igr:z-30 igr:mt-1 igr:w-full igr:min-w-72 igr:max-w-[calc(100vw-2.5rem)] igr:overflow-hidden igr:rounded-xl igr:border igr:bg-popover igr:text-popover-foreground igr:shadow-lg">
+                <div ref={box} className="igr:absolute igr:top-full igr:left-0 igr:z-30 igr:scroll-mb-3 igr:mt-1 igr:w-full igr:min-w-72 igr:max-w-[calc(100vw-2.5rem)] igr:overflow-hidden igr:rounded-xl igr:border igr:bg-popover igr:text-popover-foreground igr:shadow-lg">
                     {parent !== null ? (
                         <button
                             type="button"
