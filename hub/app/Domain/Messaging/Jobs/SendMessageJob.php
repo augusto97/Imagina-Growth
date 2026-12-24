@@ -14,7 +14,6 @@ use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\RunOver;
-use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Inbox\Support\ChatOrder;

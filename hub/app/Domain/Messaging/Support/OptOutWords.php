@@ -26,7 +26,7 @@ final class OptOutWords
     private const FILLER = ['hola', 'buenas', 'buenos', 'dias', 'tardes', 'noches', 'por', 'favor', 'porfa', 'porfavor', 'gracias', 'muchas', 'ok', 'ya',
         'yo', 'quiero', 'quisiera', 'deseo', 'necesito', 'solicito', 'pido', 'pueden', 'puede', 'puedes', 'podrian', 'podria', 'me', 'mi', 'a', 'al', 'aqui',
         'de', 'del', 'la', 'las', 'el', 'los', 'lo', 'sus', 'su', 'tus', 'tu', 'esta', 'este', 'estos', 'estas', 'esto', 'lista', 'listas', 'mensajes', 'mensaje',
-        'promociones', 'promocion', 'publicidad', 'ofertas', 'whatsapp', 'sms', 'numero', 'mas', 'nunca', 'y', 'que', 'ustedes', 'usted'];
+        'promociones', 'promocion', 'publicidad', 'ofertas', 'whatsapp', 'sms', 'correo', 'correos', 'boletin', 'numero', 'mas', 'nunca', 'y', 'que', 'ustedes', 'usted'];
 
     /** La frase clara de baja que trae el texto, normalizada, o null. */
     public static function clear(?string $text): ?string

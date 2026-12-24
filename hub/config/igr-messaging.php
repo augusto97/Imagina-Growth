@@ -182,6 +182,9 @@ return [
         'no me escriban', 'no me escriba', 'no me escribas', 'no me envien mas', 'no me envie mas', 'no me envies mas', 'no me manden mas', 'no me mande mas', 'no me mandes mas',
         'no me envien mensajes', 'no me envien promociones', 'no me envien publicidad', 'no me manden mensajes', 'no me manden promociones', 'no me manden publicidad',
         'dejen de escribirme', 'deja de escribirme', 'dejen de enviarme mensajes', 'dejen de mandarme mensajes', 'dejar de recibir mensajes', 'dejar de recibir promociones',
+        // Como se dice por correo (0.96.0).
+        'no mas correos', 'no quiero mas correos', 'no quiero recibir correos', 'no quiero recibir mas correos', 'no deseo recibir correos', 'no deseo recibir mas correos',
+        'no me envien correos', 'no me manden correos', 'dejen de enviarme correos', 'dejen de mandarme correos', 'dejar de recibir correos',
     ],
     // Las dudosas (0.75.0): no dan de baja. Si lo último que se le mandó fue una promoción, la IA pregunta y el equipo ve una nota.
     'unsubscribe_doubtful' => [
