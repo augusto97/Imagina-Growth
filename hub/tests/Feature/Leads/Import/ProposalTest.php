@@ -56,6 +56,19 @@ it('ordena el embudo más grande primero y sus etapas de la que empieza a la que
     ])->and($found->pipelines())->toBe(['Ventas', 'Obras']);
 });
 
+it('las etapas con las que suele nacer cada programa quedan en su orden, vengan como vengan', function (array $stages) {
+    $found = found(['stage'], array_map(fn (string $s) => [$s], array_reverse($stages)));
+
+    expect(array_column($found->stages, 'name'))->toBe($stages);
+})->with([
+    'HubSpot' => [['Appointment Scheduled', 'Qualified To Buy', 'Presentation Scheduled', 'Decision Maker Bought-In', 'Contract Sent', 'Closed Won', 'Closed Lost']],
+    'Pipedrive' => [['Qualified', 'Contact Made', 'Demo Scheduled', 'Proposal Made', 'Negotiations Started']],
+    'Zoho' => [['Qualification', 'Needs Analysis', 'Value Proposition', 'Identify Decision Makers', 'Proposal/Price Quote', 'Negotiation/Review', 'Closed Won', 'Closed Lost']],
+    'Kommo' => [['Incoming leads', 'Initial contact', 'Discussions', 'Decision making', 'Contract discussion', 'Closed - won', 'Closed - lost']],
+    'Kommo en español' => [['Leads entrantes', 'Contacto inicial', 'Discusiones', 'Toma de decisiones', 'Discusión de contrato', 'Logrado con éxito', 'Venta Perdido']],
+    'una hoja' => [['Por contactar', 'Contactado', 'En proceso', 'Cotizado', 'Por pagar', 'Lista de espera', 'Ganado', 'Perdido']],
+]);
+
 it('si las fechas se pueden leer de las dos formas, pregunta con un ejemplo', function () {
     $found = found(['created', 'stage'], [['02/11/2026', 'Nuevo'], ['03/10/2026', 'Nuevo']]);
 
