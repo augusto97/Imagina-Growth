@@ -17,6 +17,11 @@ use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\WebChat\Verify\ChatChecks;
+use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
+use App\Domain\Messaging\WebChat\Verify\ChatPass;
+use App\Domain\Messaging\WebChat\Verify\CheckPerson;
+use App\Domain\Messaging\WebChat\Verify\TypedCheck;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Recommendations\Support\VisitorResolver;
 use App\Domain\Sites\Models\Site;
@@ -67,6 +72,8 @@ final class WebChat
         private readonly InboundHandler $inbound,
         private readonly VisitorResolver $visitors,
         private readonly CaptureContact $capture,
+        private readonly ChatChecks $checks,
+        private readonly TypedCheck $typed,
     ) {}
 
     /**
@@ -76,6 +83,10 @@ final class WebChat
      * nueva cuenta por red y sitio; un mensaje de una conversación que ya existe, por conversación. Si el sitio recibe más
      * chats nuevos de lo normal, o se pasó el tope diario de respuestas de la IA del chat, el mensaje entra sin la IA
      * (`no_ai`) y, en el primer caso, sin avisos push al equipo (`quiet`). Un 429 trae `retry_after`.
+     *
+     * Con «Comprobar quién es» prendido (0.90.0, `Verify\ChatPass`): un chat que ya es de alguien solo lo abre el navegador que lo
+     * comprobó, y si escribió su código o su correo en el mensaje se usa ahí mismo, sin que la IA lo reciba (`Verify\TypedCheck`). El
+     * chat que manda `v: 5` muestra la tarjeta: la respuesta trae `check`.
      *
      * @param  array<string, mixed>  $body
      * @return array{0: int, 1: array<string, mixed>}
@@ -94,21 +105,20 @@ final class WebChat
             return [404, ['error' => 'unknown_widget']];
         }
         $account = WebChatAccounts::forSite($site);
+        $card = is_int($body['v'] ?? null) && $body['v'] >= 5; // su chat sabe mostrar la tarjeta para comprobar quién es (0.90.0)
 
         // El mismo client_id devuelve el mismo mensaje (reintento del navegador), solo a quien lo escribió.
         $existing = Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', 'web:'.$clientId)->where('direction', 'in')->first();
-        $token = null;
+        $token = $pass = null;
         if (($body['chat_token'] ?? null) !== null) {
             $token = ChatToken::verify($site, $body['chat_token']);
-            $tokenConversation = $token !== null ? self::conversation($account, $token['cnv']) : null;
-            if ($tokenConversation === null) {
+            $pass = ChatPass::again($site, $account, $token, $clientId) ?? ChatPass::open($site, $account, $token);
+            if ($pass === null || ($pass->locked && ! $card)) {
                 return [401, ['error' => 'chat_expired']];
             }
-        } else {
-            $tokenConversation = null;
         }
         if ($existing !== null) {
-            $mine = $tokenConversation !== null ? $existing->conversation_id === $tokenConversation->id
+            $mine = $pass !== null ? $existing->conversation_id === $pass->chat->id
                 : ($aid !== null && (($existing->payload ?? [])['aid'] ?? null) === $aid);
             $conversation = $mine ? Conversation::query()->find($existing->conversation_id) : null;
             if ($conversation === null) {
@@ -119,10 +129,13 @@ final class WebChat
                 $conversation->refresh();
             }
 
-            return [201, $this->sent($site, $conversation, $existing, $clientId, $aid)];
+            return [201, $this->sent($workspace, $site, $conversation, $existing, $clientId, $aid, $pass, $card)];
         }
 
-        $contact = $this->contact($workspace, $site, $account, $body['user_token'] ?? null, $tokenConversation, $aid, $country);
+        // Entró con su cuenta de la tienda (0.90.0): vale como comprobación, por media hora desde cada mensaje.
+        $member = is_string($body['user_token'] ?? null) && ChatIdentity::required($workspace->id, $site->id)
+            ? CheckPerson::live($this->visitors->fromToken($site, $body['user_token'])) : null;
+        $contact = $member ?? $this->contact($workspace, $site, $account, $body['user_token'] ?? null, $pass?->chat, $aid, $country);
         $conversation = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first();
         if ($conversation !== null && Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')
             ->where('created_at', '>=', now()->subDay())->count() >= self::DAILY_MAX) {
@@ -134,23 +147,49 @@ final class WebChat
             return [429, ['error' => 'rate_limited', 'message' => __('Demasiados intentos. Espera un momento e inténtalo de nuevo.'), 'retry_after' => $wait,
                 'verify' => $conversation === null && $network !== null ? WebChatGuard::challenge($network, $site) : null]];
         }
-        $quiet = $conversation === null && WebChatGuard::siteFlooded($site);
-        $flags = array_filter(['quiet' => $quiet, 'no_ai' => $quiet || ! WebChatGuard::aiTurn($site, $account->id, $contact->id)]);
         $page = self::page($body['page'] ?? null);
-        $message = $this->inbound->handleWeb($account, $contact, new InboundMessage(
-            from: $aid ?? $contact->id,
+        $in = fn (Contact|string $from, string $said): InboundMessage => new InboundMessage(
+            from: $aid ?? ($from instanceof Contact ? $from->id : $from),
             providerMessageId: 'web:'.$clientId,
             type: 'text',
             at: CarbonImmutable::now(),
-            text: $text,
-        ), $aid, $page, $widget->publicId(), $flags);
+            text: $said,
+        );
+        $typed = null;
+        if ($member !== null) {
+            $pass = $this->checks->session($workspace, $account, $member, $pass);
+        } elseif ($pass !== null) {
+            $typed = $this->typed->read($workspace, $pass, $text, $card, $network,
+                fn (Conversation $chat, string $shown): Message => $this->inbound->handleCheck($account, $chat, $in((string) $chat->contact_id, $shown), $aid, $page, $widget->publicId(), $card));
+        }
+        if ($typed !== null) {
+            if ($typed['pass'] !== $pass) {
+                $typed['pass']->remember($site, $token, $clientId);
+            }
+            [$pass, $text] = [$typed['pass'], $typed['text']];
+        }
+        if ($pass?->locked === true) {
+            // Su comprobación venció: no lee ni escribe hasta que la haga otra vez. El navegador guarda lo que escribió.
+            return [401, ['error' => 'chat_expired', 'check' => $this->checkState($workspace, $pass, $typed['error'] ?? null)]];
+        }
+        if ($typed !== null && $pass !== null) {
+            if ($typed['message'] !== null) {
+                WebChatPresence::seen($workspace->id, $pass->chat->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
+
+                return [201, $this->sent($workspace, $site, $pass->chat, $typed['message'], $clientId, $aid, $pass, $card, $typed['error'])];
+            }
+            $contact = Contact::query()->findOrFail($pass->chat->contact_id); // con el código, el chat pudo pasar a ser de otra persona
+        }
+        $quiet = $conversation === null && WebChatGuard::siteFlooded($site);
+        $flags = array_filter(['quiet' => $quiet, 'no_ai' => $quiet || ! WebChatGuard::aiTurn($site, $account->id, $contact->id), 'card' => $card]);
+        $message = $this->inbound->handleWeb($account, $contact, $in($contact, $text), $aid, $page, $widget->publicId(), $flags);
         $conversation = Conversation::query()->findOrFail($message->conversation_id);
         WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
         if ($aid !== null && ! WebChatPresence::sourceKnown($workspace->id, $conversation->id)) {
             ResolveWebChatSource::dispatch($workspace->id, $conversation->id, $aid);
         }
 
-        return [201, $this->sent($site, $conversation, $message, $clientId, $aid)];
+        return [201, $this->sent($workspace, $site, $conversation, $message, $clientId, $aid, $pass, $card, $typed['error'] ?? null)];
     }
 
     /**
@@ -160,21 +199,30 @@ final class WebChat
      * pide `v=3`, 0.32.0) la foto o el PDF que mandó el negocio va en `media` con un enlace firmado; sin él, el enlace va
      * en el texto. `$live`: el navegador tiene la conexión abierta (0.72.0, §9).
      *
+     * Quien comprobó quién es (0.90.0) ve su chat desde donde le toca (`ChatPass::from`). Si su comprobación venció no ve ningún
+     * mensaje: solo que tiene que hacerla otra vez.
+     *
      * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
      * @return array<string, mixed>
      */
-    public function poll(Workspace $workspace, Site $site, Conversation $conversation, ?string $after, bool $seen, ?array $page, bool $rich = true, bool $media = false, bool $live = false): array
+    public function poll(Workspace $workspace, Site $site, ChatPass $pass, ?string $after, bool $seen, ?array $page, bool $rich = true, bool $media = false, bool $live = false): array
     {
+        $conversation = $pass->chat;
+        if ($pass->locked) {
+            return ['messages' => [], 'cursor' => $after, 'typing' => false, 'status' => 'open', 'agent' => ['name' => self::agentName($workspace), 'kind' => 'ai'],
+                'poll_ms' => self::POLL_CLOSED, 'rated' => false, 'known' => true];
+        }
         $afterId = is_string($after) ? PrefixedId::decode(Message::ID_PREFIX, $after) : null;
+        $from = $pass->from();
         $visible = fn ($q) => $q->where('direction', 'in')->orWhere(fn ($o) => $o->where('direction', 'out')->whereIn('status', ['sent', 'delivered', 'read']));
-        $base = Message::query()->where('conversation_id', $conversation->id)->where($visible);
+        $base = Message::query()->where('conversation_id', $conversation->id)->when($from !== null, fn ($q) => $q->where('id', '>=', $from))->where($visible);
         $messages = $afterId === null
             ? (clone $base)->orderByDesc('id')->limit(self::PAGE_SIZE)->get()->reverse()->values()
             // Lo posterior al cursor y lo que salió antes pero todavía no llegó (se envió después de que el navegador consultó).
             : (clone $base)->where(fn ($q) => $q->where('id', '>', $afterId)->orWhere(fn ($o) => $o->where('direction', 'out')->where('status', 'sent')))
                 ->orderBy('id')->limit(self::PAGE_SIZE)->get();
 
-        $this->markDelivered($conversation, $messages, $seen);
+        $this->markDelivered($conversation, $messages, $seen, $from);
         WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null, $live);
 
         $agent = self::agent($workspace, $conversation);
@@ -518,17 +566,17 @@ final class WebChat
 
     /**
      * `delivered` al llegar al navegador; `read` si lo recibió con el chat abierto y visible (`seen=1`): ahí también lo
-     * anterior que seguía sin leer.
+     * anterior que seguía sin leer, si ese navegador lo puede ver (`$from`, 0.90.0).
      *
      * @param  Collection<int, Message>  $messages
      */
-    private function markDelivered(Conversation $conversation, Collection $messages, bool $seen): void
+    private function markDelivered(Conversation $conversation, Collection $messages, bool $seen, ?string $from = null): void
     {
         $now = now();
         $outIds = $messages->filter(fn (Message $m) => $m->direction === 'out' && $m->status === 'sent')->pluck('id')->all();
         $changed = 0;
         if ($seen) {
-            $unread = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')->whereIn('status', ['sent', 'delivered'])
+            $unread = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')->whereIn('status', ['sent', 'delivered'])->when($from !== null, fn ($q) => $q->where('id', '>=', $from))
                 ->where(fn ($q) => $q->whereIn('id', $outIds)->orWhere('status', 'delivered'));
             (clone $unread)->whereNull('delivered_at')->update(['delivered_at' => $now]);
             $changed = $unread->update(['status' => 'read', 'read_at' => $now]);
@@ -596,11 +644,14 @@ final class WebChat
         return $out;
     }
 
-    /** @return array<string, mixed> la respuesta del envío (§4.2) */
-    private function sent(Site $site, Conversation $conversation, Message $message, string $clientId, ?string $aid): array
+    /**
+     * @param  string|null  $error  lo que hay que decirle del código o del correo que escribió en el mensaje (0.90.0)
+     * @return array<string, mixed> la respuesta del envío (§4.2)
+     */
+    private function sent(Workspace $workspace, Site $site, Conversation $conversation, Message $message, string $clientId, ?string $aid, ?ChatPass $pass, bool $card, ?string $error = null): array
     {
         return [
-            'chat_token' => ChatToken::issue($site, $conversation->publicId(), $aid),
+            'chat_token' => ChatToken::issue($site, $conversation->publicId(), $aid, check: $pass?->mark($conversation)),
             'message' => [
                 'id' => $message->publicId(),
                 'from' => 'visitor',
@@ -609,7 +660,15 @@ final class WebChat
                 'client_id' => $clientId,
             ],
             'cursor' => $message->publicId(),
-        ];
+        ] + ($card ? ['check' => $this->checkState($workspace, $pass?->mark($conversation) !== null ? $pass : ChatPass::visitor($conversation), $error)] : []);
+    }
+
+    /** @return array<string, mixed>|null lo que muestra la tarjeta para comprobar quién es (0.90.0), con lo que acaba de pasar */
+    public function checkState(Workspace $workspace, ChatPass $pass, ?string $error = null): ?array
+    {
+        $state = ChatChecks::state($workspace, $pass);
+
+        return $state === null || $error === null ? $state : $state + ['error' => $error];
     }
 
     /** @return array{0: string|null, 1: string|null} */

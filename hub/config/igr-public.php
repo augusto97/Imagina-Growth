@@ -55,6 +55,24 @@ return [
         ],
     ],
 
+    // Comprobar quién es en el chat de la web, con un código (0.90.0, docs/diseno/conexiones-abiertas.md §6). Los topes cuentan
+    // igual si ese correo es de un cliente o de nadie: así no se puede averiguar.
+    'chat_check' => [
+        'minutes' => 10,          // lo que sirve un código
+        'attempts' => 5,          // intentos por código
+        'resend_seconds' => 30,   // entre un código y el siguiente del mismo chat
+        'per_chat_per_hour' => 3,
+        'per_address_per_hour' => 3,
+        'per_address_per_day' => 5,
+        'per_network_per_hour' => (int) env('IGR_CHAT_CHECK_PER_NETWORK_HOUR', 20),
+        'per_workspace_per_hour' => (int) env('IGR_CHAT_CHECK_PER_WORKSPACE_HOUR', 200),
+        'tries_per_network_per_hour' => (int) env('IGR_CHAT_CHECK_TRIES_PER_NETWORK_HOUR', 60),
+        'card_minutes' => 60,     // la tarjeta abierta sin usar
+        'valid_hours' => 24,      // lo que vale en ese navegador
+        'session_minutes' => 30,  // lo mismo, para quien entró con su cuenta de la tienda (se renueva con cada mensaje)
+        'visit_gap_minutes' => 30, // una pausa más larga es otra visita: puede ser otra persona en el mismo computador
+    ],
+
     // Formularios públicos (B6, B7, B10, B14): widgets, «avísame», reservas, cotizador, página de captura y chat.
     'forms' => [
         // Un mismo correo o teléfono por formulario: más que esto en un día es alguien usando el dato de otra persona.

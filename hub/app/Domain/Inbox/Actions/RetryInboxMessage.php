@@ -83,7 +83,7 @@ final class RetryInboxMessage
             return $result(DispatchResult::DUPLICATE);
         }
         $this->record($conversation, $message, $actor);
-        SendMessageJob::dispatch($workspace->id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type))->afterCommit();
+        SendMessageJob::dispatch($workspace->id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type, $message->kind))->afterCommit();
         Undelivered::check($message->id);
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
 

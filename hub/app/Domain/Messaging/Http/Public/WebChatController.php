@@ -6,6 +6,8 @@ namespace App\Domain\Messaging\Http\Public;
 
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\WebChat\ChatToken;
+use App\Domain\Messaging\WebChat\Verify\ChatPass;
+use App\Domain\Messaging\WebChat\Verify\CheckDesk;
 use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Messaging\WebChat\WebChatAccounts;
 use App\Domain\Messaging\WebChat\WebChatGuard;
@@ -14,26 +16,28 @@ use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Messaging\WebChat\WebChatPulse;
 use App\Domain\Onsite\Support\PublicSite;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Net\BotSignals;
 use App\Support\Net\ClientIp;
 use App\Support\Net\PublicLimit;
 use App\Support\Tenancy\CurrentWorkspace;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Chat de la web, navegador → hub (docs/diseno/chat-web.md §4 y §7.4): enviar, consultar, dejar el WhatsApp o el correo
- * y calificar la atención al cerrar.
+ * Chat de la web, navegador → hub (docs/diseno/chat-web.md §4 y §7.4): enviar, consultar, dejar el WhatsApp o el correo,
+ * calificar la atención al cerrar y comprobar quién es con un código (0.90.0, §12).
  * Como los de captación (api-connector.md §8.3): sin sesión, CSRF ni firma, por la clave pública del sitio, CORS solo de
  * sus dominios, `POST` en `text/plain` con JSON y límites por IP (con hash) y por navegador. Nada de esto se guarda en
- * caché (`no-store`). Lo único que deja leer una conversación es su `chat_token`.
+ * caché (`no-store`). Lo único que deja leer una conversación es su `chat_token` (`Verify\ChatPass` dice qué abre).
  */
 final class WebChatController
 {
     private const NO_STORE = ['Cache-Control' => 'no-store, private'];
 
-    public function __construct(private readonly PublicSite $sites, private readonly CurrentWorkspace $current, private readonly WebChat $chat) {}
+    public function __construct(private readonly PublicSite $sites, private readonly CurrentWorkspace $current, private readonly WebChat $chat, private readonly CheckDesk $checks) {}
 
     /** POST /p/{publicKey}/chat/messages */
     public function send(Request $request, string $publicKey): JsonResponse
@@ -67,14 +71,14 @@ final class WebChatController
 
     /**
      * GET /p/{publicKey}/chat/messages?t=&after=&seen=1&v=&live=1 (y, opcionales, page_url y page_title; `v=2` 0.26.0,
-     * `v=3` 0.32.0, `v=4` y `live` 0.72.0). Si la consulta es la misma de antes y no pasó nada, responde sin tocar la
-     * base (`WebChatPulse`, chat-web.md §9).
+     * `v=3` 0.32.0, `v=4` y `live` 0.72.0, `v=5` 0.90.0: trae `check`). Si la consulta es la misma de antes y no pasó nada,
+     * responde sin tocar la base (`WebChatPulse`, chat-web.md §9).
      */
     public function poll(Request $request, string $publicKey): JsonResponse
     {
         $raw = $request->query('t');
         $after = is_string($request->query('after')) && $request->query('after') !== '' ? mb_substr($request->query('after'), 0, 64) : null;
-        $version = in_array($request->query('v'), ['2', '3', '4'], true) ? (int) $request->query('v') : 1;
+        $version = in_array($request->query('v'), ['2', '3', '4', '5'], true) ? (int) $request->query('v') : 1;
         $seen = $request->query('seen') === '1';
         $live = $version >= 4 && $request->query('live') === '1';
         $page = is_string($request->query('page_url')) ? WebChat::page(['url' => $request->query('page_url'), 'title' => $request->query('page_title')]) : null;
@@ -106,16 +110,20 @@ final class WebChatController
             $id = PrefixedId::decode(Conversation::ID_PREFIX, $token['cnv'] ?? null);
             // La marca se lee antes que la base: lo que cambie mientras tanto la hace distinta y no se guarda por error.
             $rev = $id !== null ? WebChatPulse::rev($workspace->id, $id) : '';
-            $conversation = self::conversation($site, $token);
-            if ($conversation === null || $token === null || ! is_string($raw)) {
+            $pass = self::pass($site, $token);
+            if ($pass === null || ($pass->locked && $version < 5) || $token === null || ! is_string($raw)) {
                 return null;
             }
-            $body = $this->chat->poll($workspace, $site, $conversation, $after, $seen, $page, $version >= 2, $version >= 3, $live);
+            $body = $this->chat->poll($workspace, $site, $pass, $after, $seen, $page, $version >= 2, $version >= 3, $live);
             if ($version >= 4) {
-                $body['live'] = $live ? null : WebChatLive::url($conversation, $request->getHttpHost());
+                $body['live'] = $live || $pass->locked ? null : WebChatLive::url($pass->chat, $request->getHttpHost());
             }
-            if ($body['messages'] === []) {
-                WebChatPulse::remember($site, $raw, $token, $conversation, $rev, $ask, $body);
+            if ($version >= 5) {
+                $body['check'] = $this->chat->checkState($workspace, $pass);
+            }
+            // Mientras espera el código no se guarda: lleva cuenta atrás.
+            if ($body['messages'] === [] && ! $pass->locked && $pass->chat->id === $id && ($body['check']['step'] ?? null) !== 'code') {
+                WebChatPulse::remember($site, $raw, $token, $pass->chat, $rev, $ask, $body);
             }
 
             return $body;
@@ -152,12 +160,12 @@ final class WebChatController
             return response()->json(['ok' => false, 'error' => 'invalid_request', 'message' => __('La solicitud no es válida.')], 422)->withHeaders($headers);
         }
         [$status, $payload] = $this->current->run($workspace, function () use ($workspace, $site, $body, $request): array {
-            $conversation = self::conversation($site, ChatToken::verify($site, $body['chat_token'] ?? null));
-            if ($conversation === null) {
+            $pass = self::pass($site, ChatToken::verify($site, $body['chat_token'] ?? null));
+            if ($pass === null || $pass->locked) {
                 return [401, ['ok' => false, 'error' => 'chat_expired']];
             }
 
-            return $this->chat->contactDetails($workspace, $site, $conversation, $body, $request->ip(), mb_substr((string) $request->userAgent(), 0, 500));
+            return $this->chat->contactDetails($workspace, $site, $pass->chat, $body, $request->ip(), mb_substr((string) $request->userAgent(), 0, 500));
         });
 
         return response()->json($payload, $status)->withHeaders($headers);
@@ -181,20 +189,67 @@ final class WebChatController
             return response()->json(['ok' => false, 'error' => 'invalid_request', 'message' => __('La solicitud no es válida.')], 422)->withHeaders($headers);
         }
         [$status, $payload] = $this->current->run($workspace, function () use ($workspace, $site, $body): array {
-            $conversation = self::conversation($site, ChatToken::verify($site, $body['chat_token'] ?? null));
+            $pass = self::pass($site, ChatToken::verify($site, $body['chat_token'] ?? null));
 
-            return $conversation === null ? [401, ['ok' => false, 'error' => 'chat_expired']] : $this->chat->rate($workspace, $conversation, $body);
+            return $pass === null || $pass->locked ? [401, ['ok' => false, 'error' => 'chat_expired']] : $this->chat->rate($workspace, $pass->chat, $body);
         });
 
         return response()->json($payload, $status)->withHeaders($headers);
     }
 
-    /** @param  array{cnv: string, site: string, aid: string|null, exp: int}|null  $token */
-    private static function conversation(Site $site, ?array $token): ?Conversation
+    /** POST /p/{publicKey}/chat/check (0.90.0, chat-web.md §12): su correo o su WhatsApp para recibir el código, u otro código. */
+    public function check(Request $request, string $publicKey): JsonResponse
     {
-        $account = $token !== null ? WebChatAccounts::find($site) : null;
+        return $this->desk($request, $publicKey, 'chat_check', 30, 8, fn (Workspace $ws, Site $site, array $body, string $network): array => $this->checks->request($ws, $site, $body, $network));
+    }
 
-        return $account !== null && $token !== null ? WebChat::conversation($account, $token['cnv']) : null;
+    /** POST /p/{publicKey}/chat/check/code (0.90.0): el código que le llegó. Si es, trae el `chat_token` con el que sigue. */
+    public function code(Request $request, string $publicKey): JsonResponse
+    {
+        return $this->desk($request, $publicKey, 'chat_code', 30, 12, fn (Workspace $ws, Site $site, array $body, string $network): array => $this->checks->verify($ws, $site, $body, $network));
+    }
+
+    /** POST /p/{publicKey}/chat/check/end (0.90.0): «Ahora no» o, si ya lo comprobó, «Salir». */
+    public function end(Request $request, string $publicKey): JsonResponse
+    {
+        return $this->desk($request, $publicKey, 'chat_check_end', 30, 8, fn (Workspace $ws, Site $site, array $body, string $network): array => $this->checks->end($ws, $site, $body));
+    }
+
+    /**
+     * Lo común de los tres de la comprobación: el sitio, las señales de robot y los topes por minuto.
+     *
+     * @param  Closure(Workspace, Site, array<string, mixed>, string): array{0: int, 1: array<string, mixed>}  $do
+     */
+    private function desk(Request $request, string $publicKey, string $bucket, int $perIp, int $perVisitor, Closure $do): JsonResponse
+    {
+        [$site, $workspace] = $this->sites->resolve($publicKey) ?? [null, null];
+        if ($site === null || $workspace === null) {
+            return response()->json(['ok' => false, 'error' => 'unknown_site'], 404);
+        }
+        $headers = self::headers($request, $site);
+        if (BotSignals::automated($request) || BotSignals::crossSite($request, $site->domains)) {
+            return response()->json(['ok' => false, 'error' => 'forbidden'], 403)->withHeaders($headers);
+        }
+        $body = PublicSite::body($request);
+        $wait = PublicSite::wait($bucket, $request, is_string($body['aid'] ?? null) ? mb_substr($body['aid'], 0, 64) : null, $perIp, $perVisitor);
+        if ($wait !== null) {
+            return PublicLimit::response($wait, ['ok' => false], $headers);
+        }
+        if ($body === null || BotSignals::trapped($body)) {
+            return response()->json(['ok' => false, 'error' => 'invalid_request', 'message' => __('La solicitud no es válida.')], 422)->withHeaders($headers);
+        }
+        [$status, $payload] = $this->current->run($workspace, fn (): array => $do($workspace, $site, $body, ClientIp::key($request)));
+        if (isset($payload['retry_after'])) {
+            $headers['Retry-After'] = (string) max(1, (int) $payload['retry_after']);
+        }
+
+        return response()->json($payload, $status)->withHeaders($headers);
+    }
+
+    /** @param  array{cnv: string, site: string, aid: string|null, exp: int, chk: string|null}|null  $token */
+    private static function pass(Site $site, ?array $token): ?ChatPass
+    {
+        return $token === null ? null : ChatPass::open($site, WebChatAccounts::find($site), $token);
     }
 
     /** @return array<string, string> */

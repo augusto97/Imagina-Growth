@@ -16,6 +16,7 @@ use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Forms\Support\TemplateForms;
 use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -31,6 +32,7 @@ use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\LinkRewriter;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\NumberedOptions;
+use App\Domain\Messaging\Support\SecretText;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\SmsText;
 use App\Domain\Messaging\Support\SocialIdentity;
@@ -186,7 +188,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     ] : [],
                     'test' => $message->isTest,
                     'attempts' => 0,
-                ];
+                ] + ($message->secret !== null ? ['secret' => true] : []);
                 // El aviso del navegador (0.57.0): título, texto, el enlace rastreado como cualquier otro, la imagen del producto,
                 // cuánto vale (`ttl`) y su tema. El driver arma lo que va cifrado (`PushPayload`).
                 $push = $message->channel === Channel::Push ? self::pushContent($message->context['push'] ?? null) : null;
@@ -331,7 +333,10 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             throw $e;
         }
 
-        SendMessageJob::dispatch($workspace->id, $model->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->sourceType))->afterCommit();
+        if ($message->secret !== null) {
+            SecretText::seal($workspace->id, $model->id, $message->secret, $message->secretSeconds); // en `messages` queda tapado (0.90.0)
+        }
+        SendMessageJob::dispatch($workspace->id, $model->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->sourceType, $message->kind))->afterCommit();
         $this->events->emit($workspace, $model, 'message.queued');
 
         return DispatchResult::queued($model->id);
@@ -437,8 +442,15 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             // Avisos del sistema y respuestas libres: el contenido llega en el contexto.
             $text = isset($message->context['text']) ? (string) $message->context['text'] : null;
             $html = isset($message->context['html']) ? (string) $message->context['html'] : ($text !== null && $message->channel === Channel::Email ? nl2br(e($text)) : null);
+            // La plantilla de autenticación del número (0.90.0, `CheckTemplate`): Meta pone el texto y aquí solo va el código, así que
+            // no tiene una plantilla de la app detrás.
+            $wa = $message->kind === MessageKind::Authentication && $message->channel === Channel::WhatsApp && is_array($message->context['wa_template'] ?? null) ? $message->context['wa_template'] : null;
 
-            return [new RenderedMessage(subject: isset($message->context['subject']) ? (string) $message->context['subject'] : null, html: $html, text: $text), null];
+            return [new RenderedMessage(
+                subject: isset($message->context['subject']) ? (string) $message->context['subject'] : null, html: $html, text: $text,
+                waTemplateName: $wa !== null ? (string) ($wa['name'] ?? '') : null, waLanguage: $wa !== null ? (string) ($wa['language'] ?? 'es') : null,
+                waComponents: $wa !== null ? array_values((array) ($wa['components'] ?? [])) : [],
+            ), null];
         }
         $vars = $message->context;
         $vars['enlaces'] = array_merge((array) ($vars['enlaces'] ?? []), $links);

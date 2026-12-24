@@ -545,6 +545,8 @@ final class WidgetValidator
         $out['contact'] = in_array($c['contact'] ?? null, WidgetSchema::WEB_CHAT_CONTACT, true) ? $c['contact'] : 'handoff';
         $out['rating'] = (bool) ($c['rating'] ?? true);
         $out['sound'] = (bool) ($c['sound'] ?? true);
+        // 0.90.0 (chat-web.md §12): antes de dar datos de una persona, el chat le pide un código.
+        $out['verify'] = (bool) ($c['verify'] ?? false);
         // 0.59.0 (chat-web.md §8): el estado según el horario del negocio y los textos que se pueden cambiar (vacío: el
         // de fábrica, que no se guarda).
         $out['status_hours'] = (bool) ($c['status_hours'] ?? false);

@@ -69,7 +69,7 @@ final class ResolveStuckMessages
                     $payload['stuck_recoveries'] = 1;
                     $message->forceFill(['status' => 'queued', 'payload' => $payload, 'error_code' => self::CODE,
                         'failed_reason' => __('El envío no se confirmó; se reintenta una vez.')])->save();
-                    SendMessageJob::dispatch($workspace->id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type));
+                    SendMessageJob::dispatch($workspace->id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type, $message->kind));
                     $out['retried']++;
                 } else {
                     $reason = $message->kind->isCommercial()
@@ -109,7 +109,7 @@ final class ResolveStuckMessages
                 // `updated_at` nuevo: no se vuelve a encolar en la próxima pasada. Si el trabajo de antes sí existía, el
                 // primero que llegue lo toma y el otro no hace nada.
                 if (Message::withoutWorkspaceScope()->whereKey($message->id)->where('status', 'queued')->where('updated_at', $message->updated_at)->update(['updated_at' => $now]) === 1) {
-                    SendMessageJob::dispatch($message->workspace_id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type));
+                    SendMessageJob::dispatch($message->workspace_id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type, $message->kind));
                     $out['requeued']++;
                 }
             } catch (Throwable $e) {
