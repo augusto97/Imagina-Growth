@@ -249,14 +249,25 @@ final class AppDraft
      */
     private static function fieldType(?array $rule, string $asked): string
     {
-        $fits = match (true) {
+        $fits = self::asks($rule);
+
+        return in_array($asked, $fits, true) ? $asked : $fits[0];
+    }
+
+    /**
+     * Los tipos de dato que el agente puede preguntar para esa columna, primero el que se propone.
+     *
+     * @param  array{as: mixed, sources: list<string>, field: string|null}|null  $rule
+     * @return non-empty-list<string>
+     */
+    public static function asks(?array $rule): array
+    {
+        return match (true) {
             $rule === null || is_string($rule['as']) => AgentAction::FIELD_TYPES,
             $rule['field'] === 'number' => ['number', 'integer'],
             $rule['field'] !== null => [$rule['field']],
             default => ['string', 'enum', 'date'],
         };
-
-        return in_array($asked, $fits, true) ? $asked : $fits[0];
     }
 
     private static function placed(mixed $as, string $mark): mixed

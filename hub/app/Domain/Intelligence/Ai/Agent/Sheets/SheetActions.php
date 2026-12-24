@@ -43,11 +43,12 @@ final class SheetActions
     /**
      * La hoja para elegir sus columnas (`SheetTableView`).
      *
+     * @param  AgentAction|null  $action  la que se está cambiando: si usa esa misma pestaña, los títulos son los que ella encuentra
      * @return array<string, mixed>
      *
      * @throws SheetProblem
      */
-    public function table(Workspace $workspace, string $file, int $tab, ?int $header, bool $now): array
+    public function table(Workspace $workspace, string $file, int $tab, ?int $header, bool $now, ?AgentAction $action = null): array
     {
         try {
             $copy = $now ? $this->copies->refresh($workspace->id, $file, $tab) : $this->copies->read($workspace->id, $file, $tab);
@@ -55,7 +56,9 @@ final class SheetActions
             throw new SheetProblem($e->reason);
         }
 
-        return SheetTableView::of($copy, $header);
+        $link = $header === null ? $action?->loadMissing('sheetLink')->sheetLink : null;
+
+        return $link?->file_id === $file && $link->tab_id === $tab ? SheetTableView::of($copy, (int) ($link->options['header_row'] ?? 0), SheetLookupRunner::columns($link)) : SheetTableView::of($copy, $header);
     }
 
     /**

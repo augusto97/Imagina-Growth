@@ -25,16 +25,18 @@ final class SheetActionController
 {
     public function __construct(private readonly CurrentWorkspace $current, private readonly SheetActions $sheets) {}
 
-    /** GET agent/sheet-actions/table?file=&tab=&row=&now=: los títulos, las primeras filas y qué se propone para cada columna. */
+    /** GET agent/sheet-actions/table?file=&tab=&row=&now=&action=: los títulos, las primeras filas y qué se propone para cada columna. */
     public function table(Request $request): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $data = $request->validate([
             'file' => ['required', 'string', 'max:128'], 'tab' => ['required', 'integer', 'min:0'],
             'row' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:'.(SheetTable::HEADER_ROWS - 1)], 'now' => ['sometimes', 'boolean'],
+            'action' => ['sometimes', 'nullable', 'string', 'regex:/^aga_[0-9A-Z]{26}$/'],
         ]);
+        $action = isset($data['action']) ? self::find((string) $data['action']) : null;
 
-        return $this->answer(fn (): array => ['table' => $this->sheets->table($this->current->get(), (string) $data['file'], (int) $data['tab'], isset($data['row']) ? (int) $data['row'] : null, $request->boolean('now'))]);
+        return $this->answer(fn (): array => ['table' => $this->sheets->table($this->current->get(), (string) $data['file'], (int) $data['tab'], isset($data['row']) ? (int) $data['row'] : null, $request->boolean('now'), $action)]);
     }
 
     /** POST agent/sheet-actions/search {…borrador, query}: qué encontraría el agente. */

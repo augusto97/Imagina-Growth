@@ -75,10 +75,15 @@ it('la lista trae lo que ve la persona y nada de cómo se llama por dentro', fun
     expect(array_column($apps, 'key'))->toBe(['airtable_buscar', 'airtable_crear', 'notion', 'zapier', 'make', 'make_consultar', 'n8n', 'n8n_consultar', 'slack', 'trello', 'hubspot_contacto', 'hubspot_caso'])
         ->and(json_encode($apps))->not->toContain('[[')->not->toContain('api.notion.com')->not->toContain('no_active_hooks');
     $by = array_column($apps, null, 'key');
-    expect($by['notion']['columns'])->toMatchArray(['mode' => 'fill', 'reads' => true])->and($by['notion']['columns']['types']['number'])->toBe(['sources' => ['field'], 'field' => 'number'])
+    expect($by['notion']['columns'])->toMatchArray(['mode' => 'fill', 'reads' => true])->and($by['notion']['columns']['types']['number'])->toBe(['sources' => ['field'], 'field' => 'number', 'asks' => ['number', 'integer']])
+        // Qué puede preguntar el agente en cada columna, según el tipo que tiene allá.
+        ->and($by['notion']['columns']['types']['title']['asks'])->toBe(['string', 'enum', 'date'])->and($by['notion']['columns']['types']['select']['asks'])->toBe(['enum'])->and($by['airtable_crear']['columns']['types']['*']['asks'])->toBe(AgentAction::FIELD_TYPES)
         // Lo que debe contestar esa app se enseña donde hay que armarlo; el texto que espera la prueba de una tabla, no.
         ->and($by['make_consultar']['example'])->toBe(['estado' => 'En camino', 'dias' => 4])->and($by['make_consultar']['needs'])->toContain('8 segundos')->and($by['airtable_buscar']['example'])->toBeNull()
-        ->and($by['airtable_buscar']['fields'][0])->toMatchArray(['key' => 'busca', 'fixed' => true])->and($by['trello']['fields'][0])->toMatchArray(['key' => 'tarea', 'fixed' => false]);
+        ->and($by['airtable_buscar']['fields'][0])->toMatchArray(['key' => 'busca', 'fixed' => true])->and($by['trello']['fields'][0])->toMatchArray(['key' => 'tarea', 'fixed' => false])
+        // Cómo es una dirección bien pegada y qué decir si no: se avisa ahí mismo, antes de seguir.
+        ->and($by['slack']['inputs'][0]['pattern'])->toStartWith('^https://hooks')->and($by['slack']['inputs'][0]['wrong'])->toStartWith('Esa no es la dirección')
+        ->and($by['airtable_buscar']['inputs'][1]['pattern'])->toContain('app[A-Za-z0-9]+')->and($by['zapier']['inputs'][0])->toMatchArray(['pattern' => null, 'wrong' => null, 'host' => 'zapier.com']);
 });
 
 it('Slack: una dirección a medias o de otra cosa se dice antes de llamar a nadie', function (string $pasted, string $said) {

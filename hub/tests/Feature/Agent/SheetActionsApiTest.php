@@ -84,6 +84,24 @@ it('enseña la hoja con sus títulos donde estén y propone qué se puede decir'
     $this->getJson("{$this->api}/sheet-actions/table?file={$this->file}&tab=0&now=1")->assertJsonPath('table.columns.2.title', 'Precio con IVA');
 });
 
+it('al volver a abrir una acción enseña la hoja con los títulos que ella usa, aunque ahora estén en otra fila', function () {
+    // La persona dijo que los títulos eran otros: la primera fila con pinta de títulos no es la suya.
+    $file = $this->sheets->file('Tarifas', ['Hoja 1' => [['Sede norte', 'Sede sur', 'Sede centro'], ['Servicio', 'Valor', 'Duración'], ['Corte', '25000', '30 min']]]);
+    $draft = saaLookup($this, ['header_row' => 1, 'sheet' => ['file_id' => $file, 'file_name' => 'Tarifas', 'tab_id' => 0, 'tab_name' => 'Hoja 1'],
+        'columns' => [['title' => 'Servicio', 'search' => true], ['title' => 'Valor']]]);
+    $id = $this->postJson("{$this->api}/sheet-actions", $draft)->assertCreated()->json('action.id');
+    $table = "{$this->api}/sheet-actions/table?file={$file}&tab=0";
+
+    $this->getJson($table)->assertJsonPath('table.header_row', 0);
+    $this->getJson("{$table}&action={$id}")->assertOk()->assertJsonPath('table.header_row', 1)->assertJsonPath('table.columns.0.title', 'Servicio');
+    // Alguien puso dos filas encima: se encuentran igual.
+    $this->sheets->edit($file, 0, fn (array $rows): array => [['Tarifas 2027', '', ''], ['', '', ''], ...$rows]);
+    $this->getJson("{$table}&action={$id}&now=1")->assertJsonPath('table.header_row', 3)->assertJsonPath('table.columns.1.title', 'Valor');
+    // La fila que diga la persona manda, y la de otra hoja no sirve para esta.
+    $this->getJson("{$table}&action={$id}&row=2")->assertJsonPath('table.header_row', 2);
+    $this->getJson("{$this->api}/sheet-actions/table?file={$this->file}&tab=0&action={$id}")->assertOk()->assertJsonPath('table.header_row', 2)->assertJsonPath('table.columns.0.title', 'Producto');
+});
+
 it('una pestaña vacía se dice, y lo que falla trae qué pasó y qué lo arregla', function () {
     $empty = $this->sheets->tabId($this->file, 'Vacía');
     $this->getJson("{$this->api}/sheet-actions/table?file={$this->file}&tab={$empty}")->assertOk()->assertJsonPath('table.empty', true)->assertJsonPath('table.columns', []);

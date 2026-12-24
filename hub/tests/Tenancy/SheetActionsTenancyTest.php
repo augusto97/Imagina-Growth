@@ -37,6 +37,7 @@ it('la acción de otro negocio no existe, ni por su id ni entrando al otro', fun
     $this->actingAs($this->a->owner);
     $this->putJson("{$this->a->api}/sheet-actions/{$other}", $this->draft)->assertNotFound();
     $this->postJson("{$this->a->api}/actions/{$other}/refresh")->assertNotFound();
+    $this->getJson("{$this->a->api}/sheet-actions/table?file={$this->file}&tab=0&action={$other}")->assertNotFound();
     foreach ([['get', "sheet-actions/table?file={$this->file}&tab=0"], ['post', 'sheet-actions/search'], ['post', 'sheet-actions/note'], ['post', 'sheet-actions/unnote'], ['post', 'sheet-actions'], ['put', "sheet-actions/{$other}"], ['post', "actions/{$other}/refresh"]] as [$verb, $path]) {
         $this->json($verb, "{$this->b->api}/{$path}", $verb === 'get' ? [] : $this->draft)->assertNotFound();
     }

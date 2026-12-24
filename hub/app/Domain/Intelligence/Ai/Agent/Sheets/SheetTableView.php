@@ -22,13 +22,14 @@ final class SheetTableView
 
     /**
      * @param  int|null  $header  la fila de los títulos que dijo la persona, desde cero
+     * @param  list<array{title: string, n: int}>  $used  las columnas que ya usa la acción: sus títulos se encuentran aunque hayan cambiado de fila
      * @return array{empty: bool, header_row: int, titled: bool, title_rows: list<array{row: int, text: string}>,
      *               columns: list<array{index: int, letter: string, title: string, n: int, of: int, filled: int, lookup: string|null, append: array{source: string|null, type: string, required: bool}}>,
      *               rows: list<array{row: int, cells: array<int, string>}>, total: int, carried: int, cut: bool, wide: bool, read_at: string}
      */
-    public static function of(SheetSnapshot $copy, ?int $header): array
+    public static function of(SheetSnapshot $copy, ?int $header, array $used = []): array
     {
-        $table = SheetTable::read($copy->rows, $header);
+        $table = SheetTable::read($copy->rows, $header, $used);
         $columns = array_map(fn (array $c): array => $c + ['lookup' => $c['title'] === '' ? null : SheetGuess::lookup($c['title']), 'append' => SheetGuess::append($c['title'])], $table->columns);
         $rows = [];
         foreach (array_slice($table->items, 0, self::ROWS) as $item) {
