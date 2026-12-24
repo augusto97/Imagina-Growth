@@ -14,6 +14,12 @@ use App\Support\Tenancy\CurrentWorkspace;
  * comprueba que es de esa persona. Cambiar el número en la dirección no sirve para abrir un caso a nombre del pedido de otro.
  */
 
+it('el formato es el mismo que firma el plugin', function () {
+    // El mismo texto está en connector/tests/Unit/Help0132Test.php: si uno de los dos cambia, una de las dos pruebas lo dice.
+    expect(SiteToken::sign('sk_TestSecretTestSecretTestSecretTestSecret12', ['typ' => 'order_help', 'site' => 'st_01JD3QG7Y2V8K6N4M5P9R0S1T2', 'order_ref' => '1234', 'customer_ref' => 'wc:77', 'exp' => 1893456000]))
+        ->toBe('eyJ0eXAiOiJvcmRlcl9oZWxwIiwic2l0ZSI6InN0XzAxSkQzUUc3WTJWOEs2TjRNNVA5UjBTMVQyIiwib3JkZXJfcmVmIjoiMTIzNCIsImN1c3RvbWVyX3JlZiI6IndjOjc3IiwiZXhwIjoxODkzNDU2MDAwfQ.b4d59dde472b01fcfb95256de82d1474765b16a304f66513d0c8de2594bd065e');
+});
+
 /** Una persona con cuenta en la tienda y un pedido. */
 function oprBuyer(Workspace $ws, Site $site, int $user, string $orderId, array $order = [], bool $identity = true): object
 {

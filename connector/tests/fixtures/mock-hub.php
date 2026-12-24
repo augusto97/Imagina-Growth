@@ -387,6 +387,8 @@ if ( 'GET' === $method && '/v1/s/config' === $path ) {
 			),
 			'measurement'        => $state['overrides']['measurement'] ?? array( 'mode' => 'server_only', 'pixels' => new stdClass() ),
 			'onsite'             => $state['overrides']['onsite'] ?? array( 'loyalty' => true, 'wallet' => true, 'product_watch' => true ),
+			// 0.91.0: apagados, como en un negocio nuevo; se prenden con `POST /_config {"help": {…}}`.
+			'help'               => $state['overrides']['help'] ?? array( 'page' => null, 'form' => null ),
 			'min_plugin_version' => '0.1.0',
 			'plugin'             => $state['overrides']['plugin'] ?? array(
 				'min_version'    => '0.1.0',
