@@ -104,13 +104,16 @@ export interface StepsText {
  * abrió otro.
  */
 export function stepsText(result: StepsResult | null, { t, sent, name }: { t: TFunction; sent: boolean; name?: string }): StepsText {
-    const why = result === null ? t('inboxBulk.after.changed') : result.missing.length > 0 ? `${result.missing.join('. ')}.` : '';
-    if (result === null || (result.done.length === 0 && why !== '')) {
-        return { title: t(sent ? 'inboxBulk.after.onlySent' : 'inboxBulk.after.nothing'), detail: why, partial: true };
-    }
-    const values = { does: result.done.join(' · '), name: name ?? '' };
-    const detail = [why === '' ? '' : t('inboxBulk.after.missing', { why }), result.gone ? t('inboxBulk.after.gone') : ''].filter(Boolean).join(' ');
-    return { title: t(name === undefined ? 'inboxBulk.after.done' : 'inboxBulk.after.doneFor', values), detail: detail || undefined, partial: why !== '' };
+    const does = result?.done.join(' · ') ?? '';
+    const why = result === null ? t('inboxBulk.after.changed') : result.missing.map((w) => `${w}.`).join(' ');
+    const gone = result?.gone ? t('inboxBulk.after.gone') : '';
+    const partial = why !== '';
+    const other = name === undefined ? null : t('inboxBulk.after.chatOf', { name });
+    const say = (title: string, detail: string): StepsText => ({ title, detail: [detail, gone].filter(Boolean).join(gone !== '' && !partial ? '. ' : ' '), partial });
+    if (!partial) return other === null ? say(t('inboxBulk.after.done'), does.charAt(0).toLocaleUpperCase('es') + does.slice(1)) : say(other, `${t('inboxBulk.after.done')}: ${does}`);
+    if (does !== '') return say(other ?? t('inboxBulk.after.partly'), t('inboxBulk.after.partlyDetail', { does, why }));
+    const none = t(sent ? 'inboxBulk.after.onlySent' : 'inboxBulk.after.nothing');
+    return other === null ? say(none, why) : say(other, `${none}. ${why}`);
 }
 
 /** Lo que dice «Deshacer»: el chat vuelve a como estaba; el mensaje, no. */

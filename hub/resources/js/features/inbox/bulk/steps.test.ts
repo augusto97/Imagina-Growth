@@ -70,21 +70,21 @@ describe('lo que dice el aviso cuando los pasos corrieron', () => {
     const text = (r: StepsResult | null, sent = true, name?: string) => stepsText(r, { t: i18n.t, sent, name });
 
     it('dice qué se hizo, lo que faltó y si el chat ya no está en su lista', () => {
-        expect(text(result())).toEqual({ title: 'Listo: etiqueta Demorado · pasa a Logística', detail: undefined, partial: false });
-        expect(text(result({ gone: true }))).toEqual({ title: 'Listo: etiqueta Demorado · pasa a Logística', detail: 'El chat ya no está en tu lista.', partial: false });
-        expect(text(result({ missing: ['Ana no está en el embudo Ventas', 'Mateo ya no está en el equipo'] }))).toEqual({
-            title: 'Listo: etiqueta Demorado · pasa a Logística',
-            detail: 'Faltó algo: Ana no está en el embudo Ventas. Mateo ya no está en el equipo.',
-            partial: true,
-        });
+        expect(text(result())).toEqual({ title: 'Listo', detail: 'Etiqueta Demorado · pasa a Logística', partial: false });
+        expect(text(result({ gone: true }))).toEqual({ title: 'Listo', detail: 'Etiqueta Demorado · pasa a Logística. El chat ya no está en tu lista.', partial: false });
+        const some = result({ missing: ['Ana no está en el embudo Ventas', 'Mateo ya no está en el equipo'] });
+        const detail = 'Se hizo: etiqueta Demorado · pasa a Logística. No se pudo: Ana no está en el embudo Ventas. Mateo ya no está en el equipo.';
+        expect(text(some)).toEqual({ title: 'Faltó algo', detail, partial: true });
         // Ya se abrió otro chat: dice de quién es.
-        expect(text(result(), true, 'Ana Gómez').title).toBe('Ana Gómez: etiqueta Demorado · pasa a Logística');
+        expect(text(result(), true, 'Ana Gómez')).toEqual({ title: 'Chat de Ana Gómez', detail: 'Listo: etiqueta Demorado · pasa a Logística', partial: false });
+        expect(text(some, true, 'Ana Gómez')).toEqual({ title: 'Chat de Ana Gómez', detail, partial: true });
     });
 
     it('si no se pudo nada, dice que el mensaje sí salió, cuando llevaba uno', () => {
         const none = result({ done: [], missing: ['Mateo ya no está en el equipo'], undo: null });
         expect(text(none)).toEqual({ title: 'El mensaje salió, pero lo demás no se hizo', detail: 'Mateo ya no está en el equipo.', partial: true });
         expect(text(none, false)).toEqual({ title: 'No se hizo nada', detail: 'Mateo ya no está en el equipo.', partial: true });
+        expect(text(none, true, 'Ana Gómez')).toEqual({ title: 'Chat de Ana Gómez', detail: 'El mensaje salió, pero lo demás no se hizo. Mateo ya no está en el equipo.', partial: true });
         // Borraron la respuesta, o le quitaron los pasos, mientras se escribía.
         expect(text(null)).toEqual({ title: 'El mensaje salió, pero lo demás no se hizo', detail: 'Esa respuesta rápida cambió mientras escribías.', partial: true });
     });

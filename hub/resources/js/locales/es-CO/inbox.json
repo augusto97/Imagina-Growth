@@ -783,7 +783,7 @@
             "unsaved": "Cambios sin guardar",
             "discard": "Descartar",
             "quickReplies": "Respuestas rápidas",
-            "quickRepliesHelp": "Lo que respondes todos los días, guardado una vez: con el nombre de cada cliente, el PDF del catálogo o el QR de pago y la ubicación del local. En el chat, toca el rayo o escribe / y el atajo.",
+            "quickRepliesHelp": "Lo que respondes todos los días, guardado una vez: con el nombre de cada cliente, el PDF del catálogo, el QR de pago o la ubicación del local. También puede etiquetar, pasar o cerrar el chat. Para usarla, toca el rayo o escribe / y el atajo.",
             "shortcut": "Atajo",
             "replyTitle": "Título",
             "replyBody": "Texto",

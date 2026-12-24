@@ -145,7 +145,7 @@ describe('una respuesta que además hace algo con el chat', () => {
 
         await user.click(screen.getByRole('button', { name: 'Enviar' }));
         await waitFor(() => expect(sent()).toMatchObject([{ type: 'text', text: 'Tus lentes llegan mañana.', quick_reply_id: 'qr_1' }]));
-        await waitFor(() => expect(toasts().map((x) => x.title)).toEqual(['Listo: etiqueta Demorado · pasa a Laura Restrepo']));
+        await waitFor(() => expect(toasts()).toMatchObject([{ title: 'Listo', description: 'Etiqueta Demorado · pasa a Laura Restrepo', tone: 'success' }]));
         expect(screen.queryByText(LINE)).toBeNull();
 
         toasts()[0]?.action?.onClick();
@@ -192,7 +192,7 @@ describe('una respuesta que además hace algo con el chat', () => {
         await user.click(within(log).getByRole('button', { name: 'Reintentar' }));
         await waitFor(() => expect(sent()).toHaveLength(3));
         expect(sent()[2]).toMatchObject({ quick_reply_id: 'qr_1', client_id: sent()[1]?.client_id });
-        await waitFor(() => expect(toasts().map((x) => x.title)).toEqual(['Listo: etiqueta Demorado · pasa a Laura Restrepo']));
+        await waitFor(() => expect(toasts()).toMatchObject([{ title: 'Listo', description: 'Etiqueta Demorado · pasa a Laura Restrepo' }]));
     });
 
     it('con varios archivos, va en lo último que sale; si uno falla, espera', async () => {
@@ -296,7 +296,7 @@ describe('una respuesta sin mensaje', () => {
         expect(to('/run')[0]?.body.client_id).toMatch(/^[0-9a-f-]{36}$/);
         expect(sent()).toHaveLength(0);
         expect(box().value.trim()).toBe('Hola Ana,');
-        await waitFor(() => expect(toasts().map((x) => x.title)).toEqual(['Listo: pasa a Logística']));
+        await waitFor(() => expect(toasts()).toMatchObject([{ title: 'Listo', description: 'Pasa a Logística' }]));
         expect(screen.getByText(`Ruta /w/ws_1/bandeja/${c.id}`)).toBeInTheDocument();
 
         toasts()[0]?.action?.onClick();
@@ -308,7 +308,7 @@ describe('una respuesta sin mensaje', () => {
         steps = done({ done: ['pasa a Logística'], gone: true });
         await use(user, 'logistica');
         await waitFor(() => expect(screen.getByText('Ruta /w/ws_1/bandeja')).toBeInTheDocument());
-        expect(toasts()[0]).toMatchObject({ title: 'Listo: pasa a Logística', description: 'El chat ya no está en tu lista.' });
+        expect(toasts()[0]).toMatchObject({ title: 'Listo', description: 'Pasa a Logística. El chat ya no está en tu lista.' });
     });
 
     it('también sirve con la ventana de WhatsApp cerrada, donde no se puede escribir', async () => {
