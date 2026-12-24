@@ -73,6 +73,7 @@ export function EntryQuestions({
     entry,
     finish,
     onlyNew,
+    alone = false,
     onFinish,
     onOnlyNew,
     onLeave,
@@ -81,6 +82,8 @@ export function EntryQuestions({
     entry: FlowEntry;
     finish: boolean;
     onlyNew: boolean;
+    /** Meta todavía revisa sus mensajes y se activa sola después (0.93.0): los que ya están así no entran, así que no se pregunta. */
+    alone?: boolean;
     onFinish: (finish: boolean) => void;
     onOnlyNew: (onlyNew: boolean) => void;
     /** Al irse a elegir lo suyo (0.93.0): cierra lo que tape los ajustes de la automatización. */
@@ -147,16 +150,22 @@ export function EntryQuestions({
                 <fieldset className="igr:space-y-2">
                     <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('flowsWaiting.already.title', { count: watch.already, n: n(watch.already) })}</legend>
                     <AlreadyList flowId={flowId} count={watch.already} />
-                    <ChoiceCard name="entry-watch" value="new" size="sm" checked={onlyNew} onChange={() => onOnlyNew(true)} title={t('flowsWaiting.already.new')} description={t('flowsWaiting.already.newHelp')} />
-                    <ChoiceCard
-                        name="entry-watch"
-                        value="all"
-                        size="sm"
-                        checked={!onlyNew}
-                        onChange={() => onOnlyNew(false)}
-                        title={t('flowsWaiting.already.all', { count: watch.already, n: n(watch.already) })}
-                        description={t('flowsWaiting.already.allHelp', { count: watch.already })}
-                    />
+                    {alone ? (
+                        <p className="igr:text-support igr:text-muted-foreground">{t('flowsWaiting.already.alone')}</p>
+                    ) : (
+                        <>
+                            <ChoiceCard name="entry-watch" value="new" size="sm" checked={onlyNew} onChange={() => onOnlyNew(true)} title={t('flowsWaiting.already.new')} description={t('flowsWaiting.already.newHelp')} />
+                            <ChoiceCard
+                                name="entry-watch"
+                                value="all"
+                                size="sm"
+                                checked={!onlyNew}
+                                onChange={() => onOnlyNew(false)}
+                                title={t('flowsWaiting.already.all', { count: watch.already, n: n(watch.already) })}
+                                description={t('flowsWaiting.already.allHelp', { count: watch.already })}
+                            />
+                        </>
+                    )}
                 </fieldset>
             ) : null}
         </>

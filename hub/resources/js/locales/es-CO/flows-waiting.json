@@ -1,5 +1,13 @@
 {
     "flows": {
+        "library": {
+            "goals": {
+                "attention": "Atender a tiempo"
+            }
+        },
+        "channels": {
+            "chat": "Respuesta en el chat"
+        },
         "test": {
             "reasons": {
                 "no_chat": "Esa persona no tiene un chat",
@@ -84,6 +92,32 @@
     "flowsWaiting": {
         "group": "Cuando algo no pasa",
         "sentence": "Cuándo empieza, en una frase",
+        "ends": {
+            "any": "Al recorrer todos los pasos, o antes: {{what}}.",
+            "withGoal": "Al recorrer todos los pasos, o antes: {{what}}, o cuando pasa «{{goal}}».",
+            "chat_unanswered": "apenas le respondan o cierren el chat",
+            "customer_silent": "apenas vuelva a escribir o cierren el chat",
+            "chat_pending": "apenas el chat salga de «En espera»",
+            "appointment_unconfirmed": "apenas la confirme, la cambie o la cancele",
+            "lead_in_stage": "apenas cambie de etapa",
+            "payment_link_unpaid": "apenas lo pague o el enlace deje de servir",
+            "quote_unanswered": "apenas responda o le manden otra versión",
+            "case_due_soon": "apenas el caso se cierre o tenga más plazo",
+            "order_not_shipped": "apenas el pedido salga o se cancele",
+            "subscription_renews": "apenas cambie la fecha o la cancelen"
+        },
+        "library": {
+            "needs": "Lo que necesita",
+            "ready": "Listo:",
+            "lacks": "Falta:",
+            "missing": "Falta: {{what}}",
+            "missingMore_one": "Falta {{count}} cosa: ábrela para verla.",
+            "missingMore_other": "Faltan {{count}} cosas: ábrela para verlas.",
+            "draft": "Crear el borrador",
+            "draftHelp": "Queda en borrador. Al activarla te decimos cuántos ya están así y decides si también entran.",
+            "draftWithMeta": "Queda en borrador, y mientras tanto Meta revisa sus mensajes. Al activarla te decimos cuántos ya están así y decides si también entran.",
+            "chat": "Sale en el mismo chat donde escribió: WhatsApp, Instagram, Messenger o la web."
+        },
         "unavailable": "{{name}} (hoy no lo usas)",
         "unavailableHelp": "Tu negocio todavía no usa esto, así que nadie entra. Elige otra cosa o empieza a usarlo.",
         "say": {
@@ -149,7 +183,8 @@
             "all": "todas las horas",
             "yours": "Tu horario: {{hours}}",
             "change": "Cambiarlo",
-            "none": "Todavía no has puesto tu horario de atención: cuentan todas las horas.",
+            "none": "Todavía no has puesto tu horario de atención. Contamos este: {{hours}}",
+            "closed": "Tu horario no tiene ningún día abierto: cuentan todas las horas.",
             "add": "Ponerlo",
             "days": "Los días se cuentan completos, también cuando no abres. Para contar tu horario, ponlo en horas."
         },
@@ -193,6 +228,7 @@
             "all_other": "También estos {{n}}",
             "allHelp_one": "Entra de una vez.",
             "allHelp_other": "Entran todos de una vez.",
+            "alone": "Meta todavía revisa sus mensajes. Cuando los apruebe se activa sola, y ahí entran solo los que cumplan su tiempo desde ese momento. Si también quieres a los que ya están así, espera a que Meta los apruebe y actívala tú.",
             "noContact": "Alguien que no puedes ver",
             "none": "Ya no hay nadie así."
         },
@@ -227,8 +263,6 @@
             "pendingMax": "Hasta un día.",
             "labelAdd": "Ponerle",
             "labelRemove": "Quitarle",
-            "labelPlaceholder": "Escribe y presiona Enter",
-            "labelHelp": "Hasta {{max}} caracteres cada una.",
             "note": "Nota",
             "noteHelp": "Puedes usar {{variable}} para el nombre.",
             "aiMode": "Qué hacer",

@@ -188,7 +188,7 @@ function SomeOf({ field, watch, trigger, readOnly, onChange }: { field: string; 
     );
 }
 
-/** El horario que cuenta, en palabras; si el negocio no lo ha puesto, cuentan todas las horas y dice dónde ponerlo. */
+/** El horario que cuenta, en palabras: el del negocio o, si no lo ha puesto, el de siempre (`BusinessHours::DEFAULT`), con dónde ponerlo. */
 function HoursLine({ watch, trigger }: { watch: WatchOption; trigger: WatchTrigger }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -196,12 +196,12 @@ function HoursLine({ watch, trigger }: { watch: WatchOption; trigger: WatchTrigg
     if (!countsHours(watch, trigger)) return <p className="igr:text-caption igr:text-muted-foreground">{t('flowsWaiting.hours.days')}</p>;
     if (!trigger.business_hours) return null;
     const { hours, defined } = hoursFromSettings(workspace.settings);
-    const words = defined ? describeHours(hours, t, { holidays: true }) : null;
+    const words = describeHours(hours, t, { holidays: true });
     return (
         <p className="igr:text-caption igr:text-muted-foreground">
-            {words === null ? t('flowsWaiting.hours.none') : t('flowsWaiting.hours.yours', { hours: words })}{' '}
+            {words === null ? t('flowsWaiting.hours.closed') : t(defined ? 'flowsWaiting.hours.yours' : 'flowsWaiting.hours.none', { hours: words })}{' '}
             <Link to={`/w/${workspace.id}/ajustes#horario`} className={SIDE_LINK}>
-                {t(words === null ? 'flowsWaiting.hours.add' : 'flowsWaiting.hours.change')}
+                {t(defined ? 'flowsWaiting.hours.change' : 'flowsWaiting.hours.add')}
             </Link>
         </p>
     );

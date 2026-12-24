@@ -88,6 +88,7 @@ export function ActivateSheet({ flow, options, onClose, onDone, onError }: Props
                             entry={entry.data}
                             finish={finish}
                             onlyNew={onlyNew}
+                            alone={flow.waits_for_meta === true}
                             onFinish={(v) => setPicked({ ...picked, finish: v })}
                             onOnlyNew={(v) => setPicked({ ...picked, onlyNew: v })}
                             onLeave={onClose}

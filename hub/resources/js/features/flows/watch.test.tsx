@@ -10,7 +10,7 @@ import i18n from '@/lib/i18n';
 import { describeNode } from './builder/describe';
 import { type FlowSettings, SettingsPanel } from './builder/SettingsPanel';
 import { triggerText } from './catalog';
-import { asksFirst, asksWho, type EntryChoice, EntryDialog } from './EntryDialog';
+import { asksFirst, asksWho, type EntryChoice, EntryDialog, EntryQuestions } from './EntryDialog';
 import { triggerData } from './templateFit';
 import type { AlreadyPage, AlreadyRow, FlowEntry, FlowOptions, Trigger, WatchOption } from './types';
 
@@ -160,8 +160,13 @@ describe('elegir lo que no pasa', () => {
         expect(screen.getByText(/Los días se cuentan completos/)).toBeTruthy();
         unmount();
         render(<Settings trigger={watch()} ws={workspace({ settings: {} })} />);
-        expect(screen.getByText(/Todavía no has puesto tu horario de atención: cuentan todas las horas./)).toBeTruthy();
+        expect(screen.getByText(/Todavía no has puesto tu horario de atención. Contamos este: lunes a viernes de 8:00 a 18:00. Festivos, cerrado./)).toBeTruthy();
         expect(screen.getByRole('link', { name: 'Ponerlo' })).toBeTruthy();
+        cleanup();
+        // Guardado sin ningún día abierto: el servidor cuenta todas las horas (`WatchClockTest`).
+        render(<Settings trigger={watch()} ws={workspace({ settings: { business_hours: { mon: null, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null } } })} />);
+        expect(screen.getByText(/Tu horario no tiene ningún día abierto: cuentan todas las horas./)).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Cambiarlo' })).toBeTruthy();
     });
 
     it('lo que el negocio no puede usar no se ofrece; si ya estaba elegido, sigue y lo dice', () => {
@@ -309,6 +314,14 @@ describe('antes de prenderla', () => {
         expect(choose.getAttribute('href')).toBe('/w/ws_1/flujos/fl_1?paso=trigger');
         fireEvent.click(choose);
         expect(close).toHaveBeenCalled();
+    });
+
+    it('si Meta todavía revisa sus mensajes, no ofrece incluirlos: dice que se activa sola y qué hacer si los quiere', () => {
+        const nothing = () => undefined;
+        render(inWorkspace(<EntryQuestions flowId="fl_1" entry={entry} finish={false} onlyNew alone onFinish={nothing} onOnlyNew={nothing} onLeave={nothing} />));
+        expect(screen.getByText('43 ya están así')).toBeTruthy();
+        expect(screen.getByText(/Cuando los apruebe se activa sola/)).toBeTruthy();
+        expect(screen.queryByRole('radio')).toBeNull();
     });
 
     it('sin nadie así no pregunta', () => {
