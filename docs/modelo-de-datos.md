@@ -1312,3 +1312,20 @@ La exportación de una persona incluye las que se le mandaron, con lo que contes
 - Qué puede cada web lo dice solo `Sites\Support\SiteCapabilities` (`$site->can(…)`, `Site::whereCan(…)` y `SiteCapabilities::only()` para una consulta sin modelo). Nadie más mira `platform` ni `install`: WooCommerce conectado
   con la línea no manda pedidos.
 - Si después instala el plugin, es la misma fila con su historial: pasa a `plugin`, recibe su clave y ya puede lo demás.
+
+### El correo que entra (0.96.0)
+
+`docs/diseno/correo-que-entra.md` §8. Los modelos usan `BelongsToWorkspace`.
+
+- `2027_11_27_960001`: en `conversations`, `thread_key` (vacío en todos los canales menos el correo: la huella del primer correo del hilo) y `subject` (**cifrado**). La llave única pasa a ser (`channel_account_id`, `contact_id`, `thread_key`):
+  una persona tiene un solo chat por número, pero por correo puede tener varios temas a la vez.
+- `2027_11_27_960002`: `inbound_mailboxes` (prefijo `imb`): cada dirección a la que un negocio reenvía sus correos. Es también una cuenta de la bandeja (`channel_accounts` con `channel = email` y `provider = mailbox`) que **recibe y no envía**:
+  `ChannelAccount::sends()` la deja fuera de todo lo que busca por dónde mandar, y `holdsChats()` la suma a lo que conversa. `local_part` es lo de antes de la «@», única en toda la plataforma y nunca reutilizada; `public_address`, la del negocio
+  (`ventas@…`), la que ve el cliente; `bank_notices`, si por ahí llegan avisos del banco; `verified_at` y `last_received_at`, para decir si funciona.
+- La misma migración crea `inbound_emails` (prefijo `iem`): cada correo recibido y qué se hizo con él. `mail_key` (la huella de su `Message-ID`, única por buzón: el mismo correo dos veces no son dos), `state` (`received`, `chat`, `other` o `taken`: lo usó
+  otra parte, como un aviso del banco), `kind` (`person`, `automatic`, `bulk` o `bounce`), `reason` (por qué no es un chat), `signed_by` (el dominio que lo firmó, si es el de quien dice que lo escribió), `writer` y `writer_bidx`, `subject`, `envelope`
+  (`Message-ID`, `References`, para quién y con copia a quién) y `content` (lo que decía como venía, para «Ver el correo original»), todo **cifrado**. `stored` dice si el correo entero sigue en el disco privado (`mail/{espacio}/`): se borra en cuanto queda en
+  un chat; el que no fue un chat, con su fila, a los 30 días.
+- `2027_11_27_960003`: en `message_attachments`, `name` (**cifrado**: suele traer el nombre de la persona), `content_id` e `inline`: una imagen que va dentro del texto de un correo no se cuenta ni se muestra como un archivo aparte.
+
+La exportación de una persona incluye los correos que no quedaron en un chat (`other_emails`). Al borrarla se van sus correos, con lo guardado en el disco. Fusionar contactos los pasa al que queda, y cada hilo sigue siendo un chat aparte.

@@ -81,7 +81,7 @@
 
 ## 9. Quién construye qué
 
-Antes de empezar, el contrato común en la rama: el lector de correos con su colección de pruebas (**hecho**, abajo) y `Channel::Email` como canal de conversación (falta: va sobre la 0.95.0 unida, porque toca `Channel` e `InboundHandler`).
+El contrato común ya está en la rama: el lector de correos con su colección de pruebas, el correo como canal de conversación y todo el camino de un correo, desde que llega crudo hasta que queda en un chat y desde que alguien contesta hasta que sale. Las tres partes ponen lo que falta alrededor.
 
 **El lector** (`app/Domain/Messaging/Email/Inbound`; pruebas `tests/Unit/Messaging/{InboundMailTest,DkimCheckTest}.php`, colección `tests/fixtures/mail`):
 
@@ -99,6 +99,24 @@ Antes de empezar, el contrato común en la rama: el lector de correos con su col
 - Lo escondido en un correo (letra de tamaño cero, `display:none`) no se lee: ni la persona ni la IA lo ven. El texto pasa igual por `UntrustedText` antes de llegar a la IA.
 - El HTML se guarda como venía y solo se muestra encerrado (§4).
 - Un formato que falte se agrega con su correo en `tests/fixtures/mail` (personas, negocios y dominios inventados, `.example`).
+
+**El camino de un correo que entra** (`app/Domain/Messaging/Email/Mailbox`), en este orden:
+
+| Clase | Para qué |
+|---|---|
+| `ReceiveEmail::accept($crudo, $destinatarios, $spam, $virus)` | La única puerta: la usan Amazon y la otra puerta. Busca el buzón, guarda el correo entero cifrado (`MailVault`), deja su fila y lo pone en la cola. El mismo correo dos veces es uno solo. Nunca lanza un error por lo que traiga el correo |
+| `ReadInboundEmail` → `HandleInboundEmail::handle` | Lo lee en la cola y decide: un chat, «otros», o de otra parte. `asChat($correo, $quien)` es «Este sí es un chat», también para uno reenviado a mano |
+| `MailTaker` (etiqueta `igr.mail.taker`) | Quien quiera un correo antes de que sea un chat (los avisos del banco, §5) contesta en `take($negocio, $buzon, $correo, $leido)` con el nombre con que se lo queda, o null si no es para él. Se le pregunta antes que nada, y también con un correo automático. Para creerle a un remitente mira `$correo->signed_by` |
+| `Mailboxes` | Los buzones: `ready()` (la plataforma ya puede recibir), `create`, `find($destinatario)`, `of`, `account` y `own($negocio)`: los dominios y las direcciones propias |
+| `MailThread` | A qué chat va: `answered` (contesta algo que mandó el negocio), `key` y `chat`. Un tema nuevo abre otro |
+| `MailFiles` | Los archivos con los topes de siempre. `missing()` dice por qué no está uno (`too_large` o `unsafe`): el chat lo muestra con su nombre |
+| `MailReply::for(…)` | La respuesta: con qué dirección sale, a quién, el asunto y los encabezados para que caiga en el mismo hilo del cliente. Null si no hay con qué enviar (`email_no_sender`) |
+| `InboundEmail::proven()` y `provenFor($mensaje)` | Si de verdad lo escribió quien dice (la firma de su dominio). Sin eso, no se dan sus datos ni se confirma nada: es la regla de «Comprobar quién es» (0.90.0), con otra prueba |
+
+- Un buzón es una cuenta de la bandeja que **recibe y no envía** (`ChannelAccount::MAILBOX`). Para buscar por dónde mandar: `ChannelAccount::defaultFor` o el alcance `sends()`; para lo que conversa, `holdsChats()`. Nunca `channel = email` a secas.
+- `Channel::Email` conversa y no tiene ventana (`isConversational()`, `hasNoWindow()`). Lo que se manda por correo en un chat es de servicio: publicidad por ahí, nunca (`EMAIL_CHAT_SERVICE_ONLY`).
+- El agente, las respuestas automáticas, el seguimiento y la calificación vienen **apagados** para el correo: los enciende la parte B con su propio permiso.
+- El evento es `email.inbound` (v29) y el origen de un lead, `email`.
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|
