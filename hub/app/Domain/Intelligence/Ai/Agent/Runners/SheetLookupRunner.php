@@ -151,7 +151,8 @@ final class SheetLookupRunner extends SheetRunner implements AnswersFromCopy
         $link = self::link($action);
         $columns = $link === null ? [] : self::columns($link);
 
-        return ['sheet' => SheetProblem::sheet($link), 'columns' => $columns, 'hidden' => (int) ($link->options['hidden'] ?? 0), 'problem' => SheetProblem::view($action, $link)];
+        return ['sheet' => SheetProblem::sheet($link), 'columns' => $columns, 'header_row' => (int) ($link->options['header_row'] ?? 0), 'hidden' => (int) ($link->options['hidden'] ?? 0),
+            'problem' => SheetProblem::view($action, $link)];
     }
 
     /**

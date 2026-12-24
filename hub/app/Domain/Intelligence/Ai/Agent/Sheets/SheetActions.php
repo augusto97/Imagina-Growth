@@ -141,7 +141,7 @@ final class SheetActions
         if ($action !== null && $action->type !== $draft->type) {
             throw ValidationException::withMessages(['type' => __('Esta acción es de otro tipo: se cambia desde su propia pantalla.')]);
         }
-        $sheet = $draft->type === 'sheet_lookup' ? $this->checked($workspace, $draft) : $draft->sheet;
+        $sheet = $draft->type === 'sheet_lookup' ? $this->checked($workspace, $draft, $action?->loadMissing('sheetLink')->sheetLink) : $draft->sheet;
         $tried = TriedActions::toSave($workspace->id, $draft->hash, $action, $activate);
         $data = ['key' => $action->key ?? SaveAgentAction::keyFor($workspace->id, (string) $draft->attributes['name'])] + $draft->attributes + $tried + ($activate ? ['status' => 'active'] : []);
 
@@ -210,15 +210,17 @@ final class SheetActions
     /**
      * La hoja revisada contra lo que hay en ella: las columnas elegidas están y cuántas se dejaron por fuera.
      *
+     * @param  SheetLink|null  $before  la que ya usaba la acción
      * @return array<string, mixed>
      */
-    private function checked(Workspace $workspace, SheetDraft $draft): array
+    private function checked(Workspace $workspace, SheetDraft $draft, ?SheetLink $before): array
     {
         $sheet = $draft->sheet;
         try {
             $copy = $this->copies->read($workspace->id, (string) $sheet['file_id'], (int) $sheet['tab_id']);
         } catch (SheetsError) {
-            return $sheet;   // no se pudo mirar: no se pierde lo que armó la persona
+            // No se pudo mirar: no se pierde lo que armó la persona, ni lo que ya se sabía de esa hoja.
+            return $before !== null && $before->file_id === $sheet['file_id'] && $before->tab_id === $sheet['tab_id'] ? ['options' => (array) $before->options] + $sheet : $sheet;
         }
         $columns = SheetLookupRunner::columns($draft->link());
         $table = SheetTable::read($copy->rows, (int) ($sheet['options']['header_row'] ?? 0), $columns);

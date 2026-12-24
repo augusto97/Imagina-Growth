@@ -219,7 +219,7 @@ final class SheetAppendRunner extends SheetRunner implements DoneOnce
             + (str_starts_with($c['source'], self::FIELD) ? ['source' => 'field', 'field' => $fields[substr($c['source'], strlen(self::FIELD))] ?? null] : ['source' => $c['source'], 'field' => null]),
             $link === null ? [] : self::columns($link));
 
-        return ['sheet' => SheetProblem::sheet($link), 'columns' => $columns, 'code' => $link->options['code'] ?? null, 'problem' => SheetProblem::view($action, $link)];
+        return ['sheet' => SheetProblem::sheet($link), 'columns' => $columns, 'header_row' => (int) ($link->options['header_row'] ?? 0), 'code' => $link->options['code'] ?? null, 'problem' => SheetProblem::view($action, $link)];
     }
 
     /** @return list<array{title: string, n: int, of: int, source: string}> */

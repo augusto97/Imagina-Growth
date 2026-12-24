@@ -172,6 +172,17 @@ it('cambiar el nombre de una encendida no la apaga; cambiar la hoja sin probarla
     expect(($this->in)(fn () => SheetLink::query()->count()))->toBe(1);
 });
 
+it('con Google caído se le puede cambiar el nombre, y no se pierde lo que se sabía de la hoja', function () {
+    $this->postJson("{$this->api}/sheet-actions/search", saaLookup($this) + ['query' => 'cemento'])->assertOk();
+    $id = $this->postJson("{$this->api}/sheet-actions", saaLookup($this, ['activate' => true]))->assertCreated()
+        ->assertJsonPath('action.detail.header_row', 2)->assertJsonPath('action.detail.hidden', 2)->json('action.id');
+    // Ya no hay ni copia: la pantalla no pudo leer la hoja y no sabe en qué fila están los títulos.
+    $this->travel(2)->hours();
+    $this->sheets->fail('connection');
+    $this->putJson("{$this->api}/sheet-actions/{$id}", saaLookup($this, ['name' => 'Precios', 'header_row' => 0]))->assertOk()
+        ->assertJsonPath('action.name', 'Precios')->assertJsonPath('action.status', 'active')->assertJsonPath('action.detail.header_row', 2)->assertJsonPath('action.detail.hidden', 2);
+});
+
 it('dice qué falta con palabras, y no guarda a medias', function (array $change, string $field, string $says) {
     $this->postJson("{$this->api}/sheet-actions", array_replace(saaLookup($this), $change))->assertStatus(422)->assertJsonValidationErrors([$field => $says]);
     expect(($this->in)(fn () => [AgentAction::query()->count(), SheetLink::query()->count()]))->toBe([0, 0]);
