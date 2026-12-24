@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Sheets\Http;
 
+use App\Domain\Connections\Enums\ConnectionProvider;
+use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Sheets\Contracts\SheetsApi;
 use App\Domain\Sheets\Data\SheetColumn;
 use App\Domain\Sheets\Data\SheetFile;
@@ -34,15 +36,22 @@ final class SheetsController
     public function __construct(private readonly CurrentWorkspace $current, private readonly SheetsApi $sheets) {}
 
     /** GET sheets */
-    public function index(): JsonResponse
+    public function index(ProviderRegistry $providers): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $workspace = $this->current->get();
+        $connection = SheetsConnection::of($workspace->id);
         $files = SheetLink::query()->orderByDesc('updated_at')->orderByDesc('id')->get(['file_id', 'file_name'])->unique('file_id')->take(50);
 
         return response()->json([
             'connected' => $this->sheets->connected($workspace->id),
-            'account' => SheetsConnection::of($workspace->id)?->account_name,
+            'status' => match (true) {
+                $connection === null => 'none',
+                $connection->isActive() && $connection->hasScope(SheetsConnection::SCOPE) => 'active',
+                default => 'expired',
+            },
+            'configured' => $providers->for(ConnectionProvider::Google)->missing() === [],
+            'account' => $connection?->account_name,
             'files' => $files->map(fn (SheetLink $l): array => ['id' => $l->file_id, 'name' => $l->file_name])->values(),
         ]);
     }

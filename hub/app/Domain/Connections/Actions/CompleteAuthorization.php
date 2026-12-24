@@ -18,6 +18,7 @@ use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Messaging\Comments\Support\LinkedInPageAccount;
+use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Ids\PrefixedId;
 
@@ -32,6 +33,7 @@ final class CompleteAuthorization
     private const REQUIRED = [
         'google:measurement' => ['https://www.googleapis.com/auth/datamanager', 'https://www.googleapis.com/auth/adwords', 'https://www.googleapis.com/auth/analytics.edit'],
         'google:calendar' => ['https://www.googleapis.com/auth/calendar.events'],
+        'google:sheets' => [SheetsConnection::SCOPE],
         'microsoft:calendar' => ['Calendars.ReadWrite'],
     ];
 
@@ -62,6 +64,7 @@ final class CompleteAuthorization
             throw match ($provider->value.':'.$purpose) {
                 'google:measurement' => new ConnectionError(__('Google no dio ningún permiso para medir tus anuncios. Vuelve a conectar y marca las casillas de Google Ads (ver y administrar tus cuentas), de los datos de clientes y de Google Analytics.'), 'scopes', false, 'ads_scopes'),
                 'google:calendar' => self::calendarScopes(),
+                'google:sheets' => new ConnectionError(__('Google no dio el permiso para usar tus hojas. Vuelve a conectar y deja marcada la casilla de Google Drive.'), 'scopes', false, 'sheets_scopes'),
                 'microsoft:calendar' => new ConnectionError(__('Microsoft no dio el permiso de ver y editar tu calendario (Calendars.ReadWrite). Vuelve a conectar y acepta todos los permisos.'), 'scopes'),
                 default => new ConnectionError(__('No aceptaste los permisos que hacen falta. Vuelve a conectar y marca todas las casillas.'), 'scopes'),
             };

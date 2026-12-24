@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Connections\Models;
 
 use App\Domain\Connections\Enums\ConnectionProvider;
+use App\Domain\Sheets\Support\SheetsConnection;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  * Conexión OAuth de un espacio de trabajo con un proveedor (modelo-de-datos.md §16). `credentials` va
  * cifrado (access_token, refresh_token) y nunca vuelve a la SPA; `assets` guarda las cuentas que la persona
  * autorizó (IDs y nombres). `subject` separa varias conexiones del mismo proveedor: `''` es la del espacio
- * de trabajo, `staff:{id}` la de una persona de la agenda y `waba:{id}` la de una cuenta de WhatsApp.
+ * de trabajo, `staff:{id}` la de una persona de la agenda, `waba:{id}` la de una cuenta de WhatsApp y `sheets` la de Google Sheets.
  *
  * @property string $id
  * @property string $workspace_id
@@ -70,6 +71,12 @@ class OAuthConnection extends Model
             'revoked_at' => 'datetime',
             'alert_sent_at' => 'datetime',
         ];
+    }
+
+    /** Cómo se llama para la persona: la cuenta de las hojas (0.90.0) es de Google y no es la de los anuncios. */
+    public function label(): string
+    {
+        return $this->subject === SheetsConnection::SUBJECT ? SheetsConnection::LABEL : $this->provider->label();
     }
 
     public function isActive(): bool

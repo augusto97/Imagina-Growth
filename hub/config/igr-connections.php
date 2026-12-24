@@ -21,6 +21,8 @@ return [
         'medicion' => 'medicion',
         'agenda' => 'agenda?pestana=personas',
         'leads' => 'leads-de-anuncios',
+        // Google Sheets (0.90.0): su propia tarjeta, con `conexion=sheets` (no abre las cuentas de anuncios).
+        'sheets' => 'conexiones?tarjeta=sheets',
     ],
 
     'meta' => [

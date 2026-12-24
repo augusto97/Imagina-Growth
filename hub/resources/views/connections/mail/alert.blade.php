@@ -67,6 +67,10 @@
 # {{ __('Los chats de tu :provider vuelven a llegar aquí', ['provider' => $provider]) }}
 
 {{ $detail }}
+@elseif ($provider === \App\Domain\Sheets\Support\SheetsConnection::LABEL)
+# {{ __('Hay que volver a conectar :provider', ['provider' => $provider]) }}
+
+{{ __('Google dejó de darnos permiso para usar la cuenta :account de :workspace. Mientras no la vuelvas a conectar, tus hojas de Google dejan de actualizarse. Lo que falta por guardar no se pierde: se escribe solo cuando la conectes.', ['account' => $account ?? $provider, 'workspace' => $workspaceName]) }}
 @else
 # {{ __('Hay que volver a conectar :provider', ['provider' => $provider]) }}
 

@@ -20,6 +20,7 @@ use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
@@ -164,8 +165,13 @@ class ConnectionAlerts
         $workspace = Workspace::query()->find($connection->workspace_id);
         if ($workspace !== null) {
             $staff = str_starts_with($connection->subject, 'staff:');
-            $this->send($workspace, $state, $connection->provider->label(), $connection->account_name, self::deadline($connection),
-                $state === self::EXPIRED ? $connection->last_error : null, $staff ? 'agenda' : 'conexiones', $connection->publicId(), agency: ! $staff);
+            $path = match (true) {
+                $staff => 'agenda',
+                $connection->subject === SheetsConnection::SUBJECT => 'sheets',
+                default => 'conexiones',
+            };
+            $this->send($workspace, $state, $connection->label(), $connection->account_name, self::deadline($connection),
+                $state === self::EXPIRED ? $connection->last_error : null, $path, $connection->publicId(), agency: ! $staff);
         }
 
         return $state;
@@ -339,6 +345,7 @@ class ConnectionAlerts
                 'subject' => match (true) {
                     str_starts_with($c->subject, 'staff:') => 'calendar',
                     $c->provider === ConnectionProvider::MetaWhatsApp => 'whatsapp',
+                    $c->subject === SheetsConnection::SUBJECT => 'sheets',
                     default => 'workspace',
                 },
                 'state' => $state,
