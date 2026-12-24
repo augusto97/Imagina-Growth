@@ -24,6 +24,7 @@ use App\Domain\Workspaces\Models\Workspace;
  * - `daily_summary` (0.15.0): el resumen de cada mañana de tus conversaciones («Mientras no estabas»: lo que atendió
  *   la IA, lo que resolvió sola, las ventas y quién espera), por correo o WhatsApp (Home\Support\DailySummary). Llega
  *   a dueños y administradores; por correo, encendido de fábrica.
+ * - «Clientes de tu agencia» (`agency`, 0.87.0) no va aquí: es de la persona en su agencia y no de un negocio (`Agency\Alerts\AgencyNotices`).
  */
 final class NoticePreferences
 {

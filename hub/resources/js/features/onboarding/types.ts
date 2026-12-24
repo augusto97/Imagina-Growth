@@ -76,8 +76,8 @@ export interface TryStepDetails {
 export interface TryChatMessage {
     id: string;
     direction: 'in' | 'out';
-    /** Quién lo escribió: el cliente (tú, desde el celular), el agente, alguien del equipo o la app de WhatsApp. */
-    author: 'customer' | 'ai' | 'team' | 'phone';
+    /** Quién lo escribió: el cliente (tú, desde el celular), el agente, alguien del equipo, la app de WhatsApp u otro asistente (0.87.0). */
+    author: 'customer' | 'ai' | 'team' | 'phone' | 'other';
     type: string;
     text: string | null;
     at: string | null;
@@ -90,6 +90,8 @@ export interface TryChat {
     messages: TryChatMessage[];
     /** El último mensaje es del cliente: falta la respuesta. */
     waiting_reply: boolean;
+    /** En Meta lo contesta otro asistente (0.87.0): tu agente no va a responder hasta recuperar el número. */
+    other_assistant?: boolean;
 }
 
 export interface TryLive {

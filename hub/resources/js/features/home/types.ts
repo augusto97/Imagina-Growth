@@ -181,8 +181,9 @@ export interface HomeNight {
     minutes_saved: number;
 }
 
-/** «Tu agente necesita»: lo que espera en «Por revisar». */
+/** «Tu agente necesita»: lo que espera en «Por revisar» y, desde la 0.87.0, las acciones que fallan. */
 export interface AgentNeeds {
+    actions?: number;
     questions: number;
     proposals: number;
     lessons: number;

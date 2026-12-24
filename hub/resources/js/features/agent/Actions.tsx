@@ -1,8 +1,9 @@
-import { Check, History, PencilLine, Plug, Plus, ShieldCheck, Workflow, X } from 'lucide-react';
+import { Check, FlaskConical, History, PencilLine, Plug, Plus, ShieldCheck, Workflow, X } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
-import { Badge, StatusDot } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/misc';
@@ -12,7 +13,8 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
-import { type AgentAction, type ActionStatus, actionName, errorKey, isActionTool, lastTest, sandboxActionCalls, toolOptions } from './actions';
+import { ActionStatusBadge, DownCallout } from './ActionDown';
+import { type AgentAction, actionName, type EditorStep, errorKey, isActionTool, lastTest, sandboxActionCalls, toolOptions } from './actions';
 import { useAgentActions } from './actionsApi';
 import { StudioCard } from './Studio';
 import type { AgentSettings, SandboxResult } from './types';
@@ -26,8 +28,6 @@ import type { AgentSettings, SandboxResult } from './types';
 const ActionEditor = lazy(() => import('./ActionEditor').then((m) => ({ default: m.ActionEditor })));
 const ActionHistory = lazy(() => import('./ActionHistory').then((m) => ({ default: m.ActionHistory })));
 
-const STATUS_TONE: Record<ActionStatus, 'success' | 'warning' | 'muted'> = { active: 'success', paused: 'warning', draft: 'muted' };
-
 /** ¿La habilidad «Acciones» está prendida? (si el hub todavía no la manda, sí). */
 export function actionsSkillOn(s: Pick<AgentSettings, 'skills'>): boolean {
     return s.skills.actions !== false;
@@ -38,8 +38,11 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const list = useAgentActions(workspace.id);
-    const [editing, setEditing] = useState<AgentAction | 'new' | null>(null);
+    const [editing, setEditing] = useState<{ action: AgentAction | null; step?: EditorStep } | null>(null);
     const [history, setHistory] = useState<AgentAction | null>(null);
+    // `?accion=` abre esa acción (0.87.0: el aviso de que está fallando); al cerrarla, la dirección queda limpia.
+    const [params, setParams] = useSearchParams();
+    const linked = params.get('accion');
     const on = actionsSkillOn(s);
 
     if (blockedByError(list)) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
@@ -53,8 +56,18 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
     }
     const { actions, limits, variables } = list.data;
     const full = limits.used >= limits.max;
+    const wanted = linked !== null ? actions.find((a) => a.id === linked) : undefined;
+    const opened = editing ?? (wanted ? { action: wanted, step: wanted.down ? ('test' as const) : undefined } : null);
+    const close = () => {
+        setEditing(null);
+        if (linked !== null) {
+            const clean = new URLSearchParams(params);
+            clean.delete('accion');
+            setParams(clean, { replace: true });
+        }
+    };
     const add = (
-        <Button type="button" onClick={() => setEditing('new')} disabled={!canManage || full}>
+        <Button type="button" onClick={() => setEditing({ action: null })} disabled={!canManage || full}>
             <Plus aria-hidden />
             {t('agent.actions.new')}
         </Button>
@@ -92,20 +105,21 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
                 <ul className="igr:grid igr:gap-3 igr:xl:grid-cols-2">
                     {actions.map((a) => (
                         <li key={a.id}>
-                            <ActionCard a={a} canManage={canManage} onOpen={() => setEditing(a)} onHistory={() => setHistory(a)} />
+                            <ActionCard a={a} canManage={canManage} onOpen={(step) => setEditing({ action: a, step })} onHistory={() => setHistory(a)} />
                         </li>
                     ))}
                 </ul>
             )}
             <Suspense fallback={null}>
-                {editing !== null ? (
+                {opened !== null ? (
                     <ActionEditor
                         // Una acción nueva vuelve a empezar; una guardada conserva el editor mientras está abierto.
-                        key={editing === 'new' ? 'new' : editing.id}
-                        action={editing === 'new' ? null : editing}
+                        key={opened.action?.id ?? 'new'}
+                        action={opened.action}
+                        initialStep={opened.step}
                         variables={variables}
                         canManage={canManage}
-                        onClose={() => setEditing(null)}
+                        onClose={close}
                     />
                 ) : null}
                 {history !== null ? <ActionHistory action={history} onClose={() => setHistory(null)} /> : null}
@@ -134,24 +148,22 @@ export function LastTestLine({ a, className }: { a: Pick<AgentAction, 'tested_at
     );
 }
 
-function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canManage: boolean; onOpen: () => void; onHistory: () => void }) {
+function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canManage: boolean; onOpen: (step?: EditorStep) => void; onHistory: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     return (
         <article className="igr:flex igr:h-full igr:flex-col igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs">
-            <button type="button" onClick={onOpen} className="igr:min-w-0 igr:rounded-md igr:text-left igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring">
+            <button type="button" onClick={() => onOpen()} className="igr:min-w-0 igr:rounded-md igr:text-left igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring">
                 <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                     <span className="igr:text-body igr:font-semibold igr:break-words">{a.name}</span>
                     <Badge variant={a.kind === 'write' ? 'warning' : 'info'}>{t(`agent.actions.kinds.${a.kind}`)}</Badge>
-                    <Badge variant="outline">
-                        <StatusDot tone={STATUS_TONE[a.status]} />
-                        {t(`agent.actions.status.${a.status}`)}
-                    </Badge>
+                    <ActionStatusBadge a={a} />
                 </span>
                 <span className="igr:mt-1 igr:line-clamp-2 igr:block igr:text-support igr:text-muted-foreground">
                     <span className="igr:font-medium igr:text-foreground">{t('agent.actions.whenShort')}</span> {a.when}
                 </span>
             </button>
+            {a.down ? <DownCallout down={a.down} /> : null}
             <dl className="igr:mt-auto igr:grid igr:grid-cols-1 igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:p-2.5 igr:text-caption igr:sm:grid-cols-2">
                 <div className="igr:min-w-0">
                     <dt className="igr:text-muted-foreground">{t('agent.actions.lastTest')}</dt>
@@ -165,7 +177,13 @@ function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canMa
                 </div>
             </dl>
             <div className="igr:flex igr:flex-wrap igr:gap-2">
-                <Button type="button" size="sm" variant="outline" onClick={onOpen}>
+                {a.down && canManage ? (
+                    <Button type="button" size="sm" onClick={() => onOpen('test')}>
+                        <FlaskConical aria-hidden />
+                        {t('agent.actions.test.run')}
+                    </Button>
+                ) : null}
+                <Button type="button" size="sm" variant="outline" onClick={() => onOpen()}>
                     <PencilLine aria-hidden />
                     {t(canManage ? 'agent.actions.edit' : 'agent.actions.view')}
                 </Button>

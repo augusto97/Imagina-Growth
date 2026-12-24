@@ -892,6 +892,8 @@ final class InboxController
             'open_complaint' => __('Esta persona tiene una queja sin resolver y no recibe promociones. Resuélvela en el chat o usa una plantilla de utilidad.'),
             'plan_no_platform_email' => __('Tu plan no incluye el envío de correos por la plataforma: conecta el correo de tu negocio en Conexiones.'),
             'no_account' => __('Este chat no tiene un canal conectado: conéctalo en Conexiones.'),
+            // 0.87.0: solo le pasa a la IA y a las automatizaciones; una persona siempre puede intentarlo.
+            'other_assistant' => __('Otro asistente está atendiendo este chat. Tu agente y tus automatizaciones no lo contestan.'),
             'duplicate' => __('Este mensaje ya se está enviando: espera un momento antes de repetirlo.'),
             'channel_reconnecting', 'channel_problem', 'channel_restricted', 'template_problem' => NotYet::why($reason),
             default => self::otherReason($reason),

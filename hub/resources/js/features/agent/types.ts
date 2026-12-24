@@ -244,6 +244,8 @@ export interface AgentPerformance {
         median_minutes?: number | null;
     };
     gaps_open: number;
+    /** 0.87.0: las acciones que fallan porque el sistema del negocio no contesta bien. */
+    actions_failing?: number;
     daily: { date: string; replied: number; handoffs: number }[];
     /** Lo que aprendió del equipo (0.12.0): lecciones en uso, por aprobar y aprendidas en el periodo; preguntas que te hizo y esperan respuesta (0.13.0). */
     learning?: { active: number; pending: number; learned: number; questions?: number };

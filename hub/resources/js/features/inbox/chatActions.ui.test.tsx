@@ -372,7 +372,7 @@ describe('el botón «Acciones»', () => {
     });
 
     it('cada motivo tiene su texto', () => {
-        for (const reason of ['window_closed', 'human_agent', 'plan', 'no_services', 'no_payments', 'channel_down', 'running', 'runningBy', 'unsupported']) {
+        for (const reason of ['window_closed', 'human_agent', 'plan', 'no_services', 'no_payments', 'channel_down', 'other_assistant', 'running', 'runningBy', 'unsupported']) {
             expect(i18n.exists(`chatActions.reasons.${reason}`), reason).toBe(true);
         }
     });

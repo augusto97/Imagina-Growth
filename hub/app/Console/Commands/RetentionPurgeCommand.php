@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Contacts\Support\ImportIssues;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Push\ShopperPush;
@@ -47,6 +48,7 @@ use Throwable;
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
  * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
  * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
+ * | `agency_alerts` (lo que se le cayó a los clientes de una agencia, 0.87.0), desde que terminó | 90 (`AgencyAlerts::KEEP_DAYS`) |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -119,6 +121,8 @@ final class RetentionPurgeCommand extends Command
             'booking_access_links' => $this->purge(DB::table('booking_access_links')->where('expires_at', '<', $now->copy()->subDays($days('booking_access_links', 90)))),
             'chat_task_data' => $this->clear(DB::table('chat_tasks')->whereNotNull('data')->whereNotNull('ended_at')
                 ->where('ended_at', '<', $now->copy()->subDays($days('chat_task_data', 90))), ['data' => null]),
+            // Agencias (0.87.0): lo que se le cayó a un cliente y ya terminó; lo que sigue caído hace falta para saber cuándo vuelve.
+            'agency_alerts' => $this->purge(DB::table('agency_alerts')->whereNotNull('closed_at')->where('closed_at', '<', $now->copy()->subDays($days('agency_alerts', AgencyAlerts::KEEP_DAYS)))),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
         ];

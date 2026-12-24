@@ -24,6 +24,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -90,6 +91,9 @@ final class FollowUpPlan
         }
         if ($c->status !== 'open') {
             return $none('closed');
+        }
+        if (OtherAssistant::holds($c, $now)) {
+            return $none('other_assistant'); // lo atiende otra herramienta conectada al número (0.87.0)
         }
         if ($c->ai_hold === 'review' || $c->ai_review_turn_id !== null) {
             return $none('review');

@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :brand="$brand ?? null">
 # {{ __('Factura :number', ['number' => $invoice->number]) }}
 
 {{ __('Hola, :account. Adjuntamos la factura del periodo :period por :total.', ['account' => $accountName, 'period' => $invoice->periodText(), 'total' => $invoice->currency.' '.number_format((float) $invoice->total, $invoice->currency === 'COP' ? 0 : 2, ',', '.')]) }}

@@ -90,8 +90,8 @@ final class OnInboundMessage
             // nuevos de lo normal, sin avisos push al equipo. El chat entra igual y lo atiende una persona.
             $noAi = ($payload['no_ai'] ?? false) === true;
             $quiet = ($payload['quiet'] ?? false) === true;
-            // Messenger e Instagram en `standby` (0.69.9): otra app controla el chat en Meta y no deja enviar. El equipo lo
-            // ve y recibe el aviso, pero no sale la bienvenida ni la ausencia, y no corre el reloj de respuesta.
+            // En `standby` (Messenger e Instagram, 0.69.9; WhatsApp, 0.87.0, `OtherAssistant`): otra app controla el chat en Meta y no deja
+            // enviar. El equipo lo ve y recibe el aviso, pero no sale la bienvenida ni la ausencia, y no corre el reloj de respuesta.
             $standby = ($payload['standby'] ?? false) === true;
             // Un número en pausa, con error o que Meta todavía reconecta (0.75.0): el mensaje entra y el equipo lo ve, pero no sale
             // nada automático. Si está reconectando, el agente sí queda esperando a que vuelva (`RunConversationAgent`).

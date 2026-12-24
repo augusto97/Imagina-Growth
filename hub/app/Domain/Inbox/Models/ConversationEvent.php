@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Model;
  * `team_question`, `team_answered` y `team_question_expired` (0.87.0): lo que la IA le preguntó al equipo; `data.question` es solo el
  * id (`atq_…`) y el texto se lee, descifrado, al abrir el chat (`TeamQuestionCards::texts`). `order_check` (0.87.0): la IA quedó de
  * avisarle de un pedido (`{number, waiting_for}`, `Agent\Orders\OrderChecks`).
+ * `other_assistant` (0.87.0, `OtherAssistant`): otra herramienta conectada al número tomó el chat, volvió a llegar aquí o nos lo pasaron; con ese
+ * mismo actor, un `message` es lo que ella contestó.
  *
  * @property int $id
  * @property string $workspace_id

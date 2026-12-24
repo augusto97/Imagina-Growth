@@ -237,6 +237,11 @@ describe('lógica del Inicio de conversaciones', () => {
             { key: 'lessons', count: 1, to: 'bandeja/agente?seccion=revisar&parte=reglas' },
         ]);
         expect(agentNeedRows({ questions: 0, proposals: 0, lessons: 0, gaps: 0, total: 0 })).toEqual([]);
+        // Una acción con fallas (0.87.0) va primero y lleva a las acciones, no a «Por revisar».
+        expect(agentNeedRows({ actions: 1, questions: 2, proposals: 0, lessons: 0, gaps: 0, total: 3 })).toEqual([
+            { key: 'actions', count: 1, to: 'bandeja/agente?seccion=atiende&parte=acciones' },
+            { key: 'questions', count: 2, to: 'bandeja/agente?seccion=revisar&parte=preguntas' },
+        ]);
 
         expect(firstWeekOpen({ steps: [], completed: 3, total: 3 })).toBe(false);
         expect(firstWeekOpen({ steps: [], completed: 1, total: 3 })).toBe(true);

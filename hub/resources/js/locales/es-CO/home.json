@@ -297,6 +297,8 @@
         },
         "needs": {
             "title": "Tu agente necesita",
+            "actions_one": "{{count}} acción con fallas en tu sistema",
+            "actions_other": "{{count}} acciones con fallas en tus sistemas",
             "questions_one": "{{count}} pregunta para ti",
             "questions_other": "{{count}} preguntas para ti",
             "proposals_one": "{{count}} propuesta para ordenar lo que sabe",

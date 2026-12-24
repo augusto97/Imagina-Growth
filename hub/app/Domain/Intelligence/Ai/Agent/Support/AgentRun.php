@@ -233,6 +233,12 @@ final class AgentRun
     /** El último mensaje que leyó el turno (para saber si alguien escribió mientras preparaba la respuesta). */
     public ?string $seenUntil = null;
 
+    /** @var list<string> Las acciones que no se ofrecen porque su sistema está fallando (0.87.0, `ActionHealth`), por su nombre. */
+    public array $restingActions = [];
+
+    /** @var array<string, true> Las acciones que ya fallaron en este turno (0.87.0): varias fallas en la misma respuesta cuentan una vez. */
+    public array $failedActions = [];
+
     /** La clave del agente del turno (`main` para el principal). */
     public function agentKey(): string
     {

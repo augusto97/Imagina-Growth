@@ -134,6 +134,16 @@ describe('«Resumen»: lo general y el desempeño con un solo periodo', () => {
         expect(onGo).toHaveBeenCalledWith('resumen', 'desempeno');
     });
 
+    it('una acción con fallas va primero y lleva a las acciones (0.87.0)', async () => {
+        const onGo = vi.fn();
+        only({ actions_failing: 1, flagged: 2 });
+        render(wrap(<SummarySection params={new URLSearchParams()} onGo={onGo} review={none} />));
+        const row = await screen.findByRole('button', { name: /1 acción con fallas en tu sistema/ });
+        expect(row.closest('li')?.previousElementSibling).toBeNull();
+        await userEvent.setup().click(row);
+        expect(onGo).toHaveBeenCalledWith('atiende', 'acciones');
+    });
+
     it('«Para que responda mejor» lista solo lo que tiene algo; sin nada, dice que todo está al día', async () => {
         only({ gaps_open: 0, flagged: 0, follow_ups: 0, learning: { active: 4, pending: 0, learned: 0, questions: 0 } });
         const { unmount } = render(wrap(<SummarySection params={new URLSearchParams()} onGo={vi.fn()} review={none} />));
@@ -148,6 +158,7 @@ describe('«Resumen»: lo general y el desempeño con un solo periodo', () => {
         expect(onGo).toHaveBeenCalledWith('revisar', 'preguntas');
         expect(screen.getByRole('button', { name: /2 respuestas marcadas para revisar/ })).toBeInTheDocument();
         expect(screen.queryByText(/pregunta(s)? que no supo responder/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/con fallas/)).not.toBeInTheDocument();
         expect(screen.queryByText('Todo está al día.')).not.toBeInTheDocument();
     });
 

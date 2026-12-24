@@ -29,7 +29,7 @@ import { ChannelBadge } from './ChannelIcon';
 import { GiveBackBar } from './GiveBackBar';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
-import { INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
+import { heldByOther, INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
 import type { ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 import { useUnsent } from './unsent';
 
@@ -686,6 +686,8 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
     const author = previewAuthor(c.preview);
     // Con una respuesta lista para enviar (0.87.0), eso dice qué falta: la marca del traspaso sobra.
     const handoff = c.ai_hold === 'handoff' && c.ai_question?.state !== 'ready';
+    // Lo contesta otro asistente (0.87.0): tu IA no atiende, así que no sale su robot.
+    const other = heldByOther(c);
     const badge = showStatus && (c.status === 'closed' || c.status === 'pending') ? c.status : null;
     // La nota baja (1–2) del chat ya calificado (0.18.0).
     const lowScore = typeof c.quality_score === 'number' && c.quality_score <= 2;
@@ -725,7 +727,7 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                     </span>
                     {!personal && c.ai_hold === 'team' ? <Pause className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" role="img" aria-label={t('inbox.list.aiPaused')} /> : null}
                     {/* Con varios agentes el emoji del agente ya dice que la IA atiende: sin el robot al lado. */}
-                    {c.ai_mode !== 'off' && !personal ? (
+                    {c.ai_mode !== 'off' && !personal && !other ? (
                         c.ai_mode === 'auto' ? (
                             c.ai_agent ? null : (
                                 <Bot className="igr:size-3.5 igr:shrink-0 igr:text-ai-icon" role="img" aria-label={t('inbox.ai.autoLong')} />
@@ -734,7 +736,7 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                             <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-ai-icon" role="img" aria-label={t('inbox.ai.assistLong')} />
                         )
                     ) : null}
-                    {c.ai_agent && c.ai_mode !== 'off' && !personal ? (
+                    {c.ai_agent && c.ai_mode !== 'off' && !personal && !other ? (
                         <span role="img" aria-label={t('inbox.agents.rowLabel', { name: c.ai_agent.name })} title={t('inbox.agents.rowLabel', { name: c.ai_agent.name })} className="igr:shrink-0 igr:text-caption igr:leading-none">
                             {c.ai_agent.avatar || '🤖'}
                         </span>
@@ -767,12 +769,18 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                         </span>
                     ) : null}
                 </span>
-                {badge || c.task_kind || c.ai_question || c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
+                {badge || other || c.task_kind || c.ai_question || c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
                     // Una sola línea (0.59.0): lo que no cabe baja a una segunda línea que queda oculta (alto fijo), en el orden
                     // de importancia: la acción en curso (0.79.0), nota baja, relación, la espera, la intención, las etiquetas y
                     // a quién está asignado.
                     <span className="igr:mt-0.5 igr:flex igr:h-[22px] igr:flex-wrap igr:items-center igr:gap-1.5 igr:overflow-hidden">
                         {badge ? <Badge variant="secondary">{t(`inbox.list.rowStatus.${badge}`)}</Badge> : null}
+                        {other ? (
+                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-muted-foreground">
+                                <Bot className="igr:size-3.5" aria-hidden />
+                                {t('otherAssistant.list')}
+                            </span>
+                        ) : null}
                         {c.task_kind ? <Badge>{t(`chatActions.list.${c.task_kind}`)}</Badge> : null}
                         {lowScore ? <ScoreBadge score={c.quality_score ?? 0} className="igr:h-5" /> : null}
                         {marked ? <RelationshipBadge value={c.contact?.relationship} /> : null}

@@ -447,7 +447,12 @@ function improvements(t: TFunction, p: AgentPerformance, review: ReviewCounts | 
     const flagged = row('flagged', PenLine, p.flagged, 'flagged', 'review', 'flagged');
     // Quien no administra la bandeja revisa respuestas; lo demás lo decide quien administra.
     if (!manages) return flagged;
+    const failing = p.actions_failing ?? 0;
     return [
+        // El sistema del negocio no contesta bien (0.87.0): ahora mismo el agente no puede hacer eso.
+        ...(failing > 0
+            ? [{ key: 'actions', icon: Plug, label: t('agent.studio.overview.actionsFailing', { count: failing }), action: t('agent.studio.overview.review'), onClick: () => onGo('atiende', 'acciones') }]
+            : []),
         ...row('orden', Wand2, review?.orden ?? 0, 'organize', 'review', 'orden'),
         ...row('preguntas', CircleHelp, review?.preguntas ?? p.learning?.questions ?? 0, 'questions', 'answer', 'preguntas'),
         ...row('reglas', GraduationCap, review?.reglas ?? p.learning?.pending ?? 0, 'lessonsPending', 'approve', 'reglas'),

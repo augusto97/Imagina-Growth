@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseApiDate } from '@/lib/format';
 import type { ToolCall } from './types';
 
 /*
@@ -87,6 +88,24 @@ export interface ActionTestResult {
     preview?: string | null;
 }
 
+/** Una acción que se pausó sola porque su sistema está fallando (0.87.0, `ActionHealth::view` del hub). */
+export interface ActionDown {
+    since: string;
+    /** Hasta esa hora el agente no la ofrece. */
+    until: string | null;
+    /** Ya pasó la espera: la ofrece otra vez y falta una que funcione. */
+    retrying: boolean;
+    error: string | null;
+    http_status: number | null;
+    /** Qué revisar, en palabras (lo arma el hub). */
+    check: string;
+}
+
+/** ¿El agente ya la ofrece otra vez? (con la página abierta la espera se cumple sin volver a pedir la lista) */
+export function offeredAgain(down: Pick<ActionDown, 'until' | 'retrying'>, now = Date.now()): boolean {
+    return down.retrying || down.until === null || parseApiDate(down.until).getTime() <= now;
+}
+
 export interface AgentAction {
     id: string;
     key: string;
@@ -110,6 +129,8 @@ export interface AgentAction {
     tested_current: boolean;
     uses_30d: number;
     last_used_at: string | null;
+    /** 0.87.0: null si no está fallando. */
+    down?: ActionDown | null;
 }
 
 export interface ActionsResponse {
@@ -120,6 +141,8 @@ export interface ActionsResponse {
 
 export interface ActionTestResponse extends ActionTestResult {
     values: Record<string, unknown> | null;
+    /** Cómo quedó la acción después de la prueba. */
+    action?: AgentAction;
 }
 
 export interface ActionRun {
