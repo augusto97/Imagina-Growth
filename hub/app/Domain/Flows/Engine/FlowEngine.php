@@ -11,6 +11,7 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowRunStep;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\TriggerOrder;
+use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Flows\Triggers\TriggerIndex;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -86,10 +87,12 @@ final class FlowEngine
         }
         $now = CarbonImmutable::now();
         if ($run->status !== FlowRun::ACTIVE) {
-            // Terminó la espera y el pedido ya no va (0.78.0): no sigue. Un mensaje aplazado por el horario lo decide SendHandler.
-            if (TriggerOrder::closed($run) && FlowRunStep::query()->where('run_id', $run->id)->where('node_id', $run->current_node_id)
+            // Terminó la espera y el pedido ya no va (0.78.0), o la cotización ya no espera respuesta (0.92.0): no sigue. Un mensaje
+            // aplazado por el horario lo decide SendHandler.
+            $over = TriggerOrder::closed($run) ? TriggerOrder::REASON : (TriggerQuote::closed($run) ? TriggerQuote::REASON : null);
+            if ($over !== null && FlowRunStep::query()->where('run_id', $run->id)->where('node_id', $run->current_node_id)
                 ->where('attempt', $run->attemptFor((string) $run->current_node_id))->value('outcome') !== 'deferred') {
-                $this->finish->handle($run, FlowRun::EXITED, TriggerOrder::REASON);
+                $this->finish->handle($run, FlowRun::EXITED, $over);
 
                 return;
             }
@@ -146,7 +149,7 @@ final class FlowEngine
                 case Outcome::EXIT:
                     $this->record($run, $nodeId, $attempt, 'exit', $outcome->details, $step);
                     $reason = (string) ($outcome->details['reason'] ?? 'exit_node');
-                    $this->finish->handle($run, in_array($reason, ['filter', TriggerOrder::REASON], true) ? FlowRun::EXITED : FlowRun::COMPLETED, $reason);
+                    $this->finish->handle($run, in_array($reason, ['filter', TriggerOrder::REASON, TriggerQuote::REASON], true) ? FlowRun::EXITED : FlowRun::COMPLETED, $reason);
 
                     return;
                 default: // wait, wait_event, deferred

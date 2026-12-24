@@ -39,7 +39,8 @@
         "manual",
         "failed",
         "flow_paused",
-        "order_closed"
+        "order_closed",
+        "quote_closed"
       ]
     },
     "goal_event": {

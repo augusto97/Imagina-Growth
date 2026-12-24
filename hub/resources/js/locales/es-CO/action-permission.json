@@ -64,6 +64,22 @@
                 "packagesToo_other": "También los paquetes {{list}}.",
                 "none": "Manda un enlace de pago con los valores que tú escribas."
             },
+            "quote": {
+                "what": "Cuando alguien pide el precio de varias cosas, arma la cotización con los precios de tu catálogo y de tu agenda. Si falta un precio o pide algo especial, siempre la revisa tu equipo.",
+                "upTo": "Hasta {{amount}}.",
+                "change": "Cambiar el valor",
+                "set": "Decir hasta cuánto",
+                "limit": {
+                    "title": "¿Hasta cuánto puede cotizar tu agente?",
+                    "alone": "Manda la cotización en el momento si todo tiene precio y el total no pasa de este valor. Las demás le llegan antes a tu equipo.",
+                    "customer": "Le muestra al cliente lo que lleva y se la manda cuando dice que sí. Las que pasen de este valor, o no tengan todos los precios, le llegan antes a tu equipo.",
+                    "label": "Hasta",
+                    "missing": "Escribe un valor mayor que cero.",
+                    "nobody": "Nadie la revisa antes: ni tu equipo ni el cliente.",
+                    "prices": "Los precios son los de tu catálogo y tu agenda. No da descuentos.",
+                    "confirm": "Sí, que la mande sola"
+                }
+            },
             "cancel_appointment": {
                 "what": "Cancela la cita del cliente que lo pide, con las reglas de tu agenda."
             },
@@ -74,11 +90,13 @@
         "needs": {
             "skillCart": "Tu agente no arma carritos, así que no da cupones.",
             "skillAgenda": "Tu agente no maneja la agenda.",
+            "skillQuote": "Tu agente no cotiza.",
             "setupCoupon": "Falta escribir el cupón y cómo lo ofrece.",
             "setupCharge": "Falta decir qué puede cobrar y cuánto.",
             "publish": "Todavía no lo hace: empieza cuando publiques los cambios.",
             "account": "Falta conectar la cuenta donde recibes los pagos.",
             "currency": "Los valores están en una moneda distinta a la de tu cuenta de pagos.",
+            "limit": "Falta decir hasta cuánto. Mientras tanto, todas las revisa tu equipo.",
             "toSkills": "Ir a Habilidades",
             "toCoupon": "Escribir el cupón",
             "toCharges": "Decir qué puede cobrar",
@@ -88,6 +106,9 @@
         "elsewhere": {
             "coupon": "Cuando da el cupón:",
             "charge": "Cuando manda un cobro:",
+            "quote": "Cuando le piden una cotización:",
+            "quoteOff": "Mandar cotizaciones por el chat está apagado.",
+            "turnOn": "Prenderlo en Acciones",
             "change": "Cambiar en Acciones"
         }
     }

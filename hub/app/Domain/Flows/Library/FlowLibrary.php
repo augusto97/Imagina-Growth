@@ -523,10 +523,12 @@ final class FlowLibrary
 
     /**
      * 22 Cotización sin respuesta: dispara con `quote.sent` (v8: el cotizador mostró el precio o el lead entró a una
-     * etapa de propuesta, cotizado u oferta). WhatsApp al día 2 (o correo si no se puede), correo al 5 y último aviso
+     * etapa de propuesta, cotizado u oferta; v26: le mandaron una cotización por el chat). WhatsApp al día 2 (o correo si no se puede), correo al 5 y último aviso
      * al 10; después, una llamada en «Hoy» para el vendedor del lead. Cada espera es «hasta que escriba por
      * WhatsApp»: si responde, sale y lo atiende el vendedor. Antes de cada toque revisa que el lead siga abierto. La
-     * meta es ganar el lead. Es marketing (seguimiento comercial, cumplimiento.md §4.1).
+     * meta es ganar el lead. Con una cotización del chat (0.92.0, `TriggerQuote`) cada una tiene su recorrido, también
+     * sin lead: termina si la acepta, dice que no, vence o la retiran, o si la persona escribe por cualquier canal; la
+     * llamada es de quien la mandó, y que la acepte cuenta como la meta. Es marketing (seguimiento comercial, cumplimiento.md §4.1).
      *
      * @return array<string, mixed>
      */
@@ -559,7 +561,7 @@ final class FlowLibrary
             ->edge('c3', 'wa3', 'yes')->edge('c3', 'closed', 'no')
             ->edge('wa3', 'task')->edge('wa3', 'em3', 'failed')->edge('em3', 'task');
 
-        return self::flow(22, 'quote_followup', 'Cotización sin respuesta', 'Le mandaste una cotización y no responde: le escribe a los 2, a los 5 y a los 10 días y, si sigue en silencio, te deja una llamada en «Hoy». Se detiene si te responde por WhatsApp o si ganas o pierdes la venta.',
+        return self::flow(22, 'quote_followup', 'Cotización sin respuesta', 'Le mandaste una cotización y no responde: le escribe a los 2, a los 5 y a los 10 días y, si sigue en silencio, te deja una llamada en «Hoy». Se detiene si te responde, si la acepta o dice que no, o si ganas o pierdes la venta.',
             ['type' => 'event', 'event' => 'quote.sent', 'filters' => []],
             ['event' => 'lead.won'], ['mode' => 'every_days', 'days' => 30], $g, 5);
     }

@@ -17,6 +17,7 @@ use App\Domain\Payments\Actions\ReportShortPayment;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Queries\ChargeList;
 use App\Domain\Payments\Support\PaymentTexts;
+use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -122,13 +123,14 @@ final class ChargesController
             return;
         }
         fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['id', 'creado', 'estado', 'nombre', 'correo', 'telefono', 'concepto', 'tipo', 'valor', 'moneda', 'recibido', 'falta', 'pagado_el', 'medio_de_pago', 'pasarela', 'numero_de_pago', 'vence', 'lo_mando', 'por_revisar', 'devuelto'], ',', '"', '');
+        fputcsv($out, ['id', 'creado', 'estado', 'nombre', 'correo', 'telefono', 'concepto', 'tipo', 'valor', 'moneda', 'recibido', 'falta', 'pagado_el', 'medio_de_pago', 'pasarela', 'numero_de_pago', 'vence', 'lo_mando', 'por_revisar', 'devuelto', 'cotizacion'], ',', '"', '');
         $timezone = (string) ($workspace->timezone ?: 'America/Bogota');
         $at = fn ($date): string => $date !== null ? $date->copy()->setTimezone($timezone)->format('Y-m-d H:i') : '';
         $query->reorder()->chunkById(500, function ($links) use ($out, $at): void {
             $people = Contact::query()->whereIn('id', $links->pluck('contact_id')->filter()->unique()->values()->all())->get()->keyBy('id');
             $users = User::query()->whereIn('id', $links->pluck('created_by')->filter()->unique()->values()->all())->pluck('name', 'id')->all();
             $due = ChargeList::due(array_values($links->all()));
+            $quotes = SalesQuote::query()->whereIn('id', $links->pluck('sales_quote_id')->filter()->unique()->values()->all())->pluck('number', 'id')->all();
             foreach ($links as $l) {
                 /** @var PaymentLink $l */
                 $c = $people->get($l->contact_id);
@@ -141,7 +143,7 @@ final class ChargesController
                     $l->received_amount !== null && $l->status !== 'paid' ? ReportShortPayment::missing($l) : '', $at($l->paid_at),
                     $l->payment_method !== null ? PaymentTexts::method($l->payment_method) : '', PaymentTexts::provider($l->provider), $l->provider !== PaymentLink::MANUAL ? ($l->provider_payment_id ?? '') : '', $at($l->expires_at),
                     match ($by['kind']) {
-                        'user' => $by['name'] ?? '', 'ai' => __('El agente con IA'), 'api' => __('Otro sistema'), 'booking', 'chat_booking' => $l->package_purchase_id !== null ? __('Compra de un paquete') : __('Reserva de cita'), default => '',
+                        'user' => $by['name'] ?? '', 'ai' => __('El agente con IA'), 'api' => __('Otro sistema'), 'booking', 'chat_booking' => $l->package_purchase_id !== null ? __('Compra de un paquete') : __('Reserva de cita'), 'quote' => __('Desde su cotización'), default => '',
                     },
                     match (true) {
                         $l->review_reason === 'short' => __('Pagó menos'),
@@ -152,6 +154,8 @@ final class ChargesController
                     },
                     // Lo devuelto: todo, o la parte de uno que sigue pagado (0.84.0).
                     (string) ($l->status === 'refunded' ? $l->paid_amount : $l->refunded_amount),
+                    // El número de la cotización que paga (0.92.0).
+                    (string) ($quotes[$l->sales_quote_id ?? ''] ?? ''),
                 ]), ',', '"', '');
             }
         });

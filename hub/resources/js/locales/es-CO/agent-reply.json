@@ -78,6 +78,8 @@
             "packages_for_sale": "Miró los paquetes que vendes",
             "package_link": "Mandó el enlace del paquete {{name}}",
             "quote": "Calculó una cotización con «{{name}}»",
+            "sales_quote": "Armó una cotización con los precios de tu catálogo",
+            "sales_quotes": "Miró las cotizaciones de la persona",
             "charge": "Mandó un enlace de pago: {{name}}",
             "qualification": "Miró las preguntas para conocer a la persona",
             "reviews": "Leyó las reseñas de {{name}}",

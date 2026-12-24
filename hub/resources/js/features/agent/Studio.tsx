@@ -72,6 +72,7 @@ import { blockedByError } from '@/lib/staleQuery';
 import { useAgentPerformance } from './api';
 import type { Friction } from './frictions';
 import { AVATARS, type ReviewCounts, type StudioSection, agentInboxLink, periodChange, personalityPreview, handoffReasons, secondsLabel, sentenceCase, visibleSkills } from './logic';
+import { OwnPermissionLine } from './permissions/OwnPermissionLine';
 import { type AgentPerformance, type AgentPersonality, type AgentSettings, type AgentSkill } from './types';
 
 /* El estudio del agente con IA (0.10.0): navegación por secciones y las secciones nuevas. */
@@ -795,6 +796,7 @@ export function SkillsCard({ s, set, store, services, bookings }: { s: AgentSett
                             <div className="igr:min-w-0 igr:flex-1">
                                 <p className="igr:text-support igr:font-medium">{t(`agent.studio.skills.items.${skill}.title`)}</p>
                                 <p className="igr:text-caption igr:text-muted-foreground">{t(`agent.studio.skills.items.${skill}.help`)}</p>
+                                {skill === 'quotes' && s.skills.quotes ? <OwnPermissionLine what="quote" /> : null}
                             </div>
                             <Switch
                                 checked={s.skills[skill]}

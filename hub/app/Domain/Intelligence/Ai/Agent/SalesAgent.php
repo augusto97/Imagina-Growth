@@ -103,6 +103,7 @@ use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\SalesQuotes\Chat\QuoteButtonReply;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
@@ -224,8 +225,9 @@ final class SalesAgent implements ConversationAgent
         if (is_string($text) && WidgetClaimCode::claim($text) !== null) {
             return;
         }
-        // «Recibirlo por WhatsApp» de la página de un caso (0.91.0): le contesta CaseClaimInbound.
-        if (CaseClaimInbound::handles($conversation, $inbound)) {
+        // «Recibirlo por WhatsApp» de la página de un caso (0.91.0): le contesta CaseClaimInbound. Y los botones del recordatorio de una
+        // cotización (0.92.0), QuoteButtonReply.
+        if (CaseClaimInbound::handles($conversation, $inbound) || QuoteButtonReply::handles($inbound)) {
             return;
         }
         // Acciones y revisor (0.22.0): la confirmación de una acción la atiende ActionConfirmationReply, y con una respuesta
@@ -791,6 +793,9 @@ final class SalesAgent implements ConversationAgent
         if ($run->requiredLink !== null && ! str_contains($reply, $run->requiredLink)) {
             $reply = rtrim($reply)."\n".$run->requiredLink;
         }
+        if ($run->quote !== null && ! $run->quote->isIn($reply)) {
+            $reply = rtrim($reply)."\n".$run->quote->url; // y el de la cotización (0.92.0)
+        }
         // El revisor (0.22.0): con un tema delicado, en automático la respuesta espera la aprobación de una persona; en
         // sugerencia (y en «Pruébalo») solo se marca. Un seguimiento no pide revisión.
         $topic = $followUp || $run->news !== null ? null : ReviewTopics::detect($run->settings, $run->reviewRequest['topic'] ?? null, $last, $run->classification);
@@ -798,8 +803,9 @@ final class SalesAgent implements ConversationAgent
             $validation = (array) ($turn->validation ?? []);
             $validation['review'] = ReviewTopics::describe($run->settings, $topic);
             $turn->forceFill(['approval_topic' => $topic, 'validation' => $validation]);
-            // Un tema delicado en el que además le falta un dato (0.87.0) lo atiende una persona.
-            if ($mode === 'auto' && $run->conversation !== null && $run->teamAsks !== []) {
+            // Un tema delicado en el que además le falta un dato (0.87.0) lo atiende una persona. También si ya tenía lista una cotización
+            // (0.92.0): queda en borrador y la manda quien sigue con el chat.
+            if ($mode === 'auto' && $run->conversation !== null && ($run->teamAsks !== [] || $run->quote !== null)) {
                 $run->handoffSummary = $run->reviewRequest['why'] ?? null;
 
                 return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, 'sensitive'));
@@ -1209,6 +1215,9 @@ final class SalesAgent implements ConversationAgent
         }
         // Lo que quería preguntarle al equipo, o lo que ya le preguntó y nadie contestó (0.87.0), va en el resumen.
         $summary = $run->handoffReason !== null ? $run->handoffSummary : TeamQuestions::forTheTeam($run, $run->handoffSummary);
+        if (($left = $run->quote?->left()) !== null) {
+            $summary = trim($summary."\n".$left); // y la cotización que quedó lista sin mandar (0.92.0)
+        }
         // Varios agentes (0.23.0): asigna entre las personas del agente que pasa el chat y lo dice en el evento.
         $this->update->handoff($run->conversation, $reason, 'ai', $summary, array_values(array_map('strval', (array) ($run->agent->handoff_assignees ?? []))),
             $run->multiAgent ? $run->agentKey() : null, $keepAi);
@@ -1282,6 +1291,10 @@ final class SalesAgent implements ConversationAgent
     {
         $conversation = $run->conversation;
         if ($conversation === null) {
+            return false;
+        }
+        // La cotización que va en el texto (0.92.0) se da por mandada antes, para que su página ya abra cuando le llegue.
+        if ($run->quote !== null && $run->quote->isIn($text) && ! $run->quote->send()) {
             return false;
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);

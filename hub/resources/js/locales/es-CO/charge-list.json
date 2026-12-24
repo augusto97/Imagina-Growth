@@ -83,8 +83,11 @@
             "ai": "Lo mandó el agente con IA el {{when}}",
             "api": "Lo creó otro sistema el {{when}}",
             "booking": "Reservó en tu página el {{when}}",
-            "chat_booking": "Reservó por el chat el {{when}}"
+            "chat_booking": "Reservó por el chat el {{when}}",
+            "quote": "Abrió el pago desde su cotización el {{when}}"
         },
+        "quote": "Cotización {{number}}",
+        "openQuote": "Ver la cotización",
         "package": "Paquete · {{name}}",
         "packageBy": {
             "booking": "Lo pidió en tu página el {{when}}",

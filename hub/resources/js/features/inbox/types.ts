@@ -7,9 +7,12 @@ import type { OtherAssistantNow } from '@/features/channels/api';
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
 import type { ChatScore, Resolution, Sentiment } from '@/features/agent/quality';
+import type { QuoteLineInput, QuoteTermsInput } from '@/features/sales-quotes/totals';
 import type { Relationship } from '@/features/contacts/relationship';
+import type { Asks, LeadStatus, LostHint } from '@/features/leads/close/types';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
+import type { QuoteRow } from '@/features/sales-quotes/types';
 import type { CallStats } from './calls/stats';
 import type { LaterPresetKey } from './later';
 import type { ChatMention, NoteMention } from './mentions/types';
@@ -168,8 +171,8 @@ export interface ChatTask {
     expires_at: string | null;
 }
 
-/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`, `/comprobar`, `/caso`). */
-export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form' | 'identity' | 'case';
+/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/cotizar`, `/enlace-agenda`, `/formulario`, `/comprobar`, `/caso`). */
+export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'quote' | 'package' | 'access_link' | 'form' | 'identity' | 'case';
 /** Por qué una acción no se puede ahora (sale en gris con su texto). */
 export type ChatActionBlock =
     | 'window_closed'
@@ -348,6 +351,33 @@ export interface AiApproval {
     cannot: string | null;
     /** Lo que escribió el cliente después de que la IA lo pidió: se autoriza sabiendo qué dijo. */
     wrote: { id: string; text: string; at: string | null } | null;
+    /** Lo que se ve con su propia forma y no como una lista de datos (0.92.0): una cotización. */
+    card?: QuoteCard;
+}
+
+/** La cotización que armó la IA (0.92.0), renglón por renglón. Los precios van en `currency`. */
+export interface QuoteCard {
+    kind: 'quote';
+    currency: string;
+    /** `price` null: falta; lo pone una persona. `source` «ai»: lo escribió la IA porque no está en el catálogo. */
+    lines: (QuoteLineInput & { name: string; unit: string | null; amount: string | null; source: 'catalog' | 'service' | 'hand' | 'ai' })[];
+    terms: Omit<QuoteTermsInput, 'currency'>;
+    subtotal: string;
+    tax: string;
+    total: string;
+    deposit: string;
+    /** Cuántas cosas no tienen precio: con una sola no se puede mandar. */
+    missing: number;
+    /** «2027-01-08», si se manda hoy. */
+    valid_until: string;
+    /** Lo especial que pidió el cliente, con sus palabras. */
+    note: string | null;
+    /** Por qué la tiene que ver una persona. */
+    review: string[];
+    /** La que ya tiene, si le cambia algo. */
+    was: { number: number | null; total: string } | null;
+    /** Dónde se abre completa, sin `/w/ws_…/`. */
+    path: string | null;
 }
 
 /** Una cuenta que conversa en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web) y su estado. */
@@ -554,9 +584,11 @@ export interface ChatQuoted {
 }
 
 export interface SellInfo {
-    /** `charge` (0.51.0): un enlace de Mercado Pago o Wompi de «Cobrar». */
-    kind: 'cart' | 'payment' | 'pending_payment' | 'charge';
-    status: 'sent' | 'opened' | 'paid';
+    /** `charge` (0.51.0): un enlace de Mercado Pago o Wompi de «Cobrar». `quote` (0.92.0): una cotización, que además se acepta. */
+    kind: 'cart' | 'payment' | 'pending_payment' | 'charge' | 'quote';
+    status: 'sent' | 'opened' | 'accepted' | 'paid';
+    /** La cotización, para abrirla. */
+    quote?: string;
 }
 
 export interface SharedLocation {
@@ -954,6 +986,8 @@ export interface ConversationDetail extends ConversationSummary {
     hold?: BookingHold | null;
     /** En el chat de la web, si ya comprobó quién es o está en eso (0.90.0). */
     identity?: ChatIdentity | null;
+    /** Las cotizaciones de la persona que todavía piden algo, la que más importa primero (0.92.0). */
+    quotes?: QuoteRow[];
     /** Lo que la IA le preguntó al equipo y todavía pide algo, lo más antiguo primero (0.87.0). */
     ai_questions?: AiQuestion[];
     /** Lo que uno mismo mandó y todavía puede deshacer, o no pudo salir (0.88.0). */
@@ -1089,6 +1123,8 @@ export interface ContactPanelData {
     form_answers?: FormAnswer[];
     /** Los cobros por enlace del contacto (0.51.0); null sin permiso de la bandeja para cobrar. */
     charges?: Charges | null;
+    /** Todas sus cotizaciones (0.92.0), también las que ya no se mueven; vacío sin permiso del embudo. */
+    sales_quotes?: QuoteRow[];
     /** «Sumar compra en el local» (0.56.0): con el programa de puntos activo y la opción encendida; null si no. */
     in_store?: InStoreInfo | null;
 }
@@ -1136,6 +1172,11 @@ export interface PanelLead {
     won_by_payment?: boolean;
     /** Salió de ganado y ese pedido sigue siendo una venta: al devolverlo se pregunta si es la misma (0.84.0). */
     previous_order?: PreviousOrder | null;
+    /** En qué quedó, lo que le falta de su etapa, si no tiene nada pendiente y el motivo que se propone si se pierde (0.92.0). */
+    status?: LeadStatus | null;
+    asks?: Asks | null;
+    idle?: boolean;
+    lost_hint?: LostHint | null;
 }
 
 export type SendType = 'text' | 'template' | 'product' | 'products' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media' | 'location';
