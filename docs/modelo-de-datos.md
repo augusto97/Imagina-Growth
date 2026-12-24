@@ -1391,3 +1391,19 @@ A los 7 días de terminar o deshacerse (`LeadImport::DAYS`, `igr:retention:purge
 - Qué puede cada web lo dice solo `Sites\Support\SiteCapabilities` (`$site->can(…)`, `Site::whereCan(…)` y `SiteCapabilities::only()` para una consulta sin modelo). Nadie más mira `platform` ni `install`: WooCommerce conectado
   con la línea no manda pedidos.
 - Si después instala el plugin, es la misma fila con su historial: pasa a `plugin`, recibe su clave y ya puede lo demás.
+
+### Los productos del archivo de una tienda (0.95.0)
+
+`docs/diseno/en-cualquier-web.md` §4, `Commerce\Feed`.
+
+- `2027_11_26_950301`: `product_feeds` (`pfd_`): id, workspace_id, site_id, user_id?, status (`draft` mientras se mira la muestra, `active` en uso, `removed` se puede deshacer siete días), source (`url` o `file`), url? (cifrada: a veces trae una clave), filename?, format? (`google_xml`, `google_text`,
+  `shopify`), answers? (la moneda y el signo de los centavos que dijo el dueño), look? (la muestra), task? y task_at? (`reading`, `saving` o `refreshing`), next_page? (Shopify, por páginas), etag?, last_modified?, file_hash?, products, data_at?, changed_at?, next_at?, offer_at? (cuándo empieza o termina la próxima
+  oferta), failures, problem?, question?, alerted_at?, history? (las diez últimas), removed_at?. Cada web tiene como mucho uno en uso y un borrador.
+- **De cuándo es el dato** está en `product_feeds.data_at`, no en cada producto: es la misma hora para todos, y si el archivo no cambió no hay que volver a escribir miles de filas para decirlo. Se mueve solo cuando la tienda confirma lo que está en uso.
+- `products.product_feed_id?`: de cuál archivo salió; null si lo mandó el plugin. En esos productos:
+  - `external_id` es el código que trae el archivo (hasta 64 caracteres, con letras y signos). Un producto con tallas es una fila `variable` con el código `g:` y el de su grupo, y cada talla una `variation` con su `parent_external_id`, su precio y su enlace.
+  - `price` en 0 es «el archivo no lo dice» y `stock_status` en null, «sin dato»: ninguna pantalla los muestra como gratis ni como disponibles. `stock_qty` solo si el archivo trae la cantidad. `currency` es la de cada uno: un archivo puede traer dos.
+  - `status` suma `withdrawn`: salió del catálogo porque alguien quitó el archivo o la web. Es lo que «Deshacer» devuelve; lo que ya había dejado de venir queda en `deleted`.
+  - Las categorías nacen del nombre que trae el archivo, con un código propio: una «c» y su huella, 32 letras y números que sirven en `catalogo.categoria_<id>`.
+- La conciliación nocturna con el plugin (`catalogHashes`) no los mira.
+- Un negocio que se borra borra también sus archivos y lo que se guardó de ellos en el disco privado (`feeds/{negocio}/{archivo}/`).

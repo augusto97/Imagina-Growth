@@ -114,6 +114,19 @@ El texto que queda en el canal, la conexión o la entrega (`ChannelFault::messag
 sigue la misma regla: nombra el permiso como lo llama la empresa (`whatsapp_business_messaging`, «Mail Send», `sms:message:send`…),
 dice dónde se cambia y qué sigue. Prueba: `tests/Feature/Connections/ErrorsSayHowToFixTest.php`.
 
+### 2.5 Dónde está el archivo de productos en cada plataforma (0.95.0)
+
+La página de la web → «Tus productos» (`docs/diseno/en-cualquier-web.md` §4). Los textos viven en `resources/js/locales/es-CO/product-feed.json`; lo que se dice cuando un archivo no sirve, en `Commerce\Feed\Support\FeedProblemText`.
+
+| Plataforma | Dónde está | Qué conviene saber |
+|---|---|---|
+| **Shopify** | No tiene un archivo de Google propio. Se propone la lista de la tienda (`https://tutienda.com/collections/all.atom`) y se prueba con un toque | Si la tienda no la deja leer, se usa el enlace que da una app de las que crean el archivo para Google |
+| **Tiendanube** | **Canales de venta** → **Google Shopping**: ahí está la dirección del archivo, y también se puede descargar | Trae solo el precio normal, sin descuentos: se dice antes de usarlo |
+| **Las demás** | En la administración de la tienda, como «Google Shopping», «catálogo» o «feed de productos» | No afirmamos dónde: no lo hemos podido comprobar en cada una |
+
+- **Sirven** los campos que pide Google (`id`, `title`, `link`, `image_link`, `price`, `sale_price`, `availability`, `item_group_id`, `color`, `size`…), en XML o en texto separado por tabuladores o comas, y el Atom de las colecciones de Shopify. También comprimidos (`.gz` o `.zip`).
+- **Lo que más pasa** se dice con sus palabras y con lo que sigue: el enlace abre una página y no el archivo, pide usuario y contraseña, es un Excel, llegó cortado o lo frenó la seguridad de la web (con el nombre del firewall y la IP que hay que permitir, si se sabe).
+
 ## 3. Dónde vive
 
 - **Hub:** `app/Domain/Platform/Settings/SetupGuideValues.php` (y `PlatformSettingsPresenter`, que lo agrega a `info.guide`).

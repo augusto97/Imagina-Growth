@@ -41,12 +41,31 @@ La pantalla lo dice antes de empezar y cada función que no aplica no aparece, o
 ## 4. Los productos, desde el archivo de Google
 
 - **«¿Dónde están tus productos?»** Se pega el enlace del archivo, o se sube. Por plataforma dice dónde encontrarlo. Sirven el XML y el de texto que piden Google, Meta y TikTok, y el de las colecciones de Shopify.
-- **Antes de usarlo, una muestra:** «842 productos. Así se ven», con foto, nombre y precio, y lo que no se entendió. Si falta el precio o la moneda, se pregunta una vez.
+- **Antes de usarlo, una muestra:** «842 productos. Así se ven», con foto, nombre y precio, y lo que no se entendió. Si falta la moneda o un precio se puede leer de dos formas, se pregunta una vez; los que vienen sin precio se cuentan y se dice cuáles son.
 - **Se actualiza solo dos veces al día** y con «Actualizar ahora». La pantalla dice cuándo fue la última y qué cambió.
 - **Nunca se queda sin catálogo por un archivo malo.** Si no abre, trae errores o de repente trae menos de la mitad de los productos, se queda el anterior, se avisa y se pregunta antes de quitar nada.
 - **Un producto que ya no viene** deja de ofrecerse en la siguiente actualización buena; lo que ya se conversó o se envió no cambia.
 - **El agente dice de cuándo es el dato** solo cuando importa: si le preguntan si hay, si el archivo tiene más de un día o si van a pagar. «Según nuestro catálogo de hoy sí hay en talla M. ¿Te lo confirmo?». Para confirmarlo le pregunta al equipo (0.87.0).
 - **No cobra solo con esos precios.** Deja el enlace de pago listo para que una persona lo mande con un toque.
+
+### 4.1 Cómo quedó (parte C)
+
+- **Lo que se acepta** se reconoce por lo que trae el archivo, no por su nombre: XML de Google (RSS o Atom), texto separado por tabuladores, comas o punto y coma, y el Atom de las colecciones de Shopify, que se sigue página por página. En UTF-8 o Windows-1252, con HTML dentro, comprimido o no. Uno cortado, vacío, un Excel o una página
+  con su contraseña se dice con esas palabras. El enlace pasa por el mismo cuidado que los demás (nunca una dirección de adentro de una red) y sus redirecciones también.
+- **Un precio que se lee de dos formas** no se adivina. «15.000» en pesos colombianos, chilenos, argentinos, guaraníes o colones son quince mil. En otra moneda, si ningún otro precio del archivo lo aclara, se pregunta con un producto suyo. Un archivo puede traer dos monedas: cada producto va en la suya.
+- **Las tallas y los colores** son un solo producto: «desde $179.900», y cada una con su precio, su enlace y si hay. Si el archivo no dice si hay, se dice «sin dato»; nunca que hay.
+- **De cuándo es el dato** es la hora en que la tienda confirmó lo que está en uso, no la del último intento. Un archivo que no abrió o que espera una respuesta no lo hace más nuevo.
+- **Lo que se pregunta antes de tocar el catálogo:** trae menos de la mitad de los productos, más de la mitad de los precios cambió más del 60 %, o dejó de decir la moneda. Con «no», se quedan los de antes y no se vuelve a preguntar por lo mismo. Si el archivo vuelve a venir bien, la pregunta desaparece sola.
+- **El aviso** sale al segundo intento automático fallido, uno por problema. Lo que falla con «Actualizar ahora» ya se ve en la pantalla.
+- **Quitarlos se deshace durante siete días.** Si la web pasa a tener el plugin con WooCommerce, los del archivo se retiran solos cuando llega el primero de la tienda.
+- **Qué hace el agente según la edad** (inteligencia.md §6.33). Hasta un día, el precio va como está y la fecha solo si preguntan si hay o van a pagar. De uno a tres días, dice de cuándo es una vez en el chat. Con más de tres, ni el precio ni si hay se dan como seguros: le pregunta al equipo y, si no hay a quién, manda el enlace. No queda en
+  manos de la instrucción: si a la respuesta le falta, el código lo agrega.
+- **El cobro que deja listo** (`prepare_product_charge`) lleva el precio del catálogo y su fecha, y siempre lo revisa una persona, aunque el negocio deje cobrar solo al agente. Si nadie lo puede revisar, comparte el enlace del producto.
+- **Lo que sale sin que nadie lo revise** (la ficha y las fotos que manda el equipo, las tarjetas del chat, las respuestas a comentarios, los productos de los correos y el quiz) va sin precio y sin decir si hay cuando el catálogo pasa de tres días; el de hoy se ve en el enlace. En los correos, la lista «en oferta» queda vacía:
+  anunciar un precio que ya cambió obliga a la tienda. Uno que no trae precio no se recomienda solo (`Commerce\Feed\Support\FeedPrices`).
+- **En una cotización que arma el agente,** un precio de hace días o un producto del que no se sabe si hay hacen que la vea el equipo, aunque el agente las mande solo.
+- **Sin carrito ni enlace de pago de la tienda:** «Vender desde el chat» los ofrece para mandarlos, y dice de cuándo es el catálogo.
+- **Con varias webs,** después de la que manda sus pedidos responde por el negocio la que tiene sus productos en un archivo, aunque todavía le falte el código: por WhatsApp el agente ya puede vender (`Site::mainSite`).
 
 ## 5. Por dentro, lo que no puede fallar
 
@@ -68,8 +87,8 @@ La pantalla lo dice antes de empezar y cada función que no aplica no aparece, o
 ## 7. Datos
 
 - `sites` suma `install` (`plugin` o `script`), las plataformas nuevas y la última vez que se vio la línea. No hay clave secreta: con la línea nada se firma, así que nada de lo que llega por ahí se cree como una venta.
-- `product_feeds` (`pfd_`): el enlace del archivo (cifrado: a veces trae una clave), cada cuánto, la última actualización buena, el último error y cuántos productos trae.
-- `products` guarda de cuándo es el dato. Los del archivo usan la misma tabla y el mismo camino que los de WooCommerce.
+- `product_feeds` (`pfd_`): el enlace del archivo (cifrado: a veces trae una clave), la última actualización buena, el último error y cuántos productos trae. También **de cuándo es el dato**: es la misma hora para todos los de una web, y si el archivo no cambió no hay que escribir miles de filas para decirlo.
+- `products.product_feed_id` dice de cuál archivo salió cada uno. Usan la misma tabla y las mismas pantallas que los de WooCommerce.
 - `GET /p/{clave}/web.js` es la línea: igual para todos, con caché corta.
 
 ## 8. Quién construye qué
