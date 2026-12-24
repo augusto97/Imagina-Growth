@@ -1179,6 +1179,7 @@
                 "form": "El formulario no se pudo mandar",
                 "plan_no_platform_email": "Tu plan no incluye enviar correos por la plataforma",
                 "order_closed": "El pedido se canceló o se borró",
+                "quote_closed": "La cotización ya tuvo respuesta o venció",
                 "no_consent": "No aceptó recibir promociones por ese canal",
                 "no_address": "No tiene WhatsApp o correo",
                 "other": "No se pudo enviar"
@@ -1251,6 +1252,8 @@
                 "manual": "Archivado",
                 "flow_paused": "Se pausó o se archivó la automatización",
                 "order_closed": "El pedido se canceló o se borró",
+                "quote_closed": "La cotización ya tuvo respuesta o venció",
+                "replaced": "Sigue con la cotización que le mandaste",
                 "failed": "Error",
                 "unsubscribed": "Se dio de baja",
                 "merged": "Se unió con otro perfil que ya la recibía"

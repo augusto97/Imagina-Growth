@@ -90,6 +90,9 @@ final class PolicyDecision
     /** El pedido por el que empezó la automatización se canceló, se reembolsó o se borró (0.78.0, `TriggerOrder`). */
     public const ORDER_CLOSED = 'order_closed';
 
+    /** La cotización por la que empezó la automatización ya tuvo respuesta, venció o la retiraron (0.92.0, `TriggerQuote`). */
+    public const QUOTE_CLOSED = 'quote_closed';
+
     /** Esperó más de lo que vale (un aviso del navegador, o un día entero en la fila). */
     public const EXPIRED = 'expired';
 
@@ -193,6 +196,7 @@ final class PolicyDecision
             self::PUSH_NOT_SUBSCRIBED => __('No tiene los avisos del navegador activos'),
             self::ALREADY_BOUGHT => __('Ya compró'),
             self::ORDER_CLOSED => __('El pedido se canceló o se borró'),
+            self::QUOTE_CLOSED => __('La cotización ya tuvo respuesta o venció'),
             self::EXPIRED => __('Venció antes de poder salir'),
             self::CANCELLED => __('Se canceló la campaña'),
             self::TOO_LATE => __('No alcanzó a salir antes de la hora límite que pusiste'),

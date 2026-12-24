@@ -9,6 +9,7 @@ use App\Domain\SalesQuotes\Console\SalesQuotesCommand;
 use App\Domain\SalesQuotes\Events\QuoteMoved;
 use App\Domain\SalesQuotes\Jobs\AcceptPaidQuote;
 use App\Domain\SalesQuotes\Jobs\FinishAcceptedQuote;
+use App\Domain\SalesQuotes\Jobs\StopQuoteFlows;
 use App\Domain\SalesQuotes\Jobs\TellQuoteTeam;
 use App\Domain\SalesQuotes\Jobs\TidyQuoteCharges;
 use Illuminate\Console\Scheduling\Schedule;
@@ -38,6 +39,9 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(QuoteMoved::class, function (QuoteMoved $event): void {
             if ($event->kind === 'accepted') {
                 FinishAcceptedQuote::dispatch($event->workspaceId, $event->quoteId);
+            }
+            if (in_array($event->kind, StopQuoteFlows::KINDS, true)) {
+                StopQuoteFlows::dispatch($event->workspaceId, $event->quoteId, $event->kind);
             }
             if ($event->tell && in_array($event->kind, TellQuoteTeam::KINDS, true)) {
                 TellQuoteTeam::dispatch($event->workspaceId, $event->quoteId, $event->kind, $event->userId);
