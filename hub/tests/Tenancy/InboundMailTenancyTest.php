@@ -3,6 +3,7 @@
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Email\Mailbox\Mailboxes;
 use App\Domain\Messaging\Email\Mailbox\ReceiveEmail;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\InboundMailbox;
@@ -61,4 +62,26 @@ it('los dominios de un negocio no cuentan como propios en otro', function () {
     $own = fn ($one) => app(CurrentWorkspace::class)->run($one->ws, fn () => Mailboxes::own($one->ws));
 
     expect($own($a))->toContain('a.example')->not->toContain('b.example')->and($own($b))->toContain('b.example')->not->toContain('a.example');
+});
+
+it('nadie ve, cambia ni espera correos en la dirección de otro negocio, aunque sepa cuál es', function () {
+    config(['igr-messaging.inbound_mail.via' => 'door']);
+    config(['igr-messaging.inbound_mail.ready_for' => Reception::mark()]);
+    [$a, $b] = [$this->a, $this->b];
+    app(CurrentWorkspace::class)->run($a->ws, fn () => $a->box->forceFill(['confirmation' => ['url' => 'https://mail-settings.google.com/mail/vf-1', 'code' => '918273645', 'from' => 'ventas@a.example'], 'confirmation_at' => now()])->save());
+    $api = "/api/w/{$b->ws->publicId()}";
+
+    $mine = $this->actingAs($b->owner)->getJson("{$api}/mailboxes")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $b->box->publicId());
+    expect($mine->getContent())->not->toContain('918273645')->not->toContain($a->to);
+    $this->getJson("{$api}/mailboxes/{$a->box->publicId()}/live")->assertNotFound();
+    $this->patchJson("{$api}/mailboxes/{$a->box->publicId()}", ['name' => 'Mía'])->assertNotFound();
+    $this->postJson("{$api}/mailboxes/{$a->box->publicId()}/confirmed")->assertNotFound();
+    $account = Mailboxes::account($a->box)?->publicId();
+    $this->deleteJson("{$api}/channels/{$account}")->assertNotFound();
+    $this->getJson("/api/w/{$a->ws->publicId()}/mailboxes")->assertNotFound();
+    expect($a->box->refresh()->confirmation)->not->toBeNull();
+
+    // La misma dirección en dos negocios (una agencia, o un negocio que cambió de cuenta): cada uno con la suya, y volver a conectarla no trae la del otro.
+    $new = $this->postJson("{$api}/mailboxes", ['public_address' => 'ventas@a.example', 'name' => 'Ventas de A', 'provider' => 'other'])->assertCreated()->json('data.address');
+    expect($new)->not->toBe($a->to)->and($new)->not->toBe($b->to);
 });

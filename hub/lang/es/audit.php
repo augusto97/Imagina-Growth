@@ -482,6 +482,8 @@ return [
         'channel.joined' => 'Se unió el historial de un canal que había quedado en dos cuentas al volver a conectarlo',
         'channel.webhook_token_rotated' => 'Cambió la URL del aviso de una cuenta de SMS (la anterior dejó de servir)',
         'channel.disconnected' => 'Desconectó un canal de mensajes',
+        'channel.mailbox_created' => 'Conectó una dirección para recibir correos',
+        'channel.mailbox_updated' => 'Cambió una dirección que recibe correos',
         'channel.disconnected_by_provider' => 'Meta desconectó un número de WhatsApp',
         'channel.reconnecting' => 'Meta empezó a reconectar un número de WhatsApp (cambio de celular)',
         'channel.reconnected' => 'Meta terminó de reconectar un número de WhatsApp',

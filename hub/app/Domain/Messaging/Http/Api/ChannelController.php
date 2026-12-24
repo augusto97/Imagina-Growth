@@ -30,6 +30,8 @@ use App\Domain\Messaging\Channels\Sms\TwilioApi;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Email\ApiEmailProviders;
+use App\Domain\Messaging\Email\Mailbox\GmailConfirmation;
+use App\Domain\Messaging\Email\Mailbox\Mailboxes;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Jobs\CheckImaginaWhatsNumber;
@@ -443,7 +445,7 @@ final class ChannelController
     public function destroy(string $channel, DisconnectConnection $disconnect, ImaginaWhatsSetup $setup): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
-        $account = $this->find($channel);
+        $account = $this->find($channel, orMailbox: true);
         $connection = $account->linkedConnection();
         if ($account->provider === ChannelAccount::IMAGINA_WHATS) {
             $setup->forget($account); // el webhook de Imagina Whats deja de avisar (si falla, el hub responde 410)
@@ -454,6 +456,9 @@ final class ChannelController
         if ($connection !== null && $connection->provider === ConnectionProvider::MetaWhatsApp
             && ! ChannelAccount::query()->where('oauth_connection_id', $connection->id)->where('status', '!=', 'disconnected')->exists()) {
             $disconnect->handle($connection, byPerson: true);
+        }
+        if (($box = Mailboxes::of($account)) !== null) {
+            GmailConfirmation::forget($box); // 0.96.0: el código de Gmail ya no sirve de nada
         }
         $this->audit->handle('channel.disconnected', $account, ['provider' => $account->provider], $account->workspace_id);
 
@@ -650,8 +655,12 @@ final class ChannelController
         return __('Esta instalación no pudo preparar el envío por Amazon SES. Avisa a quien administra la plataforma: :detail', ['detail' => $detail]);
     }
 
-    private function find(string $publicId): ChannelAccount
+    /** Una dirección que solo recibe correos (0.96.0) se quita aquí, y nada más: lo demás es de las cuentas que envían (`MailboxController`). */
+    private function find(string $publicId, bool $orMailbox = false): ChannelAccount
     {
-        return ChannelAccount::findByPublicId($publicId) ?? abort(404);
+        $account = ChannelAccount::findByPublicId($publicId) ?? abort(404);
+        abort_if($account->isMailbox() && ! $orMailbox, 404);
+
+        return $account;
     }
 }

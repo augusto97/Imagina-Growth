@@ -11,6 +11,7 @@ use App\Domain\Flows\Watches\WatchList;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Email\Mailbox\ForgetMail;
+use App\Domain\Messaging\Email\Mailbox\GmailConfirmation;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Messaging\WebChat\Verify\CheckRecords;
 use App\Domain\Services\Leads\Import\ImportPrivacy;
@@ -183,6 +184,8 @@ final class RetentionPurgeCommand extends Command
             'lead_imports' => rescue(fn (): int => ImportPrivacy::expire((bool) $this->option('dry-run'))),
             // Los correos que no fueron un chat (0.96.0), con el correo entero.
             'inbound_emails' => rescue(fn (): int => ForgetMail::expired($now->toImmutable(), ArchiveOldMessages::retentionDays(), (bool) $this->option('dry-run'))),
+            // El código con el que Gmail confirma un reenvío (0.96.0), si nadie lo usó.
+            'mail_confirmations' => GmailConfirmation::expired($now->toImmutable(), (bool) $this->option('dry-run')),
             // Casos (0.91.0): la fila se queda, o su número se podría repetir.
             'support_cases' => rescue(fn (): int => CasePrivacy::expire($now->copy()->subDays($days('messages', 730)), (bool) $this->option('dry-run'))),
         ];

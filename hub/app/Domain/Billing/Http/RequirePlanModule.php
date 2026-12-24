@@ -36,6 +36,7 @@ final class RequirePlanModule
             'bookings' => __('Tu plan no incluye la agenda de citas. Cámbialo en Plan y facturación para recibir reservas.'),
             'quotes' => __('Tu plan no incluye el cotizador. Cámbialo en Plan y facturación para crear cotizadores.'),
             'onsite' => __('Tu plan no incluye la captación. Cámbialo en Plan y facturación para crear páginas de captura y QR.'),
+            'inbox' => __('Tu plan no incluye Conversaciones, que es donde entran los correos. Cámbialo en Plan y facturación.'),
             'sales_quotes' => __('Tu plan no incluye el embudo, que es donde se llevan las cotizaciones. Cámbialo en Plan y facturación.'),
             default => __('Tu plan no incluye esta función. Cámbialo en Plan y facturación.'),
         };

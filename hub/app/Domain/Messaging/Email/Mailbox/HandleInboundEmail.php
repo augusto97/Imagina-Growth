@@ -118,6 +118,9 @@ final class HandleInboundEmail
                 return $email;
             }
         }
+        if ($box->confirmation !== null && ! Mailboxes::cameDirect($box, array_map(fn (MailAddress $a): string => $a->email, [...$mail->to, ...$mail->cc]))) {
+            GmailConfirmation::forget($box); // ya se está reenviando: el código sobra
+        }
         $own = Mailboxes::own($workspace);
         $kind = MailKind::of($mail, $own);
         if ($kind !== MailKind::Person) {

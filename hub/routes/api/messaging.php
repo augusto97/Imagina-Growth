@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Billing\Http\RequirePlanModule;
 use App\Domain\Messaging\Http\Api\ApiEmailChannelController;
 use App\Domain\Messaging\Http\Api\ChannelController;
 use App\Domain\Messaging\Http\Api\ChannelTokenController;
@@ -7,6 +8,7 @@ use App\Domain\Messaging\Http\Api\ChannelUsageController;
 use App\Domain\Messaging\Http\Api\CheckTemplateController;
 use App\Domain\Messaging\Http\Api\ContactMessagesController;
 use App\Domain\Messaging\Http\Api\ImaginaWhatsLinkController;
+use App\Domain\Messaging\Http\Api\MailboxController;
 use App\Domain\Messaging\Http\Api\OtherAssistantController;
 use App\Domain\Messaging\Http\Api\SmsChannelController;
 use App\Domain\Messaging\Http\Api\SocialChannelController;
@@ -49,6 +51,15 @@ Route::get('channels/{channel}/usage', ChannelUsageController::class);
 // 0.58.0 correo: Brevo, Mailgun, Postmark, Resend o SendGrid con la cuenta propia del cliente.
 Route::post('channels/email/api', [ApiEmailChannelController::class, 'store'])->middleware('throttle:20,1');
 Route::post('channels/{channel}/webhook-secret', [ApiEmailChannelController::class, 'webhookSecret'])->middleware('throttle:20,1');
+
+// 0.96.0: las direcciones que reciben correos («Recibir correos aquí»). Quitarla es `DELETE channels/{account_id}`; la pantalla de conectar
+// pregunta cada tres segundos si ya llegó el código de Gmail o el correo de prueba.
+Route::get('mailboxes', [MailboxController::class, 'index']);
+Route::post('mailboxes', [MailboxController::class, 'store'])->middleware(['throttle:20,1,igr-mailbox', RequirePlanModule::class.':inbox']);
+Route::post('mailboxes/check', [MailboxController::class, 'check'])->middleware('throttle:30,1,igr-mailbox-check');
+Route::patch('mailboxes/{mailbox}', [MailboxController::class, 'update'])->middleware('throttle:30,1,igr-mailbox-edit');
+Route::get('mailboxes/{mailbox}/live', [MailboxController::class, 'live'])->middleware('throttle:60,1,igr-mailbox-live');
+Route::post('mailboxes/{mailbox}/confirmed', [MailboxController::class, 'confirmed']);
 
 Route::get('wa-templates', [WaTemplateController::class, 'index']);
 Route::post('wa-templates', [WaTemplateController::class, 'store']);

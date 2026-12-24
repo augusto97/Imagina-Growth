@@ -25,7 +25,9 @@ use App\Domain\Messaging\Console\SyncImaginaWhatsRepliesCommand;
 use App\Domain\Messaging\Console\SyncWhatsAppCostsCommand;
 use App\Domain\Messaging\Console\SyncWhatsAppTemplatesCommand;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Email\Mailbox\GmailConfirmation;
 use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Mailbox\MailTaker;
 use App\Domain\Messaging\Email\Reception\ReceivingClients;
 use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Forms\Listeners\ApplyChatFormReply;
@@ -48,6 +50,8 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->app->bind(MessageDispatcher::class, DefaultMessageDispatcher::class);
         $this->app->singleton(SesClientFactory::class);
         $this->app->singleton(DnsResolver::class);
+        // El código con el que Gmail confirma un reenvío (0.96.0): antes de que sea un correo más.
+        $this->app->tag(GmailConfirmation::class, MailTaker::TAG);
     }
 
     public function boot(): void

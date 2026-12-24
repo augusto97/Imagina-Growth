@@ -73,18 +73,20 @@ final class Mailboxes
     /**
      * @param  string  $name  cómo la ve el equipo: «Ventas»
      * @param  string|null  $public  la dirección del negocio (ventas@…) desde la que se reenvía, si ya se sabe
+     * @param  string|null  $provider  en qué servicio está (`MailHost`)
      */
-    public static function create(Workspace $workspace, string $name, ?string $public = null): InboundMailbox
+    public static function create(Workspace $workspace, string $name, ?string $public = null, ?string $provider = null): InboundMailbox
     {
+        $public = $public !== null ? BlindIndex::normalizeEmail($public) : null;
         $base = trim(Str::limit(Str::slug((string) $workspace->name), 30, ''), '-');
         for ($try = 1; ; $try++) {
             try {
-                return DB::transaction(function () use ($workspace, $name, $public, $base): InboundMailbox {
+                return DB::transaction(function () use ($workspace, $name, $public, $provider, $base): InboundMailbox {
                     $box = new InboundMailbox(['workspace_id' => $workspace->id, 'local_part' => ($base !== '' ? $base : 'negocio').'-'.self::code(),
-                        'public_address' => $public !== null ? BlindIndex::normalizeEmail($public) : null]);
+                        'public_address' => $public, 'provider' => $provider]);
                     $box->id = strtoupper((string) Str::ulid());
                     $account = ChannelAccount::query()->create(['workspace_id' => $workspace->id, 'channel' => Channel::Email, 'provider' => ChannelAccount::MAILBOX,
-                        'display_name' => $name, 'external_id' => $box->id, 'status' => 'active', 'is_default' => false, 'config' => []]);
+                        'display_name' => $name, 'identity' => $public, 'external_id' => $box->id, 'status' => 'active', 'is_default' => false, 'config' => []]);
                     $box->channel_account_id = $account->id;
                     $box->save();
 
@@ -101,16 +103,39 @@ final class Mailboxes
     /** La que recibe en esa dirección, de cualquier negocio. «…+algo@» llega a la misma, y con dirección fija la de verdad va después del «+». */
     public static function find(string $recipient): ?InboundMailbox
     {
-        $email = BlindIndex::normalizeEmail($recipient);
+        $local = self::localPart($recipient);
+
+        return $local !== null ? InboundMailbox::withoutWorkspaceScope()->where('local_part', $local)->first() : null;
+    }
+
+    /** ¿Es la dirección a la que se reenvía este buzón? */
+    public static function receivesAt(InboundMailbox $box, string $address): bool
+    {
+        return self::localPart($address) === $box->local_part;
+    }
+
+    /**
+     * ¿Se lo mandaron directo a la dirección de la app, sin pasar por el correo del negocio? Llega igual, pero no dice que el reenvío funcione:
+     * un reenvío deja «Para» como venía.
+     *
+     * @param  list<string>  $recipients  lo que dicen «Para» y «CC»
+     */
+    public static function cameDirect(InboundMailbox $box, array $recipients): bool
+    {
+        return ! in_array($box->public_address, $recipients, true) && array_filter($recipients, fn (string $a): bool => self::receivesAt($box, $a)) !== [];
+    }
+
+    /** Lo que identifica a un buzón en una dirección de las nuestras; null si no es de aquí. */
+    private static function localPart(string $address): ?string
+    {
+        $email = BlindIndex::normalizeEmail($address);
         $at = (int) strrpos($email, '@');
         if ($at < 1 || substr($email, $at + 1) !== self::domain()) {
             return null;
         }
-
         $parts = explode('+', substr($email, 0, $at));
-        $local = count($parts) > 1 && $parts[0] === self::alias() ? $parts[1] : $parts[0];
 
-        return InboundMailbox::withoutWorkspaceScope()->where('local_part', $local)->first();
+        return count($parts) > 1 && $parts[0] === self::alias() ? $parts[1] : $parts[0];
     }
 
     public static function of(ChannelAccount $account): ?InboundMailbox
