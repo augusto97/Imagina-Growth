@@ -24,7 +24,7 @@ final class ApplyKit
     public function __construct(private readonly CurrentWorkspace $current, private readonly RecordAuditLog $audit) {}
 
     /**
-     * @param  list<string>|null  $parts  las elegidas (`KitParts::KEYS`); null: todas
+     * @param  list<string>|null  $parts  las elegidas (`KitParts::KEYS`); null: todas las que no cambian algo en uso (`KitPart::optional`)
      * @param  array<string, string>  $answers  «Completa estos datos», por su clave
      * @param  array<string, string>  $shown  lo que decía cada dato cuando la persona lo cambió
      * @return array{done: array<string, array{added: int, updated: int, asked: int, waiting: int}>, failed: list<array{part: string, message: string}>}
@@ -37,7 +37,8 @@ final class ApplyKit
             $done = [];
             $failed = [];
             foreach (KitParts::all() as $key => ['part' => $part]) {
-                if (($key !== ProfilePart::KEY && $parts !== null && ! in_array($key, $parts, true)) || ! KitParts::included($run, $part)) {
+                $chosen = $key === ProfilePart::KEY || ($parts !== null ? in_array($key, $parts, true) : ! $part->optional($run));
+                if (! $chosen || ! KitParts::included($run, $part)) {
                     continue;
                 }
                 $result = KitParts::run($run, $row, fn (): array => $part->apply($run), __('kits.errors.part'));

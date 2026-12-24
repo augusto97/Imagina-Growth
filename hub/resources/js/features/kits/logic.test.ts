@@ -8,7 +8,7 @@ const blank = (key: string, value = '', source: KitBlank['source'] = null): KitB
 
 const item = (key: string, state: KitItemState, text = '', needs: string[] = []): KitItem => ({ key, title: key, state, detail: text === '' ? [] : [{ label: null, text }], needs, reason: null });
 
-const part = (key: KitPartKey, items: KitItem[], blocked: string | null = null): KitPart => ({ key, group: 'agent', blocked, notice: null, items });
+const part = (key: KitPartKey, items: KitItem[], blocked: string | null = null): KitPart => ({ key, group: 'agent', blocked, optional: false, notice: null, items });
 
 describe('elegir el oficio', () => {
     const kits = [option('dental', 'health'), option('ropa', 'store'), option('spa', 'health', 2), option('restaurante', 'hospitality')];

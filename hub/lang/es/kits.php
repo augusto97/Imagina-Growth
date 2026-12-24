@@ -68,6 +68,7 @@ return [
         'label_used' => 'Tu equipo ya la usa: se deja con ese nombre.',
         'pipeline_custom' => 'Tu embudo tiene tus propias etapas y no se cambia. Estas son las del oficio, por si te sirve alguna.',
         'pipeline_in_use' => 'Ya tienes personas en etapas que este no tiene, así que se queda el tuyo.',
+        'pipeline_people' => 'Tu embudo ya tiene personas. Si eliges esta parte, cambian los nombres de las etapas y cada persona sigue en la suya.',
     ],
 
     // Por qué el agente pregunta algo en «Por revisar».

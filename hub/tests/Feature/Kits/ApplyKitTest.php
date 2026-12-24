@@ -3,6 +3,7 @@
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Contacts\Actions\DeleteContactField;
 use App\Domain\Contacts\Actions\SaveContactField;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Inbox\Models\QuickReply;
@@ -20,7 +21,9 @@ use App\Domain\Onboarding\Kits\KitRun;
 use App\Domain\Onboarding\Kits\Parts\FieldsPart;
 use App\Domain\Onboarding\Kits\Parts\KitPart;
 use App\Domain\Onboarding\Models\BusinessKit;
+use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Templates\Models\Template;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -216,6 +219,29 @@ it('solo aplica las partes elegidas, y los datos siempre', function () {
     $this->applyKit(self::DENTAL, ['labels', 'quick_replies']);
     expect($this->census())->toMatchArray(['labels' => 6, 'quick_replies' => 7, 'procedures' => 0, 'faqs' => 0, 'flows' => 0, 'templates' => 0, 'services' => 0, 'pipelines' => 0, 'fields' => 0, 'tests' => 0, 'sections' => 0])
         ->and($this->agentDraft()->profileTexts())->toHaveKeys(['offer', 'contact', 'hours']);
+});
+
+it('un embudo que ya tiene personas no se cambia sin pedirlo', function () {
+    $stages = fn (): array => $this->inWs(fn (): array => array_column(LeadPipeline::query()->sole()->stages, 'label'));
+    $part = fn (): array => collect($this->previewKit()['parts'])->firstWhere('key', 'pipeline');
+    $this->inWs(fn () => LeadPipeline::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Pacientes', 'is_default' => true, 'stages' => VerticalCatalog::stages('health')]));
+    // Vacío y de fábrica: viene elegido.
+    expect($part())->toMatchArray(['optional' => false, 'notice' => null]);
+
+    $this->inWs(function () {
+        $contact = Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Ana', 'phone' => '+573001112233']);
+        Lead::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $contact->id, 'pipeline_id' => LeadPipeline::query()->sole()->id, 'stage' => 'contacted', 'origin' => 'manual']);
+    });
+    $before = $stages();
+    expect($part()['optional'])->toBeTrue()->and($part()['notice'])->toBe('Tu embudo ya tiene personas. Si eliges esta parte, cambian los nombres de las etapas y cada persona sigue en la suya.')
+        ->and(collect($this->previewKit()['parts'])->where('optional', true)->pluck('key')->all())->toBe(['pipeline']);
+
+    $result = $this->applyKit(self::DENTAL);
+    expect($result['done'])->not->toHaveKey('pipeline')->and($stages())->toBe($before);
+
+    // Si la persona la marca, sí.
+    expect($this->applyKit([], ['pipeline'])['done']['pipeline']['added'])->toBe(1)->and($stages()[1])->toBe('Conversando')
+        ->and($this->inWs(fn () => Lead::query()->sole()->stage))->toBe('contacted')->and($part())->toMatchArray(['optional' => false, 'notice' => null]);
 });
 
 it('si una parte falla, las demás quedan y se dice cuál faltó', function () {

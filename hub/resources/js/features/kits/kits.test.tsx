@@ -56,11 +56,12 @@ const preview = (patch: Partial<KitPreview> = {}): KitPreview => ({
         { key: 'horario', label: 'Horario', question: '¿En qué horario atiendes?', example: 'Entre semana', profile: 'hours', chips: [], value: 'Lunes a viernes, todo el día.', source: 'hours', note: null },
     ],
     parts: [
-        { key: 'procedures', group: 'agent', blocked: null, notice: null, items: [{ key: 'urgencia', title: 'Dolor o urgencia', state: 'new', detail: [{ label: 'Qué hace', text: '1. Contesta con calma.\n2. Pasa el chat.' }], needs: [], reason: null }] },
+        { key: 'procedures', group: 'agent', blocked: null, optional: false, notice: null, items: [{ key: 'urgencia', title: 'Dolor o urgencia', state: 'new', detail: [{ label: 'Qué hace', text: '1. Contesta con calma.\n2. Pasa el chat.' }], needs: [], reason: null }] },
         {
             key: 'faqs',
             group: 'agent',
             blocked: null,
+            optional: false,
             notice: null,
             items: [
                 { key: 'f1', title: '¿Puedo pagar en cuotas?', state: 'waiting', detail: [{ label: null, text: 'Puedes pagar así: [pagos].' }], needs: ['pagos'], reason: null },
@@ -71,13 +72,14 @@ const preview = (patch: Partial<KitPreview> = {}): KitPreview => ({
             key: 'labels',
             group: 'customers',
             blocked: null,
+            optional: false,
             notice: null,
             items: [
                 { key: 'l1', title: 'Urgencia', state: 'have', detail: [], needs: [], reason: null },
                 { key: 'l2', title: 'Brackets', state: 'new', detail: [{ label: 'La pone cuando', text: 'Pregunta por brackets.' }], needs: [], reason: null },
             ],
         },
-        { key: 'services', group: 'bookings', blocked: 'Tu plan no incluye la agenda.', notice: null, items: [{ key: 's1', title: 'Limpieza dental', state: 'new', detail: [], needs: [], reason: null }] },
+        { key: 'services', group: 'bookings', blocked: 'Tu plan no incluye la agenda.', optional: false, notice: null, items: [{ key: 's1', title: 'Limpieza dental', state: 'new', detail: [], needs: [], reason: null }] },
     ],
     try: { included: true, available: true, reason: null, live: false },
     ...patch,
@@ -273,6 +275,49 @@ describe('en Configuración', () => {
         server({ one: { ...have, parts: have.parts.filter((p) => p.key === 'faqs').map((p) => ({ ...p, items: p.items.map((i) => (i.state === 'ask' ? { ...i, state: 'asked' as const } : i)) })) } });
         wrap(<KitPage />, '/w/ws_1/ajustes/oficio?oficio=clinica_dental');
         expect(await screen.findByText('Ya tienes 1 de 2; 1 espera un dato tuyo.')).toBeTruthy();
+    });
+
+    it('un embudo que ya tiene personas no viene elegido, y dice qué cambiaría', async () => {
+        const one = preview({ blanks: [] });
+        const notice = 'Tu embudo ya tiene personas. Si eliges esta parte, cambian los nombres de las etapas y cada persona sigue en la suya.';
+        const stages = [{ key: 'stages', title: 'Pacientes', state: 'new' as const, detail: [{ label: 'Etapas', text: 'Nuevo → En tratamiento' }, { label: 'Reemplaza', text: 'Nuevo → Paciente' }], needs: [], reason: null }];
+        const calls = server({ one: { ...one, parts: [...one.parts.slice(0, 1), { key: 'pipeline', group: 'customers', blocked: null, optional: true, notice, items: stages }] } });
+        wrap(<KitPage />, '/w/ws_1/ajustes/oficio?oficio=clinica_dental');
+        const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: /Etapas del embudo/ });
+        expect(box.checked).toBe(false);
+        // Se lee sin abrir la parte, y no se repite adentro.
+        expect(screen.getByText(notice)).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: /Dejar todo listo/ }));
+        await screen.findByRole('heading', { name: 'Lo que quedó' });
+        expect(calls.find((c) => c.url.endsWith('/apply'))?.body).toEqual({ parts: ['procedures'] });
+    });
+
+    it('si solo queda eso, no insiste; y al marcarlo, se aplica', async () => {
+        const one = preview({ blanks: [], applied: applied() });
+        const calls = server({
+            one: {
+                ...one,
+                parts: [
+                    ...one.parts.slice(0, 1).map((p) => ({ ...p, items: p.items.map((i) => ({ ...i, state: 'have' as const })) })),
+                    { key: 'pipeline', group: 'customers', blocked: null, optional: true, notice: 'Tu embudo ya tiene personas.', items: [{ key: 'stages', title: 'Pacientes', state: 'new', detail: [], needs: [], reason: null }] },
+                ],
+            },
+        });
+        wrap(<KitPage />, '/w/ws_1/ajustes/oficio?oficio=clinica_dental');
+        expect(await screen.findByRole('button', { name: /Revisar a mi agente/ })).toBeTruthy();
+        await userEvent.click(screen.getByRole('checkbox', { name: /Etapas del embudo/ }));
+        await userEvent.click(screen.getByRole('button', { name: /Dejar todo listo/ }));
+        // Se manda por su nombre: sin la lista, el servidor no toca lo que el equipo ya usa.
+        await waitFor(() => expect(calls.find((c) => c.url.endsWith('/apply'))?.body).toEqual({ parts: ['procedures', 'pipeline'] }));
+    });
+
+    it('con el agente ya atendiendo, las respuestas esperan en «Por revisar» y la lista lleva allá', async () => {
+        server({ one: preview({ blanks: [], try: { included: true, available: true, reason: null, live: true } }) });
+        wrap(<KitPage />, '/w/ws_1/ajustes/oficio?oficio=clinica_dental', { connections: { site: 'none', channels: ['whatsapp'] } });
+        await userEvent.click(await screen.findByRole('button', { name: /Dejar todo listo/ }));
+        const row = await screen.findByRole('link', { name: /Preguntas que hacen tus clientes/ });
+        expect(within(row).getByText('2 en «Por revisar»')).toBeTruthy();
+        expect(row.getAttribute('href')).toBe('/w/ws_1/bandeja/agente?seccion=revisar');
     });
 
     it('«Completar mis datos» abre derecho en los datos, y con otro oficio aplicado lo dice', async () => {

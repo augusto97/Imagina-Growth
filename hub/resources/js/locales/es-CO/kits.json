@@ -108,6 +108,8 @@
             "updated_other": "{{count}} quedaron al día",
             "asked_one": "1 pregunta para ti",
             "asked_other": "{{count}} preguntas para ti",
+            "toReview_one": "1 en «Por revisar»",
+            "toReview_other": "{{count}} en «Por revisar»",
             "questions": "Lo que dejaste vacío te lo pregunta tu agente en «Por revisar».",
             "needsChannel": "Lo de tu agente se abre cuando conectes WhatsApp, Messenger o Instagram.",
             "failedTitle": "Algo no se pudo guardar",

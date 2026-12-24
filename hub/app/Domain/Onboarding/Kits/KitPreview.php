@@ -70,7 +70,7 @@ final class KitPreview
             'undo_until' => $row->undoUntil()?->toIso8601String(), 'can_undo' => $row->canUndo()];
     }
 
-    /** @return list<array{key: string, group: string, blocked: string|null, notice: string|null, items: list<array<string, mixed>>}> */
+    /** @return list<array{key: string, group: string, blocked: string|null, optional: bool, notice: string|null, items: list<array<string, mixed>>}> */
     private function parts(KitRun $run): array
     {
         $out = [];
@@ -80,7 +80,8 @@ final class KitPreview
             $blocked = KitParts::included($run, $part) ? null : RequirePlanModule::message((string) $part->module());
             $items = $part->items($run);
             if ($items !== []) {
-                $out[] = ['key' => $key, 'group' => $group, 'blocked' => $blocked, 'notice' => $blocked === null ? $part->notice($run) : null, 'items' => array_map(fn (KitItem $i): array => $i->toArray(), $items)];
+                $out[] = ['key' => $key, 'group' => $group, 'blocked' => $blocked, 'optional' => $blocked === null && $part->optional($run),
+                    'notice' => $blocked === null ? $part->notice($run) : null, 'items' => array_map(fn (KitItem $i): array => $i->toArray(), $items)];
             }
         }
 

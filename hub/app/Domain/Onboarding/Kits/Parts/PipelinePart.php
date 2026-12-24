@@ -16,7 +16,7 @@ use App\Domain\Services\Verticals\VerticalCatalog;
 /**
  * Las etapas del embudo (0.89.0), con la regla del tipo de negocio (`ApplyVerticalDefaults`): se ponen si no hay embudo o si el que
  * hay es uno de fábrica que nadie cambió, y nunca si dejaría a alguien en una etapa que ya no existe. Es la única parte que se nota
- * de una vez en el panel: un embudo no tiene borrador ni le escribe a nadie.
+ * de una vez en el panel (un embudo no tiene borrador ni le escribe a nadie): por eso, si ya hay personas adentro, no viene elegida.
  */
 final class PipelinePart extends KitPart
 {
@@ -32,6 +32,18 @@ final class PipelinePart extends KitPart
     public function module(): string
     {
         return 'services';
+    }
+
+    public function optional(KitRun $run): bool
+    {
+        $current = ApplyVerticalDefaults::main();
+
+        return $current !== null && ($this->items($run)[0]->state ?? null) === KitItem::NEW && self::used($current) !== [];
+    }
+
+    public function notice(KitRun $run): ?string
+    {
+        return $this->optional($run) ? (string) __('kits.notices.pipeline_people') : null;
     }
 
     public function items(KitRun $run): array
@@ -90,7 +102,7 @@ final class PipelinePart extends KitPart
                 continue;
             }
             $before = $run->ledger->before($this->key(), self::ITEM);
-            $used = Lead::query()->where(fn ($q) => $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id'))->distinct()->pluck('stage')->map(fn ($v): string => (string) $v)->all();
+            $used = self::used($pipeline);
             $stages = is_array($before) ? (array) ($before['stages'] ?? []) : [];
             if (KitText::hash(self::content($pipeline)) !== $entry['hash'] || array_diff($used, array_column($stages, 'key')) !== []) {
                 $kept[] = $pipeline->name;
@@ -110,6 +122,12 @@ final class PipelinePart extends KitPart
         $stages = VerticalCatalog::stages($kit->vertical);
 
         return $kit->pipeline ?? ($stages !== null ? ['name' => (string) VerticalCatalog::pipelineName($kit->vertical), 'stages' => $stages] : null);
+    }
+
+    /** @return list<string> las etapas donde hay alguien (los leads sin embudo son del principal) */
+    private static function used(LeadPipeline $pipeline): array
+    {
+        return array_values(Lead::query()->where(fn ($q) => $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id'))->distinct()->pluck('stage')->map(fn ($v): string => (string) $v)->all());
     }
 
     /** @return array<string, mixed> lo que se compara para saber si alguien lo tocó */

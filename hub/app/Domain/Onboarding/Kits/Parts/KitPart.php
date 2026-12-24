@@ -45,6 +45,12 @@ abstract class KitPart
      */
     abstract public function undo(KitRun $run, array $entries): array;
 
+    /** ¿Cambia algo que el equipo ya usa todos los días? Entonces no viene elegida: solo se aplica si la persona la marca. */
+    public function optional(KitRun $run): bool
+    {
+        return false;
+    }
+
     /** Lo que conviene saber antes de aplicarla, o null. */
     public function notice(KitRun $run): ?string
     {

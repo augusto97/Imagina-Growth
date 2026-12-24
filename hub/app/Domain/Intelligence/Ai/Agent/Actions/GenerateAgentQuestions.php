@@ -32,7 +32,8 @@ use Throwable;
  * hasta 3 preguntas concretas para el dueño, agrupando lo que es lo mismo, con una respuesta sugerida cuando el equipo ya
  * respondió algo parecido. Nada se aprende sin que el dueño responda o apruebe (AnswerAgentQuestion).
  *
- * - Como mucho `MAX_PENDING` preguntas esperando: si el dueño no responde, el agente no insiste con más.
+ * - Como mucho `MAX_PENDING` preguntas esperando: si el dueño no responde, el agente no insiste con más. Las que dejó la
+ *   configuración (`setup`: la primera vez o un oficio, 0.89.0) no cuentan: no son lo que él preguntó.
  * - Sin nombres, correos ni teléfonos; las cifras de la pregunta deben estar en lo que vio, y las de la respuesta
  *   sugerida, en lo que escribió el equipo (si no, va sin sugerencia).
  * - Sin IA (apagada o sin saldo), pregunta igual con reglas: las preguntas sin respuesta que más se repiten y las partes
@@ -66,7 +67,7 @@ final class GenerateAgentQuestions
         if (! $settings->enabled || ! $settings->learningRules()['ask']) {
             return [];
         }
-        $pending = AgentQuestion::query()->where('workspace_id', $workspace->id)->where('status', 'pending')->count();
+        $pending = AgentQuestion::query()->where('workspace_id', $workspace->id)->where('status', 'pending')->where('origin', '!=', 'setup')->count();
         $room = min(self::MAX_NEW, self::MAX_PENDING - $pending);
         $lastKey = self::lastRunKey($workspace->id);
         $since = now()->subDays(self::LOOKBACK_DAYS);

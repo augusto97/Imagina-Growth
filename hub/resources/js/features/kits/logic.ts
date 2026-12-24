@@ -1,5 +1,5 @@
 import type { BusinessType, Vertical } from '@/features/strategies/types';
-import type { KitApplyInput, KitBlank, KitOption, KitPart } from './types';
+import type { KitApplyInput, KitBlank, KitOption, KitPart, KitPartKey } from './types';
 
 /* Lógica pura de «Negocio listo por oficio» (0.89.0), probada con Vitest. */
 
@@ -44,6 +44,19 @@ export function partMode(part: KitPart): 'choose' | 'done' | 'blocked' | 'none' 
     const c = countPart(part);
     if (c.adds + c.updates + c.asks + c.waiting > 0) return 'choose';
     return c.has + c.asked > 0 ? 'done' : 'none';
+}
+
+/** Las partes que la persona marcó o quitó. */
+export type PickedParts = Readonly<Partial<Record<KitPartKey, boolean>>>;
+
+/** ¿Está elegida? Sin tocarla, sí, salvo la que cambia algo que el equipo ya usa. */
+export function partOn(part: KitPart, picked: PickedParts): boolean {
+    return picked[part.key] ?? !part.optional;
+}
+
+/** Las partes que se mandan: nada si van todas las de siempre; si no, cada una por su nombre. */
+export function partsInput(parts: readonly KitPart[], picked: PickedParts): Pick<KitApplyInput, 'parts'> {
+    return parts.every((p) => partOn(p, picked) && !p.optional) ? {} : { parts: parts.filter((p) => partOn(p, picked)).map((p) => p.key) };
 }
 
 /** Cada dato con su valor de ahora: lo que se escribe manda sobre lo que ya se sabía. */

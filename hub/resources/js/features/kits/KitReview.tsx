@@ -10,7 +10,7 @@ import { Fold, InlineFold } from '@/components/ui/fold';
 import { Checkbox } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 import { Filled, type KitWords } from './Filled';
-import { countPart, partMode } from './logic';
+import { countPart, partMode, partOn, type PickedParts } from './logic';
 import { firstNames } from './names';
 import type { KitGroup, KitItem, KitItemState, KitPart, KitPartKey } from './types';
 
@@ -129,6 +129,8 @@ function PartRow({ part, on, onToggle, words, base, summary }: { part: KitPart; 
     const { t } = useTranslation();
     const id = useId();
     const mode = partMode(part);
+    // La que cambia algo en uso lo dice en el renglón, sin tener que abrirla.
+    const warned = part.optional && part.notice !== null;
     const label = t(`kits.parts.${part.key}`);
     // El agente es uno solo: contar sus instrucciones no dice nada. Del embudo se cuentan las etapas.
     const count = part.key === 'agent' ? null : part.key === 'pipeline' ? (part.items[0]?.detail[0]?.text.split(' → ').length ?? 0) : part.items.length;
@@ -153,11 +155,11 @@ function PartRow({ part, on, onToggle, words, base, summary }: { part: KitPart; 
                         {count !== null ? <span className="igr:font-normal igr:text-muted-foreground igr:tabular-nums"> · {count}</span> : null}
                     </span>
                 }
-                hint={<span className="igr:ml-7 igr:block igr:text-pretty">{partLine(t, part, summary)}</span>}
+                hint={<span className="igr:ml-7 igr:block igr:text-pretty">{warned ? part.notice : partLine(t, part, summary)}</span>}
             >
                 {/* En el celular, lo que trae empieza debajo de la casilla: el renglón queda más ancho. */}
                 <div className="igr:px-4 igr:pb-3 igr:sm:pr-5 igr:sm:pl-12">
-                    {part.notice ? <p className="igr:mb-1 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-support igr:text-muted-foreground">{part.notice}</p> : null}
+                    {part.notice && !warned ? <p className="igr:mb-1 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-support igr:text-muted-foreground">{part.notice}</p> : null}
                     {mode === 'blocked' ? (
                         <Button asChild size="sm" variant="outline" className="igr:mb-1">
                             <Link to={`${base}/facturacion`}>{t('kits.review.plans')}</Link>
@@ -174,7 +176,7 @@ function PartRow({ part, on, onToggle, words, base, summary }: { part: KitPart; 
     );
 }
 
-export function KitReview({ parts, off, onToggle, words, base, summary }: { parts: KitPart[]; off: ReadonlySet<KitPartKey>; onToggle: (part: KitPartKey, on: boolean) => void; words: KitWords; base: string; summary: string }) {
+export function KitReview({ parts, picked, onToggle, words, base, summary }: { parts: KitPart[]; picked: PickedParts; onToggle: (part: KitPartKey, on: boolean) => void; words: KitWords; base: string; summary: string }) {
     const { t } = useTranslation();
     const keeps = parts.some((p) => countPart(p).has > 0);
     return (
@@ -188,7 +190,7 @@ export function KitReview({ parts, off, onToggle, words, base, summary }: { part
                         <CardHeading title={t(`kits.groups.${group}`)} className="igr:py-3 igr:sm:py-3.5" />
                         <ul className={CARD_ROWS}>
                             {own.map((part) => (
-                                <PartRow key={part.key} part={part} on={!off.has(part.key)} onToggle={(on) => onToggle(part.key, on)} words={words} base={base} summary={summary} />
+                                <PartRow key={part.key} part={part} on={partOn(part, picked)} onToggle={(on) => onToggle(part.key, on)} words={words} base={base} summary={summary} />
                             ))}
                         </ul>
                     </Card>

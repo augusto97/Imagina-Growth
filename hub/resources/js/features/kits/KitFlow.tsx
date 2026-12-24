@@ -15,7 +15,7 @@ import type { KitWords } from './Filled';
 import { KitBlanks } from './KitBlanks';
 import { KitDone } from './KitDone';
 import { KitReview } from './KitReview';
-import { answersInput, currentValues, missingBlanks, partMode } from './logic';
+import { answersInput, currentValues, missingBlanks, partMode, partOn, partsInput, type PickedParts } from './logic';
 import { UndoKit } from './UndoKit';
 import type { KitApplied, KitPartKey } from './types';
 
@@ -67,7 +67,7 @@ export function KitFlow({
     const preview = useKit(workspace.id, kit);
     const apply = useApplyKit(workspace.id, kit);
     const [view, setView] = useState<KitView>(start);
-    const [off, setOff] = useState<ReadonlySet<KitPartKey>>(new Set());
+    const [picked, setPicked] = useState<PickedParts>({});
     const [typed, setTyped] = useState<Record<string, string>>({});
     const [result, setResult] = useState<KitApplied | null>(null);
     const data = result?.preview ?? preview.data;
@@ -79,7 +79,7 @@ export function KitFlow({
 
     const run = async (only?: KitPartKey[]) => {
         try {
-            const next = await apply.mutateAsync({ ...input, ...(only ? { parts: only } : off.size > 0 ? { parts: (data?.parts ?? []).map((p) => p.key).filter((key) => !off.has(key)) } : {}) });
+            const next = await apply.mutateAsync({ ...input, ...(only ? { parts: only } : partsInput(data?.parts ?? [], picked)) });
             setTyped({});
             // Al reintentar, lo que ya había quedado sigue en la lista.
             setResult((before) => (before && only ? { ...next, done: { ...before.done, ...next.done } } : next));
@@ -146,7 +146,7 @@ export function KitFlow({
         });
     }
 
-    const nothing = data.parts.every((p) => partMode(p) !== 'choose') && input.answers === undefined;
+    const nothing = data.parts.every((p) => partMode(p) !== 'choose' || (p.optional && !partOn(p, picked))) && input.answers === undefined;
     // Sin nada que escribir, se aplica desde aquí: la segunda pantalla sobraría. Sin nada que agregar, se sigue de largo.
     const direct = missingBlanks(blanks, typed).length === 0;
     const [go, goLabel] = !direct ? [() => setView('blanks'), t('kits.review.complete')] : nothing ? [onFinish, finishLabel] : [() => void run(), t('kits.review.apply')];
@@ -168,15 +168,8 @@ export function KitFlow({
                 ) : null}
                 <KitReview
                     parts={data.parts}
-                    off={off}
-                    onToggle={(part, on) =>
-                        setOff((now) => {
-                            const next = new Set(now);
-                            if (on) next.delete(part);
-                            else next.add(part);
-                            return next;
-                        })
-                    }
+                    picked={picked}
+                    onToggle={(part, on) => setPicked((now) => ({ ...now, [part]: on }))}
                     words={words}
                     base={base}
                     summary={data.kit.summary}

@@ -417,7 +417,8 @@ export interface AgentQuestion {
     result_id: string | null;
     /** Cuántas veces lo preguntaron. */
     asks: number;
-    origin: 'ai' | 'rules';
+    /** `setup`: la dejó la configuración o el oficio (0.89.0); su respuesta no sale de lo que respondió el equipo. */
+    origin: 'ai' | 'rules' | 'setup';
     created_at: string | null;
     answered_at: string | null;
 }

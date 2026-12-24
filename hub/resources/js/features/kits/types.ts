@@ -76,6 +76,8 @@ export interface KitPart {
     group: KitGroup;
     /** Por qué el plan no la trae; null si la trae. */
     blocked: string | null;
+    /** Cambia algo que el equipo ya usa: no viene elegida y `notice` dice qué cambia. */
+    optional: boolean;
     notice: string | null;
     items: KitItem[];
 }
@@ -92,7 +94,7 @@ export interface KitPreview {
 }
 
 export interface KitApplyInput {
-    /** Las partes elegidas; sin ella, todas. */
+    /** Las partes elegidas; sin ella, todas menos las `optional`. */
     parts?: KitPartKey[];
     answers?: Record<string, string>;
     /** Lo que decía cada dato cuando la persona lo cambió: solo se reemplaza lo que vio. */

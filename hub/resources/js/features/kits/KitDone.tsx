@@ -39,6 +39,9 @@ export function KitDone({ result, base, links, onRetry, retrying }: { result: Ki
     const { t } = useTranslation();
     const { preview, done, failed } = result;
     const lockAt = useLockAt(base);
+    // Con el agente ya atendiendo, las respuestas no están en «Lo que sabe»: esperan a que alguien las apruebe.
+    const review = (key: KitPartKey) => key === 'faqs' && preview.try.live;
+    const where = (key: KitPartKey) => (review(key) ? 'bandeja/agente?seccion=revisar' : WHERE[key]);
     const changed = preview.parts.flatMap((part) => {
         const n = done[part.key];
         return n !== undefined && n.added + n.updated + n.asked > 0 ? [{ key: part.key, ...n }] : [];
@@ -72,16 +75,20 @@ export function KitDone({ result, base, links, onRetry, retrying }: { result: Ki
                                     <CircleCheck className="igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                                     <span className="igr:min-w-0 igr:flex-1 igr:text-muted-foreground">
                                         <span className="igr:font-medium igr:text-foreground">{name(c.key)}</span>
-                                        {c.added > 0 && !WHOLE.includes(c.key) ? <span className="igr:tabular-nums"> · {c.added}</span> : null}
+                                        {c.added > 0 && !WHOLE.includes(c.key) && !review(c.key) ? <span className="igr:tabular-nums"> · {c.added}</span> : null}
                                         {c.updated > 0 ? ` · ${t('kits.done.updated', { count: c.updated })}` : null}
                                     </span>
-                                    {c.asked > 0 ? <Badge variant="warning">{t('kits.done.asked', { count: c.asked })}</Badge> : null}
+                                    {review(c.key) && c.added + c.asked > 0 ? (
+                                        <Badge variant="warning">{t('kits.done.toReview', { count: c.added + c.asked })}</Badge>
+                                    ) : c.asked > 0 ? (
+                                        <Badge variant="warning">{t('kits.done.asked', { count: c.asked })}</Badge>
+                                    ) : null}
                                 </>
                             );
                             return (
                                 <li key={c.key}>
-                                    {links && lockAt(WHERE[c.key]) === null ? (
-                                        <Link to={`${base}/${WHERE[c.key]}`} className={cn(CARD_ROW, CARD_ROW_LINK, 'igr:min-h-11 igr:py-2.5 igr:text-support')}>
+                                    {links && lockAt(where(c.key)) === null ? (
+                                        <Link to={`${base}/${where(c.key)}`} className={cn(CARD_ROW, CARD_ROW_LINK, 'igr:min-h-11 igr:py-2.5 igr:text-support')}>
                                             {row}
                                             <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                                         </Link>
@@ -94,7 +101,7 @@ export function KitDone({ result, base, links, onRetry, retrying }: { result: Ki
                     </ul>
                 </Card>
             ) : null}
-            {links && changed.some((c) => lockAt(WHERE[c.key])?.kind === 'channel') ? <p className="igr:px-1 igr:text-support igr:text-muted-foreground">{t('kits.done.needsChannel')}</p> : null}
+            {links && changed.some((c) => lockAt(where(c.key))?.kind === 'channel') ? <p className="igr:px-1 igr:text-support igr:text-muted-foreground">{t('kits.done.needsChannel')}</p> : null}
             {preview.blanks.some((b) => b.value === '') ? <p className="igr:px-1 igr:text-support igr:text-muted-foreground">{t('kits.done.questions')}</p> : null}
         </div>
     );
