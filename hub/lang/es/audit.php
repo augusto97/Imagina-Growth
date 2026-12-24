@@ -299,6 +299,10 @@ return [
         'package.returned' => 'Le devolvió a alguien una sesión de su paquete',
         'package.refunded' => 'Devolvió un paquete de sesiones',
         'package.exported' => 'Descargó la lista de paquetes vendidos',
+        // Cotizaciones con renglones (0.92.0).
+        'sales_quote.accepted_by_team' => 'Anotó que un cliente aceptó una cotización',
+        'sales_quote.cancelled' => 'Retiró una cotización',
+        'sales_quote.template_deleted' => 'Borró una plantilla de cotización',
         'booking_service.created' => 'Creó un servicio de la agenda',
         'booking_service.updated' => 'Cambió un servicio de la agenda',
         'booking_service.deleted' => 'Borró un servicio de la agenda',

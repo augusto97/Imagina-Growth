@@ -49,6 +49,7 @@ final class ProfileQuery
         // Negocios de servicios: su lead, sus citas y sus cotizaciones (eventos del hub, eventos.md §4.6).
         'servicios' => ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost', 'appointment.booked', 'appointment.confirmed', 'appointment.rescheduled',
             'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'quote.requested', 'quote.sent',
+            'quote.viewed', 'quote.accepted', 'quote.declined',
             // Los cobros por enlace (0.80.0), también los de una tienda.
             'payment_link.paid', 'payment_link.expired',
             // Sus paquetes de sesiones (0.83.0).
@@ -72,8 +73,8 @@ final class ProfileQuery
 
         $charges = DB::table('payment_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', ExportContactData::contactIds($contact))
             ->where('status', 'paid')->where('currency', $workspace->currency)
-            // Lo que llegó de más del saldo de una cita hay que devolverlo (0.82.0).
-            ->where(fn ($q) => $q->whereNull('balance_for')->orWhereNotNull('counts_in'))->selectRaw('COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS total')->first();
+            // Lo que llegó de más del saldo de una cita (0.82.0) o de una cotización (0.92.0) hay que devolverlo.
+            ->where(fn ($q) => $q->where(fn ($q) => $q->whereNull('balance_for')->whereNull('sales_quote_id'))->orWhereNotNull('counts_in'))->selectRaw('COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS total')->first();
         $ordersCount = (int) $contact->getAttribute('orders_count');
         // La conversación más reciente de la bandeja (el botón «Escribir» del perfil abre ese chat).
         $conversation = DB::table('conversations as c')->join('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
@@ -320,6 +321,9 @@ final class ProfileQuery
             'sessions_lost' => $event === 'package.expired' ? ($p['sessions_lost'] ?? null) : null,
             'days_left' => $event === 'package.expiring' ? ($p['days_left'] ?? null) : null,
             'calculator' => str_starts_with($event, 'quote.') ? ($p['calculator_name'] ?? null) : null,
+            // La cotización con renglones (0.92.0): su número; al enviarla y al aceptarla, también el total.
+            'quote_number' => str_starts_with($event, 'quote.') ? ($p['number'] ?? null) : null,
+            'quote_value' => $event === 'quote.accepted' || ($event === 'quote.sent' && ($p['source'] ?? null) === 'document') ? ($p['value'] ?? null) : null,
             'estimate_min' => $event === 'quote.requested' ? ($p['estimate_min'] ?? null) : null,
             'estimate_max' => $event === 'quote.requested' ? ($p['estimate_max'] ?? null) : null,
         ], fn ($v) => $v !== null && $v !== '');

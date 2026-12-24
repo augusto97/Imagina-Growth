@@ -26,6 +26,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\SalesQuotes\Support\QuotePrivacy;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Qualification\Qualification;
 use App\Domain\Workspaces\Models\Workspace;
@@ -194,6 +195,8 @@ final class ExportContactData
                 })->orderBy('q.created_at')
                 ->get(['c.name as calculator', 'q.answers', 'q.estimate_min', 'q.estimate_max', 'q.currency', 'q.created_at'])
                 ->map(fn ($r) => ['answers' => json_decode((string) $r->answers, true)] + array_diff_key((array) $r, ['answers' => true]))->all(),
+            // Las que el negocio le mandó con renglones y precio (0.92.0), con lo que contestó.
+            'sales_quotes' => QuotePrivacy::export($ids),
             'events' => array_map(function (array $e): array {
                 $e['properties'] = json_decode((string) $e['properties'], true);
 

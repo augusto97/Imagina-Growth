@@ -38,6 +38,8 @@ it('borra los tokens de las rutas públicas y la consulta del registro', functio
     'página de reservas' => ['/p/pk_live_abc/reservar/mi-valoracion', '/p/pk_live_abc/reservar/mi-valoracion'],
     'confirmar el correo' => ['/p/pk_live_abc/confirmar/abc.0123456789abcdef0123456789abcdef', '/p/pk_live_abc/confirmar/***'],
     'resultado de la cotización' => ['/p/pk_live_abc/cotizar/qc_01ABC/r/qt_01XYZ/firma123', '/p/pk_live_abc/cotizar/qc_01ABC/r/***'],
+    // 0.92.0: la cotización con renglones; con su dirección se ve y se acepta.
+    'cotización del cliente' => ['/p/pk_live_abc/cotizacion/01MB0000000000000000000000abcdef0123/pdf?v=2', '/p/pk_live_abc/cotizacion/***?***'],
     'archivo de la bandeja' => ['/m/tokenfirmado/foto-de-ana.jpg', '/m/***'],
     'portal de creadores' => ['/creadores/tok.firma', '/creadores/***'],
     'webhook de un flujo' => ['/webhooks/flows/whk_secreto', '/webhooks/flows/***'],

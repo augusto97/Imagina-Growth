@@ -744,6 +744,7 @@
             "has_media": "Trae foto o video",
             "calculator_name": "Cotizador",
             "estimate_max": "Valor más alto estimado",
+            "first": "Es la primera vez",
             "status": "Estado",
             "carrier": "Transportadora",
             "segment_name": "Grupo de clientes",
@@ -796,6 +797,11 @@
                 "contact": "La persona",
                 "staff": "Tu equipo",
                 "system": "Automático"
+            },
+            "quote_by": {
+                "contact": "La persona",
+                "staff": "La anotó tu equipo",
+                "payment": "Con su pago"
             },
             "category": {
                 "promoter": "Promotor (9 o 10)",
@@ -906,6 +912,9 @@
             "lead_lost": "Se perdió la solicitud",
             "quote_requested": "Pidió una cotización",
             "quote_sent": "Recibió una cotización",
+            "quote_viewed": "Abrió su cotización",
+            "quote_accepted": "Aceptó una cotización",
+            "quote_declined": "Dijo que no a una cotización",
             "payment_link_paid": "Pagó un cobro",
             "payment_link_expired": "Se venció un cobro sin pagar",
             "nps_answered": "Respondió la encuesta de recomendación",

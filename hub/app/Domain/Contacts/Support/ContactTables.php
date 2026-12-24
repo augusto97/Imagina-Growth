@@ -22,7 +22,7 @@ final class ContactTables
         'ai_conversation_scores', 'messages', 'calls', 'call_permission_requests', 'ad_chat_arrivals', 'chat_form_sends', 'chat_recoveries',
         'social_comments', 'ai_agent_action_runs', 'order_actions', 'order_shipments', 'chat_tasks',
         // Servicios: leads, tareas, citas, cotizaciones y lo que respondió en formularios y páginas.
-        'leads', 'lead_tasks', 'lead_ad_leads', 'appointments', 'quotes', 'landing_submissions', 'form_submissions',
+        'leads', 'lead_tasks', 'lead_ad_leads', 'appointments', 'quotes', 'sales_quotes', 'landing_submissions', 'form_submissions',
         // La agenda con reglas y pago (0.79.0): las horas apartadas y los enlaces personales.
         'booking_holds', 'booking_access_links', 'package_purchases',
         // Ventas y fidelización. Las filas del libro de puntos pasan enteras: así no se pierden ni lo pendiente ni el vencimiento.
@@ -74,7 +74,7 @@ final class ContactTables
         'ai_agent_action_runs' => 'conversation_id', 'ai_agent_lessons' => 'conversation_id', 'ai_agent_trainings' => 'conversation_id',
         'ai_contact_memories' => 'conversation_id', 'ai_conversation_scores' => 'conversation_id',
         'ai_agent_test_cases' => 'source_conversation_id',
-        'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id',
+        'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'sales_quotes' => 'conversation_id',
     ];
 
     /**

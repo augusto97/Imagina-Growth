@@ -165,6 +165,18 @@ const PROPS: Record<string, EventProp[]> = {
         { prop: 'service', kind: 'text' },
         { prop: 'value', kind: 'money' },
     ],
+    'quote.viewed': [
+        { prop: 'value', kind: 'money' },
+        { prop: 'first', kind: 'yesno' },
+    ],
+    'quote.accepted': [
+        { prop: 'value', kind: 'money' },
+        { prop: 'by', kind: 'choice', values: ['contact', 'staff', 'payment'], labels: 'quote_by' },
+    ],
+    'quote.declined': [
+        { prop: 'value', kind: 'money' },
+        { prop: 'by', kind: 'choice', values: ['contact', 'staff'], labels: 'quote_by' },
+    ],
     'shipment.status_changed': [
         { prop: 'status', kind: 'choice', values: ['shipped', 'out_for_delivery', 'delivered', 'exception'], labels: 'shipment' },
         { prop: 'carrier', kind: 'text' },

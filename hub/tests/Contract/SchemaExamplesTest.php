@@ -304,7 +304,7 @@ it('v23: una cita que se reservó con un anticipo y el saldo que se pagó despu�
 it('v24: comprar un paquete de sesiones, usarlo, que esté por vencer, que se termine y que venza', function () {
     $registry = app(SchemaRegistry::class);
     $check = fn (string $event, array $props) => $registry->validateProperties($event, json_decode((string) json_encode($props)));
-    expect(SchemaRegistry::VERSION)->toBe(24);
+    expect(SchemaRegistry::VERSION)->toBeGreaterThanOrEqual(24);
     $package = ['purchase_id' => 'pku_1', 'package_id' => 'pkg_1', 'package_name' => '10 clases de yoga'];
     $all = [
         'purchased' => ['sessions' => 10, 'amount' => '450000.00', 'currency' => 'COP', 'source' => 'ai', 'manual' => false, 'expires_at' => null],
@@ -327,6 +327,25 @@ it('v24: comprar un paquete de sesiones, usarlo, que esté por vencer, que se te
         ->and($check('appointment.booked', $booked + ['sessions_left' => -1]))->not->toBeNull();
     $envelope = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.json')), true);
     expect(max($envelope['properties']['schema_version']['enum']))->toBe(SchemaRegistry::VERSION);
+});
+
+it('v26: mandar una cotización, que el cliente la abra, que la acepte o que diga que no', function () {
+    $registry = app(SchemaRegistry::class);
+    $check = fn (string $event, array $props) => $registry->validateProperties($event, json_decode((string) json_encode($props)));
+    $quote = ['quote_id' => 'sqt_1', 'lead_id' => null, 'number' => 1042, 'version' => 2, 'value' => '3400000.00', 'currency' => 'COP'];
+    $all = [
+        'sent' => ['source' => 'document', 'lead_id' => null, 'quote_id' => 'sqt_1', 'service' => 'Pintar la casa', 'value' => '3400000.00', 'currency' => 'COP'],
+        'viewed' => $quote + ['first' => true],
+        'accepted' => $quote + ['deposit' => '1700000.00', 'by' => 'payment'],
+        'declined' => $quote + ['reason' => 'price', 'by' => 'contact'],
+    ];
+    foreach ($all as $name => $props) {
+        expect($check("quote.{$name}", $props))->toBeNull($name)
+            ->and($check("quote.{$name}", array_diff_key($props, ['lead_id' => 1, 'currency' => 1])))->not->toBeNull("{$name} incompleto")
+            ->and($check("quote.{$name}", $props + ['accepted_name' => 'Ana']))->not->toBeNull("{$name} con un dato personal")
+            ->and($registry->isIngestible("quote.{$name}"))->toBeFalse("{$name} solo lo genera el hub");
+    }
+    expect(SchemaRegistry::VERSION)->toBeGreaterThanOrEqual(26);
 });
 
 it('v22: una suscripción que se pausó, que pidió cancelar o que se reactivó', function () {
