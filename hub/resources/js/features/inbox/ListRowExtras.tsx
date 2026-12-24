@@ -5,6 +5,7 @@ import { useMe } from '@/api/queries';
 import { cn } from '@/lib/cn';
 import { useRowViewers } from './chatPresence';
 import { type SwipeAction, useSwipe } from './gestures';
+import { isGuest } from './mentions/guest';
 import { ViewersStack } from './Premium';
 import type { ConversationSummary } from './types';
 
@@ -21,7 +22,9 @@ export interface RowExtras {
 export function SwipeRow({ c, extras, children }: { c: ConversationSummary; extras: RowExtras; children: ReactNode }) {
     const { t } = useTranslation();
     const me = useMe().data?.user.id;
-    const allowed = { close: Boolean(extras.onSwipe) && c.status !== 'closed', assignMe: Boolean(extras.onSwipe) && Boolean(me) && c.assignee?.id !== me };
+    // A quien solo nombraron en el chat (0.88.0) no se le ofrece: lo cierra y lo asigna quien lo lleva.
+    const can = Boolean(extras.onSwipe) && !isGuest(c);
+    const allowed = { close: can && c.status !== 'closed', assignMe: can && Boolean(me) && c.assignee?.id !== me };
     const swipe = useSwipe(allowed, (action) => extras.onSwipe?.(c, action));
     const hover = useRef<number | null>(null);
     const prefetch = () => {

@@ -30,6 +30,7 @@ import { GiveBackBar } from './GiveBackBar';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { heldByOther, INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
+import { MentionedChip, MentionRowMark, marksMention } from './mentions/MentionedMarks';
 import { FigureChips } from './now/FigureChips';
 import { OutcomeFilter } from './outcomes/OutcomeFilter';
 import { OutcomeTag } from './outcomes/OutcomeTag';
@@ -42,14 +43,14 @@ import { useUnsent } from './unsent';
  * vistas ni en sus conteos. Las vistas se acomodan en varias líneas (0.11.0): en una fila, en el escritorio no se podían
  * alcanzar las que no cabían.
  */
-const VIEWS: InboxView[] = ['all', 'needs_person', 'mine', 'unassigned', 'ai', 'personal'];
+const VIEWS: InboxView[] = ['all', 'needs_person', 'mine', 'mentioned', 'unassigned', 'ai', 'personal'];
 
 /**
  * En el escritorio, las vistas van en una sola línea (0.59.0; antes se partían en dos o tres renglones): las tres que
  * más se usan a la vista y las demás en «Más», que muestra la elegida cuando es una de ellas.
  */
 const MAIN_VIEWS: InboxView[] = ['all', 'needs_person', 'mine'];
-const MORE_VIEWS: InboxView[] = ['unassigned', 'ai', 'personal'];
+const MORE_VIEWS: InboxView[] = ['mentioned', 'unassigned', 'ai', 'personal'];
 
 /** Una vista de la lista: la elegida con el tinte de la marca (v5), las demás en gris. Lo que espera se nota por su número. */
 const viewClass = (active: boolean) =>
@@ -232,6 +233,10 @@ export function ConversationListPane({
     }, [selected]);
 
     const someoneWaiting = (counts?.needs_person ?? 0) > 0 && filters.view !== 'needs_person';
+    // «Te nombraron» (0.88.0): los chats donde lo nombraron en una nota y no ha abierto.
+    const mentioned = counts?.mentioned ?? 0;
+    const namedWaiting = mentioned > 0 && filters.view !== 'mentioned';
+    const viewLabel = (v: InboxView) => t(v === 'mentioned' ? 'named.view' : `inbox.list.view.${v}`);
     // Lo escrito en el buscador no es un filtro: «Quitar filtros» lo deja (0.78.0).
     const clearFilters = () => onFiltersChange((prev) => ({ ...DEFAULT_FILTERS, status: 'all', q: prev.q }));
     const clearSearch = () => {
@@ -278,7 +283,7 @@ export function ConversationListPane({
         <div role="group" aria-label={t('inbox.list.views')} className="igr:flex igr:flex-wrap igr:gap-1">
             {views.map((v) => {
                 const count =
-                    v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
+                    v === 'mentioned' ? mentioned : v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
                 const urgent = v === 'needs_person' && (count ?? 0) > 0;
                 return (
                     <button
@@ -289,7 +294,7 @@ export function ConversationListPane({
                         className={viewClass(filters.view === v)}
                     >
                         {v === 'needs_person' ? <Hand className={cn('igr:size-3.5', urgent && 'igr:text-warning-icon')} aria-hidden /> : null}
-                        {t(`inbox.list.view.${v}`)}
+                        {viewLabel(v)}
                         <ViewCount count={count} urgent={urgent} />
                     </button>
                 );
@@ -297,8 +302,9 @@ export function ConversationListPane({
         </div>
     );
     const countOf = (v: InboxView) =>
-        v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
-    const moreActive = MORE_VIEWS.includes(filters.view);
+        v === 'mentioned' ? mentioned : v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
+    // «Te nombraron» puesta se ve en su ficha, debajo: «Más» no la repite.
+    const moreActive = MORE_VIEWS.includes(filters.view) && filters.view !== 'mentioned';
     const moreCount = moreActive ? countOf(filters.view) : undefined;
     // Escritorio (0.59.0): una sola línea con «Todas», «Esperan», «Mías» y «Más» (Sin asignar, Con IA, No son clientes).
     const viewBar = (
@@ -337,7 +343,7 @@ export function ConversationListPane({
                         const count = countOf(v);
                         return (
                             <DropdownMenuItem key={v} onSelect={() => set({ view: v })}>
-                                <span className="igr:flex-1">{t(`inbox.list.view.${v}`)}</span>
+                                <span className="igr:flex-1">{viewLabel(v)}</span>
                                 {count ? <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{count}</span> : null}
                                 {filters.view === v ? <Check className="igr:text-primary" aria-hidden /> : null}
                             </DropdownMenuItem>
@@ -433,8 +439,9 @@ export function ConversationListPane({
                     </Badge>
                 </p>
             ) : null}
-            {/* Lo que la IA espera de ti (0.87.0: también lo que te pregunta); sin nada, no ocupa espacio. */}
+            {/* Lo que te espera a ti: donde te nombraron (0.88.0; en el celular, entre las vistas) y lo que la IA te pregunta (0.87.0). Sin nada, no ocupa espacio. */}
             <div className="igr:flex igr:flex-wrap igr:gap-1.5 igr:empty:hidden">
+                {phone ? null : <MentionedChip active={filters.view === 'mentioned'} count={mentioned} onChange={(on) => set({ view: on ? 'mentioned' : 'all' })} />}
                 <QuestionFilterChip active={filters.ai_question === true} count={counts?.ai_question ?? 0} onChange={(on) => set({ ai_question: on || undefined })} />
                 <ReviewFilterChip
                     active={filters.ai_review === true}
@@ -458,20 +465,23 @@ export function ConversationListPane({
                         onClick={() => setSheet(true)}
                         aria-haspopup="dialog"
                         aria-label={[
-                            t('inbox.calm.filtersButton', { view: t(`inbox.list.view.${filters.view}`) }),
+                            t('inbox.calm.filtersButton', { view: viewLabel(filters.view) }),
                             unreadOn ? t('inbox.list.unreadFilter') : null,
                             extra > 0 ? t('inbox.list.filtersActive', { count: extra }) : null,
                             someoneWaiting ? t('inbox.calm.someoneWaiting') : null,
+                            namedWaiting ? t('named.pending', { count: mentioned }) : null,
                         ]
                             .filter(Boolean)
                             .join('. ')}
                     >
                         <ListFilter aria-hidden />
                         <span className="igr:truncate">
-                            {unreadOn ? t('inbox.list.viewUnread', { view: t(`inbox.list.view.${filters.view}`) }) : t(`inbox.list.view.${filters.view}`)}
+                            {unreadOn ? t('inbox.list.viewUnread', { view: viewLabel(filters.view) }) : viewLabel(filters.view)}
                         </span>
                         {extra > 0 ? <span className="igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-caption igr:font-semibold igr:text-primary-foreground igr:tabular-nums">{extra}</span> : null}
-                        {someoneWaiting ? <span className="igr:absolute igr:-top-0.5 igr:-right-0.5 igr:size-2.5 igr:rounded-full igr:bg-warning-icon igr:ring-2 igr:ring-card" aria-hidden /> : null}
+                        {someoneWaiting || namedWaiting ? (
+                            <span className={cn('igr:absolute igr:-top-0.5 igr:-right-0.5 igr:size-2.5 igr:rounded-full igr:ring-2 igr:ring-card', someoneWaiting ? 'igr:bg-warning-icon' : 'igr:bg-primary')} aria-hidden />
+                        ) : null}
                     </Button>
                     <Sheet open={sheet} onOpenChange={setSheet}>
                         <SheetContent side="bottom" aria-describedby={undefined}>
@@ -564,7 +574,7 @@ export function ConversationListPane({
                             picking && eligible.includes(c.id) ? (
                                 <ListItem key={c.id} c={c} selected={false} onSelect={togglePick} extras={NO_EXTRAS} checked={picks.includes(c.id)} showStatus={filters.status === 'all'} />
                             ) : (
-                                <ListItem key={c.id} c={c} selected={selected === c.id} onSelect={onSelect} extras={extras} showStatus={filters.status === 'all'} />
+                                <ListItem key={c.id} c={c} selected={selected === c.id} onSelect={onSelect} extras={extras} showStatus={filters.status === 'all'} named={marksMention(c, filters.view === 'mentioned')} />
                             ),
                         )}
                     </ul>
@@ -656,6 +666,7 @@ const ListItem = memo(function ListItem({
     extras,
     checked,
     showStatus = false,
+    named = false,
 }: {
     c: ConversationSummary;
     selected: boolean;
@@ -664,18 +675,20 @@ const ListItem = memo(function ListItem({
     checked?: boolean;
     /** Con todos los estados a la vista (al buscar o en «Todas»), la fila dice si el chat está cerrado o en espera (0.78.0). */
     showStatus?: boolean;
+    /** La fila dice quién lo nombró en ese chat (0.88.0). */
+    named?: boolean;
 }) {
     return (
         <li className="igr:[content-visibility:auto] igr:[contain-intrinsic-size:auto_72px]">
             <SwipeRow c={c} extras={extras}>
-                <Row c={c} selected={selected} onSelect={onSelect} checked={checked} showStatus={showStatus} />
+                <Row c={c} selected={selected} onSelect={onSelect} checked={checked} showStatus={showStatus} named={named} />
             </SwipeRow>
         </li>
     );
 });
 
 /** Una conversación: avatar con el canal, nombre, cuándo, el último mensaje y lo que pide atención. Con `checked`, se elige. */
-function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; checked?: boolean; showStatus: boolean }) {
+function Row({ c, selected, onSelect, checked, showStatus, named }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; checked?: boolean; showStatus: boolean; named: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     // La fila no se vuelve a pintar si el chat no cambia: sin el reloj, «hace 7 minutos» y la espera se congelaban (0.84.0).
@@ -777,11 +790,12 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                         </span>
                     ) : null}
                 </span>
-                {badge || ended || other || c.task_kind || c.ai_question || c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
+                {named || badge || ended || other || c.task_kind || c.ai_question || c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
                     // Una sola línea (0.59.0): lo que no cabe baja a una segunda línea que queda oculta (alto fijo), en el orden
                     // de importancia: la acción en curso (0.79.0), nota baja, relación, la espera, la intención, las etiquetas y
                     // a quién está asignado.
                     <span className="igr:mt-0.5 igr:flex igr:h-[22px] igr:flex-wrap igr:items-center igr:gap-1.5 igr:overflow-hidden">
+                        {named ? <MentionRowMark c={c} /> : null}
                         {badge ? <Badge variant="secondary">{t(`inbox.list.rowStatus.${badge}`)}</Badge> : null}
                         {ended ? <OutcomeTag outcome={ended} /> : null}
                         {other ? (

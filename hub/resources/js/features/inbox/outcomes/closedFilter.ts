@@ -17,6 +17,11 @@ export function endedOnly(f: ListFilters): boolean {
     return Boolean(f.outcome) || Boolean(f.closed_by) || Boolean(f.closed_from);
 }
 
+/** ¿Se está mirando algo que también está en chats cerrados? Cómo terminaron y «Te nombraron»: el chat pudo cerrarse antes de que lo viera. */
+export function showsClosed(f: ListFilters): boolean {
+    return endedOnly(f) || f.view === 'mentioned';
+}
+
 /** Lo que solo puede poner una cifra de Métricas: quién los cerró y cuándo. */
 export function dropClosedFigure(f: ListFilters): void {
     delete f.closed_by;
@@ -26,12 +31,12 @@ export function dropClosedFigure(f: ListFilters): void {
 }
 
 /**
- * Al pedir cómo terminaron, la lista pasa de «Abiertas» a «Todas», y al dejar de pedirlo vuelve, igual que al buscar: con las abiertas
- * saldría vacía. Un estado que eligió la persona se respeta.
+ * Al pedir cómo terminaron o «Te nombraron», la lista pasa de «Abiertas» a «Todas», y al dejar de pedirlo vuelve, igual que al buscar: con
+ * las abiertas saldría vacía o a medias. Un estado que eligió la persona se respeta.
  */
 export function statusForClosed(before: ListFilters, next: ListFilters): ListFilters {
-    const asked = endedOnly(next);
-    if (asked === endedOnly(before)) return next;
+    const asked = showsClosed(next);
+    if (asked === showsClosed(before)) return next;
     if (asked) return next.status === 'open' ? { ...next, status: 'all', widened: true } : next;
     if (!next.widened || next.q.trim() !== '') return next;
     const back: ListFilters = { ...next, status: 'open' };

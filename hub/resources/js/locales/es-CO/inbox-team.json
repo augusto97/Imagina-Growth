@@ -154,7 +154,8 @@
         "takeOut_other": "Quitar los nombres",
         "view": "Te nombraron",
         "row": "{{name}} te nombró",
-        "someone": "Te nombraron",
+        "pending_one": "Te nombraron en {{count}} chat",
+        "pending_other": "Te nombraron en {{count}} chats",
         "goToNote": "Ver la nota",
         "noteNotLoaded": "No encontramos esa nota en este chat.",
         "guest": {

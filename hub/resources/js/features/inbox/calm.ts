@@ -1,5 +1,5 @@
 import type { ListFilters } from './api';
-import { dropClosedFigure, endedOnly, statusForClosed } from './outcomes/closedFilter';
+import { dropClosedFigure, endedOnly, showsClosed, statusForClosed } from './outcomes/closedFilter';
 import type { ConversationList, ConversationSummary, FilterAvailability, InboxView } from './types';
 
 /*
@@ -79,7 +79,7 @@ export function withSearch(f: ListFilters, q: string): ListFilters {
     if (f.q === q) return f;
     const { widened, ...rest } = f;
     if (q.trim() !== '' && f.q.trim() === '' && f.status === 'open') return { ...rest, q, status: 'all', widened: true };
-    if (q.trim() === '' && widened && !endedOnly(f)) return { ...rest, q, status: 'open' };
+    if (q.trim() === '' && widened && !showsClosed(f)) return { ...rest, q, status: 'open' };
     return { ...f, q };
 }
 
@@ -100,10 +100,17 @@ export function showChannelFilter(choices: readonly string[], selected: string):
     return choices.length > 1 || selected !== '';
 }
 
-/** Las vistas que se ofrecen (0.59.2): «Con IA» sin chats de la IA y «No son clientes» sin chats personales no aparecen, salvo la puesta. */
+/**
+ * Las vistas que se ofrecen (0.59.2): «Con IA» sin chats de la IA y «No son clientes» sin chats personales no aparecen, salvo la puesta.
+ * «Te nombraron» (0.88.0), solo si lo nombraron en algún chat: quien trabaja solo no la ve nunca.
+ */
 export function offeredViews(views: readonly InboxView[], available: FilterAvailability | undefined, current: InboxView): InboxView[] {
-    if (available === undefined) return [...views];
-    return views.filter((v) => v === current || (v === 'ai' ? available.ai : v === 'personal' ? available.personal : true));
+    const offered = (v: InboxView): boolean => {
+        if (v === 'mentioned') return available?.mentioned === true;
+        if (available === undefined) return true;
+        return v === 'ai' ? available.ai : v === 'personal' ? available.personal : true;
+    };
+    return views.filter((v) => v === current || offered(v));
 }
 
 /** El chat abierto mientras se ven solo los no leídos, y en qué lugar de la lista estaba (0.59.1). */
