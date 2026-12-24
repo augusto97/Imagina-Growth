@@ -10,6 +10,7 @@ use App\Domain\AgentApps\Mcp\Deadline;
 use App\Domain\AgentApps\Models\AgentApp;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Con qué se entra a una app en este momento (0.90.0). El permiso de una entrada con cuenta vence cada rato: aquí se renueva, una sola vez aunque dos
@@ -53,17 +54,17 @@ final class AppTokens
     {
         $refresh = $app->secret('refresh_token') ?? throw new AppError('auth');
         $tokens = LoginClient::renew($app->secrets, $refresh, $deadline);
-        self::keep($app, $tokens);
+        DB::transaction(function () use ($app, $tokens, $refresh): void {
+            $now = AgentApp::query()->where('workspace_id', $app->workspace_id)->lockForUpdate()->find($app->id) ?? throw new AppError('gone');
+            $app->setRawAttributes($now->getAttributes(), true);
+            // Si mientras tanto alguien volvió a entrar, quizás con otra cuenta, manda lo nuevo.
+            if ($app->secret('refresh_token') === $refresh) {
+                // Sin renovación nueva, sirve la de antes.
+                $app->forceFill(['secrets' => array_replace($app->secrets, array_filter(['access_token' => $tokens['access_token'], 'refresh_token' => $tokens['refresh_token']], fn (?string $t): bool => $t !== null)),
+                    'expires_at' => $tokens['expires_in'] !== null ? now()->addSeconds($tokens['expires_in']) : null])->save();
+            }
+        });
 
         return $app->access();
-    }
-
-    /** @param  array{access_token: string, refresh_token: string|null, expires_in: int|null}  $tokens  sin renovación nueva, sirve la de antes */
-    public static function keep(AgentApp $app, array $tokens): void
-    {
-        $app->forceFill([
-            'secrets' => array_replace($app->secrets, array_filter(['access_token' => $tokens['access_token'], 'refresh_token' => $tokens['refresh_token']], fn (?string $t): bool => $t !== null)),
-            'expires_at' => $tokens['expires_in'] !== null ? now()->addSeconds($tokens['expires_in']) : null,
-        ])->save();
     }
 }

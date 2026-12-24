@@ -26,7 +26,7 @@ final class AppView
         return [
             'apps' => $apps->map(fn (AgentApp $app): array => self::app($app, $actions->get($app->id) ?? collect()))->values()->all(),
             'limits' => self::limits($workspace),
-            // Un proveedor de IA no aceptó estas herramientas y hubo que ofrecérselas de otra forma: puede equivocarse más con ellas.
+            // El proveedor de IA no aceptó lo que pide una: por ahora el agente contesta sin ninguna de estas.
             'loose' => LooseTools::failing($workspace->id),
         ];
     }

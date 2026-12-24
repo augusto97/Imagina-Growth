@@ -31,6 +31,13 @@ beforeEach(function () {
 
         return $this->inWs(fn () => AgentApp::query()->sole());
     };
+    /** Otra persona termina de entrar con otra cuenta justo mientras se renueva el permiso de antes. */
+    $this->reentersMeanwhile = function (AgentApp $app): void {
+        $this->server->login->meanwhile = fn () => $this->inWs(function () use ($app): void {
+            $row = AgentApp::query()->findOrFail($app->id);
+            $row->forceFill(['secrets' => ['access_token' => 'permiso-de-otra-cuenta', 'refresh_token' => 'renovar-otra-cuenta'] + $row->secrets, 'expires_at' => now()->addHour()])->save();
+        });
+    };
     /** Con qué volvió: `entrada`, `motivo`, `app`… */
     $this->came = function (TestResponse $r): array {
         parse_str((string) parse_url((string) $r->headers->get('Location'), PHP_URL_QUERY), $q);
@@ -146,6 +153,27 @@ it('la app lo rechaza antes de tiempo: también se renueva, una sola vez', funct
     FakeAiGateway::install()->callTool('action_buscar_un_pedido', ['number' => '1045'])->reply('Va en camino.');
     $this->customerSays('¿Dónde va mi pedido 1045?');
     expect($this->server->calls)->toHaveCount(1)->and($this->lastRun()->status)->toBe('succeeded')->and($this->server->login->sent('/token'))->toHaveCount(2);
+});
+
+it('si alguien vuelve a entrar mientras se renueva, manda lo nuevo', function () {
+    $app = ($this->enter)();
+    $this->travel(2)->hours();
+    $this->server->login->expire();
+    // Un chat pidió renovar y, antes de que contesten, una persona termina de entrar con otra cuenta.
+    ($this->reentersMeanwhile)($app);
+    $this->inWs(function () use ($app): void {
+        expect(AppTokens::access($app, Deadline::in(5))->headers['Authorization'])->toBe('Bearer permiso-de-otra-cuenta')
+            ->and(AgentApp::query()->findOrFail($app->id)->secret('refresh_token'))->toBe('renovar-otra-cuenta');
+    });
+});
+
+it('si la arreglan mientras se revisa, no se dice que está mal', function () {
+    $app = ($this->enter)();
+    $this->turnOn($app, 'search_orders', ['name' => 'Buscar un pedido']);
+    $this->server->login->forget();
+    ($this->reentersMeanwhile)($app);
+    $this->inWs(fn () => app(AppCheck::class)->now($app));
+    expect($this->inWs(fn () => AgentApp::query()->findOrFail($app->id)->status))->toBe('on')->and($this->appNotices())->toBe([]);
 });
 
 it('si la app quitó el permiso, se avisa una vez y al volver a entrar es la misma app, con lo que tenía prendido', function () {

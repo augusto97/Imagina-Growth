@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\AgentApps\Testing;
 
+use Closure;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -26,6 +27,9 @@ final class FakeLogin
 
     /** @var array<string, mixed> cómo se presenta (RFC 8414) */
     public array $about;
+
+    /** Lo que pasa en otro lado justo mientras contesta un canje o una renovación; una vez. */
+    public ?Closure $meanwhile = null;
 
     /** @var array<string, array<string, string>> los códigos que nadie ha cambiado */
     private array $codes = [];
@@ -107,6 +111,10 @@ final class FakeLogin
         $path = (string) parse_url($request->url(), PHP_URL_PATH);
         $data = $request->method() === 'GET' ? [] : ($request->isJson() ? $request->data() : self::form($request->body()));
         $this->requests[] = ['path' => $path, 'data' => $data, 'headers' => array_map(fn (array $v): string => implode(', ', $v), array_change_key_case($request->headers()))];
+        if ($path === '/token' && $this->meanwhile !== null) {
+            [$meanwhile, $this->meanwhile] = [$this->meanwhile, null];
+            $meanwhile();
+        }
         if (($failure = array_shift($this->failures)) !== null) {
             return $failure === 'timeout' ? Http::failedConnection('cURL error 28: Operation timed out') : Http::response('no', (int) $failure);
         }

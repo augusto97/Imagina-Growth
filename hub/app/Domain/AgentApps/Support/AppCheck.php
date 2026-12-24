@@ -43,6 +43,10 @@ final class AppCheck
             try {
                 [$list, $protocol] = AppConnection::use($app, $deadline, fn (AppClient $client): array => [$client->tools(), $client->protocol()]);
             } catch (AppError $e) {
+                $now = AgentApp::query()->where('workspace_id', $app->workspace_id)->find($app->id);
+                if ($now === null || $now->secrets !== $app->secrets) {
+                    return $now?->status === 'on'; // la desconectaron, volvieron a entrar o le cambiaron la clave mientras tanto: esto era con lo de antes
+                }
                 $this->state->failed($app, $e, $sure);
 
                 return false;
