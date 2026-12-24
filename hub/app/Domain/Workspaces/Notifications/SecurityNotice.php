@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Notifications;
 
+use App\Domain\Platform\Branding\PlatformBrandStore;
 use App\Support\Queue\RetriesMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -42,7 +43,7 @@ final class SecurityNotice extends Notification implements ShouldBeEncrypted, Sh
     {
         $c = $this->context;
         $where = trim(implode(' · ', array_filter([$c['device'] ?? null, isset($c['ip']) ? (string) __('red :ip', ['ip' => $c['ip']]) : null, $c['at'] ?? null])));
-        $app = (string) config('app.name');
+        $app = PlatformBrandStore::name();
         $url = rtrim((string) config('app.url'), '/').'/seguridad';
         $notYou = __('Si no fuiste tú, cambia tu contraseña ya mismo en «Mi cuenta» y revisa tus sesiones abiertas en Seguridad.');
 

@@ -40,6 +40,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $activated_at
  * @property Carbon|null $applied_at
  * @property Carbon|null $next_charge_at
+ * @property Carbon|null $told_charge_at el cobro del que ya se avisó por correo (0.87.0, `UpcomingCharges`)
  * @property Carbon|null $last_charge_at
  * @property Carbon|null $failed_at
  * @property bool $retrying
@@ -82,7 +83,7 @@ class BillingSubscription extends Model
     protected $fillable = [
         'account_id', 'workspace_id', 'provider', 'external_id', 'external_plan_id', 'test', 'status', 'plan_id', 'cycle', 'months', 'currency', 'amount',
         'businesses', 'extras', 'lines', 'adjustment', 'payer_email', 'approve_url', 'start_at', 'apply_at', 'activated_at', 'applied_at', 'next_charge_at',
-        'last_charge_at', 'failed_at', 'retrying', 'missing_since', 'cancel_mode', 'cancel_reason', 'cancelled_at', 'ends_at', 'plan_ended_at', 'provider_ended_at',
+        'told_charge_at', 'last_charge_at', 'failed_at', 'retrying', 'missing_since', 'cancel_mode', 'cancel_reason', 'cancelled_at', 'ends_at', 'plan_ended_at', 'provider_ended_at',
         'replaces_id', 'created_by', 'last_synced_at',
     ];
 
@@ -93,7 +94,7 @@ class BillingSubscription extends Model
         return [
             'test' => 'boolean', 'months' => 'integer', 'amount' => 'decimal:2', 'businesses' => 'integer', 'extras' => 'integer', 'lines' => 'array',
             'adjustment' => 'decimal:2', 'payer_email' => 'encrypted', 'start_at' => 'datetime', 'apply_at' => 'datetime', 'activated_at' => 'datetime',
-            'applied_at' => 'datetime', 'next_charge_at' => 'datetime', 'last_charge_at' => 'datetime', 'failed_at' => 'datetime', 'retrying' => 'boolean', 'missing_since' => 'datetime',
+            'applied_at' => 'datetime', 'next_charge_at' => 'datetime', 'told_charge_at' => 'datetime', 'last_charge_at' => 'datetime', 'failed_at' => 'datetime', 'retrying' => 'boolean', 'missing_since' => 'datetime',
             'cancelled_at' => 'datetime', 'ends_at' => 'datetime', 'plan_ended_at' => 'datetime', 'provider_ended_at' => 'datetime', 'last_synced_at' => 'datetime',
         ];
     }
@@ -130,6 +131,12 @@ class BillingSubscription extends Model
         return $this->next_charge_at;
     }
 
+    /** Cuándo es el siguiente cobro: el que dice la pasarela o, antes del primero, la fecha en que empieza. */
+    public function nextCharge(): ?Carbon
+    {
+        return $this->next_charge_at ?? ($this->last_charge_at === null ? $this->start_at : null);
+    }
+
     /** Por qué no pasó el último cobro, si la pasarela lo dice. */
     public function failedReason(): ?string
     {
@@ -148,7 +155,7 @@ class BillingSubscription extends Model
             'id' => $this->publicId(), 'provider' => $this->provider, 'test' => $this->test, 'status' => $this->status,
             'plan_id' => $this->plan_id, 'cycle' => $this->cycle, 'currency' => $this->currency, 'amount' => (string) $this->amount,
             'businesses' => $this->businesses, 'start_at' => $this->start_at?->toIso8601String(), 'apply_at' => $this->apply_at?->toIso8601String(),
-            'next_charge_at' => ($this->next_charge_at ?? ($this->last_charge_at === null ? $this->start_at : null))?->toIso8601String(),
+            'next_charge_at' => $this->nextCharge()?->toIso8601String(),
             'last_charge_at' => $this->last_charge_at?->toIso8601String(), 'failed_at' => $this->failed_at?->toIso8601String(), 'retrying' => $this->retrying,
             'failed_reason' => $this->failedReason(), 'cancel_mode' => $this->cancel_mode, 'cancel_reason' => $this->cancel_reason, 'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'ends_at' => $this->ends_at?->toIso8601String(), 'created_at' => $this->created_at?->toIso8601String(),
