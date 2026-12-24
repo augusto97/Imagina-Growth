@@ -98,12 +98,13 @@ final class SettleApprovals implements ShouldQueue, WorkspaceAware
             $done = [];
             $items = ApprovalItem::query()->with('request', 'campaign')->whereIn('id', $this->items)->where('status', ApprovalItem::APPROVED)->whereNull('outcome')->orderBy('position')->get();
             foreach ($items as $item) {
-                if ($item->request === null || $item->campaign === null) {
+                $campaign = $item->campaign;
+                if ($item->request === null || $campaign === null) {
                     continue;
                 }
-                [$outcome, $note] = $settle($workspace, $item, $item->request, $item->campaign);
+                [$outcome, $note] = $settle($workspace, $item, $item->request, $campaign);
                 if ($outcome === ApprovalItem::HELD && $item->refresh()->status !== ApprovalItem::APPROVED) {
-                    ApprovalNotices::outdated($workspace, $item->campaign, $item); // ya no era lo que aprobó: hay que pedirla otra vez
+                    ApprovalNotices::outdated($workspace, $campaign, $item); // ya no era lo que aprobó: hay que pedirla otra vez
 
                     continue;
                 }
