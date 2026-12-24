@@ -35,6 +35,17 @@ export interface ClientConversations {
     sales: { currency: string; total: string; orders: number } | null;
 }
 
+/** Las citas que se agendaron este mes y cuánto costó en anuncios cada persona que llegó (`AdVisitsBrief` en el hub). */
+export interface ClientVisits {
+    currency: string;
+    visits: number;
+    arrived: number;
+    upcoming: number;
+    unmarked: number;
+    spend: string | null;
+    cost_per_arrival: string | null;
+}
+
 export interface ClientState {
     level: ClientLevel;
     reason: ClientSignal | null;
@@ -65,6 +76,8 @@ export interface AgencyClient {
         delta_pct: number | null;
         top_module: string | null;
     } | null;
+    /** Sus citas del mes (0.94.0); null sin agenda o sin citas. Lo que se guardó antes de esa versión no las trae. */
+    visits?: ClientVisits | null;
     critical_insights: number;
     usage: { plan: string | null; metric: 'orders' | 'contacts'; used: number | null; limit: number | null; pct: number | null };
     billing: { status: string | null; trial_ends_at: string | null; grace_ends_at: string | null };

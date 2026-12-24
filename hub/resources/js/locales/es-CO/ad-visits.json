@@ -155,5 +155,14 @@
         "notice_other": "{{count}} citas ya pasaron y falta decir si la persona llegó",
         "noticeHelp": "Así sabes cuántas llegan y cuánto te cuesta cada una.",
         "mark": "Marcarlas"
+    },
+    "agencyVisits": {
+        "column": "Llegaron a su cita",
+        "arrived_one": "{{n}} persona",
+        "arrived_other": "{{n}} personas",
+        "none": "Nadie todavía",
+        "of_one": "de {{n}} cita",
+        "of_other": "de {{n}} citas",
+        "each": "{{amount}} cada una"
     }
 }
