@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/quote.viewed.json",
+  "title": "quote.viewed",
+  "description": "Generado en el hub (v26): la persona abrió la cotización que le mandaron. Como mucho uno al día por cotización. No cuentan la vista previa que arma un chat, los robots ni el propio equipo.",
+  "type": "object",
+  "required": [
+    "quote_id",
+    "version",
+    "value",
+    "currency",
+    "first"
+  ],
+  "properties": {
+    "quote_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "lead_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 40
+    },
+    "number": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "El número con el que el negocio la nombra."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "value": {
+      "type": "string",
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,2})?$",
+      "description": "El total de esa versión, con lo opcional que estaba marcado."
+    },
+    "currency": {
+      "type": "string",
+      "maxLength": 3
+    },
+    "first": {
+      "type": "boolean",
+      "description": "La primera vez que la abre."
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "first": true
+    },
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": null,
+      "number": 1042,
+      "version": 2,
+      "value": "3400000.00",
+      "currency": "COP",
+      "first": false
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP"
+    },
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "first": "sí"
+    },
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "first": true,
+      "contact_name": "Ana"
+    }
+  ]
+}

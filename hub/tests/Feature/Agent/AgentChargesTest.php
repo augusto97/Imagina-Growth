@@ -23,6 +23,7 @@ use App\Support\Pii\BlindIndex;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 require_once __DIR__.'/../Leads/LeadsHelpers.php';
 
@@ -125,6 +126,14 @@ it('repite el enlace pendiente en vez de crear otro, y para en el tope por perso
     expect(($this->charge)('anticipo')['ok'])->toBeFalse();
     ($this->rules)(['per_person' => 5, 'per_day' => 5] + $this->on);
     expect(($this->charge)('anticipo')['ok'])->toBeTrue()->and($this->sent)->toHaveCount(2);
+});
+
+it('el enlace para pagar una cotización no se reutiliza para otro cobro igual', function () {
+    ($this->rules)($this->on);
+    $first = ($this->charge)('anticipo');
+    leadsRun($this, fn () => PaymentLink::query()->sole()->forceFill(['sales_quote_id' => strtoupper((string) Str::ulid())])->save());
+
+    expect(($this->charge)('anticipo')['url'])->not->toBe($first['url'])->and($this->sent)->toHaveCount(2);
 });
 
 it('se edita en el borrador y se publica; prendido pide al menos un cobro', function () {

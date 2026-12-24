@@ -11,7 +11,7 @@ export const EVENT_GROUPS = {
     cart: ['cart.abandoned', 'cart.item_added', 'cart.item_removed', 'cart.updated', 'checkout.started', 'checkout.contact_captured'],
     subscriptions: ['subscription.created', 'subscription.renewed', 'subscription.renewal_failed', 'subscription.paused', 'subscription.reactivated', 'subscription.cancel_requested', 'subscription.cancelled', 'subscription.expired'],
     appointments: ['appointment.booked', 'appointment.confirmed', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'package.purchased', 'package.used', 'package.expiring', 'package.expired', 'package.finished'],
-    leads: ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost', 'quote.requested', 'quote.sent', 'payment_link.paid', 'payment_link.expired', 'form.submitted'],
+    leads: ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost', 'quote.requested', 'quote.sent', 'quote.viewed', 'quote.accepted', 'quote.declined', 'payment_link.paid', 'payment_link.expired', 'form.submitted'],
     messages: ['whatsapp.inbound', 'social.inbound', 'message.replied', 'message.clicked', 'message.read', 'message.opened', 'message.delivered', 'message.sent', 'message.failed', 'message.bounced', 'message.unsubscribed'],
     cases: ['case.opened', 'case.updated', 'case.resolved'],
     loyalty: ['points.earned', 'points.redeemed', 'points.expired', 'tier.changed', 'wallet.credited', 'wallet.debited', 'referral.shared', 'referral.converted'],

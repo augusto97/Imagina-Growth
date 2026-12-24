@@ -30,7 +30,8 @@ use Illuminate\Support\Facades\Cache;
  * (`payments.duplicate`) y el equipo recibe un aviso con el número del pago que tiene que devolver. Una vez por pago. La
  * devolución la hace una persona en la pasarela.
  *
- * También lo que llega de más del saldo de una cita (0.82.0, `BalanceBook`): ya no debía nada, debía menos o se canceló.
+ * También lo que llega de más del saldo de una cita (0.82.0, `BalanceBook`): ya no debía nada, debía menos o se canceló. Y el de una
+ * cotización que ya estaba pagada (0.92.0, `QuoteMoney`).
  */
 final class ReportDuplicatePayment
 {
@@ -69,6 +70,12 @@ final class ReportDuplicatePayment
         $this->report($link, (string) $link->provider_payment_id, Decimal::of($amount), $cancelled ? 'balance_cancelled' : 'balance');
     }
 
+    /** Pagó una cotización que ya no debía nada (0.92.0): `SettlePaymentLink` ya lo dejó sin contar. */
+    public function forQuote(PaymentLink $link): void
+    {
+        $this->report($link, (string) $link->provider_payment_id, Decimal::of((string) ($link->paid_amount ?? $link->amount)));
+    }
+
     /** @param 'duplicate'|'balance'|'balance_cancelled' $why */
     private function report(PaymentLink $link, string $paymentId, string $amount, string $why = 'duplicate'): void
     {
@@ -103,6 +110,7 @@ final class ReportDuplicatePayment
                 $conversation !== null => 'bandeja/'.$conversation->publicId(),
                 $link->balance_for !== null => 'agenda?cita='.PrefixedId::encode(Appointment::ID_PREFIX, $link->balance_for),
                 $link->package_purchase_id !== null => 'agenda?paquete='.PrefixedId::encode(PackagePurchase::ID_PREFIX, $link->package_purchase_id),
+                $link->sales_quote_id !== null => 'cobros?estado=review', // ahí se marca devuelto (0.92.0)
                 default => $link->booking_id !== null ? 'agenda' : 'bandeja',
             },
             dedupe: 'pyl:'.$link->id.':dup:'.sha1($paymentId), subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null),

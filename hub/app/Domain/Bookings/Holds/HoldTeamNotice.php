@@ -108,7 +108,8 @@ final class HoldTeamNotice
     }
 
     /**
-     * El pago de alguien cuyos datos se borraron, antes o después de pagar: no hay cita que darle, hay que devolverlo.
+     * El pago de alguien cuyos datos se borraron, antes o después de pagar: no hay cita que darle, hay que devolverlo. También el que llegó
+     * de más por una cotización que ya estaba pagada (0.92.0).
      *
      * @param  string|null  $part  si al cancelar se acordó devolver solo una parte de ese pago (0.85.0), cuánto; null: todo
      */
@@ -123,12 +124,13 @@ final class HoldTeamNotice
         DeliverTeamNotice::for($ws, new TeamNotice(
             kind: 'appointment.unplaced', group: 'appointments', title: __('Hay un pago por devolver de alguien que borraron'),
             body: match (true) {
+                $link->sales_quote_id !== null => __('Pagó :amount por una cotización que ya estaba pagada y sus datos se borraron. Devuélvelo en :provider: pago :payment.', $vars),
                 $here && $all => __('Pagó :amount en el negocio (:method) por una cita y sus datos se borraron. Devuélveselo.', $vars),
                 $here => __('Pagó :amount en el negocio (:method) por una cita y sus datos se borraron. Devuélvele :part.', $vars),
                 $all => __('Pagó :amount por una cita y sus datos se borraron. Devuélvelo en :provider: pago :payment.', $vars),
                 default => __('Pagó :amount por una cita y sus datos se borraron. Devuélvele :part en :provider: pago :payment.', $vars),
             },
-            path: 'agenda', dedupe: 'pyl:'.$link->id.':orphan', userIds: array_values(array_filter([$link->created_by], fn ($id) => is_string($id) && $id !== '')),
+            path: $link->sales_quote_id !== null ? 'cobros?estado=review' : 'agenda', dedupe: 'pyl:'.$link->id.':orphan', userIds: array_values(array_filter([$link->created_by], fn ($id) => is_string($id) && $id !== '')),
         ));
     }
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Support;
 
 use App\Domain\Messaging\OtherAssistant\OtherAssistant;
+use App\Domain\SalesQuotes\Models\SalesQuote;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Crm\CrmSync;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
@@ -81,10 +83,14 @@ final class LeadEvents
 
     /**
      * v8: el lead entró a una etapa de cotización (LeadDefaults::QUOTE_STAGES: propuesta, cotizado u oferta).
-     * Dispara el flujo 22 «Cotización sin respuesta». Una vez por cada entrada a la etapa.
+     * Dispara el flujo 22 «Cotización sin respuesta». Una vez por cada entrada a la etapa. No sale si ese lead ya tiene una cotización
+     * mandada desde la app (0.92.0): esa ya lo dijo, con su total.
      */
     public function quoteSent(Workspace $workspace, Lead $lead, string $stage, int $seq): void
     {
+        if (SalesQuote::query()->where('lead_id', $lead->id)->whereNotNull('sent_at')->where('status', '!=', 'cancelled')->exists()) {
+            return;
+        }
         $this->emit($workspace, $lead, 'quote.sent', [
             'source' => 'stage',
             'lead_id' => $lead->publicId(),
@@ -95,9 +101,11 @@ final class LeadEvents
         ], "quote:{$lead->id}:{$seq}");
     }
 
+    /** `reason` es el motivo en una línea, como se lee; `reason_key` (0.92.0), su clave en la lista del negocio, que no cambia si le cambian el nombre. */
     public function lost(Workspace $workspace, Lead $lead): void
     {
-        $this->emit($workspace, $lead, 'lead.lost', ['lead_id' => $lead->publicId(), 'reason' => $lead->lost_reason], 'lost:'.$lead->id.':'.$lead->lost_at?->getTimestamp());
+        $reason = LostReasons::for($workspace->id)->text($lead->lost_reason_key, $lead->lost_reason);
+        $this->emit($workspace, $lead, 'lead.lost', ['lead_id' => $lead->publicId(), 'reason' => $reason !== null ? mb_substr($reason, 0, 120) : null, 'reason_key' => $lead->lost_reason_key], 'lost:'.$lead->id.':'.$lead->lost_at?->getTimestamp());
         $this->crm($lead, 'lost');
     }
 
