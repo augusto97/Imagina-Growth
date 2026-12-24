@@ -1039,6 +1039,8 @@ final class InboxQuery
                     'role' => $e->kind === OtherAssistant::EVENT && is_string($data['role'] ?? null) ? $data['role'] : null,
                     'permission' => $e->kind === 'call_permission' && is_string($data['kind'] ?? null) ? $data['kind'] : null,
                     // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy | late (nadie respondió a tiempo, 0.81.0).
+                    // «Si el cliente dice…» (0.93.0): la idea del negocio que lo mandó ahí.
+                    'says' => is_string($data['says'] ?? null) ? $data['says'] : null,
                     'via' => match (true) {
                         $e->kind === 'call_permission' && is_string($data['via'] ?? null) => $data['via'],
                         $e->kind === 'assigned' && in_array($data['via'] ?? null, ['rule', 'team', 'sticky', 'turns', 'least_busy', 'late', 'shared'], true) => (string) $data['via'],

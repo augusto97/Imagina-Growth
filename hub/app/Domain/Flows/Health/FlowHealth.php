@@ -8,6 +8,7 @@ use App\Domain\Flows\Jobs\ReviewFlowHealthJob;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowHealthCheck;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Says\SaysHealth;
 use App\Domain\Flows\Support\FlowAttention;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Workspaces\Models\Workspace;
@@ -66,12 +67,13 @@ final class FlowHealth
         }
         $connected ??= FlowChannels::connected();
         $attention = FlowAttention::of($workspace, $graphs);
+        $says = app(SaysHealth::class)->of($workspace, $flows, $graphs); // «Si el cliente dice…» sin IA que lea (0.93.0)
         $people ??= self::people($workspace, array_keys($graphs));
         $timezone = (string) ($workspace->timezone ?: 'America/Bogota');
         $out = [];
         foreach ($flows as $flow) {
             $id = (string) $flow->id;
-            $out[$id] = self::one($flow, $graphs[$id], $connected, $attention[$id] ?? null, $checks[$id] ?? null, $people[$id] ?? ['week' => 0, 'month' => 0], $timezone);
+            $out[$id] = self::one($flow, $graphs[$id], $connected, $attention[$id] ?? null, $says[$id] ?? null, $checks[$id] ?? null, $people[$id] ?? ['week' => 0, 'month' => 0], $timezone);
         }
 
         return $out;
@@ -165,10 +167,11 @@ final class FlowHealth
      *
      * @param  array<string, mixed>|null  $graph
      * @param  array{kind: string, waiting: bool, message: string, path: string, blocked: int}|null  $attention
+     * @param  array{stops: bool, message: string, label: string, path: string, shared: bool}|null  $says
      * @param  array{week: int, month: int}  $people
      * @return Health
      */
-    private static function one(Flow $flow, ?array $graph, FlowChannels $connected, ?array $attention, ?FlowHealthCheck $check, array $people, string $timezone): array
+    private static function one(Flow $flow, ?array $graph, FlowChannels $connected, ?array $attention, ?array $says, ?FlowHealthCheck $check, array $people, string $timezone): array
     {
         $stuck = $connected->stuck($graph);
         $missing = array_values($stuck);
@@ -187,6 +190,9 @@ final class FlowHealth
         if ($down !== null && $nothing) {
             return self::live(self::STOPPED, ...$down);
         }
+        if ($says !== null && $says['stops']) {
+            return self::live(self::STOPPED, SaysHealth::CAUSE, $says['message'], $says['label'], $says['path']);
+        }
         $found = fn (FlowHealthCheck $check): array => ['state' => $check->state, 'cause' => $check->cause]
             + FlowHealthText::cause($flow, (string) $check->cause, (array) $check->facts, $check->since !== null ? CarbonImmutable::instance($check->since) : null, $timezone)
             + ['since' => $check->since?->toIso8601String(), 'failing' => array_values(array_map(intval(...), (array) ($check->facts['failing'] ?? []))),
@@ -196,6 +202,9 @@ final class FlowHealth
         }
         if ($down !== null) {
             return self::live(self::REVIEW, ...$down);
+        }
+        if ($says !== null) {
+            return self::live(self::REVIEW, SaysHealth::CAUSE, $says['message'], $says['label'], $says['path']);
         }
         if ($check?->state === self::REVIEW) {
             return $found($check);

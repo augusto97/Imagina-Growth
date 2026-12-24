@@ -51,7 +51,7 @@ final class StartTestRun
         }
         $this->engine->advance($run->id);
         $steps = FlowRunStep::query()->where('run_id', $run->id)->orderBy('id')->get()
-            ->map(fn (FlowRunStep $s) => ['node_id' => $s->node_id, 'outcome' => $s->outcome, 'details' => array_intersect_key((array) $s->details, array_flip(['branch', 'reason', 'channel', 'variant', 'result', 'message_id', 'code', 'error']))])
+            ->map(fn (FlowRunStep $s) => ['node_id' => $s->node_id, 'outcome' => $s->outcome, 'details' => array_intersect_key((array) $s->details, array_flip(['branch', 'reason', 'channel', 'variant', 'result', 'message_id', 'code', 'error', 'says', 'ai_reason']))])
             ->all();
 
         return ['run' => $run->refresh(), 'steps' => array_values($steps)];

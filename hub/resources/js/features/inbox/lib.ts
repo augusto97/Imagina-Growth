@@ -402,6 +402,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'assigned':
             if (!e.data.user) return null;
             if (e.actor.kind === 'user' && e.actor.name === e.data.user) return { key: 'inbox.timeline.took', values: { name: e.data.user } };
+            // «Si el cliente dice…» (0.93.0): la idea del negocio que lo mandó ahí.
+            if (e.data.says) return { key: 'inbox.timeline.saidTo', values: { name: e.data.user, phrase: e.data.says } };
             // Reparto (0.39.0): por qué le llegó.
             if (e.data.via === 'team' && e.data.team) return { key: 'inbox.timeline.assignedTeam', values: { name: e.data.user, team: e.data.team } };
             if (e.data.via === 'rule' || e.data.via === 'sticky' || e.data.via === 'turns' || e.data.via === 'least_busy' || e.data.via === 'late') {
@@ -412,6 +414,7 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return { key: 'inbox.timeline.assigned', values: { name: e.data.user } };
         case 'team':
             if (!e.data.team) return { key: 'inbox.timeline.teamLeft', values: {} };
+            if (e.data.says) return { key: 'inbox.timeline.saidToTeam', values: { team: e.data.team, phrase: e.data.says } };
             return e.actor.kind === 'user' && e.actor.name
                 ? { key: 'inbox.timeline.teamPassed', values: { name: e.actor.name, team: e.data.team } }
                 : { key: 'inbox.timeline.teamRouted', values: { team: e.data.team } };

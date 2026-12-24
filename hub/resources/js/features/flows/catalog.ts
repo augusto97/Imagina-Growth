@@ -173,6 +173,9 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
             if (c.mode === 'context') {
                 return t('flows.summary.contextCondition', { path: s(c.path), value: s(c.value) });
             }
+            if (c.mode === 'says') {
+                return s(c.phrase) === '' ? t('flows.canvas.summary.pickCondition') : t('flows.summary.saysCondition', { phrase: s(c.phrase) });
+            }
             return t('flows.summary.segmentCondition', { count: Array.isArray((c.definition as { conditions?: unknown[] } | undefined)?.conditions) ? (c.definition as { conditions: unknown[] }).conditions.length : 0 });
         case 'ab_split':
             return (Array.isArray(c.variants) ? (c.variants as { key: string; weight: number }[]) : []).map((v) => `${v.key.toUpperCase()} ${v.weight}%`).join(' · ');
@@ -297,6 +300,8 @@ export function triggerText(t: TFunction, trigger: Trigger, options?: FlowOption
             return trigger.metric ? t('flows.triggerText.threshold', { metric: t(`flows.metrics.${trigger.metric}`), operator: t(`flows.operators.${trigger.operator}`), value: trigger.value ?? '' }) : t('flows.triggerText.pick');
         case 'watch':
             return trigger.moment ? t(`flows.watch.${trigger.moment}.text`, { time: durationText(t, trigger.for) }) : t('flows.triggerText.pick');
+        case 'says':
+            return trigger.phrase.trim() !== '' ? t('flows.triggerText.says', { phrase: trigger.phrase.trim() }) : t('flows.triggerText.pick');
         case 'manual':
             return t('flows.triggerText.manual');
         case 'webhook':

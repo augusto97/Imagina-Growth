@@ -21,6 +21,8 @@ export type Trigger =
     | { type: 'threshold'; metric: string | null; operator: string; value: number | null }
     /** «Cuando algo no pasa» (0.93.0): qué no pasa, cuánto tiempo y lo propio de cada momento (`WatchOption`). */
     | { type: 'watch'; moment: string | null; for: { value: number | null; unit: WatchUnit }; business_hours: boolean; settings: Record<string, string[]> }
+    /** «Si el cliente dice…» (0.93.0): la idea, con las palabras del negocio. */
+    | { type: 'says'; phrase: string }
     | { type: 'manual' }
     | { type: 'webhook' }
     | { type: null };

@@ -783,6 +783,8 @@ export interface ChatEvent {
         state?: string | null;
         permission?: string | null;
         via?: string | null;
+        /** `assigned` y `team` (0.93.0): la idea de «Si el cliente dice…» que lo mandó ahí. */
+        says?: string;
         /** También 0.88.0 (`status` a `pending`): hasta cuándo lo pospusieron. */
         until?: string | null;
         /** 0.73.0 (`follow_up`): cuál de cuántos y, si salió por otro canal, por cuál. */

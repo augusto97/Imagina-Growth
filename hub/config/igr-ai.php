@@ -468,6 +468,15 @@ $config['features'] += [
     'close_outcome' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 200],
 ];
 
+/*
+ * «Si el cliente dice…» (0.93.0, docs/diseno/reglas-y-ritmo.md §3): cuáles de las ideas del negocio dice el cliente en lo que acaba de
+ * escribir (`chat_says`, económica, salida estructurada con las palabras del cliente en las que se apoya; el código comprueba que estén).
+ * Una pregunta por mensaje con todas las ideas juntas, y solo si hay alguna en uso. También revisa una vez si una idea es delicada.
+ */
+$config['features'] += [
+    'chat_says' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 500],
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

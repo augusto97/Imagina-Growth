@@ -1,0 +1,98 @@
+{
+    "says": {
+        "label": "Qué dice el cliente",
+        "placeholder": "Ej.: pide que le devuelvan el dinero",
+        "hint": "Escríbelo con tus palabras. La IA lo reconoce aunque el cliente lo diga de otra forma.",
+        "reuse": "Ya usas:",
+        "also": "También se usa en: {{places}}. Si la cambias aquí, allá sigue igual.",
+        "use": {
+            "routing": "el reparto de chats",
+            "flow": "una automatización"
+        },
+        "used_one": "Usas {{count}} de {{max}} ideas.",
+        "used_other": "Usas {{count}} de {{max}} ideas.",
+        "usedNone": "Puedes tener hasta {{max}} ideas.",
+        "cost": {
+            "month_one": "Tus clientes escriben {{n}} mensaje al mes: cerca de {{money}} de tu IA.",
+            "month_other": "Tus clientes escriben unos {{n}} mensajes al mes: cerca de {{money}} de tu IA.",
+            "monthOwn_one": "Tus clientes escriben {{n}} mensaje al mes: cerca de {{money}} en tu cuenta de IA.",
+            "monthOwn_other": "Tus clientes escriben unos {{n}} mensajes al mes: cerca de {{money}} en tu cuenta de IA.",
+            "thousand": "Leer 1.000 mensajes gasta cerca de {{money}} de tu IA.",
+            "unknown": "Lo que gasta depende del modelo de tu cuenta de IA.",
+            "less": "menos de {{money}}",
+            "once": "Cada mensaje se lee una vez, tengas una idea o varias."
+        },
+        "ai": {
+            "off": "La IA no está leyendo los mensajes",
+            "late": "La IA no alcanzó a leer algunos mensajes"
+        },
+        "try": {
+            "open": "Pruébala con tus chats",
+            "title": "Pruébala con tus chats",
+            "help": "Lee lo que escribieron tus clientes en las últimas dos semanas y te muestra en cuáles habría dicho que sí. No le escribe a nadie.",
+            "run": "Probar",
+            "again": "Probar otra vez",
+            "use": "Usar esta idea",
+            "spend": "Tarda unos {{seconds}} segundos y gasta cerca de {{money}} de tu IA.",
+            "time": "Tarda unos {{seconds}} segundos y usa tu IA.",
+            "left_zero": "Ya no quedan pruebas hoy.",
+            "left_one": "Te queda {{count}} prueba hoy.",
+            "left_other": "Te quedan {{count}} pruebas hoy.",
+            "choosing": "Buscando los mensajes de las últimas dos semanas…",
+            "reading": "Leyendo {{read}} de {{total}}…",
+            "progress": "Cuánto va de la prueba",
+            "stopped": "Se detuvo en {{read}} de {{total}}",
+            "failed": "No se pudo probar",
+            "noMessages": "En los últimos {{days}} días no hay mensajes de clientes para probarla. Puedes usarla igual: empieza a contar con el próximo que escriba.",
+            "yes_one": "Habría dicho que sí en {{n}} de {{total}}",
+            "yes_other": "Habría dicho que sí en {{n}} de {{total}}",
+            "yesHelp": "Marcamos la frase en la que se apoyó cada una.",
+            "yesList": "Los que lo dijeron",
+            "none_one": "No la encontró en el mensaje que leyó",
+            "none_other": "No la encontró en ninguno de los {{n}} que leyó",
+            "noneHelp": "Puede que nadie lo haya dicho en estas dos semanas, o que convenga escribir la idea de otra forma.",
+            "sample": "De {{found}} se leyeron {{total}}: los que más se parecen a tu idea y los más recientes.",
+            "no": "En estos diría que no",
+            "more_one": "Y {{count}} más.",
+            "more_other": "Y {{count}} más.",
+            "openChat": "(abre el chat en otra pestaña)",
+            "kind": {
+                "audio": "Nota de voz",
+                "image": "Foto o archivo"
+            }
+        }
+    },
+    "flows": {
+        "settings": {
+            "types": {
+                "says": "Si el cliente dice… (lo reconoce la IA)"
+            },
+            "saysHelp": "Vale para lo que escriban desde que la prendas. Cada persona entra una vez al día por esto."
+        },
+        "triggerText": {
+            "says": "Un cliente dice «{{phrase}}»"
+        },
+        "config": {
+            "saysMode": "Lo que dice el cliente (lo reconoce la IA)",
+            "saysHelp": "Mira lo que escribió cuando empezó la automatización; si ya pasó tiempo, lo último que escribió. Si no lo dijo o la IA no está, sigue por «No»."
+        },
+        "summary": {
+            "saysCondition": "¿El cliente dice «{{phrase}}»?"
+        }
+    },
+    "inbox": {
+        "routing": {
+            "condition": {
+                "says": "El cliente dice"
+            },
+            "problem": {
+                "no_phrase": "Escribe qué tendría que decir el cliente."
+            },
+            "saysHelp": "Se revisa cuando llega el chat y no lo hace esperar: si la IA no contesta a tiempo, sigue la regla de abajo."
+        },
+        "timeline": {
+            "saidTo": "Asignado a {{name}}: el cliente dijo «{{phrase}}»",
+            "saidToTeam": "El chat llegó a {{team}}: el cliente dijo «{{phrase}}»"
+        }
+    }
+}
