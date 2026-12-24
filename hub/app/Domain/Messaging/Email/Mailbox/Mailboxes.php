@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Email\Mailbox;
 
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\InboundMailbox;
@@ -38,15 +39,29 @@ final class Mailboxes
         return $domain !== '' ? $domain : null;
     }
 
+    /** ¿Ya se pueden recibir correos? Hasta que quien administra la plataforma lo deje listo, a los negocios no se les ofrece. */
     public static function ready(): bool
     {
-        return self::domain() !== null;
+        return Reception::ready();
     }
 
     /** La dirección a la que se reenvían los correos. */
     public static function address(InboundMailbox $box): string
     {
-        return $box->local_part.'@'.(self::domain() ?? 'invalid');
+        $alias = self::alias();
+
+        return ($alias !== null ? $alias.'+' : '').$box->local_part.'@'.(self::domain() ?? 'invalid');
+    }
+
+    /**
+     * Lo de antes del «+» en todas las direcciones, si quien recibe solo entrega en una fija (Cloudflare en un subdominio):
+     * `entra+tu-negocio-7k2m@…`. null con Amazon, que recibe en cualquiera.
+     */
+    private static function alias(): ?string
+    {
+        $alias = strtolower(trim((string) config('igr-messaging.inbound_mail.alias')));
+
+        return $alias !== '' && Reception::via() === Reception::DOOR ? $alias : null;
     }
 
     /**
@@ -77,7 +92,7 @@ final class Mailboxes
         }
     }
 
-    /** La que recibe en esa dirección, de cualquier negocio. «…+algo@» llega a la misma. */
+    /** La que recibe en esa dirección, de cualquier negocio. «…+algo@» llega a la misma, y con dirección fija la de verdad va después del «+». */
     public static function find(string $recipient): ?InboundMailbox
     {
         $email = BlindIndex::normalizeEmail($recipient);
@@ -86,7 +101,10 @@ final class Mailboxes
             return null;
         }
 
-        return InboundMailbox::withoutWorkspaceScope()->where('local_part', explode('+', substr($email, 0, $at), 2)[0])->first();
+        $parts = explode('+', substr($email, 0, $at));
+        $local = count($parts) > 1 && $parts[0] === self::alias() ? $parts[1] : $parts[0];
+
+        return InboundMailbox::withoutWorkspaceScope()->where('local_part', $local)->first();
     }
 
     public static function of(ChannelAccount $account): ?InboundMailbox

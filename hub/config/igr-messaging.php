@@ -147,9 +147,26 @@ return [
         'resend' => ['api_url' => 'https://api.resend.com', 'rate_per_second' => 5],
         'sendgrid' => ['api_url' => ['us' => 'https://api.sendgrid.com', 'eu' => 'https://api.eu.sendgrid.com'], 'rate_per_second' => 10],
     ],
-    // El correo que entra (0.96.0, docs/diseno/correo-que-entra.md §6): el dominio de las direcciones a las que los negocios reenvían el suyo, con su
-    // MX hacia quien lo recibe. Sin él nadie puede crear una.
-    'inbound_mail' => ['domain' => env('IGR_INBOUND_MAIL_DOMAIN')],
+    // El correo que entra (0.96.0, docs/diseno/correo-que-entra.md §6; Plataforma → Ajustes → Recibir correos).
+    'inbound_mail' => [
+        // El dominio de las direcciones a las que los negocios reenvían el suyo, con su MX hacia quien lo recibe. Sin él nadie puede crear una.
+        'domain' => env('IGR_INBOUND_MAIL_DOMAIN'),
+        // Quién lo recibe: `amazon` (SES, con la llave de siempre) o `door` (otro servicio que nos entrega el correo entero, como Cloudflare).
+        'via' => env('IGR_INBOUND_MAIL_VIA', 'amazon'),
+        // La región de Amazon donde se recibe, si no es la misma con la que se envía: no todas reciben.
+        'region' => env('IGR_INBOUND_MAIL_REGION'),
+        // Con un servicio que solo recibe en una dirección fija («entra+tu-negocio-7k2m@…»), lo de antes del «+».
+        'alias' => env('IGR_INBOUND_MAIL_ALIAS'),
+        // La otra puerta: su clave (va en la dirección) y con qué se firma cada correo. Las crea el panel.
+        'door_key' => env('IGR_INBOUND_MAIL_DOOR_KEY'),
+        'door_secret' => env('IGR_INBOUND_MAIL_DOOR_SECRET'),
+        // Lo que anota la app al preparar Amazon (`Reception::remember`): el tema de avisos, dónde quedan los correos y para qué dominio ya funciona.
+        'topic_arn' => null,
+        'bucket' => null,
+        'ready_for' => null,
+        // Cuántos correos de una misma persona entran al chat en una hora; los demás van a «Otros correos». También frena a dos máquinas que se contestan.
+        'per_hour' => (int) env('IGR_INBOUND_MAIL_PER_HOUR', 20),
+    ],
     // Una cuenta con problemas (0.77.0, `ChannelHealth`): cada cuántos minutos sale un mensaje de prueba, cada cuántos vuelven a
     // intentar los demás y cuántas horas se guarda un mensaje automático antes de darlo por perdido.
     'health' => ['probe_minutes' => 5, 'retry_minutes' => 15, 'hold_hours' => 24],

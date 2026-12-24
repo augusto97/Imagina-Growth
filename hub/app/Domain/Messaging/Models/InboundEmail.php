@@ -59,9 +59,11 @@ class InboundEmail extends Model
     /**
      * Por qué un correo no es un chat: `automatic`, `bulk` y `bounce` (`MailKind`); `spam` y `virus`, lo que dijo quien lo recibió; `own`, lo
      * escribió el negocio; `forwarded`, alguien del negocio reenvió el de otra persona (hay que decir de quién es); `duplicate`, ya está en el
-     * chat de otra dirección del negocio; `no_sender`, no dice quién lo escribió; `unreadable`, no se pudo leer.
+     * chat de otra dirección del negocio; `no_sender`, no dice quién lo escribió; `unreadable`, no se pudo leer; `too_large`, pesaba más de lo
+     * que recibimos y no se guardó; `too_many`, la misma persona mandó demasiados en una hora; `not_chat`, alguien del equipo dijo que lo de esa
+     * dirección no es un chat.
      */
-    public const REASONS = ['automatic', 'bulk', 'bounce', 'spam', 'virus', 'own', 'forwarded', 'duplicate', 'no_sender', 'unreadable'];
+    public const REASONS = ['automatic', 'bulk', 'bounce', 'spam', 'virus', 'own', 'forwarded', 'duplicate', 'no_sender', 'unreadable', 'too_large', 'too_many', 'not_chat'];
 
     /** Un correo más pesado que esto no se guarda para verlo como venía: el texto sí está en el chat. */
     private const CONTENT_MAX = 3_000_000;

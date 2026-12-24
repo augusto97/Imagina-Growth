@@ -7,6 +7,7 @@ use App\Domain\Messaging\Http\Public\UnsubscribeController;
 use App\Domain\Messaging\Http\Webhooks\EmailWebhookController;
 use App\Domain\Messaging\Http\Webhooks\ImaginaWhatsWebhookController;
 use App\Domain\Messaging\Http\Webhooks\MetaWebhookController;
+use App\Domain\Messaging\Http\Webhooks\SesInboundController;
 use App\Domain\Messaging\Http\Webhooks\SesWebhookController;
 use App\Domain\Messaging\Http\Webhooks\SmsWebhookController;
 use App\Domain\Messaging\Http\Webhooks\TwilioWebhookController;
@@ -32,6 +33,8 @@ Route::post('preferencias/{token}', [PreferenceCenterController::class, 'update'
 Route::get('webhooks/meta', [MetaWebhookController::class, 'verify'])->middleware('throttle:'.WebhookGuard::VERIFY);
 Route::post('webhooks/meta', [MetaWebhookController::class, 'handle']);
 Route::post('webhooks/ses', SesWebhookController::class);
+// El correo que entra (0.96.0, docs/diseno/correo-que-entra.md §6): Amazon avisa que llegó uno.
+Route::post('webhooks/ses/inbound', SesInboundController::class);
 Route::post('webhooks/zender/{account}', ZenderWebhookController::class);
 Route::post('webhooks/imagina-whats/{account}', ImaginaWhatsWebhookController::class);
 Route::post('webhooks/twilio/{account}', TwilioWebhookController::class);

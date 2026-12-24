@@ -17,6 +17,8 @@ use Closure;
  * - `fromConfig`: [clave de config => valor del .env] → el valor en la forma del ajuste (para mostrar el respaldo).
  * - `generate`: `token` (la SPA arma uno al azar para que la persona lo copie antes de guardar) o `vapid` (el hub crea
  *   el par de llaves y guarda la privada sin mostrarla).
+ * - `internal` (0.96.0): lo anota la app sola (lo que creó en Amazon al «Preparar ahora»). Se guarda y rige igual, pero no es un campo de
+ *   la pantalla ni se puede mandar desde ella.
  */
 final readonly class SettingDefinition
 {
@@ -39,6 +41,7 @@ final readonly class SettingDefinition
         public ?int $max = null,
         public ?Closure $toConfig = null,
         public ?Closure $fromConfig = null,
+        public bool $internal = false,
     ) {}
 
     public function section(): string

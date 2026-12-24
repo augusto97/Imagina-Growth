@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Email\Mailbox;
 
 use App\Domain\Messaging\Email\Inbound\MailHeaders;
+use App\Domain\Messaging\Email\Inbound\MimeReader;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\InboundMailbox;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
+use App\Support\Pii\BlindIndex;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -24,6 +26,9 @@ final class ReceiveEmail
     /** Lo que deja pasar Amazon. */
     public const MAX_BYTES = 40 * 1024 * 1024;
 
+    /** Las cabeceras de un correo caben aquí; lo demás no se lee al recibirlo. */
+    private const HEAD = 256 * 1024;
+
     /**
      * @param  string  $raw  el correo entero, como llegó
      * @param  list<string>  $recipients  a qué direcciones llegó (el sobre, no lo que dice «Para»: un reenvío deja el del negocio)
@@ -33,20 +38,48 @@ final class ReceiveEmail
      */
     public function accept(string $raw, array $recipients, bool $spam = false, bool $virus = false): array
     {
-        if ($raw === '' || strlen($raw) > self::MAX_BYTES) {
-            Log::warning('igr.mail.refused', ['bytes' => strlen($raw)]);
+        if (strlen($raw) > self::MAX_BYTES) {
+            return $this->tooLarge($raw, $recipients, strlen($raw));
+        }
+        if ($raw === '') {
+            Log::warning('igr.mail.refused', ['bytes' => 0]);
 
             return [];
         }
-        $id = trim((string) (MailHeaders::parse(substr($raw, 0, 256 * 1024))->ids('message-id')[0] ?? ''));
-        $key = hash('sha256', $id !== '' ? $id : $raw);
+
+        return $this->each($recipients, $raw, $raw, strlen($raw), $virus ? 'virus' : ($spam ? 'spam' : null));
+    }
+
+    /**
+     * Uno que pesa más de lo que recibimos: el equipo sabe quién lo mandó y su asunto, y le puede pedir que lo mande más liviano. No se guarda.
+     *
+     * @param  string  $headers  sus cabeceras: con eso basta
+     * @param  list<string>  $recipients
+     * @param  string|null  $id  con qué se reconoce si llega otra vez, cuando las cabeceras no traen su `Message-ID`
+     * @return list<InboundEmail>
+     */
+    public function tooLarge(string $headers, array $recipients, int $bytes, ?string $id = null): array
+    {
+        return $this->each($recipients, null, $headers, $bytes, 'too_large', $id);
+    }
+
+    /**
+     * @param  list<string>  $recipients
+     * @param  string|null  $raw  lo que se guarda
+     * @return list<InboundEmail>
+     */
+    private function each(array $recipients, ?string $raw, string $from, int $bytes, ?string $reason, ?string $fallback = null): array
+    {
+        $head = substr($from, 0, self::HEAD);
+        $id = trim((string) (MailHeaders::parse($head)->ids('message-id')[0] ?? ''));
+        $key = hash('sha256', $id !== '' ? $id : ($fallback ?? $from));
         $out = [];
         foreach ($recipients as $recipient) {
             $box = Mailboxes::find($recipient);
             if ($box === null || isset($out[$box->id])) {
                 continue;
             }
-            $email = $this->one($box, $key, $raw, $spam, $virus);
+            $email = $this->one($box, $key, $raw, $head, $bytes, $reason);
             if ($email !== null) {
                 $out[$box->id] = $email;
             }
@@ -55,7 +88,7 @@ final class ReceiveEmail
         return array_values($out);
     }
 
-    private function one(InboundMailbox $box, string $key, string $raw, bool $spam, bool $virus): ?InboundEmail
+    private function one(InboundMailbox $box, string $key, ?string $raw, string $head, int $bytes, ?string $reason): ?InboundEmail
     {
         $workspace = Workspace::query()->find($box->workspace_id);
         if ($workspace === null || WorkspaceClosure::isClosed($workspace) || Mailboxes::account($box)?->receives() !== true) {
@@ -65,11 +98,15 @@ final class ReceiveEmail
         if (($email = $known()) !== null) {
             return $email;
         }
-        $email = new InboundEmail(['workspace_id' => $box->workspace_id, 'mailbox_id' => $box->id, 'mail_key' => $key, 'size' => strlen($raw), 'received_at' => now(), 'stored' => ! $virus,
-            'state' => $spam || $virus ? InboundEmail::OTHER : InboundEmail::RECEIVED, 'reason' => $virus ? 'virus' : ($spam ? 'spam' : null)]);
+        $keep = $raw !== null && $reason !== 'virus';
+        $email = new InboundEmail(['workspace_id' => $box->workspace_id, 'mailbox_id' => $box->id, 'mail_key' => $key, 'size' => $bytes, 'received_at' => now(), 'stored' => $keep,
+            'state' => $reason !== null ? InboundEmail::OTHER : InboundEmail::RECEIVED, 'reason' => $reason]);
         $email->id = strtoupper((string) Str::ulid());
-        if (! $virus) {
-            MailVault::put($email->workspace_id, $email->id, $raw); // primero el correo: una fila sin él no serviría
+        if ($reason !== null) {
+            $this->about($workspace, $email, $head);
+        }
+        if ($keep) {
+            MailVault::put($email->workspace_id, $email->id, (string) $raw); // primero el correo: una fila sin él no serviría
         }
         try {
             $email->save();
@@ -88,5 +125,15 @@ final class ReceiveEmail
         }
 
         return $email;
+    }
+
+    /** Lo que se muestra de uno que no se lee: quién dice que lo mandó y el asunto. */
+    private function about(Workspace $workspace, InboundEmail $email, string $head): void
+    {
+        $mail = MimeReader::read((preg_split('/\r?\n\r?\n/', $head, 2)[0] ?? '')."\r\n\r\n");
+        $writer = $mail->writer(Mailboxes::own($workspace));
+        $email->forceFill(['subject' => $mail->subject, 'writer' => $writer !== null ? ['email' => $writer->email, 'name' => $writer->name] : null,
+            'writer_bidx' => $writer !== null ? BlindIndex::email($workspace->id, $writer->email) : null,
+            'envelope' => ['message_id' => $mail->messageId, 'references' => [], 'from' => $mail->from?->email, 'to' => [], 'cc' => []]]);
     }
 }

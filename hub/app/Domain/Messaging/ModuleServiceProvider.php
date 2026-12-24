@@ -10,6 +10,8 @@ use App\Domain\Messaging\Calls\Listeners\ResyncCallHours;
 use App\Domain\Messaging\Comments\Console\PollLinkedInCommentsCommand;
 use App\Domain\Messaging\Console\CheckImaginaWhatsCommand;
 use App\Domain\Messaging\Console\FillImaginaWhatsNamesCommand;
+use App\Domain\Messaging\Console\MailSetupCommand;
+use App\Domain\Messaging\Console\MailSweepCommand;
 use App\Domain\Messaging\Console\PendingMailCommand;
 use App\Domain\Messaging\Console\RecoverInboundCommand;
 use App\Domain\Messaging\Console\RefreshSmsBalancesCommand;
@@ -23,6 +25,9 @@ use App\Domain\Messaging\Console\SyncImaginaWhatsRepliesCommand;
 use App\Domain\Messaging\Console\SyncWhatsAppCostsCommand;
 use App\Domain\Messaging\Console\SyncWhatsAppTemplatesCommand;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Reception\ReceivingClients;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Forms\Listeners\ApplyChatFormReply;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -57,6 +62,7 @@ final class ModuleServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, RecoverInboundCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, CheckImaginaWhatsCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class, SyncWhatsAppTemplatesCommand::class, SyncWhatsAppCostsCommand::class, RefreshSmsBalancesCommand::class, RepairSplitAccountsCommand::class, SubscribePageEchoesCommand::class, PendingMailCommand::class]);
         }
+        $this->receiveMail();
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:messages:requeue')->everyMinute()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:messages:stuck')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
@@ -86,6 +92,19 @@ final class ModuleServiceProvider extends ServiceProvider
             // El saldo de las cuentas de SMS (0.80.0), en la mañana de Latinoamérica: si queda poco, el aviso llega en horas de oficina.
             $schedule->command('igr:sms:balances')->dailyAt('13:27')->withoutOverlapping()->onOneServer();
             $schedule->command('igr:calls:sync-hours')->weeklyOn(1, '03:23')->withoutOverlapping()->onOneServer();
+        });
+    }
+
+    /** Recibir correos (0.96.0, docs/diseno/correo-que-entra.md §6). */
+    private function receiveMail(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([MailSetupCommand::class, MailSweepCommand::class]);
+        }
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $amazon = fn (): bool => Reception::via() === Reception::AMAZON && Mailboxes::domain() !== null && app(ReceivingClients::class)->configured();
+            $schedule->command('igr:mail:setup')->dailyAt('03:51')->when($amazon)->withoutOverlapping()->onOneServer();
+            $schedule->command('igr:mail:sweep')->everyTenMinutes()->when(fn (): bool => $amazon() && Reception::bucket() !== null)->withoutOverlapping()->onOneServer();
         });
     }
 }

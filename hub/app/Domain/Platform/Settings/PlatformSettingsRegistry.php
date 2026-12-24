@@ -8,6 +8,7 @@ use App\Domain\Billing\Gateways\PayPalBilling;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Intelligence\Ai\Support\AiAccess;
 use App\Domain\Intelligence\Ai\Support\AiModels;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Platform\Legal\Support\LegalPages;
 use App\Support\Net\SafeUrl;
 use Closure;
@@ -25,7 +26,7 @@ use Closure;
 final class PlatformSettingsRegistry
 {
     /** Orden de las secciones en el panel. */
-    public const SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'security', 'push', 'billing', 'payments', 'legal', 'monitor', 'retention', 'fx'];
+    public const SECTIONS = ['mail', 'ses', 'inbound', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'security', 'push', 'billing', 'payments', 'legal', 'monitor', 'retention', 'fx'];
 
     private const HOST = '/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$/';
 
@@ -53,10 +54,10 @@ final class PlatformSettingsRegistry
         return self::all()[$key] ?? null;
     }
 
-    /** @return list<SettingDefinition> */
+    /** @return list<SettingDefinition> los campos de la pantalla (sin lo que la app anota sola, `internal`) */
     public static function section(string $section): array
     {
-        return array_values(array_filter(self::all(), fn (SettingDefinition $d) => $d->section() === $section));
+        return array_values(array_filter(self::all(), fn (SettingDefinition $d) => $d->section() === $section && ! $d->internal));
     }
 
     /**
@@ -110,6 +111,17 @@ final class PlatformSettingsRegistry
             new SettingDefinition('ses.sns_topic_arn', 'text', ['igr-messaging.ses.sns_topic_arn'], 'IGR_SES_SNS_TOPIC_ARN', ['max:1000', self::topicArns()]),
             new SettingDefinition('ses.configuration_set', 'text', ['igr-messaging.ses.configuration_set'], 'IGR_SES_CONFIGURATION_SET', ['regex:/^[A-Za-z0-9_-]{1,64}$/']),
             new SettingDefinition('ses.rate', 'int', ['igr-messaging.ses.rate_per_second'], 'IGR_SES_RATE', min: 1, max: 1000),
+
+            // ── Recibir correos (0.96.0, docs/diseno/correo-que-entra.md §6): el dominio donde llegan y quién los recibe ──
+            new SettingDefinition('inbound.via', 'enum', ['igr-messaging.inbound_mail.via'], 'IGR_INBOUND_MAIL_VIA', options: Reception::VIAS),
+            new SettingDefinition('inbound.domain', 'text', ['igr-messaging.inbound_mail.domain'], 'IGR_INBOUND_MAIL_DOMAIN', ['max:190', 'regex:'.self::HOST, self::mailDomain()]),
+            new SettingDefinition('inbound.region', 'enum', ['igr-messaging.inbound_mail.region'], 'IGR_INBOUND_MAIL_REGION', options: Reception::REGIONS),
+            new SettingDefinition('inbound.alias', 'text', ['igr-messaging.inbound_mail.alias'], 'IGR_INBOUND_MAIL_ALIAS', ['regex:/^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$/']),
+            new SettingDefinition('inbound.door_key', 'secret', ['igr-messaging.inbound_mail.door_key'], 'IGR_INBOUND_MAIL_DOOR_KEY', internal: true),
+            new SettingDefinition('inbound.door_secret', 'secret', ['igr-messaging.inbound_mail.door_secret'], 'IGR_INBOUND_MAIL_DOOR_SECRET', internal: true),
+            new SettingDefinition('inbound.topic_arn', 'text', ['igr-messaging.inbound_mail.topic_arn'], internal: true),
+            new SettingDefinition('inbound.bucket', 'text', ['igr-messaging.inbound_mail.bucket'], internal: true),
+            new SettingDefinition('inbound.ready_for', 'text', ['igr-messaging.inbound_mail.ready_for'], internal: true),
 
             // ── Meta: una sola app para WhatsApp, anuncios, Messenger e Instagram (docs/guia-apps-oauth.md §1) ──
             new SettingDefinition('meta.app_id', 'text', ['igr-connections.meta.app_id', 'igr-messaging.meta.app_id'], 'IGR_META_APP_ID', ['regex:'.self::DIGITS]),
@@ -260,6 +272,17 @@ final class PlatformSettingsRegistry
 
                     return;
                 }
+            }
+        };
+    }
+
+    /** El dominio donde se reciben correos (0.96.0): uno solo para esto, no el del panel. */
+    private static function mailDomain(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            $problem = Reception::problemWith((string) $value);
+            if ($problem !== null) {
+                $fail($problem);
             }
         };
     }

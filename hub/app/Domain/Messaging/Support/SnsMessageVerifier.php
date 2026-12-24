@@ -13,7 +13,8 @@ use Throwable;
 /**
  * Verifica un mensaje de Amazon SNS (eventos de SES) antes de creerle (S6):
  *
- * 1. El tema (`TopicArn`) debe ser uno de los configurados en `IGR_SES_SNS_TOPIC_ARN` (separados por comas). Sin
+ * 1. El tema (`TopicArn`) debe ser uno de los configurados en `IGR_SES_SNS_TOPIC_ARN` (separados por comas) o, para los correos que
+ *    entran (0.96.0), el que preparó la app (`Reception::topic`): uno no sirve en la dirección del otro. Sin
  *    tema configurado se rechaza todo: de lo contrario cualquiera con una cuenta de AWS podría mandar rebotes y quejas
  *    falsos desde su propio tema (con firma válida de SNS) y suprimir correos de los clientes.
  * 2. El certificado debe ser el archivo de AWS (`sns.<región>.amazonaws.com/SimpleNotificationService-<32 hex>.pem`,
@@ -56,16 +57,18 @@ final class SnsMessageVerifier
      * se pudo descargar ahora: hay que pedirle a SNS que reintente).
      *
      * @param  array<string, mixed>  $message
+     * @param  list<string>|null  $topics  de qué temas se acepta; sin decirlo, los de los eventos de envío (`allowedTopics`)
      */
-    public function check(array $message): string
+    public function check(array $message, ?array $topics = null): string
     {
+        $topics ??= self::allowedTopics();
         $certUrl = (string) ($message['SigningCertURL'] ?? '');
         if (preg_match('#^https://sns\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?/SimpleNotificationService-[A-Fa-f0-9]{32}\.pem$#', $certUrl, $cert) !== 1) {
             return self::INVALID;
         }
         $topic = (string) ($message['TopicArn'] ?? '');
-        if (! self::topicAllowed($topic)) {
-            Log::warning(self::allowedTopics() === [] ? 'igr.messaging.sns_topic_not_configured' : 'igr.messaging.sns_unknown_topic');
+        if (! in_array($topic, $topics, true)) {
+            Log::warning($topics === [] ? 'igr.messaging.sns_topic_not_configured' : 'igr.messaging.sns_unknown_topic');
 
             return self::INVALID;
         }
@@ -108,11 +111,6 @@ final class SnsMessageVerifier
         $raw = (string) config('igr-messaging.ses.sns_topic_arn');
 
         return array_values(array_filter(array_map('trim', explode(',', $raw)), fn (string $t) => $t !== ''));
-    }
-
-    public static function topicAllowed(string $topic): bool
-    {
-        return $topic !== '' && in_array($topic, self::allowedTopics(), true);
     }
 
     /** Si la hora del aviso está dentro de la ventana (no es una repetición vieja ni viene del futuro). */
