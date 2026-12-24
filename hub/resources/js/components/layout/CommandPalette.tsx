@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
-import { CalendarPlus, CreditCard, Loader2, Lock, type LucideIcon, Megaphone, MessageSquarePlus, Moon, PanelLeftClose, PanelLeftOpen, Plug, Plus, Sparkles, Sun, SunMoon, User, UserPlus } from 'lucide-react';
+import { CalendarPlus, CreditCard, LifeBuoy, Loader2, Lock, type LucideIcon, Megaphone, MessageSquarePlus, Moon, PanelLeftClose, PanelLeftOpen, Plug, Plus, Sparkles, Sun, SunMoon, User, UserPlus } from 'lucide-react';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
@@ -295,6 +295,13 @@ export function CommandPalette() {
                                     <Item value="accion:comentarios-ia" keywords={[t('command.commentsAi'), t('command.commentsAiKeywords')]} onSelect={() => go(`${base}/comentarios/ia`)}>
                                         <Sparkles />
                                         {t('command.commentsAi')}
+                                    </Item>
+                                ) : null}
+                                {/* Una parte de «Lo que sabe» el agente (0.91.0). */}
+                                {workspace.abilities.includes('manageInbox') && sections.some((section) => section.items.some((item) => item.key === 'agent')) ? (
+                                    <Item value="accion:pagina-ayuda" keywords={[t('command.helpPage'), t('command.helpPageKeywords')]} onSelect={() => go(`${base}/bandeja/agente?seccion=conocimiento&parte=ayuda`)}>
+                                        <LifeBuoy />
+                                        {t('command.helpPage')}
                                     </Item>
                                 ) : null}
                                 {workspace.abilities.includes('manageMembers') ? (
