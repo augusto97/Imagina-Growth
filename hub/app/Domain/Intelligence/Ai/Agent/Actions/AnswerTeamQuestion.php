@@ -90,7 +90,7 @@ final class AnswerTeamQuestion
             return; // trae un teléfono o un correo: no es algo para todos
         }
         if ($teaches && ! self::names($question, $text.' '.$answer) && $this->limits->canAddSources($workspace)) {
-            $source = $this->sources->create($workspace, 'faq', ['question' => $text, 'body' => $answer], null, $userId);
+            $source = $this->sources->create($workspace, 'faq', ['question' => $text, 'body' => $answer, 'from_chat' => true], null, $userId);
             $this->audit->handle('agent.taught', null, ['question' => $question->publicId(), 'source' => $source->publicId()], $workspace->id, null, $userId);
             $question->forceFill(['learned' => 'saved', 'learned_id' => $source->publicId()])->save();
 
