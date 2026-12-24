@@ -465,6 +465,9 @@ final class InboxQuery
 
             return [
                 'id' => $m->publicId(),
+                // De qué envío del editor es (0.85.0, `client_id` y, en los siguientes de un texto largo, `client_id:2`…): el panel lo
+                // cambia por el que puso en el chat mientras salía, sin repetirlo.
+                'client_id' => $m->direction === 'out' && preg_match('/^inbox:[0-9A-Z]{26}:(.+)$/', (string) $m->getAttribute('idempotency_key'), $sent) === 1 ? $sent[1] : null,
                 'direction' => $m->direction,
                 'kind' => $m->kind->value,
                 'source' => $m->source_type,
@@ -887,6 +890,10 @@ final class InboxQuery
                     'outcome' => $e->kind === 'chat_form' && is_string($data['outcome'] ?? null) ? $data['outcome'] : null,
                     'name' => in_array($e->kind, ['chat_form', 'chat_task'], true) && is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : null,
                     'amount' => $e->kind === 'payment_link' && is_string($data['amount'] ?? null) ? $data['amount'] : null,
+                    // Lo que queda cobrado si devolvieron solo una parte (0.84.0): sin esto la línea decía que ya no cuenta como venta.
+                    'left' => $e->kind === 'payment_link' && is_string($data['left'] ?? null) ? $data['left'] : null,
+                    // Lo que costaba si pagó menos (`short`, 0.85.0): sin esto la línea decía «$100.000 de $0».
+                    'expected' => $e->kind === 'payment_link' && is_string($data['expected'] ?? null) ? $data['expected'] : null,
                     'currency' => $e->kind === 'payment_link' && is_string($data['currency'] ?? null) ? $data['currency'] : null,
                     'provider' => $e->kind === 'payment_link' && is_string($data['provider'] ?? null) ? $data['provider'] : null,
                     'concept' => $e->kind === 'payment_link' && is_string($data['concept'] ?? null) ? $data['concept'] : null,

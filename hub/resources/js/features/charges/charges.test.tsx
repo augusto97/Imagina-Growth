@@ -233,6 +233,26 @@ describe('pantalla «Cobros»', () => {
         expect((await row('pyl_x')).getByText('Lo pagaron dos veces. Devuelve uno de los dos pagos en Mercado Pago.')).toBeTruthy();
     });
 
+    it('un pago que se anotó en un lead muestra su nota y se deshace con una pregunta antes (0.85.0)', async () => {
+        const noted = charge({
+            status: 'paid', url: null, provider: 'manual', provider_label: 'En el negocio', payment_method: 'transferencia', manual: true, paid_at: '2026-12-16T09:00:00-05:00', paid_amount: '150000.00',
+            remind_blocked: 'not_pending', can_cancel: false, lead_id: 'ld_1', note: 'Comprobante 8842', can_undo: true,
+        });
+        reply = (method, url) => (method === 'POST' && url.endsWith('/undo') ? [200, { link: { ...noted, status: 'cancelled', can_undo: false }, links: [] }] : [200, page([noted])]);
+        show(undefined, '/w/ws_1/cobros?estado=paid');
+        const user = userEvent.setup();
+        const row = within(await screen.findByTestId('charge-pyl_1'));
+        expect(row.getByText('Nota: Comprobante 8842')).toBeInTheDocument();
+        await user.click(row.getByRole('button', { name: 'Más acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Deshacer' }));
+        const ask = within(await screen.findByRole('alertdialog'));
+        expect(ask.getByText('¿Deshacer el pago de $150.000?')).toBeInTheDocument();
+        expect(calls.some((c) => c.method === 'POST')).toBe(false);
+        await user.click(ask.getByRole('button', { name: 'Deshacer el pago' }));
+        await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual(['/api/w/ws_1/payments/links/pyl_1/undo']));
+        await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toBe('El pago quedó deshecho'));
+    });
+
     it('lo que hay que devolver sale aparte: cuánto, con qué pago y dónde se marca (0.84.0)', async () => {
         const back = { kind: 'deposit' as const, concept: 'Anticipo · Limpieza', status: 'paid' as const, refund_due: true, url: null, paid_at: '2026-12-16T09:00:00-05:00', paid_amount: '60000.00', remind_blocked: 'not_pending' as const, can_cancel: false, booking: { appointment_id: 'ap_1', starts_at: '2026-12-20T09:00:00-05:00', date: '2026-12-20' } };
         reply = () => [200, page([charge({ ...back, payment_id: '987654321' }), charge({ ...back, id: 'pyl_m', manual: true, provider: 'manual', provider_label: 'En el negocio' })], { refund_due: { count: 2, amounts: [{ currency: 'COP', amount: '120000.00' }] } })];
@@ -251,6 +271,32 @@ describe('pantalla «Cobros»', () => {
         cleanup();
         show(undefined, '/w/ws_1/cobros?estado=paid');
         expect(within(await screen.findByTestId('charge-pyl_1')).getByText('Por devolver')).toBeTruthy();
+        cleanup();
+        // Ya salió una parte (0.85.0): lo demás se le devuelve o se lo queda el negocio, y eso se decide en la cita.
+        reply = () => [200, page([charge({ ...back, payment_id: '987654321', paid_amount: '20000.00', refunded_amount: '40000.00' })])];
+        show(undefined, '/w/ws_1/cobros?estado=refund_due');
+        const part = within(await screen.findByTestId('charge-pyl_1'));
+        expect(part.getByText('Se canceló su cita y faltan $20.000 por devolver. Devuélveselos o, si te los quedas, cierra la devolución en la cita.')).toBeTruthy();
+        expect(part.getByText('Se devolvieron $40.000 de $60.000.')).toBeTruthy();
+    });
+
+    it('si al cancelar se acordó devolver una parte, dice cuánto de cuánto y el valor de la fila es ese (0.85.0)', async () => {
+        const back = { kind: 'deposit' as const, status: 'paid' as const, refund_due: true, url: null, paid_at: '2026-12-16T09:00:00-05:00', paid_amount: '80000.00', payment_id: '9001', refund_amount: '60000.00', remind_blocked: 'not_pending' as const, can_cancel: false, booking: { appointment_id: 'ap_1', starts_at: '2026-12-20T09:00:00-05:00', date: '2026-12-20' } };
+        reply = () => [200, page([charge(back), charge({ ...back, id: 'pyl_m', manual: true, payment_id: null }), charge({ ...back, id: 'pyl_h', paid_amount: '50000.00', refunded_amount: '30000.00', refund_amount: '30000.00' })], { refund_due: { count: 3, amounts: [{ currency: 'COP', amount: '150000.00' }] } })];
+        show(undefined, '/w/ws_1/cobros?estado=refund_due');
+        const row = within(await screen.findByTestId('charge-pyl_1'));
+        expect(row.getByText('Se canceló su cita: devuélvele $60.000 de $80.000 en Mercado Pago (pago 9001) y márcalo en la cita.')).toBeTruthy();
+        expect(row.getByText('$60.000')).toBeTruthy(); // lo que suma arriba
+        expect(within(screen.getByTestId('charge-pyl_m')).getByText('Se canceló su cita: devuélvele $60.000 de $80.000 y márcalo en la cita.')).toBeTruthy();
+        const half = within(screen.getByTestId('charge-pyl_h'));
+        expect(half.getByText('Se canceló su cita: devuélvele $30.000 más en Mercado Pago (pago 9001) y márcalo en la cita.')).toBeTruthy();
+        expect(half.getByText('Se devolvieron $30.000 de $80.000.')).toBeTruthy();
+        cleanup();
+        // Entre los pagados sigue siendo lo que pagó: todavía no ha salido nada.
+        show(undefined, '/w/ws_1/cobros?estado=paid');
+        const paid = within(await screen.findByTestId('charge-pyl_1'));
+        expect(paid.getByText('$80.000')).toBeTruthy();
+        expect(paid.getByText('Por devolver')).toBeTruthy();
     });
 
     it.each([

@@ -745,6 +745,9 @@ it('un pago por menos le avisa a quien creó el enlace y queda en el chat; al co
         ->and($notices[0]->url)->toContain('/bandeja/'.$this->chat->publicId());
     $events = ($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $this->chat->id)->where('kind', 'payment_link')->get());
     expect($events)->toHaveCount(1)->and($events[0]->data)->toMatchArray(['status' => 'short', 'amount' => '100000.00', 'expected' => '150000.00', 'currency' => 'COP']);
+    // La línea del chat dice cuánto era (0.85.0): sin esto se leía «$100.000 de $0».
+    $line = collect($this->getJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$this->chat->publicId()}")->assertOk()->json('events'))->firstWhere('kind', 'payment_link');
+    expect($line['data'])->toMatchArray(['status' => 'short', 'amount' => '100000.00', 'expected' => '150000.00']);
     expect($link->fresh())->status->toBe('pending')->review_reason->toBe('short')->received_amount->toBe('100000.00');
 
     // Se vence sin completarse: sigue por revisar y no se le dice que no pagó.

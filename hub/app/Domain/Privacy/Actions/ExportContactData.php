@@ -171,7 +171,7 @@ final class ExportContactData
                 ->get(['created_at', 'status', 'page_url', 'claimed_at', 'consent_asked_at', 'consent_granted_at'])->map(fn ($r) => (array) $r)->all(),
             'appointments' => DB::table('appointments as a')->leftJoin('booking_services as s', 's.id', '=', 'a.service_id')
                 ->where('a.workspace_id', $workspace->id)->whereIn('a.contact_id', $ids)->orderBy('a.starts_at')
-                ->get(['s.name as service', 'a.starts_at', 'a.ends_at', 'a.status', 'a.channel', 'a.payment_status', 'a.price', 'a.total', 'a.balance_due', 'a.balance_paid', 'a.currency', 'a.created_at', 'a.answers'])
+                ->get(['s.name as service', 'a.starts_at', 'a.ends_at', 'a.status', 'a.channel', 'a.payment_status', 'a.price', 'a.total', 'a.balance_due', 'a.balance_paid', 'a.refunded_amount', 'a.refund_agreed', 'a.currency', 'a.created_at', 'a.answers'])
                 ->map(fn ($r) => ['answers' => self::answers($r->answers)] + array_diff_key((array) $r, ['answers' => true]))->all(),
             // Horas que apartó mientras pagaba (0.79.0); las que se confirmaron ya van en sus citas.
             'held_times' => DB::table('booking_holds as h')->leftJoin('booking_services as s', 's.id', '=', 'h.service_id')

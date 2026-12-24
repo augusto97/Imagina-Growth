@@ -33,8 +33,11 @@ final class BalanceAgentTool
 {
     public const NAME = 'pay_appointment_balance';
 
-    /** Citas ya pasadas que todavía deben algo: las más recientes. */
+    /** Citas ya pasadas que todavía deben algo, o canceladas que había pagado: las más recientes. */
     private const PAST = 3;
+
+    /** Hasta cuántos días después de la última novedad se dice en qué quedó el pago de una cancelada. */
+    private const REFUND_DAYS = 60;
 
     /** En el chat de la web pudo escribir los datos de otra persona. */
     private const WHO = 'Falta una parte por pagar, pero en el chat de la web no sabemos quién escribe: no digas cifras. Dile que lo ve y lo paga en el enlace de su cita, que le llegó al agendar, o pásala a una persona.';
@@ -63,7 +66,7 @@ final class BalanceAgentTool
         }
 
         return ! self::known($run, $a) ? ['payment' => 'deposit_paid', 'payment_note' => self::WHO] : [
-            'payment' => 'deposit_paid', 'total' => $a->total, 'amount_paid' => RefundPolicy::pending($a), 'due' => $a->balance_due, 'currency' => $a->currency,
+            'payment' => 'deposit_paid', 'total' => $a->total, 'amount_paid' => RefundPolicy::left($a), 'due' => $a->balance_due, 'currency' => $a->currency,
             'due_status' => BalanceBook::live($a)?->processing_at !== null ? 'processing' : 'waiting',
         ];
     }
@@ -79,6 +82,22 @@ final class BalanceAgentTool
             ->orderByDesc('starts_at')->limit(self::PAST)->get()->filter(fn (Appointment $a) => BalanceBook::payable($a) && self::known($run, $a));
 
         return $past->isEmpty() ? [] : ['past_with_due' => $past->map(fn (Appointment $a) => self::about($run, $a) + self::facts($run, $a))->values()->all()];
+    }
+
+    /**
+     * Las que se cancelaron hace poco y había pagado (0.85.0): en qué quedó ese dinero, ya escrito (`RefundPolicy::told`). Así «¿y mi
+     * devolución?» se responde con un hecho, también si le devolvieron solo una parte. En el chat de la web, solo las que reservó ahí mismo.
+     *
+     * @return array<string, mixed>
+     */
+    public static function refunds(AgentRun $run, string $contactId): array
+    {
+        $rows = Appointment::query()->where('contact_id', $contactId)->where('status', 'cancelled')->whereIn('payment_status', ['paid', 'refund_due', 'refunded'])
+            ->where('updated_at', '>=', now()->subDays(self::REFUND_DAYS))->orderByDesc('updated_at')->orderByDesc('id')->limit(self::PAST)->get()
+            ->filter(fn (Appointment $a) => self::known($run, $a))
+            ->map(fn (Appointment $a) => array_diff_key(self::about($run, $a), ['appointment_id' => 1]) + ['refund' => RefundPolicy::told($a, BookingService::query()->find($a->service_id))]);
+
+        return $rows->isEmpty() ? [] : ['cancelled' => $rows->values()->all(), 'cancelled_note' => 'Citas canceladas que había pagado: refund dice en qué quedó ese pago. Si pregunta, dilo tal cual, sin calcular nada ni prometer otra cosa. Si no está de acuerdo, pasa el chat al equipo.'];
     }
 
     /** @return list<AiTool> */

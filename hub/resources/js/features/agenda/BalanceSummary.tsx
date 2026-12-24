@@ -9,10 +9,11 @@ import { MoreMenu } from '@/components/ui/more-menu';
 import { paidInAll } from '@/features/payments/payments';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
+import { AppointmentRefund, RefundNote } from './AppointmentRefund';
 import type { BalanceStep } from './BalanceDialogs';
-import { balanceText, money } from './model';
-import { PartBack, RefundedButton } from './PaymentParts';
-import type { AppointmentDetail, BalanceDetail } from './types';
+import { agreedPart, balanceText, money, refundAccount } from './model';
+import { PartBack } from './PaymentParts';
+import type { AppointmentDetail, AppointmentRefund as AppointmentRefundDue, BalanceDetail } from './types';
 
 /**
  * El dinero de una cita que se reservó con un anticipo (0.82.0, docs/diseno/anticipos-citas.md §4): «Pagó $24.000 de $80.000 ·
@@ -26,22 +27,28 @@ export function BalanceSummary({ detail, balance, name, onStep }: { detail: Appo
     const when = (iso: string | null) => (iso === null ? null : formatDateTime(iso, workspace.locale, workspace.timezone));
     const deposit = detail.payment ?? null;
     const refund = detail.refund ?? null;
+    const account = refundAccount(detail);
     // La pasarela pudo devolver solo el anticipo: sigue «por devolver» hasta que se devuelva también lo demás.
-    const depositBack = detail.payment_status === 'refunded' || (refund !== null && !refund.payments.some((p) => p.kind !== 'balance'));
-    const received = (refund?.payments.length ?? 0) || balance.payments.filter((p) => p.status === 'paid').length + 1;
-    const kept = detail.payment_status === 'paid' && detail.status === 'cancelled';
+    const depositBack = detail.payment_status === 'refunded' || (refund !== null && !(account?.payments ?? []).some((p) => p.kind !== 'balance'));
+    // Si al cancelarla se acordó devolver solo una parte (0.85.0), cuánto sale de cada pago: de alguno puede no salir nada.
+    const give = (is: (p: AppointmentRefundDue['payments'][number]) => boolean) => {
+        const due = account !== null && agreedPart(account) ? refund?.payments.find(is) : undefined;
+        return due !== undefined ? t('agenda.pay.balance.give', { amount: show(due.amount) }) : null;
+    };
+    // Con una parte devuelta (0.85.0) se dice cuánto y de cuánto: «Pagó $40.000 de $80.000» no sería verdad.
+    const back = account !== null && Number(account.returned) > 0 ? account : null;
     const link = balance.link;
 
     return (
         <div className="igr:space-y-2.5">
-            <p className="igr:font-medium">{detail.payment_status === 'refunded' ? t(Number(balance.paid) > 0 ? 'agenda.pay.balance.returnedPart' : 'agenda.pay.balance.returned') : balanceText(balance, workspace.locale, t)}</p>
-            {refund !== null ? (
-                <p className="igr:text-warning">
-                    {t('agenda.pay.refund.due', { amount: show(refund.amount) })} {t('agenda.pay.balance.refundHow')}
-                </p>
-            ) : kept ? (
-                <p className="igr:text-muted-foreground">{t('agenda.pay.refund.kept')}</p>
-            ) : null}
+            <p className="igr:font-medium">
+                {back !== null
+                    ? t('agenda.pay.balance.returnedOf', { amount: show(back.returned), total: show(back.total), left: show(back.left) })
+                    : detail.payment_status === 'refunded'
+                      ? t(Number(balance.paid) > 0 ? 'agenda.pay.balance.returnedPart' : 'agenda.pay.balance.returned')
+                      : balanceText(balance, workspace.locale, t)}
+            </p>
+            <RefundNote detail={detail} />
             <ul className="igr:space-y-2" aria-label={t('agenda.pay.balance.list')}>
                 {deposit !== null ? (
                     <PaymentRow
@@ -53,6 +60,7 @@ export function BalanceSummary({ detail, balance, name, onStep }: { detail: Appo
                         number={deposit.payment_id}
                         returned={depositBack}
                         part={<PartBack refunded={deposit.refunded} left={deposit.amount} currency={deposit.currency} />}
+                        give={give((p) => p.kind !== 'balance')}
                     />
                 ) : null}
                 {balance.payments.map((p) => (
@@ -66,6 +74,7 @@ export function BalanceSummary({ detail, balance, name, onStep }: { detail: Appo
                         number={p.payment_id}
                         returned={p.status === 'refunded'}
                         part={<PartBack refunded={p.refunded} left={p.amount} currency={p.currency} />}
+                        give={give((x) => x.id === p.id)}
                         note={p.note}
                         extra={Number(p.extra) > 0 ? t(p.manual ? 'agenda.pay.balance.extraHere' : 'agenda.pay.balance.extra', { amount: show(p.extra), provider: p.provider_label ?? '' }) : null}
                         undo={p.can_undo && canCollect ? { label: t('agenda.pay.balance.undo.aria', { amount: show(p.amount) }), run: () => onStep({ undo: p }) } : null}
@@ -81,8 +90,8 @@ export function BalanceSummary({ detail, balance, name, onStep }: { detail: Appo
                           : null}
                 </p>
             ) : null}
-            {refund !== null || kept ? (
-                deposit !== null ? <RefundedButton id={detail.id} payment={deposit} name={name} total={refund?.amount ?? balance.paid} several={received > 1} /> : null
+            {refund !== null || detail.status === 'cancelled' ? (
+                <AppointmentRefund detail={detail} name={name} />
             ) : canCollect && (balance.can_charge || balance.can_record) ? (
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
                     {balance.can_charge ? (
@@ -121,6 +130,7 @@ function PaymentRow({
     number,
     returned,
     part,
+    give,
     note = null,
     extra = null,
     undo = null,
@@ -134,6 +144,8 @@ function PaymentRow({
     returned: boolean;
     /** Lo que se le devolvió a medias de ese pago (0.84.0). */
     part: ReactNode;
+    /** «Devuélvele $4.000 de este pago.» (0.85.0), si se acordó devolver una parte y sale de aquí. */
+    give: string | null;
     note?: string | null;
     extra?: string | null;
     undo?: { label: string; run: () => void } | null;
@@ -154,6 +166,7 @@ function PaymentRow({
                     </p>
                     <p className="igr:text-caption igr:text-muted-foreground">{details.filter((x) => x !== null).join(' · ')}</p>
                     {part}
+                    {give !== null ? <p className="igr:text-caption igr:text-warning">{give}</p> : null}
                 </div>
                 {undo !== null ? (
                     <Button size="sm" variant="ghost" className="igr:-mt-1 igr:shrink-0" aria-label={undo.label} onClick={undo.run}>

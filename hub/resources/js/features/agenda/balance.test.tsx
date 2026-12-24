@@ -173,9 +173,10 @@ describe('una cita que debe el saldo', () => {
         expect(amount).toHaveValue('56000');
         await user.click(form.getByRole('radio', { name: 'Transferencia' }));
         await user.type(form.getByLabelText('Nota para tu equipo (opcional)'), 'Recibo 14');
-        await user.click(form.getByRole('button', { name: 'Registrar el pago' }));
-        expect(await form.findByRole('alert')).toBeInTheDocument();
-        await user.click(form.getByRole('button', { name: 'Registrar el pago' }));
+        await user.click(form.getByRole('button', { name: 'Anotar el pago' }));
+        await waitFor(() => expect(amount).toHaveAccessibleDescription(/conexión/i));
+        expect(amount).toBeInvalid();
+        await user.click(form.getByRole('button', { name: 'Anotar el pago' }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
         expect(post.mock.calls[0]).toEqual([`${BASE}/balance-paid`, expect.objectContaining({ amount: '56000', method: 'transfer', note: 'Recibo 14' })]);
         expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
@@ -188,7 +189,7 @@ describe('una cita que debe el saldo', () => {
         panel();
         await user.click(await (await sheet()).findByRole('button', { name: 'Ya lo pagó aquí' }));
         await user.clear(await screen.findByLabelText('Cuánto pagó (COP)'));
-        await user.click(screen.getByRole('button', { name: 'Registrar el pago' }));
+        await user.click(screen.getByRole('button', { name: 'Anotar el pago' }));
         expect(await screen.findByText('Escribe cuánto pagó.')).toBeInTheDocument();
         expect(post).not.toHaveBeenCalled();
     });
@@ -282,18 +283,19 @@ describe('cancelar', () => {
         cleanup();
 
         const due = appointment({ status: 'cancelled', payment_status: 'refund_due', balance: { ...settled } });
-        const back = { amount: '80000.00', currency: 'COP', payments: [{ ...deposit, status: 'refund_due', kind: 'deposit' }, { ...deposit, amount: '56000.00', provider: 'En el negocio', payment_id: null, kind: 'balance' }] };
-        const post = mockApi(detail({ ...settled, payments: [{ ...cash, can_undo: false }], ...closed }), { refund: back }, due).mockResolvedValue({});
+        const back = { amount: '80000.00', currency: 'COP', payments: [{ ...deposit, id: 'pyl_a', status: 'refund_due', kind: 'deposit' }, { ...deposit, id: cash.id, amount: '56000.00', provider: 'En el negocio', payment_id: null, kind: 'balance' }] };
+        const returnable = { total: '80000.00', returned: '0.00', left: '80000.00', due: '80000.00', currency: 'COP', payments: [...back.payments].reverse() };
+        const post = mockApi(detail({ ...settled, payments: [{ ...cash, can_undo: false }], ...closed }), { refund: back, returnable }, due).mockResolvedValue({});
         panel(due);
         const s = await sheet();
         expect(await s.findByText('Hay que devolverle $80.000. Devuelve cada pago por donde entró.')).toBeInTheDocument();
         expect(s.getByText(/^Anticipo: \$24\.000 con Mercado Pago/)).toBeInTheDocument();
         expect(s.getByText('Saldo: $56.000 en el negocio (efectivo)')).toBeInTheDocument();
         await user.click(s.getByRole('button', { name: 'Ya la devolví' }));
-        const ask = within(await screen.findByRole('alertdialog', { name: '¿Ya le devolviste $80.000 a Andrea Gil?' }));
-        expect(ask.getByText(/Pagó en varias partes/)).toBeInTheDocument();
-        await user.click(ask.getByRole('button', { name: 'Sí, ya la devolví' }));
-        expect(post).toHaveBeenCalledWith(`${BASE}/refunded`, {});
+        const ask = within(await screen.findByRole('alertdialog', { name: '¿Cuánto le devolviste a Andrea Gil?' }));
+        expect(within(ask.getByRole('list', { name: 'Devuélvelo por donde entró' })).getAllByRole('listitem')).toHaveLength(2);
+        await user.click(ask.getByRole('button', { name: 'Anotar la devolución' }));
+        expect(post).toHaveBeenCalledWith(`${BASE}/refunded`, { amount: '80000.00', expected: '80000.00' });
     });
 });
 

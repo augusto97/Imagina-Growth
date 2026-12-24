@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Payments\Http;
 
 use App\Domain\Bookings\Chat\ChatSlots;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Http\InboxController;
@@ -145,7 +146,8 @@ final class ChargesController
                     match (true) {
                         $l->review_reason === 'short' => __('Pagó menos'),
                         $l->review_reason === 'duplicate' => $l->balance_for !== null ? __('Pagó de más') : __('Pagó dos veces'),
-                        isset($due[$l->id]) => __('Por devolver'),
+                        // Si se acordó devolver solo una parte (0.85.0), cuánto.
+                        isset($due[$l->id]) => (float) $due[$l->id] < (float) ($l->paid_amount ?? $l->amount) ? __('Por devolver :amount', ['amount' => OrderActions::money($due[$l->id], $l->currency)]) : __('Por devolver'),
                         default => '',
                     },
                     // Lo devuelto: todo, o la parte de uno que sigue pagado (0.84.0).

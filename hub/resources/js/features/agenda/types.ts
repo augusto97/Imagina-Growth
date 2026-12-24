@@ -197,11 +197,40 @@ export interface BalanceDetail extends BookingBalance {
     can_waive: boolean;
 }
 
-/** Lo que hay que devolver de una cita y por dónde entró cada pago (0.82.0). */
+/** Lo que hay que devolver de una cita y de qué pagos sale, con cuánto de cada uno (0.82.0): si se acordó una parte (0.85.0), solo esa. */
 export interface AppointmentRefund {
     amount: string;
     currency: string | null;
+    /** `id`: `pyl_…`, el mismo de `BalancePayment`. */
+    payments: (AppointmentPayment & { kind: string; id: string })[];
+}
+
+/**
+ * La cuenta con la que se decide cuánto devolver, al cancelarla o con «Ya la devolví» (0.85.0): cuánto pagó, cuánto se le ha devuelto, cuánto
+ * queda y cuánto se le debe (`due`: todo lo que queda, o lo que falta de la parte que se acordó; «0.00» si sigue en pie o ya se cerró), con los
+ * pagos en el orden en que sale el dinero (del último del saldo al que reservó la cita).
+ */
+export interface AppointmentReturnable {
+    total: string;
+    returned: string;
+    left: string;
+    due: string;
+    currency: string | null;
     payments: (AppointmentPayment & { kind: string })[];
+}
+
+/** `POST …/cancel` de una pagada: sin `refund`, se le devuelve; con `refund_amount`, solo esa parte. `expected`: lo que quedaba al abrirla. */
+export interface AppointmentCancelled {
+    refund?: boolean;
+    refund_amount?: string;
+    expected?: string;
+}
+
+/** `POST …/refunded`: cuánto se le devolvió; con `keep`, nada más. `expected`: lo que quedaba al abrirla. */
+export interface AppointmentRefunded {
+    amount?: string;
+    keep?: boolean;
+    expected: string;
 }
 
 /** `POST …/balance-link`: el enlace y, si se mandó por el chat, qué pasó con el mensaje. */
@@ -444,6 +473,8 @@ export interface AppointmentDetail extends Appointment {
     balance?: BalanceDetail | null;
     /** Lo que hay que devolver (0.82.0); null si no hay nada por devolver. */
     refund?: AppointmentRefund | null;
+    /** Lo que se le puede devolver (0.85.0): de una pagada, si se cancela; de una cancelada, también si ya se cerró con una parte. */
+    returnable?: AppointmentReturnable | null;
     /** La sesión del paquete que usó (0.83.0); null si no es de uno. */
     package?: AppointmentPackage | null;
 }

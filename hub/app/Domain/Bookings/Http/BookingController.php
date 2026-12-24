@@ -452,10 +452,31 @@ final class BookingController
             'balance' => BalancePresenter::detail($model),
             // La sesión de su paquete (0.83.0): qué número es, cuántas quedan y si volvió; null si no usa uno.
             'package' => PackagePresenter::forAppointment($model),
-            // Lo que hay que devolver y por dónde entró cada pago; null si no hay nada por devolver.
+            // Lo que hay que devolver y de qué pagos sale, con cuánto de cada uno; null si no hay nada por devolver.
             'refund' => $model->payment_status !== 'refund_due' ? null : ['amount' => RefundPolicy::pending($model), 'currency' => $model->currency,
-                'payments' => array_map(fn (PaymentLink $l) => HoldPresenter::payment('paid', $l, null, $model->currency) + ['kind' => $l->kind], RefundPolicy::payments($model))],
+                'payments' => array_map(fn (array $due) => ['id' => $due['payment']->publicId(), 'amount' => $due['amount']] + HoldPresenter::payment('paid', $due['payment'], null, $model->currency)
+                    + ['kind' => $due['payment']->kind], RefundPolicy::due($model))],
+            // Lo que se le puede devolver (0.85.0): al cancelarla, si pagó, y al anotar «Ya la devolví», también si ya se cerró con una parte.
+            'returnable' => self::returnable($model),
         ] + self::appointment($model, Contact::query()->find($model->contact_id), $service));
+    }
+
+    /**
+     * La cuenta con la que se decide cuánto devolver, al cancelar o con «Ya la devolví» (0.85.0): cuánto pagó, cuánto se le devolvió, cuánto
+     * queda (`left`, que vuelve como `expected`) y cuánto se le debe (`due`), con los pagos en el orden en que sale el dinero. Null si no pagó, si
+     * ya no queda nada o si se atendió.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function returnable(Appointment $a): ?array
+    {
+        if ($a->payment_status !== 'refund_due' && (! in_array($a->payment_status, ['paid', 'refunded'], true) || ! ($a->isActive() || $a->status === 'cancelled'))) {
+            return null;
+        }
+        $tally = RefundPolicy::tally($a);
+
+        return (float) $tally['left'] <= 0 ? null : [...$tally, 'currency' => $a->currency,
+            'payments' => array_map(fn (PaymentLink $l) => HoldPresenter::payment('paid', $l, null, $a->currency) + ['kind' => $l->balance_for !== null ? 'balance' : 'deposit'], $tally['payments'])];
     }
 
     /**
@@ -561,12 +582,24 @@ final class BookingController
         return response()->json(self::appointment($model, Contact::query()->find($model->contact_id), BookingService::query()->find($model->service_id)));
     }
 
-    /** `refund` (0.79.0): lo que respondieron a «¿Le devuelves el pago?»; sin él, sí. */
+    /**
+     * `refund` (0.79.0): lo que respondieron a «¿Le devuelves el pago?»; sin él, sí. `refund_amount` (0.85.0): solo esa parte de lo que queda, y
+     * lo demás se lo queda el negocio; `expected` es lo que quedaba cuando la decidieron.
+     */
     private function cancel(Request $request, Workspace $workspace, Appointment $appointment, ChangeAppointment $change): Appointment
     {
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:120'], 'refund' => ['sometimes', 'boolean']]);
+        $needed = __('Escribe cuánto le devuelves: un valor mayor que cero.');
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:120'], 'refund' => ['sometimes', 'boolean'],
+            'refund_amount' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:999999999', 'prohibited_if_declined:refund'], 'expected' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999999'],
+        ], ['refund_amount' => $needed, 'refund_amount.max' => __('Escribe un valor que no pase de lo que pagó.'), 'refund_amount.prohibited_if_declined' => __('Elige si le devuelves una parte o nada, no las dos.')]);
+        $part = isset($data['refund_amount']) ? Decimal::of((string) $data['refund_amount']) : null;
+        if ($part !== null && (float) $part <= 0) {
+            throw ValidationException::withMessages(['refund_amount' => $needed]); // menos de un centavo
+        }
 
-        return $change->cancel($workspace, $appointment, 'staff', $data['reason'] ?? null, refund: isset($data['refund']) ? (bool) $data['refund'] : null);
+        return $change->cancel($workspace, $appointment, 'staff', $data['reason'] ?? null, refund: isset($data['refund']) ? (bool) $data['refund'] : null,
+            part: $part, expected: isset($data['expected']) ? Decimal::of((string) $data['expected']) : null);
     }
 
     private function reschedule(Request $request, Workspace $workspace, Appointment $appointment, ChangeAppointment $change): Appointment

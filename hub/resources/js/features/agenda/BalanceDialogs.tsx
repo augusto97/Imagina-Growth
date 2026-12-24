@@ -1,5 +1,5 @@
 import { Banknote, Link2, Send } from 'lucide-react';
-import { useId, useState, type SyntheticEvent } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -8,17 +8,16 @@ import { CopyField } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { MoneyInput } from '@/components/ui/money-input';
-import { SegmentedControl } from '@/components/ui/segmented';
 import { errorMessage } from '@/features/contacts/errors';
 import { unsentLink } from '@/features/payments/payments';
+import { RecordPaymentDialog } from '@/features/payments/RecordPaymentDialog';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
-import { moneyText, parseAmount } from '@/lib/money';
+import { moneyText } from '@/lib/money';
 import { toast } from '@/stores/toast';
 import { hasNoChat, useBalanceActions } from './balanceApi';
 import { money } from './model';
-import { BALANCE_METHODS, type BalanceDetail, type BalanceMethod, type BalancePayment, type BookingBalance } from './types';
+import type { BalanceDetail, BalancePayment, BookingBalance } from './types';
 
 /** Lo que se está haciendo con el saldo: `ask` es la pregunta al marcar la cita como cumplida. */
 export type BalanceStep = 'ask' | 'charge' | 'record' | 'waive' | { undo: BalancePayment } | null;
@@ -152,85 +151,28 @@ function ChargeDialog({ balance, due, name, actions, onSend, onClose }: { balanc
 /** «Ya lo pagó aquí»: todo lo que falta (ya escrito) o una parte, con qué y una nota para el equipo. */
 function RecordDialog({ balance, due, actions, onClose }: { balance: BookingBalance | BalanceDetail; due: string; actions: Actions; onClose: () => void }) {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const id = useId();
-    const [amount, setAmount] = useState(() => moneyText(balance.due));
-    const [method, setMethod] = useState<BalanceMethod>('cash');
-    const [note, setNote] = useState('');
-    const [empty, setEmpty] = useState(false);
     const processing = 'link' in balance && balance.link?.processing === true;
-    const problem = empty ? t('agenda.pay.balance.record.amountNeeded') : actions.paid.isError ? errorMessage(actions.paid.error, t) : null;
-    const submit = (e: SyntheticEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        const value = parseAmount(amount);
-        setEmpty(value === null);
-        if (value === null) return;
-        actions.paid.mutate(
-            { amount: String(value), method, note: note.trim() || null },
-            {
-                onSuccess: () => {
-                    toast.success(t('agenda.pay.balance.record.done'));
-                    onClose();
-                },
-            },
-        );
-    };
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="igr:max-w-md">
-                <DialogHeader>
-                    <DialogTitle>{t('agenda.pay.balance.record.title')}</DialogTitle>
-                    <DialogDescription>{t('agenda.pay.balance.record.help', { due })}</DialogDescription>
-                </DialogHeader>
-                <form className="igr:space-y-4" onSubmit={submit}>
-                    {processing ? <Callout tone="warning">{t('agenda.pay.balance.record.processing')}</Callout> : null}
-                    <div className="igr:space-y-1.5">
-                        <Label htmlFor={`${id}-amount`}>{t('agenda.pay.balance.record.amount', { currency: balance.currency })}</Label>
-                        <MoneyInput
-                            id={`${id}-amount`}
-                            currency={balance.currency}
-                            locale={workspace.locale}
-                            value={amount}
-                            aria-invalid={problem !== null}
-                            aria-describedby={problem !== null ? `${id}-problem` : undefined}
-                            onValueChange={(v) => {
-                                setAmount(v);
-                                setEmpty(false);
-                                actions.paid.reset();
-                            }}
-                        />
-                        {problem !== null ? (
-                            <p id={`${id}-problem`} role="alert" className="igr:text-caption igr:text-destructive">
-                                {problem}
-                            </p>
-                        ) : null}
-                    </div>
-                    <div>
-                        <p className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.pay.balance.record.method')}</p>
-                        <SegmentedControl
-                            label={t('agenda.pay.balance.record.method')}
-                            value={method}
-                            onChange={setMethod}
-                            options={BALANCE_METHODS.map((m) => ({ value: m, label: t(`agenda.pay.balance.methods.${m}`) }))}
-                            // En el celular van de a dos: en una sola fila la última quedaba cortada.
-                            className="igr:max-sm:grid igr:max-sm:w-full igr:max-sm:grid-cols-2"
-                        />
-                    </div>
-                    <div className="igr:space-y-1.5">
-                        <Label htmlFor={`${id}-note`}>{t('agenda.pay.balance.record.note')}</Label>
-                        <Input id={`${id}-note`} value={note} maxLength={255} placeholder={t('agenda.pay.balance.record.notePlaceholder')} onChange={(e) => setNote(e.target.value)} />
-                    </div>
-                    <DialogFooter>
-                        <Button type="button" variant="ghost" onClick={onClose}>
-                            {t('common.cancel')}
-                        </Button>
-                        <Button type="submit" loading={actions.paid.isPending}>
-                            {t('agenda.pay.balance.record.submit')}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <RecordPaymentDialog
+            open
+            title={t('agenda.pay.balance.record.title')}
+            help={t('agenda.pay.balance.record.help', { due })}
+            notice={processing ? <Callout tone="warning">{t('agenda.pay.balance.record.processing')}</Callout> : null}
+            currency={balance.currency}
+            initial={moneyText(balance.due)}
+            problem={actions.paid.isError ? errorMessage(actions.paid.error, t) : null}
+            loading={actions.paid.isPending}
+            onChange={() => actions.paid.reset()}
+            onSubmit={(payment) =>
+                actions.paid.mutate(payment, {
+                    onSuccess: () => {
+                        toast.success(t('agenda.pay.balance.record.done'));
+                        onClose();
+                    },
+                })
+            }
+            onClose={onClose}
+        />
     );
 }
 

@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { tightCurrency } from '@/lib/format';
 import { dateTimeFormat } from '@/lib/intlCache';
-import type { Appointment, AppointmentAction, AppointmentPayment, AppointmentStatus, AvailabilityException, AvailabilityRow, BookingBalance, BookingHold, PaymentCounts, Question, Service, Staff } from './types';
+import type { Appointment, AppointmentAction, AppointmentDetail, AppointmentPayment, AppointmentReturnable, AppointmentStatus, AvailabilityException, AvailabilityRow, BookingBalance, BookingHold, PaymentCounts, Question, Service, Staff } from './types';
 
 /*
  * Lógica pura de la agenda (M18, rediseño 0.59.0): fechas en la zona del negocio, rangos de cada vista (día, semana,
@@ -367,6 +367,32 @@ export function balanceText(b: BookingBalance, locale: string, t: TFunction): st
 /** «Faltan $56.000», o null si la cita no debe nada. */
 export function dueText(b: BookingBalance | null | undefined, locale: string, t: TFunction): string | null {
     return b && Number(b.due) > 0 ? t('agenda.pay.balance.due', { due: money(b.due, b.currency, locale) }) : null;
+}
+
+/**
+ * La cuenta de la devolución (0.85.0) de una cita que no se va a atender: en qué va y qué se puede anotar. La de una que sigue en pie
+ * (`returnable`) solo dice cuánto se le devolvería si se cancela, así que aquí no cuenta.
+ */
+export function refundAccount(detail: AppointmentDetail | undefined): AppointmentReturnable | null {
+    return detail !== undefined && (detail.payment_status === 'refund_due' || detail.status === 'cancelled') ? (detail.returnable ?? null) : null;
+}
+
+/** Al cancelarla se acordó devolverle solo una parte (0.85.0), y todavía falta algo de ella. */
+export function agreedPart(account: AppointmentReturnable): boolean {
+    return Number(account.due) > 0 && Number(account.due) < Number(account.left);
+}
+
+/**
+ * De qué pagos sale lo que se devuelve y cuánto de cada uno (0.85.0), en el orden que manda el servidor (`returnable.payments`): del último
+ * del saldo al que reservó la cita. Se cuenta en centavos para no arrastrar decimales.
+ */
+export function refundPlan<T extends { amount: string | null }>(payments: T[], amount: number): { payment: T; amount: number }[] {
+    let rest = Math.round(amount * 100);
+    return payments.flatMap((payment) => {
+        const here = Math.min(rest, Math.round(Number(payment.amount ?? 0) * 100));
+        rest -= here;
+        return here > 0 ? [{ payment, amount: here / 100 }] : [];
+    });
 }
 
 /** Pone o quita un valor de una lista de filtro. */

@@ -24,7 +24,7 @@ final class BalancePresenter
     public static function summary(Appointment $a): ?array
     {
         return ! $a->hasDeposit() ? null : [
-            'total' => Decimal::of($a->total), 'reserved' => Decimal::of($a->price ?? '0'), 'paid' => RefundPolicy::pending($a),
+            'total' => Decimal::of($a->total), 'reserved' => Decimal::of($a->price ?? '0'), 'paid' => RefundPolicy::left($a),
             'due' => Decimal::of($a->balance_due), 'waived' => Decimal::of($a->balance_waived),
             'refunded' => $a->refunded_amount, 'currency' => $a->currency,
         ];

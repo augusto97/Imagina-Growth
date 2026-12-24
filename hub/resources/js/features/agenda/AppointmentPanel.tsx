@@ -5,8 +5,6 @@ import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ChoiceCard } from '@/components/ui/choice-card';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,13 +21,15 @@ import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { AppointmentPackageFact } from '@/features/packages/AppointmentPackageFact';
 import { blockedByError } from '@/lib/staleQuery';
 import { useAgendaMutations, useAppointmentDetail } from './api';
+import { AppointmentCancel } from './AppointmentCancel';
+import { AppointmentRefund, RefundNote } from './AppointmentRefund';
 import { BalanceDialogs, type BalanceStep } from './BalanceDialogs';
 import { BalanceSummary } from './BalanceSummary';
 import { CalendarChangeQuestion } from './CalendarChange';
 import { CalendarGlyph } from './CalendarGlyph';
 import { meetingLabel, safeMeetingUrl } from './meetings';
-import { actionsFor, dueText, durationLabel, localDate, localTime, money, statusTone } from './model';
-import { PaymentLine, RefundedButton } from './PaymentParts';
+import { actionsFor, dueText, durationLabel, localDate, localTime, money, refundAccount, statusTone } from './model';
+import { PaymentLine } from './PaymentParts';
 import { SlotPicker } from './SlotPicker';
 import type { Appointment, AppointmentAction, BookingOverview, Location } from './types';
 
@@ -69,7 +69,6 @@ export function AppointmentPanel({
     const [otherTime, setOtherTime] = useState(false);
     const [newStaff, setNewStaff] = useState('');
     const [cancelling, setCancelling] = useState(false);
-    const [refund, setRefund] = useState(true);
     const [balanceStep, setBalanceStep] = useState<BalanceStep>(null);
     const [section, setSection] = useState<'chat' | 'notices' | null>(initialNotices ? 'notices' : null);
     const a = detail.data ?? appointment;
@@ -91,6 +90,8 @@ export function AppointmentPanel({
     const paidAmount = balance !== null ? balance.paid : (payment?.amount ?? null);
     const amount = paidAmount !== null ? money(paidAmount, balance?.currency ?? payment?.currency ?? workspace.currency, workspace.locale) : '';
     const due = dueText(balance, workspace.locale, t);
+    // Se le devolvió una parte y ya no se le debe más (0.85.0): ni «Pagada» ni «Pago devuelto».
+    const returnedPart = a.payment_status !== 'refund_due' && Number(refundAccount(detail.data)?.returned ?? 0) > 0;
 
     const act = (action: AppointmentAction, payload?: Parameters<typeof change.mutate>[0]['data']) =>
         change.mutate(
@@ -100,7 +101,7 @@ export function AppointmentPanel({
                     // Cumplida y debe algo: se pregunta ahí mismo para que no se olvide.
                     if (action === 'complete' && due !== null && canInbox) setBalanceStep('ask');
                     else toast.success(t(`agenda.calendar.done.${action}`));
-                    if (action === 'reschedule' || action === 'cancel') onClose();
+                    if (action === 'reschedule') onClose();
                     if (action === 'staff') setMode('detail');
                 },
                 onError: (e) => toast.error(errorMessage(e, t)),
@@ -121,8 +122,12 @@ export function AppointmentPanel({
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                         <Badge variant={statusTone(a.status)}>{t(`agenda.status.${a.status}`)}</Badge>
                         {a.payment_status ? (
-                            <Badge variant={a.payment_status === 'refund_due' ? 'warning' : a.payment_status === 'paid' ? 'success' : 'outline'}>
-                                {a.payment_status === 'paid' && paidAmount !== null ? t('agenda.pay.badge.paidAmount', { amount }) : t(`agenda.pay.badge.${a.payment_status}`)}
+                            <Badge variant={a.payment_status === 'refund_due' ? 'warning' : a.payment_status === 'paid' && !returnedPart ? 'success' : 'outline'}>
+                                {returnedPart
+                                    ? t('agenda.pay.badge.refundedPart')
+                                    : a.payment_status === 'paid' && paidAmount !== null
+                                      ? t('agenda.pay.badge.paidAmount', { amount })
+                                      : t(`agenda.pay.badge.${a.payment_status}`)}
                             </Badge>
                         ) : null}
                         {due !== null ? <Badge variant="warning">{due}</Badge> : null}
@@ -275,23 +280,13 @@ export function AppointmentPanel({
                                     <Fact icon={Banknote} label={t('agenda.pay.balance.label')}>
                                         <BalanceSummary detail={detail.data} balance={detail.data.balance} name={name} onStep={setBalanceStep} />
                                     </Fact>
-                                ) : payment !== null ? (
-                                    <Fact icon={Banknote} label={t('agenda.pay.badge.paid')}>
-                                        {payment.status === 'waived' ? t('agenda.pay.waived') : <PaymentLine payment={payment} />}
-                                        {payment.status === 'refund_due' ? (
-                                            <span className="igr:mt-1 igr:block igr:text-warning">
-                                                {t('agenda.pay.refund.due', { amount })} {payment.provider !== null && payment.payment_id !== null ? t('agenda.pay.refund.dueHow', { provider: payment.provider }) : null}
-                                            </span>
-                                        ) : payment.status === 'refunded' ? (
-                                            <span className="igr:mt-1 igr:block igr:text-muted-foreground">{t('agenda.pay.refund.returned', { amount })}</span>
-                                        ) : payment.status === 'paid' && a.status === 'cancelled' ? (
-                                            <span className="igr:mt-1 igr:block igr:text-muted-foreground">{t('agenda.pay.refund.kept')}</span>
-                                        ) : null}
-                                        {payment.status === 'refund_due' || (payment.status === 'paid' && a.status === 'cancelled') ? (
-                                            <span className="igr:mt-2 igr:block">
-                                                <RefundedButton id={a.id} payment={payment} name={name} />
-                                            </span>
-                                        ) : null}
+                                ) : detail.data && payment !== null ? (
+                                    <Fact icon={Banknote} label={t('agenda.pay.balance.label')}>
+                                        <div className="igr:space-y-2">
+                                            {payment.status === 'waived' ? t('agenda.pay.waived') : <PaymentLine payment={payment} />}
+                                            <RefundNote detail={detail.data} />
+                                            <AppointmentRefund detail={detail.data} name={name} />
+                                        </div>
                                     </Fact>
                                 ) : null}
                                 <Fact icon={CalendarCheck} label={t('agenda.panel.origin')}>
@@ -370,10 +365,7 @@ export function AppointmentPanel({
                                     <Button
                                         variant="ghost"
                                         className="igr:text-destructive igr:hover:text-destructive igr:sm:ml-auto"
-                                        onClick={() => {
-                                            setRefund(true);
-                                            setCancelling(true);
-                                        }}
+                                        onClick={() => setCancelling(true)}
                                     >
                                         <X />
                                         {t('agenda.panel.cancel')}
@@ -383,26 +375,21 @@ export function AppointmentPanel({
                         ) : null}
                     </>
                 )}
-                <ConfirmDialog
-                    open={cancelling}
-                    onOpenChange={setCancelling}
-                    title={t('agenda.panel.cancelTitle')}
-                    description={t('agenda.panel.cancelHelp', { name })}
-                    confirmLabel={t('agenda.panel.cancelConfirm')}
-                    cancelLabel={t('agenda.panel.keep')}
-                    tone="danger"
-                    loading={change.isPending}
-                    onConfirm={() => act('cancel', a.payment_status === 'paid' ? { refund } : undefined)}
-                >
-                    {a.payment_status === 'paid' ? (
-                        <fieldset className="igr:space-y-2">
-                            <legend className="igr:mb-2 igr:text-body igr:font-medium">{t('agenda.pay.cancel.ask', { amount })}</legend>
-                            <ChoiceCard name="refund" size="sm" value="yes" checked={refund} onChange={() => setRefund(true)} title={t('agenda.pay.cancel.yes')} description={t('agenda.pay.cancel.yesHelp')} />
-                            <ChoiceCard name="refund" size="sm" value="no" checked={!refund} onChange={() => setRefund(false)} title={t('agenda.pay.cancel.no')} description={t('agenda.pay.cancel.noHelp')} />
-                        </fieldset>
-                    ) : null}
-                    {a.payment_status === 'package' ? <p className="igr:text-body">{t(detail.data?.package?.status === 'refunded' ? 'packages.appointment.cancelClosed' : 'packages.appointment.cancelReturns')}</p> : null}
-                </ConfirmDialog>
+                {cancelling ? (
+                    <AppointmentCancel
+                        id={a.id}
+                        detail={detail.data}
+                        paid={a.payment_status === 'paid'}
+                        amount={amount}
+                        packageHelp={a.payment_status === 'package' ? t(detail.data?.package?.status === 'refunded' ? 'packages.appointment.cancelClosed' : 'packages.appointment.cancelReturns') : null}
+                        name={name}
+                        onClose={() => setCancelling(false)}
+                        onDone={() => {
+                            toast.success(t('agenda.calendar.done.cancel'));
+                            onClose();
+                        }}
+                    />
+                ) : null}
                 {balance !== null ? <BalanceDialogs id={a.id} name={name} balance={balance} step={balanceStep} onStep={setBalanceStep} /> : null}
             </SheetContent>
         </Sheet>

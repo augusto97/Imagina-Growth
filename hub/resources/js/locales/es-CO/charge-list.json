@@ -1,7 +1,7 @@
 {
     "chargeList": {
         "title": "Cobros",
-        "description": "Todos los enlaces de pago: los que faltan, los que ya pagaron y los que hay que revisar.",
+        "description": "Lo que falta por cobrar, lo que ya te pagaron y lo que hay que revisar.",
         "forbiddenTitle": "Tu rol no ve los cobros",
         "forbidden": "Pídele a quien administra la cuenta que te deje usar la bandeja.",
         "search": "Buscar por persona, por lo que cobraste o por valor",
@@ -70,7 +70,10 @@
         "refundDue": {
             "numbered": "Se canceló su cita: devuélvele {{amount}} en {{provider}} (pago {{number}}) y márcalo en la cita.",
             "gateway": "Se canceló su cita: devuélvele {{amount}} en {{provider}} y márcalo en la cita.",
-            "here": "Se canceló su cita: devuélvele {{amount}} y márcalo en la cita."
+            "here": "Se canceló su cita: devuélvele {{amount}} y márcalo en la cita.",
+            "of": "{{amount}} de {{total}}",
+            "more": "{{amount}} más",
+            "rest": "Se canceló su cita y faltan {{amount}} por devolver. Devuélveselos o, si te los quedas, cierra la devolución en la cita."
         },
         "refundedPart": "Se devolvieron {{amount}} de {{total}}.",
         "balanceRefunded": "Se devolvió el saldo. Si la cita sigue, ese valor vuelve a quedar por cobrar.",
