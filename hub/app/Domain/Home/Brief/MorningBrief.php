@@ -19,8 +19,9 @@ use App\Domain\Workspaces\Models\Workspace;
  *   falta por conectar (sin eso no funciona lo demás). Lo que se está perdiendo va por grupo (`GROUPS`: un pago por revisar o una
  *   automatización detenida, antes que una recomendación); lo que puede traer más, por el dinero en juego.
  * - **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo demás queda en «Ver los otros».
- * - **Nada repetido:** una automatización o una estrategia sale una vez aunque la digan dos fuentes (gana la que va primero), y no sale
- *   lo que ya dice un aviso rojo de arriba (`fix.payload.cause`: la clave del aviso, `HomeConversations::alerts`).
+ * - **Nada repetido:** una automatización o una estrategia sale una vez aunque la digan dos fuentes (gana la que va primero), y lo que se
+ *   arregla con una sola cosa, también. Cada punto dice su causa en `fix.payload.cause` (una o varias) o al final de su clave: la de un aviso
+ *   rojo de arriba, que ya lo cuenta (`HomeConversations::alerts`), o el canal que falta (`channel:email`, `channel:whatsapp`).
  * - Lo que la persona descartó no vuelve hasta su fecha (`DismissTodayItem`), ni lo que ya quedó hecho aunque su fuente no se entere
  *   (`HomeBriefFix::hides`).
  *
