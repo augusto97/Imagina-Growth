@@ -16,8 +16,8 @@ use App\Domain\Workspaces\Models\Workspace;
  * «Pregúntale a la IA» la piden aquí, así dicen lo mismo, con las mismas cifras y en el mismo orden.
  *
  * - **Orden:** lo que pierde dinero ahora, lo que puede traer más y lo que mejora (`BriefPoint::URGENCIES`), y en cada uno primero lo que
- *   falta por conectar (sin eso no funciona lo demás). Lo que se está perdiendo va por grupo (`GROUPS`: un pago por revisar o una
- *   automatización detenida, antes que una recomendación); lo que puede traer más, por el dinero en juego.
+ *   falta por conectar (sin eso no funciona lo demás). Lo que se está perdiendo va por grupo (`GROUPS`: muchos que escriben por lo mismo ahora
+ *   (0.93.0), un pago por revisar o una automatización detenida, antes que una recomendación); lo que puede traer más, por el dinero en juego.
  * - **Un punto por grupo** entre los tres primeros: nunca tres cosas de lo mismo. Lo demás queda en «Ver los otros».
  * - **Nada repetido:** una automatización o una estrategia sale una vez aunque la digan dos fuentes (gana la que va primero), y lo que se
  *   arregla con una sola cosa, también. Cada punto dice su causa en `fix.payload.cause` (una o varias) o al final de su clave: la de un aviso
@@ -31,7 +31,7 @@ final class MorningBrief
 {
     public const TOP = 3;
 
-    private const GROUPS = ['setup', 'money', 'flows', 'strategy', 'agent', 'insights'];
+    private const GROUPS = ['setup', 'incidents', 'money', 'flows', 'strategy', 'agent', 'insights'];
 
     public function __construct(private readonly BriefSources $sources, private readonly HomeConversations $conversations) {}
 

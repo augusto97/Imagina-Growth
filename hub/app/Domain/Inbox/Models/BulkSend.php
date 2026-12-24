@@ -19,9 +19,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $id
  * @property string $workspace_id
  * @property string $user_id quién la mandó: solo esa persona la ve y la para
- * @property string $quick_reply_id
+ * @property string|null $quick_reply_id null si se escribió en el momento para los que escriben por lo mismo (0.93.0)
  * @property string|null $request_key la clave del panel: dos toques son un solo envío
- * @property array{title: string, body: string, attachment: array<string, mixed>|null, location: array<string, mixed>|null, steps: list<array<string, mixed>>|null} $reply como se mostró antes de enviar
+ * @property array{title: string, body: string, attachment: array<string, mixed>|null, location: array<string, mixed>|null, steps: list<array<string, mixed>>|null, incident?: string|null} $reply como se mostró antes de enviar
  * @property string $status running | done | stopped
  * @property array<string, Item> $items por chat (`conversations.id`), en el orden en que salen
  * @property int $total
@@ -70,7 +70,10 @@ class BulkSend extends Model
     /** La respuesta como era al mandarla, para armar el mensaje de cada chat. */
     public function quickReply(): QuickReply
     {
-        return (new QuickReply)->forceFill(['workspace_id' => $this->workspace_id] + $this->reply);
+        $reply = (new QuickReply)->forceFill(['workspace_id' => $this->workspace_id] + array_diff_key($this->reply, ['incident' => 1]));
+        $reply->incident = $this->reply['incident'] ?? null;
+
+        return $reply;
     }
 
     /**

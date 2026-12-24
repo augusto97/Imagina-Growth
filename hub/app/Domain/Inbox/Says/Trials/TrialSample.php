@@ -38,7 +38,8 @@ final class TrialSample
         $rows = Message::query()->whereNotNull('conversation_id')->where('created_at', '>=', now()->subDays(self::DAYS))->orderByDesc('id')->limit(self::MESSAGES)
             ->toBase()->get(['id', 'conversation_id', 'contact_id', 'direction', 'created_at']);
         $chats = ReadableChats::among(array_values(array_unique(array_map(strval(...), $rows->pluck('conversation_id')->all()))));
-        $runs = $ends = $open = [];
+        // Cada seguidilla: de quién es, sus mensajes y cuándo terminó.
+        [$who, $ids, $ends, $open] = [[], [], [], []];
         foreach ($rows->reverse() as $row) {
             $chat = (string) $row->conversation_id;
             if (! isset($chats[$chat])) {
@@ -53,19 +54,18 @@ final class TrialSample
             $run = $open[$chat] ?? null;
             if ($run === null || $at - $ends[$run] > Burst::GAP_MINUTES * 60) {
                 $open[$chat] = $run = count($ends);
-                $runs[$run] = [$chats[$chat], []];
+                $who[$run] = $chats[$chat];
             }
-            $runs[$run][1][] = (string) $row->id;
+            $ids[$run][] = (string) $row->id;
             $ends[$run] = $at;
         }
-        $texts = self::texts(array_merge(...array_column($runs, 1)));
+        $texts = self::texts(array_merge(...array_values($ids)));
         arsort($ends);
         $out = [];
         foreach (array_keys($ends) as $run) {
-            [$contact, $messages] = $runs[$run];
-            $ids = array_values(array_filter($messages, fn (string $id): bool => isset($texts[$id])));
-            if ($ids !== []) {
-                $out[] = ['contact' => $contact, 'ids' => $ids, 'text' => implode(' ', array_map(fn (string $id): string => $texts[$id], $ids))];
+            $said = array_values(array_filter($ids[$run], fn (string $id): bool => isset($texts[$id])));
+            if ($said !== []) {
+                $out[] = ['contact' => $who[$run], 'ids' => $said, 'text' => implode(' ', array_map(fn (string $id): string => $texts[$id], $said))];
             }
         }
 

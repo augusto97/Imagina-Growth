@@ -87,6 +87,8 @@ final class ContactTables
         'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'ai_team_questions' => 'conversation_id',
         'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id', 'inbox_held_sends' => 'conversation_id', 'ai_agent_sheet_rows' => 'conversation_id',
         'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id',
+        // Por qué problema escribió (0.93.0): el chat que queda sigue en su lista.
+        'chat_incident_chats' => 'conversation_id',
     ];
 
     /**

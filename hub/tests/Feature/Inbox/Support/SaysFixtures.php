@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\User;
+use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -69,7 +70,8 @@ trait SaysFixtures
     public function chatWith(string $name = 'Laura', array $attrs = [], ?Contact $contact = null): Conversation
     {
         return ($this->in)(function () use ($name, $attrs, $contact) {
-            $contact ??= Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => $name, 'country' => 'CO', 'phone' => '+5730022'.str_pad((string) ++$this->people, 5, '0', STR_PAD_LEFT)]);
+            $phone = '+5730022'.str_pad((string) ($contact === null ? ++$this->people : 0), 5, '0', STR_PAD_LEFT);
+            $contact ??= Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => $name, 'country' => 'CO', 'phone' => $phone, 'phone_bidx' => BlindIndex::phone($this->ws->id, $phone)]);
 
             return tap(Conversation::query()->make(['workspace_id' => $this->ws->id, 'contact_id' => $contact->id, 'channel_account_id' => $this->wa->id, 'status' => 'open', 'ai_mode' => 'off',
                 'window_expires_at' => now()->addHours(20), 'last_inbound_at' => now(), 'last_message_at' => now(), 'opened_at' => now()]), fn (Conversation $c) => $c->forceFill($attrs)->save());

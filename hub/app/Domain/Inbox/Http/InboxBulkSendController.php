@@ -6,6 +6,8 @@ namespace App\Domain\Inbox\Http;
 
 use App\Domain\Inbox\Actions\BulkChats;
 use App\Domain\Inbox\Actions\SendToChats;
+use App\Domain\Inbox\Incidents\IncidentChats;
+use App\Domain\Inbox\Incidents\Models\ChatIncident;
 use App\Domain\Inbox\Models\BulkSend;
 use App\Domain\Inbox\Models\QuickReply;
 use App\Domain\Inbox\Premium\InboxAccess;
@@ -28,7 +30,10 @@ final class InboxBulkSendController
 {
     public function __construct(private readonly CurrentWorkspace $current, private readonly BulkSendView $view) {}
 
-    /** POST inbox/bulk-sends/preview {quick_reply_id, conversations[≤50], seen?}: a quién le llega, a quién no y cómo le queda al primero. */
+    /**
+     * POST inbox/bulk-sends/preview {quick_reply_id, conversations[≤50], seen?}: a quién le llega, a quién no y cómo le queda al primero. O
+     * {incident, text}, «Responderles a todos» los que escriben por lo mismo (0.93.0): los chats los pone el hub.
+     */
     public function preview(Request $request): JsonResponse
     {
         Gate::authorize('ws.useInbox');
@@ -41,7 +46,7 @@ final class InboxBulkSendController
     }
 
     /**
-     * POST inbox/bulk-sends {quick_reply_id, conversations, seen?, key, version?}: empieza y responde de una vez; con la misma `key`, el mismo
+     * POST inbox/bulk-sends {quick_reply_id, conversations, seen?, key, version?} o {incident, text, key, version?}: empieza y responde de una vez; con la misma `key`, el mismo
      * envío. `version` es la de `preview`: si cambiaron la respuesta, 409.
      */
     public function store(Request $request, SendToChats $sends): JsonResponse
@@ -95,6 +100,9 @@ final class InboxBulkSendController
      */
     private function validated(Request $request, array $more): array
     {
+        if ($request->has('incident')) {
+            return $this->toIncident($request, $more);
+        }
         $data = $request->validate($more + [
             'quick_reply_id' => ['required', 'string', 'max:40'],
             'conversations' => ['required', 'array', 'min:1', 'max:'.BulkChats::MAX],
@@ -110,6 +118,28 @@ final class InboxBulkSendController
 
         return ['reply' => $reply, 'conversations' => array_values($data['conversations']), 'seen' => array_map(fn ($id): ?string => PrefixedId::decode(User::ID_PREFIX, $id), (array) ($data['seen'] ?? [])),
             'key' => (string) ($data['key'] ?? '')] + (isset($data['version']) ? ['version' => (string) $data['version']] : []);
+    }
+
+    /**
+     * «Responderles a todos» (0.93.0): los que escriben por ese problema y puede ver quien lo manda, los últimos primero, con el mensaje que
+     * escribió. Las reglas son las de siempre.
+     *
+     * @param  array<string, mixed>  $more
+     * @return array{reply: QuickReply, conversations: list<string>, seen: array<string, string|null>, key: string, version?: string|null}
+     */
+    private function toIncident(Request $request, array $more): array
+    {
+        $data = $request->validate($more + ['incident' => ['required', 'string', 'max:40'], 'text' => ['required', 'string', 'max:'.IncidentChats::TEXT_MAX]],
+            ['text.required' => __('Escribe qué les quieres decir.'), 'text.max' => __('Escríbelo más corto: caben :max letras.', ['max' => IncidentChats::TEXT_MAX])]);
+        $incident = ChatIncident::findByPublicId((string) $data['incident']) ?? abort(404);
+        $chats = IncidentChats::latest($incident->id, InboxAccess::userId($request), InboxAccess::seesAll());
+        if ($chats === []) {
+            throw ValidationException::withMessages(['incident' => __('No tienes ninguno de esos chats en tu bandeja.')]);
+        }
+        $reply = (new QuickReply)->forceFill(['workspace_id' => $incident->workspace_id, 'title' => mb_substr($incident->name(), 0, 120), 'body' => trim((string) $data['text'])]);
+        $reply->incident = $incident->id;
+
+        return ['reply' => $reply, 'conversations' => array_keys($chats), 'seen' => $chats, 'key' => (string) ($data['key'] ?? '')] + (isset($data['version']) ? ['version' => (string) $data['version']] : []);
     }
 
     private static function refused(BulkSendRefused $e): JsonResponse

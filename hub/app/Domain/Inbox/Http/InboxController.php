@@ -130,6 +130,8 @@ final class InboxController
             'ai_alone' => ['nullable', 'boolean'],
             // Cómo terminaron (0.88.0): el resultado, quién lo cerró y entre qué días.
             ...ClosedChats::rules(),
+            // «Ver los chats» de un problema por el que muchos escriben (0.93.0).
+            'incident' => ['nullable', 'string', 'regex:/^inc_[0-9A-Z]{26}$/'],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));

@@ -40,6 +40,7 @@ const FEATURES = [
     'agent_questions',
     'agent_frictions',
     'chat_says',
+    'chat_incidents',
     'agent_knowledge_review',
     'agent_trainer',
     'agent_knowledge_check',

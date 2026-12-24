@@ -52,6 +52,11 @@ return [
             'why_asked' => '«:question» Se la hicieron :asks veces.',
             'action' => 'Contestar aquí',
         ],
+        // Muchos escriben por lo mismo (0.93.0): el título y desde cuándo los dice el problema (`ChatIncident::title`).
+        'incident' => [
+            'why' => 'Respóndeles a todos o dile al agente qué contestar mientras se arregla.',
+            'action' => 'Ver los chats',
+        ],
         // Lo que más frena al agente (0.89.0, §6): «no sabe tus tiempos de entrega» o, sin nombre, «no sabe responder «¿…?»».
         'agent_friction' => [
             'title' => '{1} En 1 chat la IA se quedó sin respuesta: no sabe :about|[2,*] En :count chats la IA se quedó sin respuesta: no sabe :about',

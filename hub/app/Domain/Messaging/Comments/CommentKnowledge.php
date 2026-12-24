@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Comments;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
 use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
@@ -22,7 +23,8 @@ use Throwable;
  * - siempre: el texto de la publicación (sin correos ni teléfonos, `PiiScrubber`), las indicaciones de la cuenta y el nombre
  *   del negocio;
  * - con `use_knowledge`, lo mismo que ya sabe el agente del chat: su ficha con el horario de «Tu negocio», los trozos de la
- *   biblioteca y los productos de la tienda que responden al comentario junto con la publicación.
+ *   biblioteca y los productos de la tienda que responden al comentario junto con la publicación, y los avisos del momento
+ *   («Hoy cerramos a las 3», 0.93.0), que mandan sobre lo demás.
  *
  * Una búsqueda que falla no frena la respuesta: se sigue con lo demás.
  */
@@ -54,6 +56,12 @@ final class CommentKnowledge
                 $profile[] = "[{$code}] {$sources[$code]['name']}:\n{$text}";
                 $known[] = $text;
             }
+        }
+        foreach ($case->style['use_knowledge'] ? AgentMoments::forReply($workspace) : [] as $i => $moment) {
+            $code = 'A'.($i + 1);
+            $sources[$code] = ['kind' => 'moment', 'name' => $moment['text']];
+            $known[] = $moment['text'];
+            $found[] = "[{$code}] Lo que pasa ahora en el negocio (vale hasta {$moment['until']} y manda sobre lo demás que sabes): {$moment['text']}";
         }
         // Un comentario sin palabras («😍») no pregunta nada: no hace falta buscar.
         if ($case->style['use_knowledge'] && CommentReplies::text($case->comment) !== '') {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Http;
 
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Incidents\ReviewIncidents;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Inbox\Outcomes\CloseOutcomes;
@@ -64,6 +65,8 @@ final class InboxSettingsController
             'read_receipts' => ReadReceipts::on($ws),
             // «¿Cómo terminó?» (0.88.0): si se pregunta al cerrar y la lista, para que abra al instante (`Outcomes\CloseOutcomes`).
             'close' => CloseOutcomes::options($ws),
+            // Avisar cuando muchos escriben por lo mismo (0.93.0, `Incidents\ReviewIncidents`).
+            'incidents' => ReviewIncidents::on($ws),
         ]);
     }
 

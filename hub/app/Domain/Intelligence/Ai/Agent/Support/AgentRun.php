@@ -85,6 +85,12 @@ final class AgentRun
     /** @var list<string> Lo que el equipo le pidió a la IA en este chat (0.16.0, notas «Para la IA» activas). */
     public array $chatInstructions = [];
 
+    /** @var list<array{text: string, until: string}> los avisos del momento que valían al empezar esta respuesta (0.93.0, `AgentMoments`) */
+    public array $moments = [];
+
+    /** Un caso de prueba (0.93.0): comprueba lo que el agente sabe siempre, no lo de hoy. */
+    public bool $withoutMoments = false;
+
     /** @var list<string> Lo que se lee en los comprobantes del cliente (0.16.0): sus cifras valen como hechos de `ReplyGuard`. */
     public array $mediaFacts = [];
 

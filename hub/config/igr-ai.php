@@ -477,6 +477,14 @@ $config['features'] += [
     'chat_says' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 500],
 ];
 
+/*
+ * «Muchos escriben por lo mismo» (0.93.0, docs/diseno/reglas-y-ritmo.md §4): solo le pone nombre a lo que tienen en común varios mensajes de la
+ * última hora (`chat_incidents`, económica, salida estructurada), una vez por problema y nunca por chat. La cuenta la hace el código.
+ */
+$config['features'] += [
+    'chat_incidents' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 200],
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

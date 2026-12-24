@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox;
 
 use App\Domain\Flows\Watches\WatchedMoment;
+use App\Domain\Home\Brief\BriefSource;
 use App\Domain\Inbox\Console\InboxFinishInboundCommand;
 use App\Domain\Inbox\Console\InboxIdleCommand;
 use App\Domain\Inbox\Console\InboxLaterCommand;
@@ -15,6 +16,8 @@ use App\Domain\Inbox\Console\WatchQueueCommand;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Incidents\Brief\IncidentSource;
+use App\Domain\Inbox\Incidents\Console\WatchIncidentsCommand;
 use App\Domain\Inbox\Listeners\OnInboundMessage;
 use App\Domain\Inbox\Push\LogPushNotifier;
 use App\Domain\Inbox\Push\PushNotifier;
@@ -53,6 +56,7 @@ final class ModuleServiceProvider extends ServiceProvider
         // Escucha (0.16.0): el proveedor de transcripción se lee en cada llamada (Plataforma → Ajustes → IA, en caliente).
         $this->app->bindIf(VoiceTranscriber::class, ConfiguredTranscriber::class);
         $this->app->tag([ChatUnanswered::class], WatchedMoment::TAG); // «Cuando algo no pasa» (0.93.0)
+        $this->app->tag([IncidentSource::class], BriefSource::TAG); // «Muchos escriben por lo mismo» en «Para hoy» (0.93.0)
         // «Si el cliente dice…» (0.93.0): quién usa ideas (el reparto y las automatizaciones) y cuáles están en uso.
         $this->app->tag([RoutingPhrases::class], PhraseUser::TAG);
         $this->app->bind(PhraseList::class, fn ($app) => new PhraseList($app->tagged(PhraseUser::TAG), $app->make(CurrentWorkspace::class)));
@@ -74,7 +78,7 @@ final class ModuleServiceProvider extends ServiceProvider
         });
         if ($this->app->runningInConsole()) {
             $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class, InboxFinishInboundCommand::class, WatchQueueCommand::class,
-                ReleaseHeldSendsCommand::class, ScorePeopleCommand::class]);
+                ReleaseHeldSendsCommand::class, ScorePeopleCommand::class, WatchIncidentsCommand::class]);
         }
         // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -93,6 +97,8 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:inbox:held')->everyMinute()->withoutOverlapping()->onOneServer();
             // De quién es la nota de los chats que se calificaron antes de la 0.88.0 (`ScorePeople`, sin IA).
             $schedule->command('igr:quality:people')->dailyAt('03:40')->withoutOverlapping()->onOneServer();
+            // «Muchos escriben por lo mismo» (0.93.0, `Incidents\ReviewIncidents`): solo donde escribió gente suficiente en la última hora.
+            $schedule->command('igr:inbox:incidents')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
         });
     }
 }
