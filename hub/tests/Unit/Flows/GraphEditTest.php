@@ -12,7 +12,7 @@ use App\Domain\Flows\Suggestions\MessagePath;
  */
 
 /** @param array<string, array{0: string, 1?: array<string, mixed>}> $nodes */
-function flowGraph(array $nodes, array $edges, bool $placed = true): Graph
+function drawnGraph(array $nodes, array $edges, bool $placed = true): Graph
 {
     $out = [];
     $y = 0;
@@ -55,7 +55,7 @@ it('las dos ramas de una división por canal son el mismo intento', function () 
 });
 
 it('una automatización que da la vuelta no se lee por intentos', function () {
-    $graph = flowGraph(['trigger' => ['trigger'], 'w' => ['wait'], 'em' => ['send_email']], [['trigger', 'w'], ['w', 'em'], ['em', 'w']]);
+    $graph = drawnGraph(['trigger' => ['trigger'], 'w' => ['wait'], 'em' => ['send_email']], [['trigger', 'w'], ['w', 'em'], ['em', 'w']]);
 
     expect(MessagePath::of($graph))->toBeNull();
 });
@@ -67,7 +67,7 @@ it('el aviso del navegador no cuenta como un intento', function () {
 });
 
 it('pone un paso antes de otro y baja lo que sigue', function () {
-    $edit = new GraphEdit(flowGraph(['trigger' => ['trigger'], 'w1' => ['wait'], 'em1' => ['send_email'], 'w2' => ['wait'], 'em2' => ['send_email']],
+    $edit = new GraphEdit(drawnGraph(['trigger' => ['trigger'], 'w1' => ['wait'], 'em1' => ['send_email'], 'w2' => ['wait'], 'em2' => ['send_email']],
         [['trigger', 'w1'], ['w1', 'em1'], ['em1', 'w2'], ['w2', 'em2']]));
     $id = $edit->before('em1', 'send_whatsapp', ['template_key' => 'wa_abandoned_cart_1'], 'wa', 'failed');
     $edit->connect($id, 'w2');
@@ -81,13 +81,13 @@ it('pone un paso antes de otro y baja lo que sigue', function () {
 });
 
 it('usa un nombre libre para el paso nuevo', function () {
-    $edit = new GraphEdit(flowGraph(['trigger' => ['trigger'], 'wa1' => ['send_whatsapp'], 'wa2' => ['send_whatsapp']], [['trigger', 'wa1'], ['wa1', 'wa2']]));
+    $edit = new GraphEdit(drawnGraph(['trigger' => ['trigger'], 'wa1' => ['send_whatsapp'], 'wa2' => ['send_whatsapp']], [['trigger', 'wa1'], ['wa1', 'wa2']]));
 
     expect($edit->before('wa2', 'wait', [], 'wa'))->toBe('wa3');
 });
 
 it('agrega un paso al final de cada camino, sin encimarlo', function () {
-    $edit = new GraphEdit(flowGraph(['trigger' => ['trigger'], 'wa1' => ['send_whatsapp'], 'em1' => ['send_email']], [['trigger', 'wa1'], ['wa1', 'em1', 'failed']]));
+    $edit = new GraphEdit(drawnGraph(['trigger' => ['trigger'], 'wa1' => ['send_whatsapp'], 'em1' => ['send_email']], [['trigger', 'wa1'], ['wa1', 'em1', 'failed']]));
     $wait = $edit->after([['wa1', null], ['em1', null]], 'wait', ['duration' => ['value' => 1, 'unit' => 'days']], 'w');
     $send = $edit->after([[$wait, null]], 'send_email', [], 'em');
     $graph = $edit->graph();
@@ -101,14 +101,14 @@ it('agrega un paso al final de cada camino, sin encimarlo', function () {
 });
 
 it('si un camino terminaba en «Terminar», lo nuevo va antes', function () {
-    $edit = new GraphEdit(flowGraph(['trigger' => ['trigger'], 'em1' => ['send_email'], 'end' => ['exit']], [['trigger', 'em1'], ['em1', 'end']]));
+    $edit = new GraphEdit(drawnGraph(['trigger' => ['trigger'], 'em1' => ['send_email'], 'end' => ['exit']], [['trigger', 'em1'], ['em1', 'end']]));
     $wait = $edit->after([['em1', null]], 'wait', [], 'w');
 
     expect(wires($edit->graph()))->toBe(['em1→'.$wait, 'trigger→em1', $wait.'→end']);
 });
 
 it('quita un paso y une lo que lo rodeaba', function () {
-    $edit = new GraphEdit(flowGraph(['trigger' => ['trigger'], 'w1' => ['wait'], 'w2' => ['wait'], 'em1' => ['send_email']], [['trigger', 'w1'], ['w1', 'w2'], ['w2', 'em1']]));
+    $edit = new GraphEdit(drawnGraph(['trigger' => ['trigger'], 'w1' => ['wait'], 'w2' => ['wait'], 'em1' => ['send_email']], [['trigger', 'w1'], ['w1', 'w2'], ['w2', 'em1']]));
     $edit->remove('w2');
 
     expect(wires($edit->graph()))->toBe(['trigger→w1', 'w1→em1'])
@@ -128,7 +128,7 @@ it('al quitar el último mensaje se van también la espera y el cupón que eran 
 });
 
 it('una espera que solo servía para terminar se va con el mensaje que tenía después', function () {
-    $edit = new GraphEdit(flowGraph(
+    $edit = new GraphEdit(drawnGraph(
         ['trigger' => ['trigger'], 'em1' => ['send_email'], 'w1' => ['wait_event', ['event' => 'order.created']], 'done' => ['exit'], 'em2' => ['send_email']],
         [['trigger', 'em1'], ['em1', 'w1'], ['w1', 'done', 'event'], ['w1', 'em2', 'timeout']],
     ));
@@ -140,7 +140,7 @@ it('una espera que solo servía para terminar se va con el mensaje que tenía de
 });
 
 it('no se lleva los pasos que sí hacen algo: la tarea, la etiqueta o el aviso', function () {
-    $edit = new GraphEdit(flowGraph(
+    $edit = new GraphEdit(drawnGraph(
         ['trigger' => ['trigger'], 'em1' => ['send_email'], 'w1' => ['wait'], 'em2' => ['send_email'], 'tag' => ['tag', ['add' => ['x']]]],
         [['trigger', 'em1'], ['em1', 'w1'], ['w1', 'em2'], ['em2', 'tag']],
     ));
@@ -151,7 +151,7 @@ it('no se lleva los pasos que sí hacen algo: la tarea, la etiqueta o el aviso',
 });
 
 it('pone una prueba con dos versiones en el lugar de un correo', function () {
-    $edit = new GraphEdit(flowGraph(['trigger' => ['trigger'], 'em1' => ['send_email', ['template_id' => 'tpl_1']], 'tag' => ['tag']], [['trigger', 'em1'], ['em1', 'tag']]));
+    $edit = new GraphEdit(drawnGraph(['trigger' => ['trigger'], 'em1' => ['send_email', ['template_id' => 'tpl_1']], 'tag' => ['tag']], [['trigger', 'em1'], ['em1', 'tag']]));
     $split = $edit->before('em1', 'ab_split', ['variants' => [['key' => 'a', 'weight' => 50], ['key' => 'b', 'weight' => 50]]], 'ab', 'a');
     $copy = $edit->beside('em1', 'send_email', ['template_id' => 'new:1'], 'em');
     $edit->connect($split, $copy, 'b');
@@ -164,7 +164,7 @@ it('pone una prueba con dos versiones en el lugar de un correo', function () {
 });
 
 it('una espera pasa a mirar si responden, y quien responde termina con un paso propio', function () {
-    $edit = new GraphEdit(flowGraph(['trigger' => ['trigger'], 'wa1' => ['send_whatsapp'], 'w1' => ['wait', ['mode' => 'duration']], 'wa2' => ['send_whatsapp']], [['trigger', 'wa1'], ['wa1', 'w1'], ['w1', 'wa2']]));
+    $edit = new GraphEdit(drawnGraph(['trigger' => ['trigger'], 'wa1' => ['send_whatsapp'], 'w1' => ['wait', ['mode' => 'duration']], 'wa2' => ['send_whatsapp']], [['trigger', 'wa1'], ['wa1', 'w1'], ['w1', 'wa2']]));
     $edit->become('w1', 'wait_event', ['event' => 'message.replied'], 'timeout');
     $edit->finish('w1', 'event');
     $graph = $edit->graph();
@@ -176,7 +176,7 @@ it('una espera pasa a mirar si responden, y quien responde termina con un paso p
 });
 
 it('mueve el cupón antes del último mensaje y dice que cambió de lugar', function () {
-    $edit = new GraphEdit(flowGraph(
+    $edit = new GraphEdit(drawnGraph(
         ['trigger' => ['trigger'], 'cpn' => ['coupon', ['kind' => 'percent', 'amount' => '10']], 'em1' => ['send_email'], 'w1' => ['wait'], 'em2' => ['send_email']],
         [['trigger', 'cpn'], ['cpn', 'em1'], ['em1', 'w1'], ['w1', 'em2']],
     ));
@@ -191,7 +191,7 @@ it('mueve el cupón antes del último mensaje y dice que cambió de lugar', func
 });
 
 it('cambia solo lo que se le pide de un paso', function () {
-    $edit = new GraphEdit(flowGraph(['trigger' => ['trigger'], 'w1' => ['wait', ['mode' => 'duration', 'duration' => ['value' => 6, 'unit' => 'hours']]], 'em1' => ['send_email']], [['trigger', 'w1'], ['w1', 'em1']]));
+    $edit = new GraphEdit(drawnGraph(['trigger' => ['trigger'], 'w1' => ['wait', ['mode' => 'duration', 'duration' => ['value' => 6, 'unit' => 'hours']]], 'em1' => ['send_email']], [['trigger', 'w1'], ['w1', 'em1']]));
     $edit->configure('w1', ['duration' => ['value' => 1, 'unit' => 'hours']]);
 
     expect($edit->graph()->node('w1')['config'])->toBe(['mode' => 'duration', 'duration' => ['value' => 1, 'unit' => 'hours']])
@@ -199,7 +199,7 @@ it('cambia solo lo que se le pide de un paso', function () {
 });
 
 it('sin lugar guardado, acomoda todos los pasos', function () {
-    $edit = new GraphEdit(flowGraph(['trigger' => ['trigger'], 'em1' => ['send_email']], [['trigger', 'em1']], placed: false));
+    $edit = new GraphEdit(drawnGraph(['trigger' => ['trigger'], 'em1' => ['send_email']], [['trigger', 'em1']], placed: false));
     $edit->before('em1', 'wait', [], 'w');
     $ys = array_map(fn (array $n): float => $n['position']['y'], $edit->graph()->nodes);
 
