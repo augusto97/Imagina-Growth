@@ -54,7 +54,7 @@ export function DataStep(props: DataProps) {
     const reads = choices.length > 0 || app.columns?.reads === true;
     return (
         <>
-            <StepTitle title={t(`actionGallery.data.${mode}.title`)} help={t(`actionGallery.data.${mode}.help`, { app: app.app })} />
+            <StepTitle title={t(`actionGallery.data.${mode}.title`, { app: app.app })} help={t(`actionGallery.data.${mode}.help`, { app: app.app })} />
             {reads && !asking.enabled ? (
                 <Callout
                     tone="info"

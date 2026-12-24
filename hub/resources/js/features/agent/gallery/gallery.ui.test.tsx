@@ -500,6 +500,39 @@ describe('Una app de la lista', () => {
         expect(await screen.findByLabelText('La dirección que te dio Slack')).toBeTruthy();
     });
 
+    it('en una tabla, la prueba propone algo que sí está en ella, y no llega lo que no se marcó', async () => {
+        const airtable: GalleryApp = {
+            ...slack,
+            key: 'airtable_buscar',
+            app: 'Airtable',
+            name: 'Buscar en Airtable',
+            kind: 'read',
+            inputs: slack.inputs.map((i) => ({ ...i, label: 'La dirección de tu tabla' })),
+            fields: [{ key: 'busca', label: 'Qué busca', type: 'string', required: true, description: '', from_customer: false, example: 'cemento', fixed: true }],
+            texts: [],
+            columns: { mode: 'say', reads: true, start: [], types: {} },
+            confirm: null,
+            done: null,
+        };
+        const spies = hub({
+            get: { '/agent/action-gallery': { apps: [airtable] } },
+            post: {
+                '/app-actions/options': { columns: [{ title: 'Costo', type: null, usable: true, guess: 'private' }, { title: 'Servicio', type: null, usable: true, guess: 'name' }], rows: [['41000', 'Corte de cabello']], empty: null, options: [], manual: false },
+                '/app-actions/test': { ok: true, text: null, warning: null, after: [], open: null, values: { Servicio: 'Corte de cabello' }, found: true, http_status: 200, ms: 90, asks: null, problem: null },
+            },
+        });
+        show();
+        await open('Buscar en Airtable');
+        await userEvent.type(await screen.findByLabelText('La dirección de tu tabla'), HOOK);
+        await press(g('foot.buttons.next'));
+        await screen.findByRole('group', { name: g('say.what') });
+        await press(g('foot.buttons.next'));
+        expect((await screen.findByLabelText<HTMLInputElement>('Qué busca')).value).toBe('Corte de cabello');
+        await press(g('try.run'));
+        await screen.findByText(g('try.ok', { app: 'Airtable' }));
+        expect(lastBody(spies.post, '/app-actions/test')).toMatchObject({ values: { busca: 'Corte de cabello' }, columns: [{ title: 'Servicio', search: true }] });
+    });
+
     it('la que ya existe no muestra su clave y deja cambiarle el nombre sin volver a probar', async () => {
         const kept = action({
             type: 'http',

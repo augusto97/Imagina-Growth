@@ -115,7 +115,7 @@
             "all_one": "Ver la que falta",
             "all_other": "Ver las {{count}} columnas",
             "what": "¿Qué puede decir?",
-            "whatHelp": "Lo que no marques se queda en tu hoja: tu agente ni lo ve.",
+            "whatHelp": "Tu agente no ve lo que no marques.",
             "searchedBy": "Busca por esta",
             "private": "Parece interna",
             "risky_one": "{{list}} parece un dato interno. Si la dejas marcada, tu agente se lo puede decir a un cliente.",
@@ -166,7 +166,7 @@
             "saidHelp": "Para un número de pedido o de guía: tu agente no lo puede suponer.",
             "add": "Agregar un dato",
             "addLabel": "¿Qué más debe preguntar?",
-            "addHelp": "Lo ponemos también en el mensaje.",
+            "addHelp": "Lo ponemos también en el texto.",
             "addPlaceholder": "Ej.: Dirección",
             "addButton": "Agregar",
             "remove": "Quitar «{{name}}»"
@@ -228,8 +228,8 @@
             }
         },
         "words": {
-            "put": "Agregar al mensaje:",
-            "putOne": "Agregar al mensaje: {{name}}",
+            "put": "Agregar al texto:",
+            "putOne": "Agregar al texto: {{name}}",
             "seen": "Así se lee:",
             "name": "Nombre del cliente",
             "phone": "Teléfono",
@@ -274,7 +274,7 @@
             "address": "Cambiar la dirección",
             "choose": "Elegir otra",
             "share": "Ver los pasos",
-            "text": "Revisar el mensaje"
+            "text": "Revisar el texto"
         },
         "search": {
             "title": "Pruébala como un cliente",
@@ -338,7 +338,7 @@
         },
         "data": {
             "fields": {
-                "title": "¿Qué dice el mensaje?",
+                "title": "¿Qué le mandamos a {{app}}?",
                 "help": "Con lo que pregunta tu agente se arma lo que llega a {{app}}."
             },
             "say": {

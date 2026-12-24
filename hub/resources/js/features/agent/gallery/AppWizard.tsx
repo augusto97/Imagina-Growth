@@ -10,7 +10,7 @@ import { AppTry } from './AppTry';
 import type { DataWord } from './DataText';
 import { CustomerTexts, NameFields, WizardFoot } from './Finish';
 import { galleryIcon } from './icons';
-import { appDraftOf, appPayload, appPrint, appProblems, askedList, connects, fixStep, sampleOf, settleApp } from './model';
+import { appDraftOf, appPayload, appPrint, appProblems, askedList, connects, fixStep, knownOfApp, sampleOf, settleApp } from './model';
 import { ProblemNote } from './ProblemNote';
 import { appDetail, type AppDraft, type Fix, type GalleryApp, type WizardStep } from './types';
 import { useWizard } from './useWizard';
@@ -94,11 +94,14 @@ export function AppWizard({
         if (to !== null) wizard.go(to);
     };
     const set = (patch: Partial<AppDraft>) => setDraft((d) => ({ ...d, ...patch }));
-    const fields = [...draft.fields, ...askedList(draft.filled)];
+    const mode = app.columns?.mode;
+    // En una tabla se prueba con algo que sí está en ella: la primera fila, por la columna que se busca.
+    const known = mode !== 'say' || app.columns === null || table.data === undefined ? [] : knownOfApp(app.columns, table.data);
+    const inTable = known.find((k) => draft.said.some((c) => c.search && c.title === k.title))?.example ?? '';
+    const fields = [...draft.fields, ...askedList(draft.filled)].map((f) => (inTable === '' ? f : { ...f, example: inTable }));
     const chat = useChatWords();
     const words: DataWord[] = [...fields.map((f) => ({ key: f.key, label: f.label, sample: sampleOf(f) === '' ? f.label : sampleOf(f) })), ...chat];
     const problem = wizard.current === null ? null : appDetail(wizard.current).problem;
-    const mode = app.columns?.mode;
 
     return (
         <Wizard
