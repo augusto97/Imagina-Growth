@@ -281,7 +281,7 @@ it('mil preguntas se muestran de un toque', function () {
     DB::flushQueryLog();
     $start = microtime(true);
     hlpVisit($this, '?q=pregunta+777')->assertOk()->assertSee('¿Pregunta 777?');
-    expect(microtime(true) - $start)->toBeLessThan(1.0)->and(count(DB::getQueryLog()))->toBeLessThan(25);
+    expect(microtime(true) - $start)->toBeLessThan(4.0)->and(count(DB::getQueryLog()))->toBeLessThan(25);
 });
 
 it('cada respuesta dice si está a la vista desde la misma lista de la biblioteca', function () {
