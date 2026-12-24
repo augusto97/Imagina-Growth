@@ -15,6 +15,7 @@ use App\Domain\SalesQuotes\Support\QuoteLink;
 use App\Domain\SalesQuotes\Support\QuoteSettings;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use Illuminate\Support\Str;
 use Tests\Feature\Agent\Support\TeamApprovalFixtures;
 
 /*
@@ -310,6 +311,24 @@ it('no cambia la que hizo una persona del equipo, ni la que alguien abrió y cam
     $this->allow($q)->assertStatus(409)->assertJsonPath('message', 'Alguien del equipo la abrió y la cambió. Mándala desde ahí, como quedó.');
     expect(($this->in)(fn () => SalesQuote::query()->where('status', 'draft')->sole()->title))->toBe('Rodillos');
 });
+
+it('si alguien del equipo la manda desde el editor o con su enlace, ya nadie la tiene que aprobar', function (string $by) {
+    ($this->permit)('team');
+    ($this->asks)();
+    $q = $this->question();
+    $path = "{$this->api}/sales-quotes/".($this->quotes)()[0]->publicId();
+    $this->actingAs($this->owner);
+    if ($by === 'chat') {
+        $way = $this->getJson("{$path}/route?for=send")->assertOk()->json('ways.0.key');
+        $this->postJson("{$path}/send", ['way' => $way, 'client_id' => (string) Str::uuid()])->assertCreated();
+    } else {
+        $this->postJson("{$path}/link")->assertOk();
+    }
+    expect(($this->quotes)()[0]->status)->toBe('sent')->and($this->fresh($q)->status)->toBe('taken')->and(($this->pending)())->toBe(0);
+    // Quien todavía tenía la tarjeta a la vista no la manda otra vez.
+    $this->allow($q)->assertStatus(409);
+    expect(($this->quotes)())->toHaveCount(1)->and(($this->quotes)()[0]->version)->toBe(1);
+})->with(['chat', 'link']);
 
 it('si el chat lo tomó otra persona mientras tanto, no se manda nada desde el aviso', function () {
     ($this->permit)('team');

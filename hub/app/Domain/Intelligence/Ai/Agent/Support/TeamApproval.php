@@ -139,6 +139,27 @@ final class TeamApproval
         }
     }
 
+    /**
+     * Alguien del equipo lo hizo por su cuenta (0.92.0: mandó la cotización desde el editor, por el chat, por correo o con su enlace): lo que
+     * esperaba permiso para lo mismo ya no lo decide nadie. Se busca por la persona, porque pudo salir por otro de sus chats.
+     *
+     * @param  array<string, mixed>  $about  los datos que dicen cuál es
+     */
+    public static function handled(string $contactId, string $key, array $about): void
+    {
+        foreach (TeamQuestion::query()->where('contact_id', $contactId)->where('status', 'pending')->where('kind', 'approval')->get() as $q) {
+            $proposal = (array) $q->proposal;
+            $same = OwnThings::keyOf((string) ($proposal['key'] ?? '')) === $key && array_intersect_key((array) ($proposal['values'] ?? []), $about) == $about;
+            if (! $same || TeamQuestion::query()->whereKey($q->id)->where('status', 'pending')->update(['status' => 'taken']) !== 1) {
+                continue;
+            }
+            $chat = Conversation::query()->find($q->conversation_id);
+            if ($chat !== null) {
+                TeamQuestions::updated($chat);
+            }
+        }
+    }
+
     /** Cuándo le cuentan cómo quedó, para el mensaje que recibe al tocar. */
     public static function wait(Workspace $workspace): string
     {

@@ -49,12 +49,15 @@ final class ModuleServiceProvider extends ServiceProvider
                 TidyQuoteCharges::dispatch($event->workspaceId, $event->quoteId);
             }
         });
-        // La franja de su chat se mueve sola.
+        // La franja de su chat se mueve sola y, si salió, nadie tiene que aprobarla otra vez.
         Event::listen(QuoteMoved::class, function (QuoteMoved $event): void {
             $ws = Workspace::query()->find($event->workspaceId);
             if ($ws !== null) {
                 app(CurrentWorkspace::class)->run($ws, function () use ($event): void {
                     $quote = SalesQuote::query()->find($event->quoteId);
+                    if ($quote !== null && $event->kind === 'sent') {
+                        rescue(fn () => QuoteRunner::handled($quote));
+                    }
                     if ($quote !== null) {
                         rescue(fn () => QuoteChatRefresh::now($quote));
                     }

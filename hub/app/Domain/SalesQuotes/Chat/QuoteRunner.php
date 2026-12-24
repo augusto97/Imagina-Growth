@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Runners\Own\OwnRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\ShowsRequest;
 use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
+use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\SalesQuotes\Exceptions\QuoteRefused;
@@ -227,6 +228,14 @@ final class QuoteRunner extends OwnRunner implements ShowsRequest
             'was' => $was !== null ? ['number' => $was->number, 'total' => $was->total] : null,
             'path' => $open !== null ? QuotePath::panel($open) : null,
         ];
+    }
+
+    /** Una persona mandó el borrador que dejó la IA, por donde sea: ya nadie lo tiene que aprobar en el chat. */
+    public static function handled(SalesQuote $quote): void
+    {
+        if ($quote->created_via === 'ai' && $quote->client_id !== null && $quote->contact_id !== null) {
+            TeamApproval::handled($quote->contact_id, OwnThings::QUOTE, ['key' => $quote->client_id]);
+        }
     }
 
     /** Por qué canal sale: el del chat. */
