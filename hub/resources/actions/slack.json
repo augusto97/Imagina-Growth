@@ -1,0 +1,52 @@
+{
+    "app": "Slack",
+    "name": "Avisar en Slack",
+    "does": "Le avisa a tu equipo en un canal cuando un cliente pide algo que no puede esperar.",
+    "group": "team",
+    "icon": "megaphone",
+    "position": 70,
+    "search": ["mensaje", "canal", "notificar", "notificacion", "alerta", "incoming webhook"],
+    "kind": "write",
+    "checked": "2026-12-24",
+    "docs": ["https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks", "https://docs.slack.dev/apis/web-api/rate-limits/"],
+    "steps": [
+        {"text": "Abre la guía de Slack y entra desde ahí a la página de tus apps.", "url": "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks"},
+        {"text": "Toca **Create New App**, después **Pick features** y **Continue**. Ponle un nombre, como «Avisos del chat», y elige tu espacio de trabajo."},
+        {"text": "Entra a **Incoming Webhooks** y enciende **Activate Incoming Webhooks**."},
+        {"text": "Toca **Add New Webhook to Workspace**, elige el canal y toca **Authorize**. Si el canal es privado, únete a él antes."},
+        {"text": "Copia la dirección que aparece en **Webhook URLs for Your Workspace** y pégala aquí."}
+    ],
+    "inputs": [
+        {"key": "direccion", "type": "address", "secret": true, "label": "La dirección que te dio Slack", "placeholder": "https://hooks.slack.com/services/…", "sample": "https://hooks.slack.com/services/T0/B0/ejemplo",
+            "pattern": "^https://hooks\\.slack\\.com/services/T[A-Za-z0-9]+/B[A-Za-z0-9]+/[A-Za-z0-9]+$",
+            "wrong": "Esa no es la dirección del canal para avisos. Empieza por https://hooks.slack.com/services/ y sigue con tres partes: cópiala completa de «Webhook URLs for Your Workspace».",
+            "help": "Con ella cualquiera puede escribir en tu canal: la guardamos cifrada y no la volvemos a mostrar completa."}
+    ],
+    "when": "Cuando el cliente pida algo que una persona debe atender pronto: un pedido grande, una queja o que lo llamen.",
+    "fields": [
+        {"key": "motivo", "label": "Qué necesita", "type": "string", "required": true, "description": "En una frase corta, lo que el equipo debe saber.", "example": "Quiere que lo llamen hoy por un pedido de 50 unidades"}
+    ],
+    "texts": [
+        {"key": "mensaje", "label": "El mensaje que llega al canal", "lines": 4, "max": 1000, "default": "{{contacto.nombre}} ({{contacto.telefono}}): {{motivo}}\nAbrir el chat: {{conversacion.enlace}}"}
+    ],
+    "values": {"remove": "<>"},
+    "request": {"method": "POST", "url": "[[direccion]]", "body": {"text": "[[mensaje]]"}},
+    "response": {"none": true, "note": "El aviso ya está en el canal del equipo. No se sabe a qué hora lo van a ver: no prometas una."},
+    "confirm": "Voy a avisarle al equipo:",
+    "done": "Listo, ya le avisé al equipo.",
+    "test": "Llega de verdad al canal, con los datos de un cliente de ejemplo.",
+    "success": "Slack lo recibió. Míralo en tu canal.",
+    "example": "ok",
+    "errors": [
+        {"key": "webhook_off", "contains": ["no_service", "no_active_hooks"], "fault": "gone", "sure": true, "fix": "address", "text": "En Slack apagaron o borraron esa dirección. Crea otra con los mismos pasos y pégala aquí."},
+        {"key": "invalid_token", "contains": "invalid_token", "fault": "auth", "sure": true, "fix": "address", "text": "Slack no reconoce la dirección: puede que le falte una parte. Cópiala otra vez completa y pégala aquí."},
+        {"key": "channel_gone", "contains": "channel_not_found", "fault": "gone", "sure": true, "fix": "address", "text": "El canal ya no existe. En Slack, toca «Add New Webhook to Workspace», elige otro y pega aquí la dirección nueva."},
+        {"key": "channel_archived", "contains": "channel_is_archived", "fault": "gone", "sure": true, "fix": "address", "text": "El canal está archivado. Vuelve a abrirlo en Slack o pega aquí la dirección de otro canal."},
+        {"key": "general_denied", "contains": "posting_to_general_channel_denied", "fault": "auth", "sure": true, "fix": "address", "text": "Tu Slack no deja que las apps escriban en el canal general. Elige otro canal y pega aquí su dirección."},
+        {"key": "prohibited", "contains": "action_prohibited", "fault": "auth", "sure": true, "fix": "retry", "text": "Un administrador de tu Slack no permite estos avisos. Pídele que los habilite y prueba otra vez."},
+        {"key": "team_disabled", "contains": "team_disabled", "fault": "auth", "sure": true, "fix": "retry", "text": "Slack tiene apagado tu espacio de trabajo. Revísalo con quien lo administra."},
+        {"key": "empty", "contains": ["invalid_payload", "no_text"], "fault": "refused", "fix": "text", "text": "Slack no aceptó el mensaje. Revisa que no quede vacío."},
+        {"key": "busy", "status": 429, "fault": "busy", "fix": "retry", "text": "Slack recibe un mensaje por segundo en cada canal y llegaron más. Vuelve a intentarlo en un momento."},
+        {"key": "wrong_address", "status": [400, 403, 404], "fault": "gone", "sure": true, "fix": "address", "text": "Slack no reconoce la dirección. Cópiala otra vez completa de «Webhook URLs for Your Workspace» y pégala aquí."}
+    ]
+}

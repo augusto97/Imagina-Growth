@@ -32,6 +32,7 @@ import { PaymentsSheet } from '@/features/payments/PaymentsSheet';
 import { sheetMessage, useConnectSheets, useSheets } from '@/features/sheets/api';
 import { SheetsPanel } from '@/features/sheets/SheetsPanel';
 import { blockedByError } from '@/lib/staleQuery';
+import { ResumeAction } from './ResumeAction';
 import { returnReason } from './returnReason';
 import { ConnectFailure } from './ConnectFailure';
 import { ConnectionAlertsNotice } from './AlertsNotice';
@@ -236,6 +237,7 @@ export function ConnectionsPage() {
         <div>
             <PageHeader title={t('connections.title')} description={t('connections.hub.description')} />
             <ConnectionAlertsNotice className="igr:mb-4" />
+            <ResumeAction className="igr:mb-4" />
             {/* 0.81.0: el enlace de la empresa venció, ya se usó o se abrió con otra sesión: no se sabe de cuál era. */}
             {params.get('conexion') === 'invalida' ? (
                 <Callout

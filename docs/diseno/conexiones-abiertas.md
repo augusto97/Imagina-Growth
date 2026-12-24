@@ -58,18 +58,35 @@
 
 ### 2.3 El agente busca en tu hoja
 
-- **Agente → Acciones → Nueva → «Buscar en una hoja».** Se elige la hoja y la pestaña, **por qué columna busca** («Producto», «Referencia») y **qué columnas puede decir**. Las demás no las ve: «Costo» o «Proveedor» quedan fuera y la
-  pantalla lo dice.
+- **Agente → Acciones → Nueva → «Buscar en una hoja».** Se elige la hoja y la pestaña, **por qué columna busca** («Producto», «Referencia»; hasta tres) y **qué columnas puede decir**. Las demás no las ve: «Costo» o «Proveedor» salen
+  tachadas en las primeras filas, y la pantalla lo dice. Vienen marcadas **solo las que se sabe que son para el cliente** (nombre, precio, existencias, medida); una que la app no reconoce queda por fuera hasta que la persona la marque.
+- **Una lista de precios de verdad.** Los títulos pueden estar debajo de un encabezado: la app encuentra la fila y se puede cambiar. Un nombre escrito una sola vez para varias filas (la celda combinada) vale para todas. Un precio se dice como
+  está escrito, también si es texto. Dos columnas con el mismo título se distinguen por su letra.
 - **La búsqueda la hace el código**, no la IA: sin acentos ni mayúsculas, primero lo igual, después lo que contiene todas las palabras. Devuelve hasta cinco filas; si hay más, dice cuántas y el agente pide un dato más. Si no hay ninguna,
-  dice que no la encontró: nunca la más parecida como si fuera esa.
-- Un precio que sale de la hoja cuenta como un dato del negocio para el revisor de respuestas, igual que el de la tienda.
-- La hoja se recuerda cinco minutos («Un cambio se ve en cinco minutos») y hay «Leer ahora». Hasta 5.000 filas y 30 columnas; una más grande avisa.
-- **Se prueba ahí mismo:** se escribe «cemento gris» y se ve qué encontró y qué diría.
+  dice que no la encontró: nunca la más parecida como si fuera esa. Los nombres parecidos van aparte y **sin su precio**, para preguntar «¿te refieres a…?».
+  Se dicen por su nombre aunque la referencia vaya primero en la hoja: «¿es V-101?» no le dice nada a un cliente.
+- Un precio que sale de la hoja cuenta como un dato del negocio para el revisor de respuestas, igual que el de la tienda. Un texto de la hoja que le da órdenes a la IA se quita antes de que lo lea, y la prueba lo dice.
+- La hoja se recuerda cinco minutos («Un cambio se ve en cinco minutos») y hay «Leer ahora». Cien chats a la vez son una sola lectura. Hasta 5.000 filas y 30 columnas; una más grande avisa.
+- **Con Google caído se contesta con la copia de hace menos de una hora**, y el agente lo dice: «según la hoja de hace 12 minutos». *Se decidió así porque un cliente sin respuesta es peor que un precio con su hora.* Si quitaron el permiso o
+  borraron la hoja, no: ahí la copia se borra.
+- **Si la hoja cambia:** mover columnas, agregar otras o insertar filas arriba no rompe nada. Si una columna elegida ya no está (o ahora hay dos que se llaman igual), la acción se pausa **a la primera**, llega un aviso con qué pasó y el botón
+  «Revisar las columnas» lleva al paso donde se elige la de ahora. Al volver a conectar la cuenta, las que se pausaron por el permiso vuelven solas.
+- **Se prueba ahí mismo:** se escribe «cemento gris» y se ve un pedacito de chat con lo que encontró. Ese texto lo arma el código con los datos de la hoja, sin gastar en IA, y la pantalla explica qué hace el agente con eso. La prueba vale
+  aunque no encuentre nada, si pudo leer la hoja.
+- Buscar tiene su propio tope (60 por chat y hora), aparte del de las demás acciones: quien compara precios pregunta mucho.
 
 ### 2.4 El agente anota en tu hoja
 
-«Anotar en una hoja»: un pedido, un reclamo, una reserva. Se dice qué datos pide y a qué columna va cada uno; la fecha, el nombre, el teléfono y el enlace del chat los pone la app. Se anota una vez aunque el cliente repita, y el
-agente lo dice solo cuando ya quedó escrito.
+- «Anotar en una hoja»: un pedido, un reclamo, una reserva. Se dice **qué va en cada columna**: algo que pregunta el agente, o lo que pone la app (la fecha, el nombre, el teléfono, el correo, el enlace del chat y un código). Lo que llena el
+  negocio («Estado», «Total») queda en «Nada», y así viene propuesto. En una pestaña vacía se empieza con unas columnas ya pensadas, y la app escribe también los títulos.
+- **Se anota una vez aunque el cliente repita:** lo mismo de la misma persona en 24 horas no se escribe otra vez, y el agente le dice que ya estaba, con su código. Si de verdad quiere otro igual, lo dice y se anota.
+- **El agente lo dice solo cuando ya quedó escrito.** Cada fila lleva un código («AB12-CD34»); si no va en una columna de la persona, la app agrega «Código de registro» al final. Si Google se corta justo al escribir, se busca ese código en la
+  hoja antes de contestar: está, no está y se intenta otra vez, o no se pudo mirar y así se dice.
+- **Probarla son dos cosas, y elige la persona:** «Escribir una fila de prueba» (marcada «PRUEBA-…», con los botones «Abrir la hoja» y «Quitar la fila») o «Verla sin escribir». *Solo la primera deja activar la acción: es la única que comprueba
+  que Google deja escribir ahí.* Desde la app solo se quita una fila de prueba.
+- Un valor que empieza por «=» o «+57…» se escribe como texto, nunca como fórmula.
+- **Si alguien pide que borren sus datos**, lo que el agente anotó de esa persona se vacía en la hoja (por su código, aunque la hayan ordenado). Si Google no deja, se repite; y si no se arregla solo, le llega a quien administra el negocio qué
+  filas borrar a mano.
 
 ## 3. Acciones listas para elegir
 
@@ -79,7 +96,8 @@ pide, un ejemplo de respuesta y **qué revisar si falla**, según lo que contest
 | App | Lo que hace |
 |---|---|
 | Google Sheets | Buscar en una hoja; anotar en una hoja (§2) |
-| Zapier, Make, n8n | Mandar los datos del chat a un flujo de esa app |
+| Zapier | Mandar los datos del chat a un Zap (nunca devuelve datos: la pantalla lo dice y ofrece «Otra app», que sí) |
+| Make, n8n | Mandar los datos a un flujo; o consultarle algo, si el flujo contesta |
 | Slack | Avisar en un canal |
 | Airtable | Buscar un registro; crear un registro |
 | HubSpot | Crear o actualizar un contacto; abrir un caso |
@@ -90,7 +108,13 @@ pide, un ejemplo de respuesta y **qué revisar si falla**, según lo que contest
 
 - Son archivos (`resources/actions/<clave>.json`) con su prueba automática: dirección https, cada marca tiene su campo, los pasos no están vacíos, el ejemplo se lee con las rutas que declara. `LEEME.md` dice cómo agregar otra.
 - **Se escriben leyendo la documentación oficial de cada app**, con el enlace en el archivo. Lo que la documentación no dice, no se pone.
-- Una acción hecha desde una plantilla se puede cambiar toda, como cualquiera.
+- **Los tres pasos de todas:** conectar (los pasos y la clave), los datos (qué pregunta el agente, y a dónde va) y probar. Lo que se puede elegir se trae de esa app con su nombre (la tabla, el tablero, la lista, la etapa); si la clave no deja
+  verlo, se escribe a mano.
+- **Qué revisar si falla** sale de lo que contestó esa app, con el botón que lleva a donde se cambia: si Notion dice que no ve la base, la pantalla dice «Ábrela, toca «•••» arriba a la derecha, «Connections» y «+ Add connection»». Nunca un código.
+- **La dirección de Zapier, Make, n8n o Slack es una clave:** se guarda cifrada y después solo se ve su dominio y cómo termina. Una clave guardada no sigue a una dirección de otro lugar: hay que pegarla otra vez.
+- **El permiso con el que nacen:** las que consultan, «La usa sola»; las que cambian algo, «Pregunta al cliente». Una acción que solo manda algo dice «quedó enviado», no más de lo que se sabe.
+- Una acción hecha desde una plantilla se puede cambiar toda, como cualquiera («Cambiarla a mano»): sigue diciendo qué revisar si falla mientras siga llamando a esa app.
+- **Si se deja a medias:** la de una hoja se recuerda en esa pestaña del navegador, y por eso se puede ir a conectar Google y volver a donde iba. La de una app no, porque llevaría su clave.
 
 ## 4. Pegar un enlace MCP
 
@@ -201,7 +225,8 @@ Se suman ocho herramientas: `list_leads`, `get_lead`, `create_lead`, `update_lea
 | `sheet_links` (`shl_`) | Una hoja en uso: para qué (`export`, `lookup`, `append`) y de qué, el archivo y la pestaña (por su número, no por su nombre), columnas con su título, filtros, estado (`on`, `off`, `broken`) y qué le pasó, última vez que se usó. En las de guardar, además: dónde está cada columna, desde cuándo entra algo y cuándo se intenta otra vez |
 | `sheet_rows` | Una fila por registro guardado: a quién pertenece, si está pendiente, cuándo se escribió, si la persona la borró y la huella de lo último que se escribió (nunca el dato). Es la cola: lo pendiente se sabe aunque el proceso se caiga |
 | `agent_apps` (`apg_`) | Una app conectada por enlace: nombre, de qué sitio es, cómo entra (nada, clave o cuenta), el enlace y las claves cifrados, versión del protocolo, la lista de lo que sabe hacer, estado (`on`, `login`, `down`), qué le pasa y cuándo se revisó. Solo lo que se prende tiene fila en `ai_agent_actions`, que apunta aquí con `agent_app_id` |
-| `ai_agent_actions` (cambia) | `type` (`http`, `sheet_lookup`, `sheet_append`, `mcp`) y `permission` (`alone`, `customer`, `team`). «Apagada» no se guarda ahí: es la acción en pausa (`status`), que así recuerda qué permiso tenía. La hoja o la app de cada una vive en su tabla, con la acción apuntando a ella |
+| `ai_agent_actions` (cambia) | `type` (`http`, `sheet_lookup`, `sheet_append`, `mcp`) y `permission` (`alone`, `customer`, `team`). «Apagada» no se guarda ahí: es la acción en pausa (`status`), que así recuerda qué permiso tenía. La hoja o la app de cada una vive en su tabla, con la acción apuntando a ella. De una de la lista: `template` (cuál), `template_setup` (lo que eligió la persona, sin claves), `hidden_url` (la dirección que es una clave, cifrada) y `fail_hint` (qué contestó la app, para decir qué revisar) |
+| `ai_agent_sheet_rows` (0.90.0) | Lo que el agente anotó en una hoja: de quién, en cuál, su código y la huella de lo que se escribió (nunca el dato). Con eso no se anota dos veces y se encuentra la fila si esa persona pide que la borren |
 | `web_chat_checks` (`wcc_`) | Un código enviado: chat, contacto (o nadie), canal, el código en huella, intentos, vencimiento y cuándo se comprobó |
 
 Todas entran en la exportación, la unión y el borrado de una persona donde corresponda (`ContactTables`, `MoveContactData`, `DeleteContactData`), y sus claves nunca salen en una respuesta ni en un registro.
@@ -223,6 +248,19 @@ El contrato común queda en la rama base antes de repartir, con sus pruebas (`te
   a una persona. En «Pruébalo» nada cambia de verdad.
 - `Actions\SaveAgentAction::store(…)` guarda una de cualquier tipo (tope de 20, nombre corto único con `keyFor`, huella con `AgentAction::fingerprint`, vuelve a borrador si cambió lo que hace, vence las confirmaciones que esperaban, auditoría). `handle` y
   `PUT agent/actions/{id}` son solo para las llamadas (`http`).
+
+**El agente con hojas y la lista de acciones** (parte B)
+- `Sheets\Support\SheetCopy` es la copia de una pestaña (cinco minutos; una hora si Google no contesta; cifrada, hasta 512 KB), `SheetTable` la entiende (en qué fila están los títulos, celdas combinadas, columnas repetidas) y `SheetSearch` busca. Ninguna sabe
+  de la IA: sirven para cualquier otra pantalla que lea una hoja.
+- `Runners\SheetLookupRunner` y `SheetAppendRunner`. La hoja de una acción es su `SheetLink` (`subject = action`), y todo lo que sale pasa por `Sheets\SheetAnswer`: **una columna que no se marcó no llega a la IA, a la prueba, al historial ni a un error**. Una falla es
+  `Sheets\SheetProblem`, con su texto y a qué paso lleva.
+- La lista es `Gallery\ActionGallery` (lee y comprueba los archivos), `AppDraft` (de lo que se llenó a la llamada), `AppCall` (la manda) y `AppProblem` (de lo que contestó a qué revisar). En la base queda una acción `http` como las de siempre, con `template`.
+- `Support\TriedActions` recuerda una hora la huella de lo que se acaba de probar: así se puede probar **antes** de guardar y activar de una vez.
+- Lo que se sumó al contrato común, sin cambiar lo que ya usaba otra parte: `Runners\DoneOnce` (lo que ya quedó hecho contesta sin volver a preguntar), `Runners\AnswersFromCopy` (cuenta en el tope de búsquedas), `ActionOutcome::$found`, `$sure` (esperar no lo arregla:
+  se pausa a la primera), `$hint` y `$link`; las variables `{{conversacion.enlace}}` y `{{fecha.hoy}}`; y `store(…, $alongside)`, que guarda la hoja junto con la acción.
+- Todo con `ws.manageWorkspace`: `GET agent/action-gallery`; `GET agent/sheet-actions/table`, `POST agent/sheet-actions/search|note|unnote`, `POST agent/sheet-actions`, `PUT agent/sheet-actions/{aga}`, `POST agent/actions/{aga}/refresh` («Leer ahora»);
+  `POST agent/app-actions/options|test`, `POST agent/app-actions` y `PUT agent/app-actions/{aga}`.
+- En el panel, `features/agent/gallery`: `ActionStudio` es el cajón de «Nueva acción». `?nueva=1` abre la lista y `?nueva=<clave>`, una de ella; «Otra app» deja `?app=nueva`.
 
 **Hojas** (módulo `Sheets`)
 - `Contracts\SheetsApi` es **la única puerta** a Google Sheets: `connected`, `create`, `open`, `addTab`, `rows`, `columns` y `change`. Por dentro, `Google\GoogleSheetsApi`: cuenta los topes de Google antes de llamar (285 por minuto en toda la plataforma y 55 por
@@ -253,7 +291,7 @@ El contrato común queda en la rama base antes de repartir, con sus pruebas (`te
 | Parte | Qué | Migraciones | Textos |
 |---|---|---|---|
 | **A** (hecha) | §2.1 y §2.2: conectar Google Sheets, elegir o crear la hoja, «Guardar en una hoja» y sus avisos | `2027_11_21_9001xx` | `sheets.json` (ya existe: agrega lo tuyo) |
-| **B** | §2.3, §2.4 y §3: el agente con hojas, la lista de acciones y sus plantillas | `2027_11_21_9002xx` | `action-gallery.json` |
+| **B** (hecha) | §2.3, §2.4 y §3: el agente con hojas, la lista de acciones y sus plantillas | `2027_11_21_9002xx` | `action-gallery.json` |
 | **C** | §4: el enlace MCP | `2027_11_21_9003xx` | `agent-apps.json` |
 | **D** | §5 y §7: el permiso por cosa, la aprobación del equipo y nuestro conector | `2027_11_21_9004xx` | `action-permission.json` |
 | **E** | §6: el código en el chat de la web | `2027_11_21_9005xx` | `chat-verify.json` |

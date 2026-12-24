@@ -39,6 +39,7 @@ use Throwable;
  * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
  * | lo que la IA le preguntó al equipo desde un chat (`ai_team_questions`, 0.87.0: la pregunta y lo que contestaron) | 180 |
  * | los pedidos de los que la IA quedó de avisar (`ai_order_checks`, 0.87.0) | 180 |
+ * | qué filas anotó el agente en las hojas del negocio (`ai_agent_sheet_rows`, 0.90.0: el código y de quién es, sin lo que dice; con eso se vacían si la persona pide borrar sus datos), igual que los mensajes | 730 |
  * | las conversaciones de «Entrenar» sin actividad (`ai_agent_trainings` y sus `ai_agent_training_messages`, 0.38.0; lo que se aplicó queda en lo que sabe) | 180 |
  * | `ai_conversation_scores` (la calificación de cada chat), igual que los mensajes | 730 |
  * | `send_deferral_days` (cuántos mensajes se aplazaron por día y motivo, 0.34.0; la pantalla mira dos semanas) | 180 |
@@ -116,6 +117,8 @@ final class RetentionPurgeCommand extends Command
             // Lo que la IA le preguntó al equipo (0.87.0): con textos de sus chats, como los turnos.
             'ai_team_questions' => $this->purge(DB::table('ai_team_questions')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             'ai_order_checks' => $this->purge(DB::table('ai_order_checks')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
+            // Las filas que anotó el agente (0.90.0): sin su código no se podrían vaciar si la persona pide borrar sus datos.
+            'ai_agent_sheet_rows' => $this->purge(DB::table('ai_agent_sheet_rows')->where('created_at', '<', $now->copy()->subDays($days('messages', 730)))),
             // «Entrenar» (0.38.0): las conversaciones sin actividad, primero sus mensajes; lo que se aplicó ya está en lo que sabe.
             'ai_agent_training_messages' => $this->purge(DB::table('ai_agent_training_messages')->whereIn('training_id', DB::table('ai_agent_trainings')
                 ->select('id')->where('updated_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))))),

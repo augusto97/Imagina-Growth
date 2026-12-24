@@ -297,6 +297,9 @@ export function ActionEditor({
 type ProblemAt = (path: string) => string | undefined;
 type SetDraft = (patch: Partial<ActionDraft>) => void;
 
+/** Una de la lista (Slack, Zapier) cuya dirección es la clave: aquí se ve su dominio y la completa está guardada (0.90.0). */
+const addressKept = (a: AgentAction | null): boolean => a?.type === 'http' && (a.detail as { address_kept?: unknown }).address_kept === true;
+
 /* ---- Piezas ---- */
 
 function Counter({ value, max }: { value: string; max: number }) {
@@ -558,6 +561,7 @@ function CallStep({ draft, set, saved, vars, problemAt }: { draft: ActionDraft; 
                 </Field>
             </div>
             <div className="igr:-mt-1">
+                {addressKept(saved) ? <p className="igr:text-support igr:text-foreground">{t('actionGallery.addressKept')}</p> : null}
                 <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.help.url', { example: '{{guia}}' })}</p>
                 <VariableChips target="act-url" names={names} value={draft.url} onChange={(v) => set({ url: v })} />
             </div>

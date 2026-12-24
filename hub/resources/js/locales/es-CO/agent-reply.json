@@ -61,6 +61,7 @@
             "points": "Consultó los puntos de la persona",
             "system": "Usó «{{name}}» en tu sistema",
             "systemConfirm": "Iba a usar «{{name}}» en tu sistema y pidió confirmación",
+            "systemMissing": "Usó «{{name}}» y no encontró lo que buscaba",
             "systemFailed": "Quiso usar «{{name}}» en tu sistema y no le respondió",
             "services": "Miró los servicios que se agendan",
             "slots": "Miró los horarios de {{name}}",

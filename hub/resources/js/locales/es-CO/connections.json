@@ -7,6 +7,11 @@
         "usedByLabel": "La usan:",
         "unavailable": "Esta instalación todavía no tiene la app de {{provider}}. Quien administra la plataforma debe crearla y ponerla en Plataforma → Ajustes.",
         "configure": "Configurarla en Plataforma → Ajustes",
+        "resumeAction": {
+            "title": "Dejaste una acción de tu agente a medias",
+            "body": "Cuando Google Sheets esté conectado, sigue donde ibas.",
+            "go": "Volver a la acción"
+        },
         "missing": "Falta:",
         "manual": "Mientras tanto, conecta pegando los datos a mano",
         "status": {
