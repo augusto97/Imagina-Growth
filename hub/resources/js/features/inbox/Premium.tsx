@@ -17,7 +17,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useChatTypers, useChatViewers } from './chatPresence';
 import { IMPROVE_MODES, type ContactSuggestion, type ImproveMode, useChatRecap, useContactSuggestions, useImprove, useSuggestionActions } from './premiumApi';
 import { namesLine, type PresenceMember } from './presence';
-import { INBOX_SHORTCUTS } from './shortcuts';
+import { INBOX_SHORTCUTS, keyName, shortcutOf, shortcutText } from './shortcuts';
 
 /*
  * Bandeja premium (0.19.0, competencia-experiencia.md §3): «Mejorar» en el editor (#21), el resumen al abrir un chat
@@ -290,12 +290,13 @@ export function ShortcutSheet({ open, onOpenChange }: { open: boolean; onOpenCha
                             <dt>{t(`inbox.shortcuts.actions.${s.action}`)}</dt>
                             <dd className="igr:flex igr:gap-1">
                                 {s.keys.map((k) => (
-                                    <Kbd key={k}>{k === 'mod' ? (mac ? '⌘' : 'Ctrl') : k}</Kbd>
+                                    <Kbd key={k}>{keyName(k, mac)}</Kbd>
                                 ))}
                             </dd>
                         </div>
                     ))}
                 </dl>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('inboxSearch.again', { keys: shortcutText(shortcutOf('search'), mac) })}</p>
                 <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.shortcuts.gestures')}</p>
             </DialogContent>
         </Dialog>
@@ -308,7 +309,7 @@ export function MenuKbd({ keys }: { keys: readonly string[] }) {
     return (
         <span className="igr:ml-auto igr:flex igr:gap-0.5 igr:pl-2 igr:max-md:hidden" aria-hidden>
             {keys.map((k) => (
-                <Kbd key={k}>{k === 'mod' ? (mac ? '⌘' : 'Ctrl') : k}</Kbd>
+                <Kbd key={k}>{keyName(k, mac)}</Kbd>
             ))}
         </span>
     );

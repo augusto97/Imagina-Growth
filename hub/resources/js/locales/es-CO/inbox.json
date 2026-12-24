@@ -783,7 +783,7 @@
             "unsaved": "Cambios sin guardar",
             "discard": "Descartar",
             "quickReplies": "Respuestas rápidas",
-            "quickRepliesHelp": "Lo que respondes todos los días, guardado una vez: con el nombre de cada cliente, el PDF del catálogo o el QR de pago y la ubicación del local. En el chat, toca el rayo o escribe / y el atajo.",
+            "quickRepliesHelp": "Lo que respondes todos los días, guardado una vez: con el nombre de cada cliente, el PDF del catálogo, el QR de pago o la ubicación del local. También puede etiquetar, pasar o cerrar el chat. Para usarla, toca el rayo o escribe / y el atajo.",
             "shortcut": "Atajo",
             "replyTitle": "Título",
             "replyBody": "Texto",
@@ -881,20 +881,6 @@
                 "alerts": "no se asigna solo ni avisa al equipo"
             },
             "youCan": "Tú sí puedes escribirle."
-        },
-        "giveBack": {
-            "offer": "Devolver varios a la IA",
-            "pick": "Toca los chats que quieres que la IA vuelva a atender.",
-            "all": "Elegir todos",
-            "clear": "Quitar la selección",
-            "submit_one": "Devolver {{count}} chat a la IA",
-            "submit_other": "Devolver {{count}} chats a la IA",
-            "cancel": "Cancelar",
-            "done_one": "La IA vuelve a atender {{count}} chat",
-            "done_other": "La IA vuelve a atender {{count}} chats",
-            "none": "No se devolvió ningún chat",
-            "skipped_one": "{{count}} se quedó como estaba: ya lo atiende la IA, está cerrado, espera tu aprobación o no es un cliente.",
-            "skipped_other": "{{count}} se quedaron como estaban: ya los atiende la IA, están cerrados, esperan tu aprobación o no son clientes."
         },
         "when": {
             "dayToday": "Hoy",
@@ -1533,7 +1519,7 @@
         "shortcuts": {
             "title": "Atajos de la bandeja",
             "help": "Funcionan cuando no estás escribiendo. «Sugerir respuesta con IA» (⌘J o Ctrl+J) también sirve mientras escribes.",
-            "gestures": "En el celular: desliza un chat a la derecha para cerrarlo y a la izquierda para asignártelo; en un mensaje, deslízalo a la derecha para responderlo o mantenlo presionado para ver sus opciones.",
+            "gestures": "En el celular: desliza un chat a la derecha para cerrarlo y a la izquierda para asignártelo, o mantenlo presionado para elegir varios; en un mensaje, deslízalo a la derecha para responderlo o mantenlo presionado para ver sus opciones.",
             "chatCommands": "Chat con {{name}}",
             "actions": {
                 "next": "Siguiente conversación",
@@ -1545,6 +1531,9 @@
                 "giveBack": "Devolver a la IA",
                 "pending": "Dejar en espera",
                 "close": "Cerrar el chat",
+                "pick": "Elegir el chat señalado",
+                "pickThrough": "Elegir hasta el chat señalado",
+                "unpick": "Quitar la selección",
                 "suggest": "Sugerir respuesta con IA",
                 "help": "Ver los atajos"
             }
@@ -1752,6 +1741,7 @@
             "pickWhen": "¿Cuándo?",
             "presets": {
                 "in_1h": "En una hora",
+                "this_afternoon": "Esta tarde",
                 "tomorrow_9": "Mañana a las 9",
                 "monday_9": "El lunes a las 9",
                 "custom": "Otra fecha y hora"

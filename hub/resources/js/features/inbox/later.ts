@@ -11,8 +11,14 @@ import type { InboxUpload, SendBody, SendResult } from './types';
  * recordatorio es solo de quien lo pide; los mensajes programados los ve todo el que ve el chat.
  */
 
-export const LATER_PRESETS = ['in_1h', 'tomorrow_9', 'monday_9'] as const;
+/** «Esta tarde» (0.88.0) solo se ofrece si el hub la manda: a las 4 ya no queda tarde. */
+export const LATER_PRESETS = ['in_1h', 'this_afternoon', 'tomorrow_9', 'monday_9'] as const;
 export type LaterPresetKey = (typeof LATER_PRESETS)[number];
+
+/** Las horas que se ofrecen: las que mandó el hub y, mientras llegan, las que siempre están. */
+export function offeredPresets(data: Pick<LaterData, 'presets'> | undefined): LaterPresetKey[] {
+    return LATER_PRESETS.filter((key) => (data ? data.presets.some((p) => p.key === key) : key !== 'this_afternoon'));
+}
 
 /** El mismo tope de `ChatReminders::NOTE_MAX`. */
 export const REMINDER_NOTE_MAX = 200;
@@ -46,6 +52,8 @@ export interface LaterScheduled {
     keep_ai: boolean;
     /** No sale si el cliente escribe antes (0.84.0). */
     cancel_on_reply: boolean;
+    /** Lo que se hace con el chat cuando salga (0.88.0), en palabras. */
+    does?: string[];
     by: { id: string; name: string };
     mine: boolean;
 }
@@ -72,6 +80,7 @@ export interface LaterRefusal {
 export type ScheduleBody = LaterWhen &
     ({ type: 'text'; text: string } | { type: 'media'; upload_id: string; text?: string } | { type: 'template'; template_id: string; variables: Record<string, string> }) & {
         keep_ai?: boolean;
+        quick_reply_id?: string;
     };
 
 const LOCAL_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
@@ -87,9 +96,9 @@ export function whenBody(choice: LaterPresetKey | 'custom', custom: string): Lat
 }
 
 /** Lo que sale del editor: el archivo adjunto (con el texto como pie) o el texto. null si no hay nada. */
-export function scheduleBody(draft: { text: string; uploadId: string | null; keepAi: boolean }, when: LaterWhen): ScheduleBody | null {
+export function scheduleBody(draft: { text: string; uploadId: string | null; keepAi: boolean; after?: { id: string } | null }, when: LaterWhen): ScheduleBody | null {
     const text = draft.text.trim();
-    const keep = draft.keepAi ? { keep_ai: true } : {};
+    const keep = { ...(draft.keepAi ? { keep_ai: true } : {}), ...(draft.after ? { quick_reply_id: draft.after.id } : {}) };
     if (draft.uploadId) return { ...when, type: 'media', upload_id: draft.uploadId, ...(text !== '' ? { text } : {}), ...keep };
     if (text === '') return null;
     return { ...when, type: 'text', text, ...keep };
