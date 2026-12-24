@@ -108,12 +108,22 @@ final class CampaignController
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'channel' => ['required', Rule::in(Campaign::CHANNELS)],
+            // Grupos que ya nacen por fuera: «Dejarlas por fuera de la próxima» en Consumo (0.94.0).
+            'segments_exclude' => ['sometimes', 'array', 'max:20'],
+            'segments_exclude.*' => ['string', 'max:40'],
         ]);
+        $audience = AudienceQuery::normalize(['segments_exclude' => $data['segments_exclude'] ?? []]);
+        $gone = AudienceQuery::missing($audience);
+        if ($gone !== null) {
+            throw ValidationException::withMessages(['segments_exclude' => $gone]);
+        }
         /** @var User $user */
         $user = $request->user();
-        $campaign = Campaign::query()->create($data + [
+        $campaign = Campaign::query()->create([
             'workspace_id' => $this->current->id(),
-            'audience' => ['segments_include' => [], 'segments_exclude' => [], 'all_contacts' => false, 'rules_include' => [], 'rules_exclude' => []],
+            'name' => $data['name'],
+            'channel' => $data['channel'],
+            'audience' => $audience,
             'created_by' => $user->id,
         ]);
         $audit->handle('campaign.created', $campaign, ['name' => $campaign->name, 'channel' => $campaign->channel], $this->current->id());

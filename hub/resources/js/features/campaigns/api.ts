@@ -127,7 +127,8 @@ export function useSendWindow(ws: string, mode: SendMode, at: string | null, ena
 export function useCreateCampaign(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (data: { name: string; channel: CampaignChannel }) => api.post<CampaignDetail>(base(ws), data),
+        // `segments_exclude` (0.94.0): los grupos que ya nacen por fuera.
+        mutationFn: (data: { name: string; channel: CampaignChannel; segments_exclude?: string[] }) => api.post<CampaignDetail>(base(ws), data),
         onSuccess: (c) => {
             void qc.invalidateQueries({ queryKey: campaignKeys.all(ws) });
             qc.setQueryData(campaignKeys.one(ws, c.id), c);
