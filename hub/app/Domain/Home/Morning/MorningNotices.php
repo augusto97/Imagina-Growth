@@ -13,6 +13,7 @@ use App\Domain\Home\Brief\Fixes\FixHandlers;
 use App\Domain\Home\Brief\MorningBrief;
 use App\Domain\Home\Queries\HomeConversations;
 use App\Domain\Home\Queries\Yesterday;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -146,7 +147,7 @@ final class MorningNotices
     /** @return array{count: int, latest: CarbonImmutable|null} los que esperan a una persona y desde cuándo espera el último que llegó */
     private static function waiting(Workspace $workspace): array
     {
-        $row = HomeConversations::waitingQuery($workspace->id)->selectRaw('COUNT(*) AS c, MAX(COALESCE(conversations.awaiting_since, conversations.last_inbound_at)) AS latest')->first();
+        $row = HomeConversations::waitingQuery($workspace->id)->selectRaw('COUNT(*) AS c, MAX('.WaitingChats::sinceSql().') AS latest')->first();
 
         return ['count' => (int) ($row->c ?? 0), 'latest' => isset($row->latest) ? CarbonImmutable::parse((string) $row->latest, 'UTC') : null];
     }

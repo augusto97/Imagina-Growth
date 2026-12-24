@@ -5,9 +5,12 @@ use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Flows\Actions\EnrollContacts;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
+use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
+use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -18,10 +21,12 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ChannelFault;
+use App\Domain\Services\Leads\Jobs\ExtractLeadBrief;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
 require_once __DIR__.'/OtherAssistantHelpers.php';
@@ -232,6 +237,21 @@ it('el chat que cambia de manos en Meta lo dice: otro lo tomó y otro nos lo pas
     // Que otro tome el chat de alguien que no conocemos no crea nada.
     oaHandover($this, 'control_taken', 'customer_service', 'escalation', '573177770000');
     expect(($this->in)(fn () => Conversation::query()->count()))->toBe(2);
+});
+
+it('el chat que devuelve otro asistente también cuenta para el tiempo máximo de respuesta (0.88.0)', function () {
+    Queue::fake([ExtractLeadBrief::class, WatchResponseTime::class]);
+    ($this->in)(fn () => $this->ws->forceFill(['settings' => array_replace_recursive((array) $this->ws->settings,
+        ['inbox' => ['service' => ServiceLevel::normalize(['response' => ['enabled' => true, 'minutes' => 15, 'hours_only' => false]])]])])->save());
+    oaWaiting($this, 'Me pasas con alguien', 'wamid.SB1');
+    Queue::assertNotPushed(WatchResponseTime::class); // lo atiende otro
+    $this->travel(3)->minutes();
+    oaHandover($this, 'control_passed', 'ai_agent', 'customer_service');
+    $job = Queue::pushed(WatchResponseTime::class)->sole();
+    expect(now()->diffInMinutes($job->delay))->toBe(15.0);
+    $this->travel(15)->minutes();
+    ($this->in)(fn () => $job->handle(app(AssignConversation::class)));
+    expect(DB::table('notices')->where('kind', 'conversation.response_late')->count())->toBeGreaterThan(0);
 });
 
 it('la automatización que esperaba la respuesta de la persona termina, aunque le haya escrito al otro asistente', function () {

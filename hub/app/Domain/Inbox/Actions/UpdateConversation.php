@@ -16,6 +16,7 @@ use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -176,6 +177,9 @@ final class UpdateConversation
         if ($c->ai_mode === $mode && $c->ai_hold === $hold) {
             return $c;
         }
+        if ($mode !== 'auto' && $c->ai_hold === 'handoff') {
+            $c->awaiting_since = WaitingChats::clock($c); // sin ella, el cliente sigue esperando a la persona desde el traspaso (0.88.0)
+        }
         $c->forceFill(['ai_mode' => $mode, 'ai_hold' => $hold, 'ai_resume_at' => null]);
         if ($mode !== 'off') {
             $c->forceFill(['handoff_reason' => null, 'handoff_summary' => null]);
@@ -208,23 +212,28 @@ final class UpdateConversation
      *                        el chat (0.24.1, `SalesAgent::OWN_FAILURES`; también si la IA no estaba, 0.77.0): `ai_mode` no
      *                        cambia y el evento lleva `ai_keeps`
      * @param  bool  $notify  avisar al equipo; no, si quien llama manda un aviso que ya dice qué hacer (0.87.0, `HandOverOrderCheck`)
+     * @param  CarbonInterface|null  $since  desde cuándo esperaba ya a una persona (0.88.0): lo que la IA le preguntó al equipo y nadie contestó
      */
-    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false, bool $notify = true): Conversation
+    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false, bool $notify = true, ?CarbonInterface $since = null): Conversation
     {
         $reason = mb_substr($reason, 0, 64);
         $summary = $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 600) : null;
         // El aviso del traspaso ya dice por qué: la acción termina sin otro.
         $ended = $this->endTask->inChat($c, 'team_stopped', $actor);
+        // Desde cuándo espera a una persona (0.88.0): la despedida de la IA quita `awaiting_since`, y si ella sigue contestando lo vuelve
+        // a quitar en cada respuesta. Un segundo traspaso sin que nadie del equipo haya escrito es la misma espera.
+        $counting = WaitingChats::clock($c);
+        $start = $counting ?? now();
         $c->forceFill(['ai_mode' => $keepAi ? $c->ai_mode : 'off', 'ai_hold' => 'handoff', 'ai_resume_at' => null, 'handoff_reason' => $reason, 'handoff_summary' => $summary,
-            'status' => 'open', 'awaiting_since' => $c->awaiting_since ?? now()])->save();
+            'status' => 'open', 'awaiting_since' => $c->awaiting_since ?? now(), 'person_since' => $since !== null && $since->lessThan($start) ? $since : $start])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'handoff', $actor, ['reason' => $reason] + ($agent !== null && $agent !== 'main' ? ['agent' => $agent] : [])
             + ($keepAi ? ['ai_keeps' => true] : []));
         if ($summary !== null) {
             ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $actor === 'ai' ? null : $actor, 'body' => $summary]);
         }
-        if ($ended) {
-            // Mientras corría la acción nadie contaba el tiempo de respuesta.
-            WatchResponseTime::schedule(Workspace::query()->findOrFail($c->workspace_id), $c, AgentSettings::current($c->workspace_id));
+        if ($ended || $counting === null) {
+            // Aquí empieza la espera de la persona: nadie la estaba contando (la IA se despidió, o corría una acción del chat).
+            WatchResponseTime::schedule(Workspace::query()->findOrFail($c->workspace_id), $c, AgentSettings::current($c->workspace_id), now());
         }
         $this->assign->auto($c, $among);
         if (! $keepAi) {
@@ -244,18 +253,40 @@ final class UpdateConversation
      */
     public function aiBack(Conversation $c, string $reason): void
     {
-        if ($c->ai_hold !== 'handoff' || $c->handoff_reason !== $reason) {
+        if ($c->ai_hold !== 'handoff' || $c->handoff_reason !== $reason || ! $this->release($c, $reason)) {
             return;
         }
+        ConversationEvent::record($c->workspace_id, $c->id, 'ai_mode', 'ai', ['mode' => (string) $c->ai_mode, 'reason' => 'resumed']);
+        event(new InboxUpdated($c->workspace_id, $c->publicId(), 'ai_mode', $c->assignee_id));
+    }
+
+    /**
+     * Una persona contestó con «Que siga la IA» un chat que ella había pasado sin dejar de atender (0.88.0): ya no espera a nadie. Antes
+     * seguía en «Necesitan a una persona» hasta que alguien lo cerraba.
+     */
+    public function answeredWithAi(Conversation $c): void
+    {
+        if ($c->ai_hold === 'handoff') {
+            $this->release($c);
+        }
+    }
+
+    /** La IA sigue y el chat deja de esperar a una persona. Se revisa en la base, no en el modelo de quien llama. */
+    private function release(Conversation $c, ?string $reason = null): bool
+    {
         // Una persona pudo haber puesto la IA a mano en este chat: el modo sigue fijo.
         $follows = AgentAttention::settingsMode(AgentSettings::current($c->workspace_id), $c, Contact::query()->find($c->contact_id)) === $c->ai_mode;
         $values = ['ai_hold' => $follows ? null : 'person', 'handoff_reason' => null, 'handoff_summary' => null];
-        if (Conversation::query()->whereKey($c->id)->where('ai_hold', 'handoff')->where('handoff_reason', $reason)->update($values) === 0) {
-            return;
+        $query = Conversation::query()->whereKey($c->id)->where('ai_hold', 'handoff');
+        if ($reason !== null) {
+            $query->where('handoff_reason', $reason);
+        }
+        if ($query->update($values) === 0) {
+            return false;
         }
         $c->forceFill($values)->syncOriginalAttributes(array_keys($values));
-        ConversationEvent::record($c->workspace_id, $c->id, 'ai_mode', 'ai', ['mode' => (string) $c->ai_mode, 'reason' => 'resumed']);
-        event(new InboxUpdated($c->workspace_id, $c->publicId(), 'ai_mode', $c->assignee_id));
+
+        return true;
     }
 
     /**
@@ -317,6 +348,10 @@ final class UpdateConversation
     public function take(Conversation $c, string $userId, bool $check = false, ?string $seen = null): Conversation
     {
         $this->assign->claim($c, $userId, $check, $seen);
+        // Tomarlo no es contestarle: si la IA lo pasó y le siguió haciendo compañía, el cliente espera desde el traspaso (0.88.0).
+        if ($c->ai_hold === 'handoff') {
+            $c->awaiting_since = WaitingChats::clock($c);
+        }
 
         return $this->pauseForTeam($c, $userId, true);
     }

@@ -316,12 +316,15 @@ it('«Solo días hábiles»: calla el fin de semana y los festivos, y el primer 
 
 it('un chat que espera se avisa una vez; si alguien más empieza a esperar, otra', function () {
     $this->onlyPoints([]);
-    morningWaiting($this, '2026-11-17 18:00');
+    $chat = morningWaiting($this, '2026-11-17 18:00');
     morningAt($this);
     morningMails($this)[0]->assertHasSubject('1 chat espera a una persona · Clínica Sonrisa');
     morningMails($this)[0]->assertSeeInHtml($this->panel.'/bandeja');
 
-    morningAt($this, '2026-11-19 07:09');                                             // sigue esperando el mismo
+    // Sigue esperando el mismo, aunque ayer volvió a escribir y la IA le contestó (0.88.0): espera a la persona desde el martes.
+    $again = CarbonImmutable::parse('2026-11-18 16:00', 'America/Bogota')->utc();
+    DB::table('conversations')->where('id', $chat)->update(['person_since' => CarbonImmutable::parse('2026-11-17 18:00', 'America/Bogota')->utc(), 'awaiting_since' => null, 'last_inbound_at' => $again]);
+    morningAt($this, '2026-11-19 07:09');
     expect(morningMails($this))->toHaveCount(1);
 
     morningWaiting($this, '2026-11-19 20:00');
