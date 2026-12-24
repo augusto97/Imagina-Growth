@@ -91,8 +91,9 @@ final class ReadSays
         }
         $new = array_diff_key($said, $before);
         if ($new !== []) {
-            DB::table('message_conditions')->where('workspace_id', $workspaceId)->whereIn('phrase_key', array_map(strval(...), array_keys($new)))
-                ->update(['hits' => DB::raw('hits + 1'), 'last_hit_at' => now(), 'updated_at' => now()]);
+            // Es solo la cuenta de aciertos: si falla, lo que empieza con esto empieza igual.
+            rescue(fn () => DB::table('message_conditions')->where('workspace_id', $workspaceId)->whereIn('phrase_key', array_map(strval(...), array_keys($new)))
+                ->update(['hits' => DB::raw('hits + 1'), 'last_hit_at' => now(), 'updated_at' => now()]));
         }
         if ($used !== [] && $burst->newest()->created_at?->greaterThan(now()->subMinutes(self::STALE_MINUTES)) === true) {
             event(new SaysRead($workspaceId, $conversation->id, (string) $conversation->contact_id, $key, array_intersect_key($new, $used)));

@@ -19,7 +19,9 @@ final class DecideHeldChat implements ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public int $tries = 2;
+    public int $tries = 3;
+
+    public int $backoff = 5;
 
     public int $timeout = 30;
 
@@ -42,9 +44,8 @@ final class DecideHeldChat implements ShouldQueue, WorkspaceAware
     public function handle(AssignConversation $assign): void
     {
         $conversation = Conversation::query()->find($this->conversationId);
-        $held = $conversation !== null ? SaysRouting::release($conversation) : null;
-        if ($conversation !== null && $held !== null) {
-            $assign->auto($conversation, reopened: $held['reopened']);
+        if ($conversation !== null) {
+            SaysRouting::settle($conversation, fn (bool $reopened): ?string => $assign->auto($conversation, reopened: $reopened));
         }
     }
 }

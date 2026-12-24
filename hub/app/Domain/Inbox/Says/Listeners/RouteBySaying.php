@@ -35,10 +35,7 @@ final class RouteBySaying
             if ($conversation === null) {
                 return;
             }
-            $held = SaysRouting::release($conversation);
-            if ($held !== null) {
-                $this->assign->auto($conversation, reopened: $held['reopened']);
-
+            if (SaysRouting::settle($conversation, fn (bool $reopened): ?string => $this->assign->auto($conversation, reopened: $reopened))) {
                 return;
             }
             $mine = array_map(Phrase::key(...), $event->said === [] ? [] : RoutingPhrases::of(InboxRouting::rules($workspace)));

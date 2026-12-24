@@ -119,6 +119,20 @@ it('empieza cuando alguien lo dice, una vez, y no copia lo que escribió', funct
     expect(sfwRuns($this, $flow))->toHaveCount(1);
 });
 
+it('empieza aunque falle la cuenta de aciertos', function () {
+    $flow = sfwFlow($this, sfwSays(self::REFUND));
+    $chat = $this->chatWith();
+    $this->aiHears('devuélvanme la plata');
+    DB::connection()->beforeExecuting(function (string $sql): void {
+        if (str_starts_with($sql, 'update `message_conditions` set `hits`')) {
+            throw new RuntimeException('La base está ocupada.');
+        }
+    });
+    $this->says($chat, 'Llegó roto, devuélvanme la plata');
+
+    expect(sfwRuns($this, $flow))->toHaveCount(1);
+});
+
 it('dos automatizaciones con la misma idea hacen una sola pregunta, y la pausada ninguna', function () {
     $a = sfwFlow($this, sfwSays(self::REFUND));
     $b = sfwFlow($this, sfwSays('Pide que le devuelvan el dinero.'));

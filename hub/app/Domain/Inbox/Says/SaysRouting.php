@@ -12,6 +12,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
  * «Si el cliente dice…» en el reparto de chats (0.93.0, docs/diseno/reglas-y-ritmo.md §3).
@@ -58,15 +59,27 @@ final class SaysRouting
     }
 
     /**
-     * Quien lo suelta lo reparte: de la lectura y el plazo, solo uno lo logra.
+     * Quien lo suelta lo reparte: de la lectura y el plazo, solo uno lo logra. Si repartirlo falla, vuelve a quedar esperando y lo hace el otro (o el
+     * segundo intento): un tropiezo no deja a un cliente sin nadie que lo atienda.
      *
-     * @return array{reopened: bool}|null null si no estaba esperando (o ya lo soltó el otro)
+     * @param  callable(bool): mixed  $assign  recibe si el chat estaba cerrado y la persona volvió a escribir
+     * @return bool false si no estaba esperando (o ya lo soltó el otro)
      */
-    public static function release(Conversation $conversation): ?array
+    public static function settle(Conversation $conversation, callable $assign): bool
     {
         $mark = Cache::get(self::key($conversation));
+        if (! is_array($mark) || ! Cache::forget(self::key($conversation))) {
+            return false;
+        }
+        try {
+            $assign(($mark['reopened'] ?? false) === true);
+        } catch (Throwable $e) {
+            Cache::put(self::key($conversation), $mark, self::SECONDS * 4);
 
-        return is_array($mark) && Cache::forget(self::key($conversation)) ? ['reopened' => ($mark['reopened'] ?? false) === true] : null;
+            throw $e;
+        }
+
+        return true;
     }
 
     private static function key(Conversation $conversation): string

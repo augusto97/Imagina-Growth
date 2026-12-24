@@ -102,6 +102,28 @@ it('si la IA no contesta a tiempo manda la regla de abajo, y lo que lea después
     expect($chat->refresh()->assignee_id)->toBe($this->sofia->id)->and(srtMoves($this, $chat))->toHaveCount(2);
 });
 
+it('si algo falla justo al repartirlo, el chat no se queda sin nadie', function (string $who) {
+    srtRules($this, [srtIdea($this, self::WHOLESALE, $this->sofia)]);
+    Queue::fake();
+    $chat = $this->chatWith();
+    $message = $this->says($chat, 'Buenas, ¿manejan precio por docenas para revender?');
+    $this->aiHears('precio por docenas para revender');
+    $falls = true;
+    Conversation::updating(function (Conversation $c) use (&$falls): void {
+        if ($falls && $c->isDirty('assignee_id')) {
+            $falls = false;
+            throw new RuntimeException('Se cayó la base.');
+        }
+    });
+
+    // Se cae quien lo iba a repartir (la lectura o el plazo): el otro, o el segundo intento, lo reparte.
+    expect(fn () => $who === 'reading' ? srtRead($this, $message) : srtDecide($this, $chat))->toThrow(RuntimeException::class);
+    expect($chat->refresh()->assignee_id)->toBeNull()->and(SaysRouting::held($chat))->toBeTrue();
+    srtDecide($this, $chat);
+    expect($chat->refresh()->assignee_id)->not->toBeNull()->and(SaysRouting::held($chat))->toBeFalse()
+        ->and((new DecideHeldChat($this->ws->id, $chat->id))->tries)->toBeGreaterThan(1);
+})->with(['la lectura' => 'reading', 'el plazo' => 'deadline']);
+
 it('sin IA no se espera nada', function () {
     srtRules($this, [srtIdea($this, self::WHOLESALE, $this->sofia), ['when' => ['channel' => 'whatsapp'], 'to' => ['user' => $this->mateo->publicId()]]]);
     Queue::fake();
