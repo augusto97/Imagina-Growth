@@ -1,5 +1,87 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-24 — Versión 0.89.0: se entiende y se mantiene sola
+
+Cada mañana sabes qué hacer, y ya está listo para aprobar. Tus automatizaciones dicen cómo están y te avisan si una deja de enviar. Tu
+agente te muestra qué lo hace pasarte más chats, con la respuesta que ya dio tu equipo. Y quien empieza elige su oficio y encuentra su
+negocio armado. Se instala con el botón de actualizar y no hay plugin nuevo para tus sitios. **Nada que te cueste dinero se enciende solo, y
+nada sale sin que lo apruebes.**
+
+**Lo que vas a notar al actualizar**
+- **«Para hoy» va arriba en el Inicio y es una sola lista.** «Tu agente necesita» y «Te conviene prender» ya no son tarjetas aparte: lo que
+  pedían sale ahí. También entran los pagos por revisar y los cobros sin pagar.
+- **En Automatizaciones ya no dice «Activa»:** cada una dice Funcionando, Por revisar, No está enviando o Esperando. Puede llegarte un aviso
+  de una que llevaba tiempo parada sin que lo supieras.
+- **El resumen de cada mañana también llega al celular** a quien ya lo recibía y tenía activos los avisos. Si lo tenías apagado, sigue
+  apagado. Se cambia en la campana → «Mis avisos».
+- **La campaña para recuperar clientes valiosos les escribe a los dos grupos de esa cifra.** Antes dejaba por fuera a los que más han
+  comprado.
+- **«Lo que más te frena» sale desde la mañana siguiente,** si tres chats o más quedaron sin resolver por lo mismo.
+
+**«Para hoy»: qué hacer, y ya está listo**
+- **Tres cosas como mucho,** cada una con su cifra («49 clientes valiosos llevan más de lo normal sin comprar»), por qué importa y un botón
+  que dice lo que hace. «Ver los otros» abre el resto.
+- **El botón deja el arreglo hecho, no te manda a empezar de cero.** «Dejar lista la campaña» muestra a cuántas personas les llega de
+  verdad, el mensaje como lo verá tu cliente, cuánto cuesta y cuándo sale. Tocas **Aprobar** y queda programada; **Cambiar** abre el editor
+  con todo puesto; **Deshacer** la quita mientras no haya empezado a salir.
+- **Nunca propone un descuento:** eso lo decides tú. Y sale por lo mismo de siempre: solo a quien aceptó recibir promociones y en horario
+  permitido.
+- **Le contestas a tu agente ahí mismo,** y prendes la estrategia que más te conviene viendo antes sus mensajes.
+- **Si no te sirve, lo quitas:** «Más tarde», «Ya lo hice» o «No me interesa». Quien no puede aprobar toca «Dejarla para aprobación» y le
+  llega a quien administra.
+- **El resumen de cada mañana trae los mismos puntos,** en el correo, por WhatsApp o en el celular, a la hora que elijas (de 6 a 11) y, si
+  quieres, solo los días hábiles. No insiste: cada cosa se avisa una vez y vuelve solo si empeoró. Si no hubo nada, ese día no llega nada.
+- **«¿Qué hago hoy?»** en «Pregúntale a la IA» responde esa misma lista, con los mismos botones.
+
+**Tus automatizaciones dicen cómo están**
+- **Una palabra en cada una, con lo que pasa:** «12 personas en los últimos 7 días», «18 de 30 personas no recibieron nada: no dieron
+  permiso para WhatsApp», «El próximo cumpleaños es el 3 de enero». Antes todas decían «Activa», aunque llevaran semanas sin que entrara
+  nadie.
+- **Te avisamos cuando una deja de enviar, con la causa** y el botón que la arregla: «Llegaron 34 carritos abandonados desde el viernes y
+  ninguno cumple tus condiciones: total desde $ 500.000», «Tu web no manda datos desde el martes». Cada una tiene su ritmo: si a una que
+  envía a diario deja de entrarle gente, lo sabes al cuarto día.
+- **Sin alarmas falsas:** no avisan las de fechas, las recién encendidas, los festivos ni los días que cierras. «Es normal» deja de
+  insistir.
+- **Cada lunes, una mejora con el cambio ya hecho:** escribir también por WhatsApp, insistir una vez más, escribir antes, probar otro
+  asunto… Ves el antes y el después y eliges «Aplicar», «Ver y ajustar» o «No, gracias».
+- **A las dos semanas te contamos cómo le fue:** «Desde el cambio compran 12 de cada 100 personas; antes, 8». Si empeoró, vuelves a como
+  estaba con un botón.
+
+**«Lo que más te frena»: por qué tu agente te pasa los chats**
+- **Hasta tres renglones que se entienden de una:** «32 chats pasaron a tu equipo porque la IA no sabe tus tiempos de entrega». Con «Ver los
+  chats» abres justo esos.
+- **«Contestar aquí» ya trae la respuesta de tu equipo** en esos chats, para revisarla y guardarla. Si contestaron cosas distintas («3 días»
+  y «8 días»), te muestra las dos y tú eliges.
+- **La pruebas antes de confiarte:** ves lo que contestaría ahora a lo que preguntaron tres de esas personas. Usa la IA de tu plan, te lo
+  dice antes y no le escribe a nadie.
+- **Y te dice si sirvió:** «En los 12 días siguientes, 1 chat se quedó sin respuesta por esto; en los 12 de antes, 5».
+- **No todo es no saber:** si una acción está fallando, va de primera; y si varias personas pidieron cita y no había espacio, te lleva a los
+  horarios de quien atiende ese servicio.
+
+**Tu negocio listo en un toque**
+- **Elige tu oficio y lo demás queda preparado para revisar:** cómo habla tu agente, las situaciones que sabe manejar, las diez preguntas
+  que más te hacen, el embudo, las etiquetas, las automatizaciones, los servicios de la agenda y las respuestas rápidas. Hay quince: clínica
+  dental, estética y spa, consultorio médico, gimnasio, veterinaria, ropa y calzado, belleza, hogar y ferretería, restaurante, hotel,
+  academia, inmobiliaria, taller mecánico, abogados y contadores, y servicios para el hogar.
+- **Suena a tu oficio, no a un texto de relleno.** El del taller pregunta qué carro es y si se puede mover; el de la veterinaria sabe cuándo
+  decir «tráela ya». Lo delicado siempre pasa a una persona, y ninguno promete resultados ni inventa un precio.
+- **Ves todo antes, completas pocos datos una sola vez** y al final le escribes a tu agente como si fueras un cliente. Nada se prende ni se
+  envía: todo queda en borrador.
+- **¿Ya usas la app?** Está en Configuración → Tu negocio → «Dejar todo listo para mi oficio». Solo agrega lo que te falta y no cambia lo
+  que ya escribiste. **Deshacer** lo quita durante 7 días.
+- **Habla como tu país:** Colombia, México y Venezuela, cada uno con sus palabras.
+
+**También**
+- **Tu agente ya no puede mandar un espacio sin llenar.** Si en sus instrucciones quedó algo como «[dirección]», sabe que ese dato falta: lo
+  pregunta o pasa el chat, y nunca se lo escribe a un cliente.
+- Las tarjetas de «Nueva automatización» cuentan a quién le escribe cada una, cuándo, qué le dice y cuándo se detiene, sin palabras
+  técnicas.
+- Lo que apruebas para tu agente ya no borra lo que tenías en borrador en la misma parte de la ficha.
+- «Recuerda los controles y mantenimientos» se ofrece también a servicios como plomería o limpieza.
+
+La lista completa: `docs/modulos.md` M09, M11 y M23 y `docs/inteligencia.md` §6.26. Diseño: `docs/diseno/se-mantiene-solo.md`. Contrato de
+eventos: versión 24.
+
 ## 2026-12-24 — Versión 0.88.0: tu equipo, en orden
 
 Quién espera, quién atiende y en qué anda cada persona, en una sola pantalla. Haz algo con varios chats a la vez, nombra a un compañero en
