@@ -44,7 +44,8 @@
   la que se dejó por fuera no vuelve sola.
 - **Una fila por cada uno, y se corrige sola:** si la cita se mueve o el cliente interesado pasa a «Ganado», cambia la misma fila. La primera columna es el código de cada uno; por él se encuentra la fila aunque la persona ordene, filtre o agregue
   filas y columnas suyas. **Lo que la persona escribe en sus columnas nunca se toca.** Una fila que borró no vuelve.
-- **Las cifras son las de la app.** Si hay ventas en otra moneda, el valor va en la del negocio («Valor en COP») y al lado lo que se cobró en la suya. Una venta devuelta queda en cero, con lo devuelto en su columna.
+- **Las cifras son las de la app.** Si hay ventas en otra moneda, el valor va en la del negocio («Valor en COP») y al lado lo que se cobró en la suya. Una venta devuelta queda en cero, con lo devuelto en su columna; una
+  que se borra en la tienda, también, y su estado lo dice.
 - **Tarda un minuto.** Lo que cambió se junta y se escribe una vez por minuto en cada hoja (Google deja 300 escrituras por minuto en toda la plataforma).
 - **Es una copia:** cambiar la hoja no cambia nada en la app, y la pantalla lo dice.
 - **Si algo falla** (la hoja se borró, se quitó el permiso, falta una columna), se detiene solo esa hoja, no se pierde lo pendiente, y el aviso dice qué pasó y el botón que lo arregla: «Volver a conectar», «Crear otra hoja», «Elegir otra
