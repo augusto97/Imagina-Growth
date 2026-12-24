@@ -110,6 +110,9 @@
   de clientes de la agencia, que dice lo mismo de cada uno. El correo los trae todos, con lo de cada uno y su enlace.
 - **Por dónde:** la campana, el correo de la plataforma y el celular, los tres de fábrica. Se elige una vez y vale para todos los clientes
   (`account_user.notices`), desde «Mis avisos» de cualquiera de sus negocios. El celular suena de 7 a. m. a 9 p. m. y nunca al volver.
+- **«Mis avisos» dentro de un cliente:** quien entra por la agencia sin ser de su equipo no recibe los avisos de ese negocio, así que ahí ve
+  solo «Clientes de tu agencia», con una línea que lo explica. Lo demás que mande no se guarda. Quien entra como soporte de la plataforma ve
+  que esos avisos le llegan al equipo.
 - **Al negocio no le cambia nada:** sus dueños y administradores reciben lo de siempre, aunque lo de la agencia falle.
 
 ### Lo que dice el aviso del celular (0.77.0)

@@ -37,14 +37,14 @@ const me = {
     require_two_factor: false,
 };
 
-function wrap(node: ReactNode, platformAdmin = false) {
+function wrap(node: ReactNode, platformAdmin = false, patch: Partial<Workspace> = {}) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const who = { ...me, user: { ...me.user, is_platform_admin: platformAdmin } };
     return (
         <QueryClientProvider client={client}>
             <TooltipProvider>
                 <MemoryRouter initialEntries={['/w/ws_1/agenda']}>
-                    <WorkspaceContext.Provider value={{ workspace, me: who }}>{node}</WorkspaceContext.Provider>
+                    <WorkspaceContext.Provider value={{ workspace: { ...workspace, ...patch }, me: who }}>{node}</WorkspaceContext.Provider>
                 </MemoryRouter>
             </TooltipProvider>
         </QueryClientProvider>
@@ -304,6 +304,65 @@ describe('Avisos: pantallas', () => {
         render(wrap(<NoticePreferencesForm />));
         await screen.findByText('Citas');
         expect(screen.queryByText('Clientes de tu agencia')).toBeNull();
+    });
+
+    it('«Mis avisos» de quien entra a un cliente por su agencia: solo lo que sí le llega, con el porqué (0.87.0)', async () => {
+        const prefs: NoticePreferencesData = {
+            settings: {
+                appointments: { in_app: true, email: true, whatsapp: true, scope: 'all' },
+                leads: { in_app: true },
+                conversations: { in_app: true, push: true, preview: true },
+                connections: { in_app: true },
+                daily_summary: { email: true },
+                agency: { in_app: true, email: true, push: true },
+            },
+            channels: {
+                appointments: ['in_app', 'email', 'push', 'whatsapp'],
+                leads: ['in_app'],
+                conversations: ['in_app', 'push'],
+                connections: ['in_app'],
+                daily_summary: ['email'],
+                agency: ['in_app', 'email', 'push'],
+            },
+            can_choose_scope: true,
+            phone: null,
+            phone_hint: null,
+            manager: true,
+        };
+        const fetchMock = vi.fn().mockResolvedValueOnce(json(prefs)).mockResolvedValueOnce(json(prefs));
+        vi.stubGlobal('fetch', fetchMock);
+        render(wrap(<NoticePreferencesForm />, false, { support: true, support_via: 'agency', abilities: ['viewWorkspace', 'manageMembers'] }));
+
+        await screen.findByText('Los avisos de Clínica Sonrisa le llegan a su equipo');
+        expect(screen.getByText(/Lo tuyo es «Clientes de tu agencia»/)).toBeTruthy();
+        // Si quiere también los de este negocio, sabe cómo.
+        expect(screen.getByRole('link', { name: 'Equipo' })).toHaveAttribute('href', '/w/ws_1/equipo?invitar=1');
+        for (const other of ['Citas', 'Leads', 'Conversaciones', 'Conexiones', 'Resumen de cada mañana', 'Tu WhatsApp para los avisos']) {
+            expect(screen.queryByText(other), other).toBeNull();
+        }
+        fireEvent.click(screen.getByRole('switch', { name: 'Correo' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        expect(JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string)).toEqual({ settings: { agency: { in_app: true, email: false, push: true } } });
+    });
+
+    it('«Mis avisos» de quien entra como soporte de la plataforma: lo explica y no ofrece nada que no sirva', async () => {
+        const prefs = {
+            settings: { appointments: {}, leads: {}, conversations: {}, connections: {}, daily_summary: {} },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email'] },
+            can_choose_scope: true,
+            phone: null,
+            phone_hint: null,
+            manager: true,
+        } satisfies NoticePreferencesData;
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(prefs)));
+        render(wrap(<NoticePreferencesForm />, true, { support: true, support_via: 'platform', abilities: ['viewWorkspace', 'manageMembers'] }));
+
+        await screen.findByText('Los avisos de Clínica Sonrisa le llegan a su equipo');
+        expect(screen.getByText(/soporte de la plataforma/)).toBeTruthy();
+        expect(screen.queryByRole('switch')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Guardar mis avisos' })).toBeNull();
+        expect(screen.queryByRole('link', { name: 'Equipo' })).toBeNull();
     });
 
     it('«Así avisamos» avisa si al cliente no le llega nada y ofrece arreglarlo', async () => {
