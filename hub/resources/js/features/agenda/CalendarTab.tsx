@@ -44,6 +44,7 @@ import {
 import { MonthGrid } from './MonthGrid';
 import { PaymentFilters } from './PaymentParts';
 import type { Appointment, BookingOverview, PaymentCounts } from './types';
+import { UnmarkedNotice } from './UnmarkedNotice';
 import { useRoomBelow } from './useRoomBelow';
 
 const VIEW_KEY = 'igr:agenda:view';
@@ -370,6 +371,7 @@ export function CalendarTab({ data, bookFor, bookService = null, onBookClosed }:
         <div className="igr:space-y-4">
             <CalendarDownNotice staff={data.staff} />
             <CalendarChangesNotice data={data} tz={tz} onOpen={(a) => setOpenId(a.id)} />
+            <UnmarkedNotice />
             <div ref={box} className="igr:grid igr:gap-4 igr:xl:grid-cols-[13.5rem_minmax(0,1fr)]">
                 <aside className={cn(SIZE, 'igr:-m-1 igr:space-y-5 igr:overflow-y-auto igr:overscroll-contain igr:p-1 igr:max-xl:hidden')} style={height} aria-label={t('agenda.calendar.side')}>
                     <Button className="igr:w-full" onClick={() => setBooking({ at: null })} disabled={!canBook}>

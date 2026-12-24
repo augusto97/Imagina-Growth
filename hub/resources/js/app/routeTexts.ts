@@ -45,7 +45,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     leads: ['agenda', 'agenda-payment', 'analytics', 'business', 'contacts', 'leads', 'leads-close', 'leads-import', 'notices', 'packages', 'payments', 'qualification', 'sales-quotes', 'sales-quotes-list', 'sales-quotes-strip', 'segments', 'sheets', 'strategy-steps', 'templates', 'today'],
     'lostSales': ['contacts', 'lost-sales', 'qualification', 'segments', 'today'],
     loyalty: ['analytics', 'campaigns', 'contacts', 'loyalty', 'onsite-commerce', 'strategy-steps'],
-    measurement: ['analytics', 'audiences', 'connections', 'guides', 'measurement', 'strategy-steps'],
+    measurement: ['ad-visits', 'analytics', 'audiences', 'connections', 'guides', 'measurement', 'strategy-steps'],
     notices: ['notices'],
     onboarding: ['agent', 'analytics', 'business', 'channels', 'connect', 'connections', 'discount', 'guides', 'home', 'kits', 'onboarding', 'other-assistant', 'strategies', 'team'],
     onsite: ['analytics', 'business', 'chat-verify', 'contacts', 'onsite', 'onsite-launcher', 'sheets', 'strategy-steps', 'web-push'],

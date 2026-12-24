@@ -2,10 +2,12 @@
 
 use App\Analytics\Semantic\Period;
 use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Support\VisitOutcome;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Outcomes\OutcomeStats;
 use App\Domain\Inbox\Queries\InboxMetrics;
+use App\Domain\Measurement\Queries\AdVisitsReport;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Services\Leads\Models\Lead;
@@ -16,6 +18,7 @@ use App\Domain\Services\Leads\Support\LeadScorer;
 use App\Domain\Services\Queries\ServicesResults;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -97,4 +100,18 @@ it('no corre en producción', function () {
     $this->artisan('igr:seed-demo', ['--tipo' => 'servicios'])->expectsOutputToContain('no se ejecuta en producción')->assertFailed();
     app()->detectEnvironment(fn () => 'testing');
     expect(Workspace::query()->where('name', 'Clínica Sonrisa Demo')->exists())->toBeFalse();
+});
+
+it('la clínica de prueba sabe de qué anuncio vinieron sus citas, cuál rinde más y cuáles faltan por marcar', function () {
+    $this->artisan('igr:seed-demo', ['--tipo' => 'servicios', '--vertical' => 'health', '--contacts' => 300])->assertSuccessful();
+    $ws = Workspace::query()->where('name', 'Clínica Sonrisa Demo')->sole();
+    $to = CarbonImmutable::now('America/Bogota')->startOfDay()->addDay();
+    $r = app(CurrentWorkspace::class)->run($ws, fn () => app(AdVisitsReport::class)->handle($ws, $to->subDays(90), $to));
+    expect($r['notes'])->toBe([])->and($r['conclusion'])->not->toBeNull()
+        ->and($r['conclusion']['best']['name'])->toBe('Valoración gratis')->and($r['conclusion']['worst']['name'])->toBe('Promo de temporada')
+        ->and(VisitOutcome::onlyUnmarked(DB::table('appointments')->where('workspace_id', $ws->id), $ws->id, now()->utc()->format('Y-m-d H:i:s'))->count())->toBeGreaterThanOrEqual(4);
+    // Repetirla no agrega nada.
+    $before = DB::table('ad_chat_arrivals')->count();
+    $this->artisan('igr:seed-demo', ['--tipo' => 'servicios', '--vertical' => 'health', '--contacts' => 300])->assertSuccessful();
+    expect(DB::table('ad_chat_arrivals')->count())->toBe($before);
 });

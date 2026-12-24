@@ -189,7 +189,7 @@
         },
         "mcp": {
             "claudeCode": "Comando para Claude Code",
-            "tools": "Herramientas para ver: get_kpis, run_metric_query, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, get_agent_knowledge, list_leads, get_lead y list_tasks. Para cambiar: create_lead, update_lead, add_lead_note, create_task, complete_task, update_agent_knowledge (con un token, va a revisión) y draft_campaign y draft_segment, que solo crean borradores.",
+            "tools": "Herramientas para ver: get_kpis, run_metric_query, get_ad_visits, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, get_agent_knowledge, list_leads, get_lead y list_tasks. Para cambiar: create_lead, update_lead, add_lead_note, create_task, complete_task, update_agent_knowledge (con un token, va a revisión) y draft_campaign y draft_segment, que solo crean borradores.",
             "drafts": "Borradores propuestos por agentes",
             "draftsHint": "Los grupos de clientes que propone un agente no existen hasta que alguien los aprueba aquí. Las campañas borrador se revisan en Campañas.",
             "approve": "Aprobar",

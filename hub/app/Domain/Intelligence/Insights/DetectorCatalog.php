@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Insights;
 
 use App\Domain\Intelligence\Insights\Detectors\AdChatsUnansweredDetector;
+use App\Domain\Intelligence\Insights\Detectors\AdCostPerVisitDetector;
 use App\Domain\Intelligence\Insights\Detectors\AiHandoffTopicsDetector;
 use App\Domain\Intelligence\Insights\Detectors\CartAbandonmentProductsDetector;
 use App\Domain\Intelligence\Insights\Detectors\ChannelLtvDetector;
@@ -35,11 +36,11 @@ use App\Domain\Intelligence\Insights\Detectors\ViewedNotBoughtDetector;
 use App\Domain\Intelligence\Insights\Detectors\WhatsappQualityDetector;
 
 /**
- * Los 29 detectores de inteligencia.md §5.1 con su número, categoría y cadencia.
+ * Los 30 detectores de inteligencia.md §5.1 con su número, categoría y cadencia.
  * Los de servicios (21 a 23) llegaron en la Fase 5 con los leads (M18), el 24
  * (momento comercial cerca) con el calendario comercial (rediseño v2 §11.5) y los
  * de los chats (25 a 28, categoría `conversations`) en la 0.29.0 (revisión de módulos R7) y el de las llamadas
- * perdidas (29) en la 0.35.0.
+ * perdidas (29) en la 0.35.0. El de lo que cuesta cada persona que llega a su cita (30), en la 0.94.0.
  */
 final class DetectorCatalog
 {
@@ -76,6 +77,7 @@ final class DetectorCatalog
         ['number' => 27, 'key' => 'chat_links_unpaid', 'category' => 'conversations', 'cadence' => 'nightly', 'class' => ChatLinksUnpaidDetector::class, 'phase' => 5],
         ['number' => 28, 'key' => 'ad_chats_unanswered', 'category' => 'conversations', 'cadence' => 'nightly', 'class' => AdChatsUnansweredDetector::class, 'phase' => 5],
         ['number' => 29, 'key' => 'calls_missed', 'category' => 'conversations', 'cadence' => 'nightly', 'class' => MissedCallsDetector::class, 'phase' => 5],
+        ['number' => 30, 'key' => 'ad_cost_per_visit', 'category' => 'measurement', 'cadence' => 'weekly', 'class' => AdCostPerVisitDetector::class, 'phase' => 5],
     ];
 
     /** @return list<array{number: int, key: string, category: string, cadence: 'nightly'|'weekly', class: class-string<Detector>|null, phase: int}> */

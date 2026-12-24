@@ -41,6 +41,8 @@ use Illuminate\Support\Facades\Schema;
  * `retorno` (0.29.0, A5): lo generado frente al precio del plan y las veces que lo devolvió, con el mes anterior
  * (`PlatformReturn`, la misma cuenta de «Plan y facturación»). Sin precio (plan gratuito o de la plataforma) va lo
  * generado sin las veces; sin nada generado ni precio, no va.
+ *
+ * `citas` (0.94.0, `MonthlyReportVisits`): las que se agendaron, las personas que llegaron y lo que costó cada una, para un negocio con agenda.
  */
 final class MonthlyReportFacts
 {
@@ -49,6 +51,7 @@ final class MonthlyReportFacts
         private readonly ChatResults $chats,
         private readonly PlatformReturn $return,
         private readonly MetricQueryRunner $metrics,
+        private readonly MonthlyReportVisits $visits,
     ) {}
 
     /** @return array<string, string> */
@@ -139,6 +142,7 @@ final class MonthlyReportFacts
         ] + array_filter([
             'conversaciones' => $this->conversations($workspace, $from, $to, $prevFrom, $prevTo),
             'retorno' => $this->platformReturn($workspace, $money, $previous),
+            'citas' => $this->visits->facts($workspace, $from, $to, $prevFrom, $prevTo),
         ]);
     }
 
