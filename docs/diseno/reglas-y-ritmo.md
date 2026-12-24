@@ -168,6 +168,8 @@ Código: `app/Domain/Intelligence/Ai/Agent/Moments`. Pantalla: `resources/js/fea
 - **Se mide de verdad:** el informe compara lo que compró cada grupo, con el grupo de control. Si los que no recibieron cupón compraron menos, lo dice.
 - Vale también para el paso «Dar un cupón» de una automatización.
 
+**Cómo quedó** (`docs/modulos.md` M10 y M09): quien todavía no se sabe lleva el cupón, y «se está yendo» sale de lo que los clientes de ese negocio tardan en volver. La cifra es el descuento de esa campaña sobre lo que esas personas suelen pagar; con pocos datos no se dice, y si casi nadie compra sin descuento la tarjeta no sale. Los del mensaje sin cupón no entran en la prueba A/B, para que un grupo no le quite gente al otro. Si Meta demora o rechaza la plantilla sin cupón, los del cupón salen y a los demás se les espera 3 días con el motivo a la vista. En una automatización se decide cuando la persona llega al paso; los textos de Meta no se recortan, así que ahí se pide conectar otro mensaje antes de publicar. El cupón de una campaña lo crea la tienda conectada: un negocio de servicios sin tienda todavía no tiene cupones de campaña, y por eso ahí no aparece.
+
 ## 7. Gastar menos en mensajes
 
 En **Consumo**, «Cómo pagar menos», con lo que pasó en el propio negocio, lo que se ahorraría al mes y un botón que lo hace. Solo aparece lo que de verdad aplica:
@@ -177,6 +179,8 @@ En **Consumo**, «Cómo pagar menos», con lo que pasó en el propio negocio, lo
 - **Quien lee el correo y recibe lo mismo por WhatsApp:** cuántas personas son y cuánto cuestan.
 - **Gente que nunca lee las campañas:** cuántas son y cuánto cuestan, con el grupo listo para dejarla por fuera de la próxima. No borra a nadie ni cambia nada por su cuenta.
 - Las tarifas son las de Meta (`wa_rates`) y cada consejo muestra de dónde sale su cifra.
+
+**Cómo quedó** (`docs/modulos.md` M21 y M09): «Con el chat abierto…» viene apagado y se decide cuando el mensaje va a salir, después de todas las reglas; si Meta no lo acepta, sale la plantilla, una sola vez. Los consejos miran los últimos 30 días de los números oficiales, con lo que costó cada mensaje en Consumo y la tarifa del país de cada persona. **Nunca prometen de más:** el ahorro toma la tarifa que menos ahorra de las que rigen en el mes que viene, baja si Meta cobró menos de lo estimado y se redondea hacia abajo; cada mensaje cuenta en un solo consejo, no se da una suma y lo que es poca plata no sale. Los dos grupos son grupos como cualquiera, con sus condiciones a la vista y calculados otra vez antes de cada envío: quien lee, responde o compra sale solo, y a quien se dejó de escribirle vuelve a entrar en las campañas a los 90 días. El de quienes ya leyeron el correo sirve si el correo sale primero, y así lo dice. De las respuestas en varios mensajes cuentan solo las que Meta cobró, porque los primeros 1.000 del mes de cada número son gratis; el botón se lo cuenta a quienes contestan así, sin decirle a nadie quiénes son. Donde una automatización tiene cambios sin publicar, la opción no se prende desde Consumo: saldrían también esos cambios.
 
 ## 8. Lo que no entra
 

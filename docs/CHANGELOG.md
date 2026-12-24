@@ -1,5 +1,120 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-24 — Versión 0.94.0: haz crecer tu agencia y gasta mejor en anuncios y descuentos
+
+Para quien lleva varios negocios: mejoras algo una vez y lo llevas a todos tus clientes, tu cliente aprueba la campaña con un enlace y ves
+lo que ganas con cada uno. Y para cualquier negocio: cuánto te cuesta cada persona que llega de un anuncio, el cupón solo para quien lo
+necesita y cómo pagar menos en mensajes. Es la versión «Para la agencia» de la comparación con otras plataformas
+(`docs/competencia-plataformas-2026-12.md`).
+
+**Lo que vas a notar al actualizar**
+- **Nada se prende solo.** Las campañas no piden aprobación, los cupones le llegan a todos y las automatizaciones mandan igual que ayer,
+  hasta que alguien cambie algo.
+- **Si tienes una agencia,** «Aplicar a clientes» pasó a «Llevar a mis clientes», y el nombre de un cliente abre su ficha; para entrar a su
+  cuenta está «Entrar».
+- **Al copiar el agente a otro cliente ya no viaja la ficha del negocio.** Cada uno conserva la suya.
+- **«Dejarla para aprobación», de «Para hoy», ahora se llama «Dejársela a quien administra»,** para no confundirla con la aprobación del
+  cliente.
+- **Si tu agente ya abría casos,** «Resueltos sin tu equipo» puede moverse un poco: los chats que terminaron en un caso salen de esa cuenta.
+- **El plugin de WordPress no cambia.**
+
+**Mejoras una vez y lo llevas a todos tus clientes**
+- **En Agencia → Plantillas, «Llevar a mis clientes».** Mejoras el agente, una automatización, un grupo, un mensaje, una ventana del sitio o
+  un kit en un cliente, y los demás lo tienen en un par de minutos. Antes de tocar nada ves una lista con cada uno: a quién se le actualiza,
+  quién la cambió, quién no la tiene, quién ya la tiene y dónde no se puede, con el porqué.
+- **Qué cambia, en palabras y una sola vez:** «Se agrega 1 pregunta frecuente · Cambia el saludo · Se quita el cupón del segundo mensaje»,
+  con el antes y el después de cada cosa a un clic.
+- **Lo que un cliente ajustó no se pierde.** Ves qué cambió él y qué trae la mejora, y eliges: dejar lo suyo y sumar lo nuevo, dejarla como
+  está o poner la nueva (la de antes se guarda). Decides una vez y lo repites en los que quedan. Si alguno la quiere distinta para siempre,
+  «Que siga por su lado».
+- **Llega como borrador.** Lo publicado sigue andando y quien va a la mitad termina lo que empezó. Con «Publicarla en los que están igual»
+  sale de una vez donde nadie cambió nada. Lo apagado sigue apagado, y un cupón nuevo llega sin valor y te lo pide.
+- **Lo deshaces en uno o en todos durante siete días.** Si en alguno la volvieron a cambiar, te pregunta primero.
+- **Sigue sola:** puedes salir de la pantalla. Si uno falla, los demás siguen, y te dice cuál y por qué, con «Intentar otra vez».
+- **Desde donde estés.** Al mejorar algo dentro de un cliente te pregunta «¿Lo llevas también a tus otros 12 clientes?». Solo lo ve la gente
+  de la agencia.
+- **Sabes qué tiene cada uno.** En Agencia → Clientes: «3 clientes tienen una versión anterior de «Recordatorio de cita»», con «Ponerlos al
+  día». El nombre de un cliente abre su ficha. Las copias que ya habías hecho se comparan, y te propone unir las que están iguales.
+- **Lo de cada negocio se queda en ese negocio.** La ficha del agente, los precios, los horarios, los teléfonos y los enlaces no viajan:
+  llegan los de quien recibe, o una marca que se entiende («[teléfono]») y que hay que completar antes de publicar. Y un cliente nunca sabe
+  que hay otros.
+
+**Tu cliente aprueba la campaña con un enlace**
+- **Se acabó buscar un «dale» en un chat.** En la revisión de una campaña, «Pedir aprobación»: eliges a alguien del equipo o escribes un
+  nombre con su WhatsApp o su correo. Abre el enlace en su celular, sin crear una cuenta, y ve el mensaje tal como va a llegar, a cuántas
+  personas, qué día y a qué hora sale de verdad y cuánto cuesta. Toca «Aprobar» o «Pedir un cambio» y te avisamos al instante.
+- **Las cuatro campañas de enero, en un solo enlace.** En la lista, ⋯ → «Pedir la aprobación de varias». Aprueba cada una o todas de una
+  vez.
+- **Aprobar es aprobar eso.** Si después cambia el mensaje, a quién va, la fecha o el cupón, esa aprobación deja de valer y la campaña no
+  sale hasta que la aprueben otra vez, viendo qué cambió: «Antes: 10 % · Ahora: 15 %». Si al salir el grupo creció mucho más de lo que
+  aprobó, se detiene y pregunta.
+- **Nunca sale por silencio.** Un solo recordatorio, el día antes y a una hora decente. Si llega la hora y nadie respondió, no sale y te
+  avisamos con «Elegir otra fecha».
+- **Tú decides qué pasa al aprobarla:** que salga sola en su fecha, o que te avise y la programas tú. Si algo la frena, te lo decimos a ti y
+  no a tu cliente.
+- **Con la marca de tu agencia,** y por WhatsApp lo mandas tú: queda el mensaje listo para enviarlo desde el tuyo, sin gastar mensajes del
+  negocio.
+- **Queda la prueba:** «Ver lo que aprobó» dice quién, cuándo, desde qué aparato y exactamente qué vio, aunque la campaña haya cambiado
+  después. Abrir el enlace no aprueba nada, y quien pidió la aprobación solo lo ve.
+- **¿Que sea siempre?** En Privacidad y consentimiento → Reglas de envío, «Toda campaña necesita aprobación» y quién las aprueba. Vale para
+  las que arma la IA, las de una fecha comercial, las de «Para hoy» y las que llegan por la API. Viene apagada.
+
+**Del anuncio a la venta**
+- **Cuánto te costó cada persona que llegó, no cada clic.** En Anuncios y conversiones, la tabla que ya traía gasto, chats y ventas suma las
+  citas, cuántas personas llegaron y el costo de cada una, por campaña y por anuncio de Meta, Google y TikTok.
+- **Con la conclusión escrita:** «“Valoración gratis” trae cada persona que llega por $18.000; “Promo enero”, por $61.000». Al tocar una
+  cifra ves la lista: quién, qué día y por qué anuncio.
+- **Una cita cuenta para el último anuncio que la persona tocó antes de pedirla.** Lo que no tiene anuncio va aparte, y con menos de tres
+  personas no se dice el costo: sería engañoso.
+- **Marcar quién llegó, en un minuto.** Si faltan, arriba de la Agenda sale cuántas y se marcan varias a la vez, con «Deshacer». A quienes
+  tuvieron la cita hace más de una semana no se les escribe, salvo que lo pidas.
+- **Donde lo necesites:** en el reporte mensual, en el resumen de la agencia, en «Pregúntale a tus datos» y en «Para hoy», cuando un anuncio
+  te cuesta mucho más que los otros.
+
+**Lo que ganas con cada cliente, solo para ti**
+- **«Lo que le cobras», en la ficha de cada cliente:** el valor, la moneda, cada cuánto y qué día. Al lado, lo que te cuesta en tu plan de
+  agencia y lo que te queda, mientras escribes.
+- **Arriba del panel, en una frase:** «Te quedan $1.200.000 este mes», con lo que entra y lo que cuesta. Pesos y dólares no se suman.
+- **«Hoy te toca cobrarle a…»:** un aviso en la app y por correo el día que elegiste, uno solo con todos. «Ya le cobré» lo marca. La app no
+  le cobra ni le escribe a tu cliente: es tu cuenta, para decidir.
+- **Solo lo ven los dueños de la agencia.** Ni el cliente, ni su equipo, ni los demás de la agencia, ni el soporte. En la Actividad queda
+  quién lo cambió, nunca cuánto.
+
+**El cupón, solo para quien lo necesita**
+- **La revisión lo dice con cifras:** «640 de estas 1.200 personas compran sin descuento. Con el cupón solo para las otras 560 dejas de
+  regalar hasta $4.800.000», y un botón arma para ellas el mismo mensaje sin cupón, para revisarlo. Si es una plantilla nueva de WhatsApp,
+  los del cupón salen y a los demás se les espera hasta 3 días mientras Meta la aprueba.
+- **Quién lo necesita** sale de sus compras: quien casi siempre usó cupón, quien nunca ha comprado y quien se está yendo. La regla está a la
+  vista y se cambia. De quien no se sabe, se le da.
+- **Se mide de verdad:** el informe compara cuánto compró cada grupo, y si los que no recibieron cupón compraron menos, lo dice.
+- **También en las automatizaciones,** en el paso «Cupón». Viene apagado.
+
+**Cómo pagar menos en mensajes**
+- **En Consumo, con lo que pasó en tu negocio:** cuánto te costó, cuánto te ahorrarías al mes, de dónde sale la cifra y un botón que lo
+  hace. Solo sale lo que te aplica, y las cuentas se redondean hacia abajo.
+- **Con el chat abierto, el mismo texto sale como mensaje del chat** y no como plantilla: llega igual y cuesta menos. Es una opción del paso
+  de WhatsApp y se puede prender en varias automatizaciones de una vez.
+- **Quién nunca lee tus promociones, quién ya leyó lo mismo por correo** y cuántas respuestas salen en tres mensajes cuando cabían en uno.
+
+**Los casos, en el resto de la app**
+- **Grupos por casos:** «Tiene un caso abierto» y «Abrió un caso en los últimos días», para escribirles a quienes esperan respuesta o
+  dejarlos por fuera. Quien reclama sigue sin recibir promociones, aunque la campaña sea para ese grupo.
+- **Tu mesa de ayuda u otro sistema** puede leer los casos y abrirlos por la API. Repetir el pedido no abre otro, y a la persona no se le
+  escribe si ese sistema no lo pide.
+- **El resumen de tu agente dice cuántos chats terminaron en un caso** y los abre. No cuentan como resueltos por la IA ni en su contra.
+
+**Corregido**
+- Al copiar algo entre clientes ya no viaja la ficha del agente, ni precios, teléfonos, direcciones o enlaces escritos en los textos. Antes
+  un mensaje copiado podía decir los datos del otro negocio.
+- Una campaña programada para enero ya no dice que no sale el 25 de diciembre: solo nombra los festivos de sus propios días.
+- Un mensaje de WhatsApp al que le falta completar algo ya no se puede mandar a Meta.
+- El editor de WhatsApp ya no ofrece «Autenticación»: ese texto lo pone Meta y la plantilla salía rechazada.
+- El código para firmar una cotización tiene un tope de intentos a la vez, y los orígenes empatados en Indicadores salen siempre en el mismo
+  orden.
+
+La lista completa: `docs/modulos.md` M04, M06, M09, M10, M18, M19, M20, M21 y M22. Diseño: `docs/diseno/para-la-agencia.md`,
+`docs/diseno/reglas-y-ritmo.md` §6 y §7, `docs/diseno/casos-pqr-ayuda.md` §3.2. Contrato de eventos: versión 27.
+
 ## 2026-12-24 — Versión 0.93.0: cuando algo no pasa, la app actúa
 
 Hasta hoy una automatización empezaba cuando pasaba algo: un pedido, un formulario, un carrito. Ahora también empieza cuando **no** pasa

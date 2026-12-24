@@ -2050,3 +2050,94 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 - **`CaseMenu::used` decide si «Casos» sale en el menú** sin pedirlo: ya hubo uno o el agente los abre. Lo usan `WorkspaceFeatures` y los ajustes de los casos; el panel vuelve a pedir `me` al cambiar ese permiso.
 - **En el chat de la web,** `open_case` está en `IdentityGate::OPEN` y las otras dos en `PERSONAL`. Al comprobar quién es, `CaseMark::handedOver` pasa el caso a su nombre y vuelve a calcular la marca de «sin promociones». El turno (`ai_agent_turns`) no guarda lo que contó la persona (`CaseAgentTools::withoutWords`).
 - Pruebas: `tests/Feature/Agent/{CaseAgentTest,CaseWebChatTest,AgentPermissionsTest,WebChatIdentityTest}`, `tests/Unit/Cases/CaseClaimsTest`, `tests/Feature/Agency/AgencyAgentCopyTest` y `tests/Feature/Cases/{CaseAroundTest,CaseEvidenceTest}`; en el panel, `permissions.test.tsx`, `reply.test.tsx` y `caseSheet.test.tsx`. `FakeAiGateway` se instala justo antes de cada mensaje, con una respuesta por cada vez que la IA vaya a escribir.
+
+## 33. Para la agencia, y gastar mejor (0.94.0)
+
+> El diseño está en `docs/diseno/para-la-agencia.md`, y el del cupón y los mensajes, en `docs/diseno/reglas-y-ritmo.md` §6 y §7; los detalles, en modulos.md
+> M04, M06, M09, M10, M18, M21 y M22, inteligencia.md §1.9 y cumplimiento.md §10.19 y §10.20. **Un cliente nunca ve a otro ni lo que gana la agencia.**
+
+### Mejorar una vez y llevarlo a todos (`Agency\Rollout`)
+
+- `TemplateVersions` guarda cada mejora (`agency_template_versions`), `Installs` sabe qué tiene cada cliente y si la cambió (`agency_installs`,
+  `agi_`), `RolloutEngine` abre, publica, reintenta y deshace (`agency_rollouts`, `aro_`), y `RolloutWorker` hace un cliente dentro de su
+  contexto. `RolloutClientJob` va uno por cliente; `igr:agency:rollouts` (cada 5 minutos) retoma lo que se quedó a la mitad.
+- **Cómo se compara:** `PieceParts::of` parte una pieza en trozos con llave y huella (`node/m1/text`, `faq/…`); `PieceMerge` decide trozo por
+  trozo entre lo que recibió, lo que tiene y lo nuevo; `PieceWords` lo dice en palabras (`lang/es/agency_rollout.php`). Algo nuevo en una pieza
+  necesita su trozo y su frase: sin frase sale por su nombre genérico con el antes y el después, nunca con la clave.
+- **La huella sale de volver a exportar lo que quedó**, no de lo que se mandó. Un tipo de pieza nuevo entra por `Pieces\Piece` (cómo se
+  pone, se publica, se devuelve y cuándo espera) y necesita la prueba de ida y vuelta de `RolloutPiecePartsTest`.
+- **Una sección nueva del agente dice si viaja en `Portable\AgentTravel`** (`GO`, `KEPT`, `OWN`) y una cifra que decide cada negocio va en
+  `OwnAmounts`; lo propio escrito en un texto lo cambia `OwnData`. `AgencyAgentTravelTest` y `AgencyOwnDataTest` fallan si falta. Si cambia lo
+  que se quita, sube `OwnData::RULES`: los paquetes guardados se vuelven a limpiar al leerlos.
+- **Nada de otro negocio en lo que ve un cliente:** el registro de actividad, los errores y las notas de `RolloutWorker` no llevan nombres.
+  `changes.from` y el nombre del kit ya no se guardan en el destino.
+- `AuditLogQuery::supportKinds` reconoce a la gente de la agencia aunque nunca haya entrado a esa cuenta (le llevó algo desde su panel).
+- `Segments\Queries\SegmentUsage` dice dónde se usa un grupo (`of`) y, para muchos a la vez y sin una consulta por fila, en cuántas cosas (`counts`):
+  úsala antes de cambiar o borrar uno.
+- **Toda consulta de `AgencyInstall` empieza por `ofAccount()`:** así un cliente que salió de la agencia deja de aparecer solo.
+- Pruebas: `tests/Feature/Agency/Rollout*Test`, `AgencyAgentTravelTest`, `AgencyOwnDataTest` y `tests/Tenancy/AgencyRolloutTenancyTest`; el
+  mundo de prueba es `RolloutWorld::make($this, ['uno', 'dos'])` con `RolloutEdits` y `RolloutPieces`.
+- **Panel (`features/agency-rollout`):** `RolloutPage` (la página), `model.ts` (qué viene elegido, los conteos y qué se puede), `describe.ts` (el antes y
+  el después con las palabras de cada editor; si algo no tiene nombre no se muestra), `ClientDetailSheet` (un cliente de cerca) y `Carry.tsx`
+  (`CarryNotice` y `CarryItem`: el aviso y la acción en el editor de cada pieza). Una pieza nueva que se pueda llevar pone los dos en su editor.
+- **La ficha de un cliente de la agencia es `features/agency/ClientFileSheet`:** cada tema es un `SideSection`. «Lo que le cobras» (parte C) va ahí.
+- **Ojo con `mutate(…, { onSuccess })` en una opción de un menú:** el menú se cierra, la opción se desmonta y ese `onSuccess` no corre. Usa
+  `mutateAsync` o las opciones de `useMutation`.
+
+### Aprobar una campaña con un enlace (`Approvals`)
+
+- **La puerta** (`docs/diseno/para-la-agencia.md` §3 y §3.1): `ApprovalGate`, en los tres
+  lugares por los que una campaña sale: al programarla (`ApproveCampaign`, `WaitForMetaApproval`), al cambiar algo (`Listeners\WatchCampaign`) y justo
+  antes de armar la lista (`CampaignSender`). Una puerta nueva para enviar campañas pasa por ahí, no por la pantalla.
+- **Un ajuste nuevo de una campaña que cambie lo que recibe la gente, a quién o cuándo va en `Facts\CampaignFacts`** (la huella, por partes), en
+  `Facts\SeenCopy` (la copia que se muestra) y en `Facts\SeenWords::changes` (cómo se dice que cambió). Si no lo ve quien aprueba (como con cuántos chats
+  se detiene), no entra: tumbaría aprobaciones sin razón. Lo cuida `ApprovalFactsTest`.
+- **Quién puede responder lo dice `Support\ApprovalRule` y `Support\ApprovalPeople`,** nunca el rol a mano: el dueño que entra por la agencia no aprueba
+  por el cliente. La regla de siempre es `settings.campaign_approval` (`UpdateApprovalRule`).
+- **Quién abrió el enlace lo dice `Support\LinkVisitor`:** con el panel abierto en ese navegador (`TeamBrowser::member`), quien trabaja en el negocio y no puede
+  responder ese pedido solo lo ve, y el `POST` pregunta lo mismo. No es un candado (ventana privada, dominio propio): por eso queda desde dónde se respondió.
+- **Una parte nueva de la huella (`CampaignFacts`) no tumba lo aprobado antes de actualizar:** `changedFrom` no cuenta la que la copia guardada no trae.
+- **`features/approvals/rule.ts` va aparte de `api.ts` y `types.ts`** para que Privacidad y consentimiento no cargue los textos de Campañas.
+- **El enlace sale solo de `Support\ApprovalLink`** (en la base, su huella). Va en el correo, nunca en la campana ni en un registro. La página pública es
+  Blade (`resources/views/approvals`), funciona sin JavaScript, y un `GET` no cambia nada: a los programas que muestran vistas previas les da una portada
+  (`Support\LinkPreview`).
+- **Lo que se le cuenta a quien la pidió va por `ApprovalNotices` → `TellRequester`,** que sabe si entra por su agencia. Una cifra o una fecha que se le dice
+  a alguien sale de la copia (`seen`), no de la campaña de ahora.
+- **El correo de una campaña se muestra solo dentro de su marco** (`…/correo/{item}/{version}`, con su propia política y sin código): nunca con `{!! !!}` en
+  la página. El texto de WhatsApp con formato, con `Support\WhatsAppHtml`.
+- En el panel, `features/approvals`: `ApprovalNotice` (la franja), `ApprovalTag` (la etiqueta), `status.ts` (todas las frases de «en qué va») y
+  `SeenCampaign` (lo que vio). Una pantalla nueva con campañas usa esas piezas y no arma su frase.
+
+### Del anuncio a la persona que llegó, y lo que gana la agencia
+
+- **Citas por anuncio** (`Measurement\Queries\AdVisitsReport`, inteligencia.md §1.9): el origen lo decide solo `AppointmentOrigin`; cómo terminó, solo `Bookings\Support\VisitOutcome` (un `no_show` que puso la app es «sin marcar»). No guarda nada por cita. Las filas + `unidentified` = total.
+- **Marcar varias citas** (`MarkVisits`): lo que se le escribe al cliente espera 5 minutos (`AnnounceMarkedVisits`) para que deshacer sirva.
+- **Lo que gana la agencia** (`Agency\Earnings`): la única puerta es `EarningsDoor` (dueño de la agencia y no entrando como otra persona). Nada más lee `agency_client_prices`; `AgencyEarningsTenancyTest` lo revisa en todo `app/`. Es por cuenta: el cliente va en `client_id`. Un precio nuevo es otra fila; nunca se edita lo que ya contó.
+- **`igr:agency:charges`** cada hora, desde las 8:00 de la agencia; `told_on` evita repetir. Canales en `account_user.notices.charges` (`ChargeNotices`); `AgencyNotices::put` conserva las demás claves.
+- **En el panel**, lo de cada cliente va en `ClientFileSheet` como `SideSection`; `useClientEarnings` no pide nada si `accounts[].earnings` no es `true`.
+- El índice de `audit_logs` es `(subject_id, action)`: uno que empiece por `workspace_id, action` cambia el orden de lecturas ajenas sin `orderBy`.
+
+### El cupón para quien lo necesita y cómo pagar menos
+
+- **Cupón solo para quien lo necesita:** la regla es una sola, `Commerce\Coupons` (`NeedRule`), para campañas y para el paso «Cupón».
+  Campañas: `Campaigns\WithoutCoupon` (`CouponNeed`, `CouponSplit`, `PlainGroup`, `PlainMessage`, `CouponNeedReport`), `campaigns.coupon_need`
+  y `campaign_recipients.coupon_group` (se decide al armar la lista y no cambia). `Templates\Support\WithoutCoupon` recorta un texto; una
+  plantilla de Meta nunca se recorta (`Flows\Graph\NoCouponPath` pide conectar «Si compra sin descuento» antes de publicar).
+- **Con el chat abierto:** `Messaging\Sending\OpenChatMessage` decide al salir de la cola, después de `SendPolicy`, con 5 minutos de
+  margen. No cambia `kind`, consentimiento, horario ni frecuencia: solo por dónde sale y cuánto cuesta (`messages.as_chat`). Si Meta lo
+  rechaza, sale la plantilla, una sola vez. La opción del paso es `chat_when_open`, apagada.
+- **Cómo pagar menos:** `Billing\Consumption\Savings`. Un consejo nuevo implementa `SavingTip`, va en `SavingsReport::TIPS` y no puede
+  contar un mensaje que ya cuenta otro. Toda cifra pasa por `SavingRates` (la tarifa que menos ahorra), `MetaShare` (lo que Meta cobró de
+  verdad) y `RoundDown`. Los grupos salen de `SavingGroups` y se reconocen por sus condiciones, no por el nombre.
+- `countryName` vive en `lib/country.ts`: importarlo de `features/onsite` cargaba textos de más.
+
+### Casos en grupos, automatizaciones, la API y los webhooks
+
+- **«Terminó en un caso» tiene una sola regla: `SupportCase::endedChat($from, $to)`,** los chats donde nació un caso (`chat` o `agent`, sin los anulados, por `received_at`). La usan `AgentPerformance`, `AgentBreakdown`, `ScoreConversation` y `WebChatStats`. Quien cree otra cifra de «lo resolvió la IA» la resta con esa misma.
+- **`AgentPerformance::conversations` y `counts` dan siempre lo mismo,** una en listas y la otra en SQL; `CaseReportTest` lo compara. `resolved_rate` es sobre los chats que no terminaron en un caso, y `handoffs` sigue siendo cuántos pasó, con caso o sin él.
+- **`home/detail` acepta `period=last7|last30|last90`:** empieza donde empieza el informe del agente (`AgentPerformance::since`), para que la hoja traiga lo mismo que la cifra. `metric=ended_in_case` pide ver los tableros y la bandeja, como las otras de chats.
+- **Los grupos tienen el tipo `case`:** `has_open` lee `contacts.case_open`, que solo escribe `CaseMark`; `opened_at` cuenta por `received_at`, sin anulados. Cualquier `case.*` recalcula a la persona, y `CaseMark::handedOver` avisa a los grupos de las dos fichas. `cases` en `segments/options` dice si se ofrece; `case_fields` viene siempre, porque un grupo puede tenerlo ya.
+- **Por la API los casos se abren solo con `OpenCaseFromApi`:** candado por persona, `client_id`, lo mismo en 24 horas y los topes `IGR_CASES_API_*`, que se cuentan después de abrir. Llama a `CaseDesk::open`; nadie abre por otro lado.
+- **`Presenters::supportCase` y `caseEvent` sacan solo lo `visible`.** Sin `contacts:pii`, los textos van sin datos personales y `url` va en null. Los webhooks `case.*` no llevan ningún texto (`CaseWebhooksTest`).
+- **Ningún paso de una automatización usa `CaseDesk`.** Si se agrega uno, su caso no puede volver a empezar la automatización que lo abrió: `CaseFlowLoopTest` es la prueba.
+- **`CaseDesk::add` siempre cambia `updated_at`,** para que quien lee la API por fecha de cambio no se pierda nada.

@@ -137,7 +137,7 @@ de promoción, una llamada para vender y el seguimiento de venta del agente. El 
 
 ### 3.1 Como quedó el agente (0.93.0)
 
-Los disparadores de las automatizaciones y los eventos salieron en la 0.91.0. En la 0.93.0 sale lo del agente. Los grupos de clientes, los casos en la API y la cifra «terminó en un caso» del informe del agente van en otra entrega.
+Los disparadores de las automatizaciones y los eventos salieron en la 0.91.0. En la 0.93.0 sale lo del agente. Los grupos de clientes, los casos en la API y la cifra «terminó en un caso» del informe del agente salieron en la 0.94.0 (§3.2).
 
 **Prenderlo**
 - Está en **Agente → Cómo atiende → Acciones**, en «Lo que ya sabe hacer», como **«Abrir un caso»**, con el permiso de la 0.90.0: lo abre solo, le pide el sí al cliente, le pregunta al equipo o está apagado. **Viene apagado**, y el dueño elige
@@ -170,6 +170,18 @@ Los disparadores de las automatizaciones y los eventos salieron en la 0.91.0. En
 
 **Con el permiso prendido, un reclamo ya no pasa solo a una persona:** «está molesta» y «un cobro doble» eran motivos para pasar el chat y ahora quedan en un caso, salvo que la persona ya no quiera seguir con el agente o lo pida. Con el permiso apagado, las instrucciones, las
 herramientas y las respuestas son las mismas de antes, y un negocio sin casos no hace ni una consulta más por mensaje.
+
+### 3.2 Como quedó el resto (0.94.0)
+
+- **Grupos de clientes:** «tiene un caso abierto» y «abrió un caso en los últimos N días» (`modulos.md` M04). Uno anulado se abrió por error y no cuenta. Se ofrecen a quien usa los casos. Quien reclama sigue sin recibir promociones aunque la campaña sea para ese grupo.
+- **La API** lee casos y los abre, con los permisos `cases:read` y `cases:write` (`api-publica.md`). Repetir la llamada, o contar lo mismo de la misma persona en 24 horas, es un solo caso. A la persona no se le escribe si quien llama no lo pide. Las notas del equipo y quién lo lleva
+  no salen nunca.
+- **Los avisos a otras apps** (`case.opened`, `case.updated`, `case.resolved`) no llevan lo que alguien escribió: solo el número, el tipo, en qué va y las fechas.
+- **Las automatizaciones** no tienen pasos para abrir o resolver un caso: este diseño no los pide. Una que empieza con «Se abrió un caso» no se repite sola, y hay prueba de eso.
+- **«Terminó en un caso» en el informe del agente:** son los chats que atendió la IA y en los que la persona contó, en ese periodo, algo que quedó en un caso, lo abriera el agente o alguien del equipo desde el chat (`SupportCase::endedChat`). No los resolvió la IA y tampoco cuentan en su
+  contra: el porcentaje de resueltos es sobre los demás. Uno anulado vuelve a contar como antes, y el que se abrió en la página y después se unió al chat no nació ahí.
+  - Sale como un dato del resumen, con su explicación, y abre esos chats. La lista trae los de todo el equipo, así que la abre quien ve los tableros; un asesor ve la cifra.
+  - La misma regla vale en las cifras por agente, el Inicio, los correos y los resultados del chat de la web. En la nota de cada chat, uno con un caso queda en manos del equipo, como cuando se lo pasan.
 
 ## 4. Lo que ve el cliente
 
@@ -349,7 +361,7 @@ el responsable y el equipo son suyos. **El reloj** (`igr:cases:tick`, cada 15 mi
 - **B:** lo que llega por el formulario va con `known: false`. «Recibirlo por WhatsApp» lleva una clave que solo muestra la página del caso: con ella, `join($case, $chat, true)`; sin ella, solo si el chat es del mismo contacto. Las rutas nuevas van en la lista
   de `tests/Unit/Config/EdgeRoutingTest.php`. En la plantilla de WhatsApp ningún dato puede ir vacío ni con saltos de línea (`CaseTexts::vars` ya lo cumple). «Perdí mi enlace» contesta lo mismo exista o no, y tarda lo mismo.
 - **C:** quien reclama es `SupportCase::UPSET` con el caso abierto; una solicitud o una sugerencia no apagan las promociones. La IA dice el número solo si `open` lo devolvió, y lo que muestra de un caso es lo que tiene `visible`. Los disparadores, sus filtros y
-  las variables ya salen en el editor de automatizaciones: falta lo del agente, los grupos, la API y «Para hoy». («Para hoy» y «sin promociones mientras reclama» salieron en la 0.91.0; el agente, en la 0.93.0, §3.1; lo demás, después.)
+  las variables ya salen en el editor de automatizaciones: falta lo del agente, los grupos, la API y «Para hoy». («Para hoy» y «sin promociones mientras reclama» salieron en la 0.91.0; el agente, en la 0.93.0, §3.1; los grupos, la API y el informe, en la 0.94.0, §3.2.)
 - **D:** las tablas y columnas de la página de ayuda son suyas (`9104xx`). Nada de lo que hay hoy en el agente queda publicado al actualizar. El botón del plugin manda el número de pedido con la cuenta de la tienda ya abierta: el hub comprueba que el pedido es
   de ese cliente. **Cómo se une con B:** el formulario recibe `?tipo=claim&pedido={número}&firma={token}` y llama a `OrderProof::read($site, $firma)`; con respuesta, el pedido, su número y su contacto salen de ahí y el caso va con `known: true`; con null, `pedido` es un dato
   escrito a mano. `HelpLinks::caseForm` es el único sitio donde la página de ayuda y la tienda preguntan si el formulario está abierto y cómo se llama.

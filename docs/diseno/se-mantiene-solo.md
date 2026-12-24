@@ -94,12 +94,13 @@ opciones, notas, lo que la bloquea con su salida y los botones que esa persona p
 - **Contestar:** guarda lo que sabe el agente donde esa pregunta va (preguntas frecuentes, reglas o ficha) y ofrece la siguiente. «Que lo atienda mi equipo» lo deja como regla.
 - **Prender:** hace lo mismo que la pantalla de Estrategias (`ActivateStrategy`), con el cupón a la vista. Lo que podría traer va redondeado y dice de dónde sale («Unos $6.300.000», «Contamos con que compre el 18 %»), igual en el punto y en la hoja. Antes de prender dice si le
   va a mandar mensajes a Meta. «Deshacer» la deja en pausa.
-- **Quien no puede aprobar** ve «Dejarla para aprobación»: le llega a quien administra, en la campana, con el enlace que la abre; y quien aprueba ve quién se la dejó.
+- **Quien no puede aprobar** ve «Dejársela a quien administra»: le llega en la campana, con el enlace que la abre; y quien aprueba ve quién se la dejó. (Hasta la 0.93.0 el botón decía «Dejarla para aprobación». Desde la 0.94.0 «pedir la aprobación» es que el cliente apruebe una campaña con un enlace, `para-la-agencia.md` §3, y dos cosas distintas no se llaman igual.)
+- **Si en ese negocio toda campaña necesita aprobación** (0.94.0) y a quien abre la hoja no le toca darla, en vez de «Aprobar» sale «Prepararla y pedir la aprobación»: deja el borrador hecho y abre a quién pedírsela. Quien sí la da, la aprueba ahí mismo y queda registrado igual.
 - **Lo que no se entera:** si el punto viene de una fuente que no sabe que ya quedó hecho, no vuelve a salir en 30 días (salvo que cambie lo que propone).
 
 **No pesa más que antes:** la lista completa son entre 40 y 56 consultas (30 a 60 ms), sin una por fila, y el Inicio, con la caché llena, hace entre 2 y 19 menos que en la 0.88.0 (medido con los negocios de ejemplo). La IA solo escribe cuando alguien abre el arreglo.
 
-Guarda: `home_brief_states` (por persona y punto: cuándo se vio, cuándo y con qué cifra se avisó), `home_brief_notices` (por persona: qué día se le avisó, para que nunca sean dos) y `home_brief_fixes` (`hbf_`: por punto, lo que se preparó, quién la dejó para aprobación, quién la aprobó
+Guarda: `home_brief_states` (por persona y punto: cuándo se vio, cuándo y con qué cifra se avisó), `home_brief_notices` (por persona: qué día se le avisó, para que nunca sean dos) y `home_brief_fixes` (`hbf_`: por punto, lo que se preparó, quién se la dejó a quien administra, quién la aprobó
 y qué quedó). Los descartes siguen en `home_dismissals`.
 
 ## 3. El estado de cada automatización

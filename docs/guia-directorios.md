@@ -15,7 +15,7 @@ presentar uno solo. El orden recomendado es Claude, ChatGPT y Zapier.
 |---|---|
 | Una dirección pública y segura | `https://growth.imagina.cloud/api/mcp` (HTTPS, puerto 443, «Streamable HTTP») |
 | Entrar con la cuenta, sin claves | OAuth 2.0. La app se registra sola (en ChatGPT se llama `dcr`), la persona entra, elige su negocio y aprueba |
-| Cada herramienta dice qué hace | 19 herramientas con título, descripción y sus tres marcas: 11 solo leen y 8 cambian algo (§7) |
+| Cada herramienta dice qué hace | 20 herramientas con título, descripción y sus tres marcas: 12 solo leen y 8 cambian algo (§7) |
 | Leer y cambiar, en herramientas distintas | Sí |
 | Errores que se entienden | En español: dicen qué pasó y qué hacer. Nunca un código suelto |
 | Datos personales | Correos y teléfonos tapados, salvo que el rol de la persona pueda exportarlos; la política de privacidad lo dice (§8) |
@@ -407,6 +407,7 @@ algo puede llegar afuera: a un cliente o a una red de anuncios.
 |---|---|
 | `get_kpis` | Reads the sales, orders, chats, leads and appointments summary of a period, compared with another one. |
 | `run_metric_query` | Reads one metric of the business reports by day, channel, city or product. |
+| `get_ad_visits` | Reads the appointments booked in a period, how many people arrived, which ad campaign brought them and the cost of each arrival (0.94.0). |
 | `list_segments` | Lists the customer groups with how many people they have and what they bought. |
 | `list_insights` | Lists the problems and opportunities found in the business data. |
 | `get_contact_summary` | Reads one customer's summary: purchases, last orders and open leads. |

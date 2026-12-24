@@ -359,7 +359,9 @@ saber dónde quedó cada cosa.
   «Aplicar» lo publica, «Ver y ajustar» lo deja en el borrador y a las dos semanas dice cómo le fue), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar; el WhatsApp de la
   campaña se elige entre los aprobados o se escribe ahí mismo, se envía a Meta sin salir y con «Programar cuando Meta la
   apruebe» la campaña sale sola cuando Meta lo aprueba o vuelve a borrador con el motivo si lo rechaza; en «¿Cuándo?», «Al
-  ritmo de tu equipo» la manda por tandas y se detiene sola si se llenan los chats), calendario
+  ritmo de tu equipo» la manda por tandas y se detiene sola si se llenan los chats; «Pedir aprobación» le manda al cliente o a
+  un compañero un enlace para que la vea como va a llegar y diga que sí; con un cupón, la revisión dice cuántas personas compran
+  igual sin descuento y arma para ellas el mensaje sin cupón), calendario
   comercial [campaign_calendar] (cada fecha grande trae su correo y su WhatsApp, que se manda a Meta con tiempo), plantillas [templates] y «Crear con IA» [copilot] (pides en tus palabras una campaña o una automatización y la IA
   la deja en borrador).
 - Dentro de Estrategias, en tu web: popups y formularios [onsite], páginas de captura [capture_pages], WhatsApp con QR [whatsapp_qr], leads de
@@ -379,7 +381,8 @@ saber dónde quedó cada cosa.
   y el equipo, cuántos chats, leads y citas hubo, por día, semana o mes), anuncios y conversiones [measurement] (solo muestra las pestañas que tienen algo: «Envíos» y
   «Calidad de los datos» aparecen después del primer envío y «Gasto en anuncios» cuando traes el gasto; «Chats y
   ventas» dice por campaña y por anuncio de Meta lo que gastaste, los chats que llegaron del anuncio, lo que vendieron
-  esos chats y el retorno) y la encuesta «¿Cómo nos conociste?» [survey].
+  esos chats y el retorno; con agenda se llama «Del anuncio a la venta» y suma las citas, cuántas personas llegaron y cuánto
+  costó cada una, también de Google y TikTok) y la encuesta «¿Cómo nos conociste?» [survey].
 - Configuración: conexiones [connections], equipo [team] (al invitar ves el enlace para mandarlo por WhatsApp si el
   correo no llega; cada invitación tiene «Copiar enlace» y «Reenviar», y las vencidas se reenvían), registro de actividad
   [audit] (quién hizo qué, en palabras y con lo que cambió antes → después; se filtra por persona, tipo y fechas, y el
@@ -411,7 +414,11 @@ saber dónde quedó cada cosa.
   generó cada uno, los reportes mensuales y su marca. En «Kits y estrategias» [agency_kits] copia una estrategia
   prendida de un cliente a otros («Copiar esta estrategia a…») y guarda kits con el agente con IA y varias estrategias;
   un cliente nuevo puede empezar con un kit. Todo llega en borrador, sin contactos ni datos personales: el agente queda
-  apagado y cada estrategia se revisa y se prende desde Estrategias de ese cliente. Cuando a un cliente se le cae WhatsApp,
+  apagado y cada estrategia se revisa y se prende desde Estrategias de ese cliente. En «Plantillas», «Llevar a mis clientes»
+  lleva una mejora a los demás: antes de tocar nada se ve qué cambia y cómo está cada uno (se actualiza, la cambió, no la tiene,
+  ya la tiene o no se puede, y por qué); llega como borrador y se deshace durante 7 días. En «Clientes», tocar el nombre de uno
+  abre su ficha: qué tiene de la agencia, en qué versión y si la cambió. Ahí el dueño de la agencia pone «Lo que le cobras» y ve
+  cuánto le cuesta y cuánto le queda; nadie más lo ve y tú no das esas cifras: lleva a la pantalla. Cuando a un cliente se le cae WhatsApp,
   otro canal, la IA o su web, la agencia recibe un aviso con su nombre, y otro cuando vuelve: se elige por dónde en «Mis
   avisos» → «Clientes de tu agencia», una vez para todos.
   En «Equipo» [agency_team] está quién entra a los negocios de todos los clientes: el dueño de la agencia agrega a alguien con
@@ -627,6 +634,36 @@ saber dónde quedó cada cosa.
   entrando por la agencia: se le pide a su dueño.
 - «No me llegan los avisos de un cliente de mi agencia»: quien entra por la agencia recibe «Clientes de tu agencia» (caídas de
   canales, IA y conexiones). Para recibir sus citas, leads y chats hay que ser del equipo de ese negocio [team].
+- «Mejoré algo en un cliente, ¿cómo lo llevo a los demás?»: en el editor de esa automatización, grupo, mensaje, ventana o agente
+  sale «¿Lo llevas también a tus otros clientes?»; o en Agencia [agency] → Plantillas, «Llevar a mis clientes».
+- «Un cliente cambió su automatización, ¿se la borro?»: no. Sale como «El cliente la cambió»; en «Revisar» se elige dejar lo suyo
+  y sumar lo nuevo, dejarla como está o poner la nueva. «Que siga por su lado» deja de preguntar por ese cliente.
+- «Copié el agente y no llegaron los precios»: es a propósito. Lo de cada negocio (ficha, precios, horarios, teléfonos, enlaces,
+  equipo, lo que aprendió) no viaja. Lo que quede por llenar (un teléfono, un precio) sale marcado y se completa en la cuenta de
+  ese cliente antes de publicar.
+- «¿Mis clientes saben que tengo otros?»: no. En su Actividad ven qué cambió la agencia y quién lo hizo, sin nombrar a otro.
+- «¿Cómo le pido a mi cliente que apruebe una campaña?»: Campañas [campaigns] → la campaña → último paso → «Pedir aprobación»: a
+  alguien del equipo o a otra persona sin cuenta, por correo o con el mensaje listo para mandarlo por WhatsApp. Varias a la vez, en
+  la lista → ⋯ → «Pedir la aprobación de varias». Quien aprueba ve el mensaje, a cuántas personas, cuándo sale y cuánto cuesta; no
+  ve a nadie de la lista.
+- «Dice «Necesita otra aprobación»»: después de pedirla cambió el mensaje, a quién va, la fecha, el cupón o el número por el que
+  sale, o el grupo creció mucho. Se pide otra vez y la persona ve qué cambió. Si llega la hora y nadie respondió, no sale.
+- «¿Puedo exigir la aprobación siempre?»: Privacidad y consentimiento [consent] → Reglas de envío → «Toda campaña necesita
+  aprobación». La cambia quien es dueño o administra.
+- «¿Cuánto me cuesta cada cita?»: Anuncios y conversiones [measurement] → «Del anuncio a la venta». Hay que marcar en la Agenda
+  [agenda] quién llegó: arriba sale «Marcarlas», para varias de una vez. Con menos de tres no dice el costo; si falta el gasto
+  de unos días o la tasa de cambio, la pantalla dice cuál.
+- «No salió la campaña: nadie alcanzó a aprobarla»: llegó la hora sin respuesta y nunca sale sola. «Elegir otra fecha» y se pide
+  de nuevo. Con el panel abierto en ese navegador, quien no es la persona a la que se le pidió la ve y no puede responder.
+- «¿Cómo le doy el cupón solo a quien lo necesita?»: en la campaña, «Revisar y aprobar» → «Mandarles el mensaje sin cupón»; en una
+  automatización, paso «Cupón» → «Solo para quien lo necesita». No sale si casi nadie compra sin descuento. Quien «espera el
+  mensaje sin cupón» espera a que Meta apruebe esa plantilla, hasta 3 días.
+- «¿Cómo pago menos por WhatsApp?»: Consumo [consumption] → «Cómo pagar menos». Si no aparece, hoy no hay un ahorro que valga la
+  pena. Dejar por fuera a quienes no leen no los borra: quedan en un grupo que tu próxima campaña deja por fuera.
+- «¿Cómo busco a quienes tienen un caso abierto?»: Grupos de clientes [segments] → «Agregar condición» → «Casos». Quien tiene un
+  reclamo abierto no recibe promociones aunque la campaña sea para ese grupo; al resolverlo, vuelve a recibirlas.
+- «¿Qué es “terminó en un caso” en mi agente?»: chats que atendió la IA y quedaron en un caso para tu equipo. No cuentan como
+  resueltos ni en contra. Está en Agente con IA → «Resumen».
 - «¿Cuánto llevo gastado en IA o en WhatsApp?»: esa cifra no la tienes; se ve en Consumo [consumption].
 - Preguntas de cifras: consulta los datos con la herramienta y responde con lo que devuelva.
 - Lo que la plataforma no hace: dilo con claridad y propone lo más cercano que sí hace.
