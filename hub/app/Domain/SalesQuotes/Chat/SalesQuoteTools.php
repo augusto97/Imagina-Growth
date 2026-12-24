@@ -102,12 +102,13 @@ final class SalesQuoteTools
             return ['ok' => false, 'quote' => $was->number, 'note' => self::BY_TEAM];
         }
         $order = QuoteOrder::of($run->workspace, $rows, $was);
-        if (BigDecimal::of($order->input->totals($order->currency)->total)->isGreaterThan(QuoteTotals::MAX_TOTAL)) {
+        $totals = $order->input->totals($order->currency);
+        if (BigDecimal::of($totals->total)->isGreaterThan(QuoteTotals::MAX_TOTAL)) {
             return ['ok' => false, 'note' => 'El total es más de lo que se puede cotizar por aquí. Revisa con la persona las cantidades; si están bien, pásala al equipo (needs_person).'];
         }
         $mode = OwnThings::mode($run->settings, OwnThings::QUOTE);
         $review = [...$order->review, ...($mode !== 'team' ? self::overLimit($run, $order) : [])];
-        $permission = $review !== [] || $note !== '' ? 'team' : $mode;
+        $permission = $totals->missing > 0 || $review !== [] || $note !== '' ? 'team' : $mode;
         $key = self::key($run, $rows, $was);
         if ($permission === 'team' && ($waiting = self::otherWaiting($run, $order)) !== null) {
             // Espera una sola por chat y la nueva reemplaza a la de antes: sin nada en común, lo primero se perdería.

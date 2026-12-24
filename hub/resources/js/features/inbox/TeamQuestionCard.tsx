@@ -17,6 +17,7 @@ import { sendToComposer } from './chatBus';
 import { signalTyping } from './chatPresence';
 import { sendsOnKey } from './lib';
 import { useChatPrefs } from './prefs';
+import { approvalWords } from './approval';
 import { ApprovalCard, DoingLine } from './ApprovalCard';
 import { ACTION, keepFocus, nameOf, nextToAnswer, QuestionFrame, QuestionHead } from './QuestionFrame';
 import { ANSWER_MAX, answerDraft, dropAnswer, keepAnswer, looksPersonal, type LostAnswer, lostAnswers, questionsOf, useQuestionDrafts, useWantedAnswer, wantAnswer, waysToWrite } from './teamQuestion';
@@ -56,7 +57,7 @@ export function TeamQuestionCard({ c }: { c: ConversationDetail }) {
         <>
             {/* Siempre está, aunque no haya preguntas: así el lector de pantalla dice la que llega con el chat abierto. */}
             <span role="status" className="igr:sr-only">
-                {first === undefined ? '' : `${t(first.approval ? 'inbox.approval.title' : 'inbox.question.title')}: ${first.question}`}
+                {first === undefined ? '' : `${t(first.approval ? approvalWords(first.approval, 'title') : 'inbox.question.title')}: ${first.question}`}
             </span>
             {first === undefined && doing.length === 0 && ready.length === 0 && telling.length === 0 && lost.length === 0 ? null : (
                 <section
@@ -235,7 +236,7 @@ function Ready({ c, q }: { c: ConversationDetail; q: AiQuestion }) {
     // De lo que se autorizó o se negó (0.90.0) se le cuenta cómo quedó o el motivo, si lo hubo.
     const { approval } = q;
     const answer = approval?.decision === 'denied' ? (approval.why ?? '') : (q.answer ?? '');
-    const title = approval ? `inbox.approval.ready.${approval.decision === 'denied' ? 'denied' : 'allowed'}` : 'inbox.question.ready.title';
+    const title = approval ? (approval.decision === 'denied' ? 'inbox.approval.ready.denied' : approvalWords(approval, 'ready.allowed')) : 'inbox.question.ready.title';
     const by = approval ? 'inbox.approval.ready.by' : 'inbox.question.ready.by';
     const why = q.reason === 'window' ? (c.channel === 'whatsapp' ? 'window' : 'windowOther') : q.reason;
     const whyKey = approval && (why === 'ai' || why === 'taken') ? `inbox.approval.ready.why.${why}` : `inbox.question.ready.why.${why}`;

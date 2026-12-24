@@ -6,6 +6,7 @@ import type { OtherAssistantNow } from '@/features/channels/api';
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
 import type { ChatScore } from '@/features/agent/quality';
+import type { QuoteLineInput, QuoteTermsInput } from '@/features/sales-quotes/totals';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
@@ -302,6 +303,33 @@ export interface AiApproval {
     cannot: string | null;
     /** Lo que escribió el cliente después de que la IA lo pidió: se autoriza sabiendo qué dijo. */
     wrote: { id: string; text: string; at: string | null } | null;
+    /** Lo que se ve con su propia forma y no como una lista de datos (0.92.0): una cotización. */
+    card?: QuoteCard;
+}
+
+/** La cotización que armó la IA (0.92.0), renglón por renglón. Los precios van en `currency`. */
+export interface QuoteCard {
+    kind: 'quote';
+    currency: string;
+    /** `price` null: falta; lo pone una persona. `source` «ai»: lo escribió la IA porque no está en el catálogo. */
+    lines: (QuoteLineInput & { name: string; unit: string | null; amount: string | null; source: 'catalog' | 'service' | 'hand' | 'ai' })[];
+    terms: Omit<QuoteTermsInput, 'currency'>;
+    subtotal: string;
+    tax: string;
+    total: string;
+    deposit: string;
+    /** Cuántas cosas no tienen precio: con una sola no se puede mandar. */
+    missing: number;
+    /** «2027-01-08», si se manda hoy. */
+    valid_until: string;
+    /** Lo especial que pidió el cliente, con sus palabras. */
+    note: string | null;
+    /** Por qué la tiene que ver una persona. */
+    review: string[];
+    /** La que ya tiene, si le cambia algo. */
+    was: { number: number | null; total: string } | null;
+    /** Dónde se abre completa, sin `/w/ws_…/`. */
+    path: string | null;
 }
 
 /** Una cuenta que conversa en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web) y su estado. */

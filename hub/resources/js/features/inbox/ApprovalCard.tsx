@@ -11,8 +11,9 @@ import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useConversationActions } from './api';
-import { approvalDraft, approvalError, changesOf, dropApproval, fieldText, keepApproval, useApprovalDrafts, WHY_MAX } from './approval';
+import { approvalDraft, approvalError, approvalWords, changesOf, dropApproval, fieldText, keepApproval, useApprovalDrafts, WHY_MAX } from './approval';
 import { ACTION, keepFocus, nameOf, nextToAnswer, QuestionFrame, QuestionHead } from './QuestionFrame';
+import { QuoteChange, QuoteLook, QuoteWhy } from './QuoteApproval';
 import { useWantedAnswer, wantAnswer } from './teamQuestion';
 import { useDecideApproval } from './teamQuestionApi';
 import type { AiApproval, AiQuestion, ApprovalField, ConversationDetail } from './types';
@@ -41,6 +42,10 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
     // Si dejó de poderse mientras se le cambiaba algo, ya no hay qué cambiar.
     const step = cannot !== null && draft.step === 'change' ? 'look' : draft.step;
     const canChange = cannot === null && approval.fields.some((f) => f.editable);
+    // Una cotización (0.92.0) se ve por renglones y se manda; si falta un precio, lo primero es ponerlo.
+    const quote = approval.card?.kind === 'quote' ? approval.card : null;
+    const noPrice = quote !== null && quote.missing > 0;
+    const w = (key: string) => approvalWords(approval, key);
 
     // «Revisar» en el aviso del celular: se llega a la tarjeta y no a un botón, para que un toque de más no lo haga.
     useEffect(() => {
@@ -59,8 +64,8 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
             const chat = await run();
             dropApproval(q.id);
             next(chat);
-            if (chat.ai_questions?.find((x) => x.id === q.id)?.state === 'ready') toast.info(t(`inbox.approval.${said}`), t(`inbox.approval.${said}Kept`));
-            else toast.success(t(`inbox.approval.${said}`), name === null ? t(`inbox.approval.${said}TellsNoName`) : t(`inbox.approval.${said}Tells`, { name }));
+            if (chat.ai_questions?.find((x) => x.id === q.id)?.state === 'ready') toast.info(t(w(said)), t(w(`${said}Kept`)));
+            else toast.success(t(w(said)), name === null ? t(w(`${said}TellsNoName`)) : t(w(`${said}Tells`), { name }));
         } catch (e) {
             const failed = approvalError(e);
             if (failed?.code === 'invalid') {
@@ -104,9 +109,11 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
     useEffect(() => {
         if (!moved.current) return;
         moved.current = false;
-        const field = touch ? null : step === 'deny' ? why.current : step === 'change' ? form.current?.querySelector<HTMLElement>('input, select, textarea') : null;
+        const field = touch ? null : step === 'deny' ? why.current : step === 'change' ? (form.current?.querySelector<HTMLElement>('[data-first]') ?? form.current?.querySelector<HTMLElement>('input, select, textarea')) : null;
         (field ?? box.current)?.focus({ preventScroll: true });
         box.current?.closest('section')?.scrollIntoView({ block: 'nearest' });
+        // El precio que falta puede quedar más abajo: a la vista, también cuando con el dedo no lleva el cursor.
+        form.current?.querySelector('[data-first]')?.scrollIntoView({ block: 'center' });
     }, [step, touch]);
     const onKeyDown = (e: KeyboardEvent) => {
         if (e.key !== 'Escape' || step === 'look' || e.nativeEvent.isComposing) return;
@@ -115,6 +122,10 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
         go('look');
     };
 
+    const type = (key: string, value: string) => keepApproval(q.id, { typed: { ...draft.typed, [key]: value } });
+    const field = (f: ApprovalField) => (
+        <DataField key={f.key} f={f} value={draft.typed[f.key] ?? fieldText(f)} error={wrong?.field === f.key ? wrong.message : undefined} busy={busy} onChange={(value) => type(f.key, value)} />
+    );
     const takeButton = (
         <Button size="sm" variant="ghost" className={ACTION} loading={take.isPending} disabled={busy} onMouseDown={keepFocus} onClick={() => void takeChat()}>
             <UserRoundCheck aria-hidden />
@@ -140,7 +151,7 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
                                         ref={why}
                                         maxLength={WHY_MAX}
                                         autoComplete="off"
-                                        placeholder={t('inbox.approval.whyPlaceholder')}
+                                        placeholder={t(w('whyPlaceholder'))}
                                         value={draft.why}
                                         readOnly={busy}
                                         className="igr:pointer-coarse:h-10"
@@ -159,19 +170,24 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
                         <div className="igr:flex igr:flex-wrap igr:gap-1.5">
                             <Button type="submit" form={formId} size="sm" className={ACTION} loading={allow.isPending} disabled={busy} onMouseDown={keepFocus}>
                                 <Check aria-hidden />
-                                {t('inbox.approval.changeDo')}
+                                {t(w('changeDo'))}
                             </Button>
                             {backButton}
                         </div>
                     ) : (
                         <div className="igr:flex igr:flex-wrap igr:gap-1.5">
-                            {cannot === null ? (
+                            {cannot === null && !noPrice ? (
                                 <Button size="sm" className={ACTION} loading={allow.isPending} disabled={busy} onMouseDown={keepFocus} onClick={doIt}>
                                     <Check aria-hidden />
-                                    {t(wrote !== null ? 'inbox.approval.doAnyway' : 'inbox.approval.do')}
+                                    {t(w(wrote !== null ? 'doAnyway' : 'do'))}
                                 </Button>
                             ) : null}
-                            {canChange ? (
+                            {canChange && noPrice ? (
+                                <Button size="sm" className={ACTION} disabled={busy} onMouseDown={keepFocus} onClick={() => go('change')}>
+                                    <PencilLine aria-hidden />
+                                    {t('inbox.approval.quote.setPrice', { count: quote.missing })}
+                                </Button>
+                            ) : canChange ? (
                                 <Button size="sm" variant="outline" className={ACTION} disabled={busy} onMouseDown={keepFocus} onClick={() => go('change')}>
                                     <PencilLine aria-hidden />
                                     {t('inbox.approval.change')}
@@ -187,14 +203,18 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
                 }
             >
                 <div ref={box} tabIndex={-1} className="igr:outline-none">
-                    <QuestionHead q={q} total={total} icon={ShieldQuestion} title={t('inbox.approval.title')} />
-                    <p className="igr:mt-1 igr:text-body igr:font-semibold igr:break-words igr:text-foreground">{approval.name}</p>
-                    {approval.system !== '' ? <p className="igr:text-caption igr:break-words igr:text-muted-foreground">{t('inbox.approval.where', { system: approval.system })}</p> : null}
+                    <QuestionHead q={q} total={total} icon={ShieldQuestion} title={t(w('title'))} />
+                    <p className="igr:mt-1 igr:text-body igr:font-semibold igr:break-words igr:text-foreground">{quote !== null ? q.question : approval.name}</p>
+                    {quote !== null ? <QuoteWhy card={quote} /> : approval.system !== '' ? <p className="igr:text-caption igr:break-words igr:text-muted-foreground">{t('inbox.approval.where', { system: approval.system })}</p> : null}
                     {step === 'change' ? (
                         <form ref={form} id={formId} onSubmit={doChanged} className="igr:mt-2 igr:space-y-2.5 igr:pb-1">
-                            {approval.fields.map((f) =>
+                            {quote !== null ? (
+                                <QuoteChange card={quote} typed={draft.typed} wrong={wrong} busy={busy} onType={type}>
+                                    {approval.fields.filter((f) => f.key === 'valid_until').map(field)}
+                                </QuoteChange>
+                            ) : approval.fields.map((f) =>
                                 f.editable ? (
-                                    <DataField key={f.key} f={f} value={draft.typed[f.key] ?? fieldText(f)} error={wrong?.field === f.key ? wrong.message : undefined} busy={busy} onChange={(value) => keepApproval(q.id, { typed: { ...draft.typed, [f.key]: value } })} />
+                                    field(f)
                                 ) : f.text !== '' ? (
                                     <p key={f.key} className="igr:text-support igr:break-words igr:text-foreground">
                                         <span className="igr:text-muted-foreground">{f.label}:</span> {f.text}
@@ -202,6 +222,8 @@ export function ApprovalCard({ c, q, approval, total }: { c: ConversationDetail;
                                 ) : null,
                             )}
                         </form>
+                    ) : quote !== null ? (
+                        <QuoteLook card={quote} />
                     ) : (
                         <Data fields={approval.fields} />
                     )}
@@ -284,7 +306,7 @@ export function DoingLine({ approval }: { approval: AiApproval }) {
     return (
         <p role="status" className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:text-muted-foreground">
             <Loader2 className="igr:size-3.5 igr:shrink-0 igr:animate-spin igr:motion-reduce:animate-none" aria-hidden />
-            {t('inbox.approval.doing', { name: approval.name })}
+            {t(approvalWords(approval, 'doing'), { name: approval.name })}
         </p>
     );
 }

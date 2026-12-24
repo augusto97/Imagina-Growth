@@ -90,6 +90,8 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
         case 'appointments':
         case 'packages':
         case 'packages_for_sale':
+        case 'sales_quote':
+        case 'sales_quotes':
         case 'qualification':
         case 'forms':
         case 'catalog_order':
@@ -106,7 +108,7 @@ export function basisLink(item: BasisItem, workspace: string): string | null {
     if (item.gone) return null;
     if (item.kind === 'source') return item.id !== undefined ? libraryLink(workspace, item.id) : null;
     if (item.kind === 'procedure') return item.id !== undefined ? proceduresLink(workspace) : null;
-    if (item.kind === 'system' || item.kind === 'own') return actionsLink(workspace);
+    if (item.kind === 'system' || item.kind === 'own' || item.kind === 'sales_quote') return actionsLink(workspace);
     if (item.kind === 'charge') return chargesLink(workspace);
     return null;
 }

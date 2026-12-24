@@ -421,12 +421,12 @@ export function changeShape(change: { op: string; before: string | null; after: 
 /** Avatares para elegir (emojis que se ven bien en cualquier celular). */
 export const AVATARS = ['🤖', '😊', '👩‍💼', '👨‍💼', '👩‍⚕️', '🧑‍🔧', '🛍️', '💬', '⭐', '🌸', '🦷', '💄', '🏠', '🚗', '🐾', '☕'] as const;
 
-/** Las habilidades que aplican al negocio: las de tienda si vende en línea, la agenda si la tiene, calificar si da servicios. */
+/** Las habilidades que aplican al negocio: las de tienda si vende en línea, la agenda si la tiene, calificar si da servicios. Cotizar, a todos (0.92.0). */
 export function visibleSkills(ctx: { store: boolean; services: boolean; bookings: boolean }): AgentSkill[] {
     return SKILLS.filter((skill) => {
         if (skill === 'products' || skill === 'cart' || skill === 'orders' || skill === 'loyalty') return ctx.store;
         if (skill === 'booking') return ctx.bookings;
-        if (skill === 'qualification' || skill === 'quotes') return ctx.services;
+        if (skill === 'qualification') return ctx.services;
         return true;
     });
 }

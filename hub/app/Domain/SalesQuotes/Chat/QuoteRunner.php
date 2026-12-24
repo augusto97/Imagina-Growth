@@ -206,20 +206,20 @@ final class QuoteRunner extends OwnRunner implements ShowsRequest
             left: ['say' => (string) __('Aquí está tu cotización: :total. Vale hasta el :day. Ábrela para ver todo y aceptarla:', ['total' => $total, 'day' => $until]), 'link' => QuoteLink::url(self::workspace(), $quote)]);
     }
 
-    /** Cada renglón con lo que suma, el total y a dónde ir para cambiarle algo más. */
+    /** Cada renglón con lo que suma, el total y a dónde ir para cambiarle algo más. Con lo que hace falta para sumar mientras se cambia. */
     public function requestCard(ActionCall $call): array
     {
         $values = $call->values;
-        $totals = self::totals($values);
+        [$data, $lines, $totals] = [(array) $values['data'], self::lines($values), self::totals($values)];
         $was = self::quote($values);
         $open = $was ?? self::draft($values);
-        $price = fn (?string $v): ?string => $v !== null ? QuoteTexts::plain($v) : null;
 
         return [
             'kind' => 'quote', 'currency' => (string) $values['currency'],
-            'lines' => array_map(fn (array $l, int $n): array => ['name' => $l['name'], 'quantity' => QuoteTexts::plain($l['quantity']), 'price' => $price($l['price']), 'amount' => $totals->lines[$n]->net,
-                'source' => $l['source']], self::lines($values), array_keys(self::lines($values))),
-            'subtotal' => $totals->subtotal, 'tax' => $totals->tax, 'taxes' => (string) (((array) $values['data'])['taxes'] ?? 'none'), 'total' => $totals->total, 'deposit' => $totals->deposit, 'missing' => $totals->missing,
+            'lines' => array_map(fn (array $l, int $n): array => ['quantity' => QuoteTexts::plain($l['quantity']), 'price' => $l['price'] !== null ? QuoteTexts::plain($l['price']) : null, 'amount' => $totals->lines[$n]->net]
+                + array_intersect_key($l, array_flip(['name', 'unit', 'discount_type', 'discount', 'tax_rate', 'optional', 'chosen', 'source'])), $lines, array_keys($lines)),
+            'terms' => array_intersect_key($data, array_flip(['taxes', 'tax_rate', 'deposit_type', 'deposit'])),
+            'subtotal' => $totals->subtotal, 'tax' => $totals->tax, 'total' => $totals->total, 'deposit' => $totals->deposit, 'missing' => $totals->missing,
             'valid_until' => self::until($values)->toDateString(), 'note' => $values['note'] ?? null, 'review' => array_values((array) ($values['review'] ?? [])),
             // La que cambia, con lo que valía.
             'was' => $was !== null ? ['number' => $was->number, 'total' => $was->total] : null,

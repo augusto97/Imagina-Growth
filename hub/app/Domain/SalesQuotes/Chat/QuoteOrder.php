@@ -39,7 +39,7 @@ final readonly class QuoteOrder
     private const MAX_OPTIONS = 20;
 
     /**
-     * @param  list<string>  $review  por qué la tiene que ver el equipo, aunque el agente las mande solo; vacío: cada cosa tiene su precio de hoy y hay
+     * @param  list<string>  $review  por qué la tiene que ver el equipo, aunque el agente las mande solo. Un precio que falta se ve en su renglón
      */
     private function __construct(public QuoteInput $input, public string $currency, public array $review) {}
 
@@ -127,13 +127,8 @@ final readonly class QuoteOrder
                 $review[] = $row['review'];
             }
         }
-        $input = QuoteInput::from(['lines' => $lines] + $base);
-        $missing = $input->totals($currency)->missing;
-        if ($missing > 0) {
-            array_unshift($review, trans_choice('{1} Falta el precio de una cosa.|[2,*] Falta el precio de :count cosas.', $missing, ['count' => $missing]));
-        }
 
-        return new self($input, $currency, $review);
+        return new self(QuoteInput::from(['lines' => $lines] + $base), $currency, $review);
     }
 
     /**

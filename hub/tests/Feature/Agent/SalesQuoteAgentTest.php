@@ -160,13 +160,14 @@ it('aunque la mande sola, la ve el equipo si pasa del valor, si no hay valor, si
     ($this->asks)($lines, $note);
     $q = $this->question();
     $card = ($this->card)()['card'];
-    expect($q->status)->toBe('pending')->and($card['kind'])->toBe('quote')->and($card['note'])->toBe($note)->and(implode(' ', [...$card['review'], (string) $card['note']]))->toContain($why)
+    expect($q->status)->toBe('pending')->and($card['kind'])->toBe('quote')->and($card['note'])->toBe($note)->and(implode(' ', [...$card['review'], (string) $card['note'], $card['missing'] > 0 ? 'falta un precio' : '']))->toContain($why)
+        ->and($card['lines'][0])->toHaveKeys(['name', 'unit', 'quantity', 'price', 'amount', 'source', 'discount_type', 'discount', 'tax_rate', 'optional', 'chosen'])->and(array_keys($card['terms']))->toBe(['taxes', 'tax_rate', 'deposit_type', 'deposit'])
         ->and(implode("\n", $this->received()))->not->toContain('/cotizacion/')->and(($this->quotes)()[0]->status)->toBe('draft');
 })->with([
     'pasa del valor' => [SQA_LINES, null, '400000', 'Pasa de $400.000'],
     'sin valor' => [SQA_LINES, null, null, 'hasta cuánto'],
-    'algo que no está en el catálogo' => [[['name' => 'Asesoría de color', 'quantity' => 1]], null, '500000', 'Falta el precio de una cosa.'],
-    'en otra moneda' => [[['product_id' => '104', 'quantity' => 1]], null, '500000', 'Falta el precio de una cosa.'],
+    'algo que no está en el catálogo' => [[['name' => 'Asesoría de color', 'quantity' => 1]], null, '500000', 'falta un precio'],
+    'en otra moneda' => [[['product_id' => '104', 'quantity' => 1]], null, '500000', 'falta un precio'],
     'agotado' => [[['product_id' => '103', 'quantity' => 1]], null, '500000', '«Brocha 3 pulgadas» está agotado'],
     'pide más de lo que hay' => [[['product_id' => '105', 'quantity' => 10]], null, '500000', 'De «Lija fina» quedan 4 y pide 10.'],
     'un descuento' => [SQA_LINES, 'Quiere el 50 % de descuento', '500000', '50 % de descuento'],

@@ -11,11 +11,11 @@ import { chargesLink, skillsLink } from '../origin';
 /** En el orden en que se eligen: de la más suelta a la más estricta. */
 export const MODES = ['alone', 'customer', 'team', 'off'] as const satisfies readonly ActionMode[];
 
-export const OWN_KEYS = ['coupon', 'charge', 'cancel_appointment', 'reschedule_appointment'] as const;
+export const OWN_KEYS = ['coupon', 'charge', 'quote', 'cancel_appointment', 'reschedule_appointment'] as const;
 export type OwnKey = (typeof OWN_KEYS)[number];
 
-/** Lo que le falta para hacerla: la habilidad, con qué hacerla, publicar, la cuenta para cobrar o que cobre en esa moneda. */
-export type OwnNeed = 'skill' | 'setup' | 'publish' | 'account' | 'currency';
+/** Lo que le falta para hacerla: la habilidad, con qué hacerla, publicar, la cuenta para cobrar, que cobre en esa moneda o decir hasta cuánto. */
+export type OwnNeed = 'skill' | 'setup' | 'publish' | 'account' | 'currency' | 'limit';
 
 export interface CouponOffer {
     coupon: string;
@@ -40,6 +40,8 @@ export interface OwnThing {
         more?: number;
         currency?: string | null;
         packages?: string[];
+        /** Hasta cuánto cotiza sin que el equipo la vea (0.92.0), en `currency`; null si nadie lo ha dicho. */
+        limit?: string | null;
     };
 }
 
