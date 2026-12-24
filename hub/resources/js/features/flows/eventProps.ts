@@ -16,7 +16,7 @@ export interface EventProp {
     /** De dónde salen los nombres de los valores si no son los del dato (`flows.eventValues.{labels}`). */
     labels?: string;
     /** Los valores que dependen del negocio. */
-    from?: 'payment_methods' | 'order_statuses' | 'lead_stages' | 'lead_pipelines';
+    from?: 'payment_methods' | 'order_statuses' | 'lead_stages' | 'lead_pipelines' | 'lost_reasons';
 }
 
 const CHANNELS = ['whatsapp', 'email', 'sms', 'messenger', 'instagram'] as const;
@@ -108,7 +108,10 @@ const PROPS: Record<string, EventProp[]> = {
         { prop: 'value', kind: 'money' },
         { prop: 'service', kind: 'text' },
     ],
-    'lead.lost': [{ prop: 'reason', kind: 'text' }],
+    'lead.lost': [
+        { prop: 'reason_key', kind: 'choice', from: 'lost_reasons' },
+        { prop: 'reason', kind: 'text' },
+    ],
     'appointment.booked': [
         { prop: 'service_name', kind: 'text' },
         { prop: 'location', kind: 'choice', values: ['onsite', 'online', 'phone', 'whatsapp'] },
@@ -216,5 +219,6 @@ export const OPERATORS: Record<Exclude<PropKind, 'yesno'>, readonly string[]> = 
 export function businessValues(from: NonNullable<EventProp['from']>, options: FlowOptions | undefined): { id: string; name: string }[] {
     if (from === 'lead_stages') return (options?.lead_stages ?? []).map((s) => ({ id: s.key, name: s.label }));
     if (from === 'lead_pipelines') return options?.lead_pipelines ?? [];
+    if (from === 'lost_reasons') return options?.lost_reasons ?? [];
     return (from === 'payment_methods' ? options?.payment_methods : options?.order_statuses) ?? [];
 }

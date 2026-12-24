@@ -33,6 +33,8 @@ final class ContactTables
         'leads', 'lead_tasks', 'lead_ad_leads', 'appointments', 'quotes', 'sales_quotes', 'landing_submissions', 'form_submissions',
         // Sus casos (0.91.0): la historia y los archivos van con el caso.
         'support_cases',
+        // Los archivos que se guardaron en sus leads (0.92.0).
+        'lead_files',
         // La agenda con reglas y pago (0.79.0): las horas apartadas y los enlaces personales.
         'booking_holds', 'booking_access_links', 'package_purchases',
         // Ventas y fidelización. Las filas del libro de puntos pasan enteras: así no se pierden ni lo pendiente ni el vencimiento.
@@ -88,7 +90,7 @@ final class ContactTables
         'ai_agent_test_cases' => 'source_conversation_id',
         'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'ai_team_questions' => 'conversation_id',
         'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id', 'inbox_held_sends' => 'conversation_id', 'ai_agent_sheet_rows' => 'conversation_id', 'web_chat_checks' => 'conversation_id',
-        'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id',
+        'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id', 'lead_files' => 'conversation_id',
     ];
 
     /**

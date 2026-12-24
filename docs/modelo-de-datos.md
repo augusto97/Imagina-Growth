@@ -128,7 +128,7 @@ Convenciones para MariaDB:
 | Tabla | Columnas clave |
 |---|---|
 | `lead_pipelines` | id, workspace_id, stages (json), stage_rules (json, 0.46.0), intake (json, 0.78.0: `{services, origins}` de los leads nuevos que recibe) |
-| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0) |
+| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0); desde la 0.92.0, lost_reason_key?, lost_reason_batch?, status_line? y proposals? (abajo) |
 | `booking_services` | id, workspace_id, name, duration_min, buffer_min, price?, location (`onsite`, `online`), staff_ids (json) |
 | `booking_availability` | id, workspace_id, staff_id?, weekday, start_time, end_time, exceptions (json), dates_only (0.84.0) |
 | `appointments` | id, workspace_id, contact_id, service_id, staff_id?, starts_at, ends_at, status, external_calendar_event_id?, calendar_start_at? (la hora que el hub dejó en ese evento, 0.80.0), calendar_change? (json: la persona movió o borró el evento y falta decidir), reminders (json) |
@@ -596,7 +596,7 @@ Migración `2027_03_30_460100_add_lead_stage_rules` (`modulos.md` M18 «El agent
 
 | Tabla | Columna | Para qué |
 |---|---|---|
-| `lead_pipelines` | `stage_rules` (json, null) | `{stages: {clave: {goal, questions, advance_when, stale_days}}, qualified?}`: lo de cada etapa abierta —qué hace la IA, las preguntas en orden, cuándo pasa un lead a ella y a los cuántos días está quieto— y la etapa que cuenta como lead calificado para los anuncios (`qualified`; `none` = ninguna; sin la clave, `qualified` si el embudo la tiene). Aparte de `stages`, así editar las etapas no lo pierde (`StageRules::keepFor` deja solo las que siguen abiertas) |
+| `lead_pipelines` | `stage_rules` (json, null) | `{stages: {clave: {goal, questions, advance_when, stale_days}}, qualified?}`: lo de cada etapa abierta —qué hace la IA, las preguntas en orden, cuándo pasa un lead a ella y a los cuántos días está quieto— y la etapa que cuenta como lead calificado para los anuncios (`qualified`; `none` = ninguna; sin la clave, `qualified` si el embudo la tiene). Aparte de `stages`, así editar las etapas no lo pierde (`StageRules::keepFor` deja solo las que siguen abiertas). Desde la 0.92.0 también `asks`: `{clave: [{field, must, since}]}`, los datos que pide la etapa a quien mueve un lead (`Close\StageAsks`) |
 | `leads` | `qualified_conversion_at` (timestamp, null) | Cuándo salió el aviso de lead calificado (`QualifiedLead`, `Jobs\SendQualifiedLead`): una vez por lead |
 
 `conversation_events` suma el tipo `lead_stage` (`{from, to, label, reason}`, actor `ai`) y `lead_activities` el `why` del tipo `stage` y la actividad `conversion` con `kind = qualified`.
@@ -1312,3 +1312,15 @@ La exportación de una persona incluye los suyos sin las notas del equipo. Al bo
 - Sin migración (0.92.0): `ai_agent_settings.permissions` suma `quote` (`off` si no está) y `quote_limit` (`{amount, currency}`: hasta cuánto la manda sola). Lo que alguien firmó y espera su código no es una tabla: vive cifrado en Redis una hora (`quote-accept:*`, `AcceptCode`), como el código, del que solo queda la huella.
 
 La exportación de una persona incluye las que se le mandaron, con lo que contestó. Al borrarla quedan el número, las fechas y los totales, sin a quién, sin textos y sin firma; la que seguía abierta se retira y los borradores se van enteros. Fusionar contactos las pasa al que queda.
+
+### El embudo que se llena solo (0.92.0)
+
+`docs/diseno/venta-en-el-chat.md` §3 a §7 y §10 (`Services\Leads\Close`).
+
+- `2027_11_23_920301`, en `leads`: `lost_reason_key` (varchar 40), el motivo de la lista del negocio (`lost_reason` sigue siendo lo que se escribió, ahora como detalle); `lost_reason_batch` (char 26), la vez en que se agruparon los textos viejos que le puso ese motivo, para deshacerla; `status_line` (**cifrada**), en qué quedó la conversación como dato y con su fecha, nunca como frase; `proposals` (**cifrada**), lo que la IA leyó en el chat y nadie ha confirmado, con la frase de donde salió.
+- `2027_11_23_920302`: `lead_tasks.outcome` (`answered`, `no_answer`, `will_tell`, `other` o null): cómo le fue en esa llamada o tarea. `source` suma `call`: la llamada de WhatsApp que se hizo desde la app, con su id en `source_ref`.
+- `2027_11_23_920303`, en `lead_settings`: `lost_reasons` (JSON `{on, list: [{key, label, off?}]}`; null: la lista de fábrica, apagada) y `ask_outcome` (preguntar «¿Cómo te fue?»; prendido).
+- `2027_11_23_920304`: `lead_files` (prefijo `lfi`): los archivos de un lead, una copia aparte en el disco privado (`leads/{espacio}/`). `message_id` y `conversation_id` dicen de dónde salió (null si lo subió el equipo) y `added_by`, quién lo guardó; `name` va **cifrado**; `sha256` es único por lead: el mismo archivo no se guarda dos veces.
+- Los datos que pide cada etapa van en `lead_pipelines.stage_rules.asks` (arriba).
+
+La exportación de una persona incluye en qué quedó cada lead, el motivo, cómo fue cada llamada y sus archivos. Al borrarla se borran con sus leads, y los archivos también del disco. Fusionar contactos los pasa al que queda.

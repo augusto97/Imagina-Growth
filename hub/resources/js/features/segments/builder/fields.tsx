@@ -50,6 +50,9 @@ export function useEnumLabel() {
         if (field === 'hdyhau') {
             return options.survey_answers?.find((a) => a.key === value)?.name ?? value;
         }
+        if (field === 'lost_reason') {
+            return options.lost_reasons?.find((r) => r.key === value)?.name ?? value;
+        }
         if (field === 'preferred_channel') {
             return t(`segments.channels.${value}`, { defaultValue: value });
         }

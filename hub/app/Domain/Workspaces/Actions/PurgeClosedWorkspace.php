@@ -40,7 +40,7 @@ final class PurgeClosedWorkspace
      * cuál disco están. `PurgeClosedWorkspaceFilesTest` falla si aparece en el código una carpeta por negocio que no esté aquí.
      */
     public const DIRECTORIES = [
-        'local' => ['inbox/{id}', 'cases/{id}', 'knowledge/{id}', 'exports/{id}', 'imports/{id}', 'agency/reports/{id}'],
+        'local' => ['inbox/{id}', 'cases/{id}', 'leads/{id}', 'knowledge/{id}', 'exports/{id}', 'imports/{id}', 'agency/reports/{id}'],
         'igr-reviews.disk' => ['reviews/{id}'],
         'igr-capture.disk' => ['capture/{id}', 'onsite/{id}', 'bookings/{id}'],
     ];

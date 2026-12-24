@@ -57,6 +57,7 @@ Route::prefix('api/v1')
 
         Route::get('leads', [LeadsController::class, 'index'])->middleware($scope('leads:read'))->name('leads.index');
         Route::post('leads', [LeadsController::class, 'store'])->middleware([$scope('leads:write'), Idempotent::class])->name('leads.store');
+        Route::get('leads/lost-reasons', [LeadsController::class, 'lostReasons'])->middleware($scope('leads:read'))->name('leads.lost-reasons');
         Route::get('leads/{lead}', [LeadsController::class, 'show'])->middleware($scope('leads:read'))->name('leads.show');
         Route::patch('leads/{lead}', [LeadsController::class, 'update'])->middleware([$scope('leads:write'), Idempotent::class])->name('leads.update');
 

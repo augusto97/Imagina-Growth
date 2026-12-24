@@ -1,10 +1,14 @@
 <?php
 
 use App\Domain\Billing\Http\RequirePlanModule;
+use App\Domain\Services\Leads\Http\LeadAsksController;
 use App\Domain\Services\Leads\Http\LeadBulkController;
 use App\Domain\Services\Leads\Http\LeadController;
+use App\Domain\Services\Leads\Http\LeadFileController;
 use App\Domain\Services\Leads\Http\LeadFunnelController;
 use App\Domain\Services\Leads\Http\LeadKpiController;
+use App\Domain\Services\Leads\Http\LeadLostController;
+use App\Domain\Services\Leads\Http\LeadOutcomeController;
 use App\Domain\Services\Leads\Http\LeadQualificationController;
 use App\Domain\Services\Leads\Http\LeadReviewController;
 use App\Domain\Services\Leads\Http\LeadSettingsController;
@@ -39,6 +43,15 @@ Route::post('leads/today/suggest', [TodayController::class, 'suggest'])->middlew
 Route::post('leads/today/send', [TodayController::class, 'send'])->middleware('throttle:60,1');
 Route::post('leads/today/done', [TodayController::class, 'done']);
 Route::post('leads/today/snooze', [TodayController::class, 'snooze']);
+// Los archivos de la venta (0.92.0): del chat o subidos.
+Route::post('leads/files/from-chat', [LeadFileController::class, 'fromChat'])->middleware('throttle:60,1');
+Route::get('leads/files/{file}', [LeadFileController::class, 'show'])->where('file', 'lfi_[0-9A-Z]{26}');
+Route::delete('leads/files/{file}', [LeadFileController::class, 'destroy'])->where('file', 'lfi_[0-9A-Z]{26}');
+Route::get('leads/{lead}/files', [LeadFileController::class, 'index'])->where('lead', 'ld_[0-9A-Z]{26}');
+Route::post('leads/{lead}/files', [LeadFileController::class, 'store'])->where('lead', 'ld_[0-9A-Z]{26}')->middleware('throttle:30,1');
+// «¿Cómo te fue?» al terminar una tarea o una llamada (0.92.0).
+Route::get('leads/outcome', [LeadOutcomeController::class, 'show']);
+Route::post('leads/outcome', [LeadOutcomeController::class, 'store'])->middleware('throttle:120,1');
 Route::patch('leads/tasks/{task}', [LeadTaskController::class, 'update'])->where('task', 'ltk_[0-9A-Z]{26}');
 Route::get('leads/qualification', [LeadQualificationController::class, 'index']);
 Route::post('leads/qualification', [LeadQualificationController::class, 'store']);
@@ -55,6 +68,17 @@ Route::put('leads/pipelines/{pipeline}', [LeadSettingsController::class, 'update
 Route::delete('leads/pipelines/{pipeline}', [LeadSettingsController::class, 'destroyPipeline'])->where('pipeline', 'lpl_[0-9A-Z]{26}');
 // El agente por etapa (0.46.0): lo que hace la IA en una etapa, sus preguntas, cuándo pasa a ella y cuándo está quieto.
 Route::put('leads/pipelines/{pipeline}/stages/{stage}', [LeadStageRulesController::class, 'update'])->where('pipeline', 'lpl_[0-9A-Z]{26}')->where('stage', '[a-z][a-z0-9_]{0,31}');
+// Los datos que pide cada etapa a quien mueve un lead (0.92.0).
+Route::get('leads/asks', [LeadAsksController::class, 'index']);
+Route::put('leads/pipelines/{pipeline}/asks', [LeadAsksController::class, 'update'])->where('pipeline', 'lpl_[0-9A-Z]{26}');
+// Por qué se pierden (0.92.0): la lista de motivos, los textos viejos agrupados y el informe.
+Route::get('leads/lost', [LeadLostController::class, 'report']);
+Route::get('leads/lost-reasons', [LeadLostController::class, 'index']);
+Route::put('leads/lost-reasons', [LeadLostController::class, 'update']);
+Route::get('leads/lost-reasons/groups', [LeadLostController::class, 'groups']);
+Route::post('leads/lost-reasons/groups', [LeadLostController::class, 'group'])->middleware('throttle:30,1');
+Route::delete('leads/lost-reasons/groups/{batch}', [LeadLostController::class, 'ungroup'])->where('batch', '[0-9A-Z]{26}');
+Route::patch('leads/{lead}/lost-reason', [LeadLostController::class, 'change'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::get('leads/{lead}', [LeadController::class, 'show'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::patch('leads/{lead}', [LeadController::class, 'update'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/stage', [LeadController::class, 'stage'])->where('lead', 'ld_[0-9A-Z]{26}');

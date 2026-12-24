@@ -18,8 +18,11 @@ function fixedPart(node: Element): Element | null {
 /** El borde de arriba de lo que quedaría tapado entre esas alturas, o null si no hay nada. */
 function coveredTop(box: Element, left: number, right: number, top: number, bottom: number): number | null {
     let covered: number | null = null;
+    // Una ventana alta se mira cada 30 px como mucho (0.92.0): entre tres puntos cabía la barra del celular.
+    const rows = Math.max(2, Math.ceil(((bottom - top) * 0.96) / 30));
+    const heights = bottom - top > 90 ? Array.from({ length: rows + 1 }, (_, i) => 0.02 + (0.96 * i) / rows) : [0.1, 0.5, 0.9];
     for (const x of [0.02, 0.25, 0.5, 0.75, 0.98]) {
-        for (const y of [0.1, 0.5, 0.9]) {
+        for (const y of heights) {
             const under = document.elementsFromPoint(left + (right - left) * x, top + (bottom - top) * y).find((node) => !box.contains(node));
             const pressable = under?.closest(PRESSABLE);
             const part = pressable ? fixedPart(pressable) : null;
