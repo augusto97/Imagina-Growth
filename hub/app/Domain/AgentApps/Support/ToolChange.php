@@ -13,7 +13,8 @@ use Illuminate\Support\Str;
  * Siempre se compara con **lo que aprobó la persona**, no con la última lista: así, muchos cambios chicos no pasan de a uno.
  *
  * - La pausan: que ya no esté; que pida un dato obligatorio nuevo, o que uno opcional se vuelva obligatorio; que ya no reciba uno que usábamos; que
- *   un dato cambie de tipo o pierda una opción; que antes dijera que solo consulta y ya no; y que diga otra cosa de sí misma o de un dato.
+ *   un dato cambie de tipo o pierda una opción; que antes dijera que solo consulta y ya no, o que ahora diga que cambia algo una que la persona tiene
+ *   como que solo consulta; y que diga otra cosa de sí misma o de un dato.
  * - No la pausan: comas, tildes, mayúsculas, espacios ni el orden; un dato opcional nuevo; una opción nueva; que un obligatorio pase a opcional; ni
  *   el título.
  * - «Otra cosa» depende de lo que hace: en una que cambia algo, cualquier palabra distinta; en una que solo consulta, que queden menos de la mitad
@@ -37,6 +38,8 @@ final class ToolChange
         $out = [];
         if ($approved['reads'] === true && $now['reads'] !== true) {
             $out[] = self::row('reads', __('Lo que hace'), __('La app decía que solo consulta'), $now['reads'] === false ? __('Ahora dice que también cambia algo') : __('Ya no lo dice'));
+        } elseif (! $changesThings && $approved['reads'] === null && $now['reads'] === false) {
+            $out[] = self::row('reads', __('Lo que hace'), __('La app no lo decía'), __('Ahora dice que cambia algo'));
         }
         if (self::differ($approved['about'] ?? '', $now['about'] ?? '', $changesThings)) {
             $out[] = self::row('about', __('Lo que la app dice de ella'), $approved['about'], $now['about']);

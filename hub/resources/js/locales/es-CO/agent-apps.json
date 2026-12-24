@@ -10,7 +10,10 @@
         "counterHelp": "Entre todas tus apps puedes tener hasta {{max}} cosas prendidas. Con más, tu agente se confunde al elegir y cada respuesta cuesta más.",
         "fullTitle": "Ya tienes {{max}} apps conectadas",
         "full": "Desconecta una que no uses para conectar otra.",
-        "loose": "La IA no entendió bien los datos que pide una de tus apps. Tu agente la usa igual, pero se puede equivocar más: revísala en «Pruébalo».",
+        "loose": {
+            "title": "Tu agente está contestando sin tus apps",
+            "body": "La IA no entendió los datos que pide una de las que prendiste. Apaga la última que prendiste y escríbele en «Pruébalo»."
+        },
         "someApp": "esa app",
         "row": {
             "login": "Ya no nos deja entrar",
@@ -196,7 +199,7 @@
             "kindSaysRead": "{{name}} dice que solo consulta.",
             "kindSaysWrite": "{{name}} dice que cambia algo.",
             "kindSaysNothing": "{{name}} no lo dice. Si crea, envía, cambia o borra algo, deja «Cambia algo».",
-            "kindCareful": "Elígelo si estás seguro de que no crea, envía ni cambia nada: así también se usa de verdad en «Pruébalo».",
+            "kindCareful": "Elígelo si sabes que no crea, envía ni cambia nada: así también se usa de verdad en «Pruébalo».",
             "permission": "Antes de usarla",
             "suggested": "Sugerida",
             "aloneRead": "Busca el dato y contesta, sin preguntarle a nadie.",

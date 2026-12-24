@@ -103,10 +103,11 @@ describe('las apps conectadas', () => {
         expect(get).toHaveBeenCalledTimes(1);
     });
 
-    it('avisa si el proveedor de IA no entendió una', async () => {
+    it('si el proveedor de IA no entendió una, dice que está contestando sin ellas y qué hacer', async () => {
         hub({ apps: [appSummary()], loose: true });
         show();
-        expect(await screen.findByText(/La IA no entendió bien los datos/)).toBeInTheDocument();
+        expect(await screen.findByText('Tu agente está contestando sin tus apps')).toBeInTheDocument();
+        expect(screen.getByText(/Apaga la última que prendiste/)).toBeInTheDocument();
     });
 });
 

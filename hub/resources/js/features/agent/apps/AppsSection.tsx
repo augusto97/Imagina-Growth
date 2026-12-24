@@ -68,8 +68,8 @@ export function AppsSection({ actionsOn = true }: { actionsOn?: boolean }) {
                     />
                     <StaleLine query={list} className="igr:mx-4 igr:mb-3 igr:sm:mx-5" />
                     {loose ? (
-                        <Callout tone="neutral" className="igr:mx-4 igr:mb-4 igr:sm:mx-5">
-                            {t('agentApps.loose')}
+                        <Callout tone="warning" title={t('agentApps.loose.title')} className="igr:mx-4 igr:mb-4 igr:sm:mx-5">
+                            {t('agentApps.loose.body')}
                         </Callout>
                     ) : null}
                     <ul className={CARD_ROWS}>

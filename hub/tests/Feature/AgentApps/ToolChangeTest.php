@@ -66,6 +66,13 @@ it('una que decía que solo consulta y ya no lo dice', function () {
         ->and(atcWhat(atcTool(), atcTool(['annotations' => ['readOnlyHint' => true]]), false))->toBe([]);
 });
 
+it('una que la persona tiene como que solo consulta y ahora dice que cambia algo', function () {
+    $says = atcTool(['annotations' => ['destructiveHint' => true]]);
+    expect(ToolChange::between(atcTool(), $says, false))->toBe([['what' => 'reads', 'title' => 'Lo que hace', 'before' => 'La app no lo decía', 'after' => 'Ahora dice que cambia algo']])
+        // En una que ya se tenía como que cambia algo no contradice nada, y si ya lo decía cuando se prendió, la persona lo vio.
+        ->and(atcWhat(atcTool(), $says, true))->toBe([])->and(atcWhat($says, $says, false))->toBe([]);
+});
+
 it('mira también lo de adentro, y dice dónde', function () {
     $with = fn (array $city): array => atcTool([], ['address' => ['type' => 'object', 'properties' => ['city' => $city]], 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['name' => $city]]]]);
     $rows = ToolChange::between($with(['type' => 'string']), $with(['type' => 'number']), true);
