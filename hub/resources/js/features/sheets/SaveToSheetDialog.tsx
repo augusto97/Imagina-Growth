@@ -80,13 +80,13 @@ function Wizard(props: Common) {
     const overview = useSheets(workspace.id);
     const choices = useExportChoices(workspace.id);
     const saved = useSheetExports(workspace.id);
-    const failed = [overview, choices].find((q) => blockedByError(q));
+    const failed = blockedByError(overview) ? overview : choices;
     return overview.data && choices.data && !saved.isPending ? (
         <Steps {...props} overview={overview.data} choices={choices.data} saved={saved.data?.data ?? []} />
     ) : (
         <>
             <Head />
-            {failed ? (
+            {blockedByError(failed) ? (
                 <ErrorState
                     error={failed.error}
                     onRetry={() => {
