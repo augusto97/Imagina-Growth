@@ -20,13 +20,12 @@ final class RecordKnowledgeGap
 
     public function handle(string $workspaceId, string $question): ?KnowledgeGap
     {
-        $clean = trim((string) preg_replace('/\s+/u', ' ', (string) PiiScrubber::scrub($question)));
-        $clean = mb_substr($clean, 0, self::MAX_CHARS);
+        $clean = self::clean($question);
         $terms = KnowledgeText::terms($clean);
         if ($terms === []) {
             return null;
         }
-        $hash = sha1(KnowledgeText::normalize($clean));
+        $hash = self::hash($question);
 
         return DB::transaction(function () use ($workspaceId, $clean, $hash) {
             $gap = KnowledgeGap::query()->where('workspace_id', $workspaceId)->where('question_hash', $hash)->lockForUpdate()->first();
@@ -40,5 +39,16 @@ final class RecordKnowledgeGap
                 'workspace_id' => $workspaceId, 'question' => $clean, 'question_hash' => $hash, 'times' => 1, 'last_asked_at' => now(), 'status' => 'open',
             ]);
         });
+    }
+
+    /** La huella con la que se guarda esa pregunta del cliente. */
+    public static function hash(string $question): string
+    {
+        return sha1(KnowledgeText::normalize(self::clean($question)));
+    }
+
+    private static function clean(string $question): string
+    {
+        return mb_substr(trim((string) preg_replace('/\s+/u', ' ', (string) PiiScrubber::scrub($question))), 0, self::MAX_CHARS);
     }
 }

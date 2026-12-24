@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\ImaginaBase\Support;
 
 use App\Domain\Commerce\Models\Order;
+use App\Domain\Commerce\Support\OrderStatusWords;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\ImaginaBase\Models\BaseRecord;
 use App\Domain\ImaginaBase\Models\BaseSync;
@@ -231,6 +232,7 @@ final class RecordValues
             ? Contact::query()->whereIn('id', $contactIds)->get()->keyBy('id') : collect();
         $links = isset($want['contact']) ? self::contactLinks($sync, $contactIds) : [];
         $items = isset($want['items']) ? self::items($workspace, $ids) : [];
+        $status = OrderStatusWords::for($orders);
         $out = [];
         foreach ($orders as $o) {
             $contact = $contacts->get($o->contact_id);
@@ -241,7 +243,7 @@ final class RecordValues
                 'name' => $contact instanceof Contact && $contact->displayName() !== '' ? $contact->displayName() : null,
                 'email' => $contact instanceof Contact ? $contact->email : null,
                 'phone' => $contact instanceof Contact ? $contact->phone : null,
-                'status' => self::word('order_status', $o->status),
+                'status' => $status->of($o),
                 'total' => $o->total,
                 'subtotal' => $o->subtotal,
                 'discount' => $o->discount,

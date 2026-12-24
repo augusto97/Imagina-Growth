@@ -10,6 +10,7 @@ use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Loyalty\Models\LoyaltyTier;
@@ -75,6 +76,8 @@ final class SegmentOptionsController
             'chat_asked_max_days' => Fields::ASKED_MAX_DAYS,
             'chat_topics' => ConversationTopic::query()->whereNull('merged_into_id')->orderByDesc('last_seen_at')->limit(100)->get(['id', 'name'])
                 ->map(fn (ConversationTopic $t) => ['id' => $t->publicId(), 'name' => (string) $t->name])->values(),
+            // Cómo termina un chat (0.88.0): los que se ofrecen y, después, los archivados.
+            'chat_outcomes' => array_map(fn (array $o): array => ['id' => $o['key'], 'name' => $o['name'], 'archived' => $o['archived']], CloseOutcomes::of($this->current->get())['outcomes']),
             'chat_labels' => app(InboxQuery::class)->labels((string) $request->user()?->getAuthIdentifier(), true),
             // «¿Quién es?»: los de fábrica y los propios, con su nombre.
             'relationships' => [...array_map(fn (string $k) => ['key' => $k, 'name' => null], ContactRelationship::VALUES),

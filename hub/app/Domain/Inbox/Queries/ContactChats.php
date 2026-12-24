@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Queries;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -25,8 +26,6 @@ use Illuminate\Support\Facades\Gate;
 final class ContactChats
 {
     public const MESSAGES = 3;
-
-    public function __construct(private readonly InboxQuery $inbox) {}
 
     /**
      * Para quien hace la petición, con sus permisos.
@@ -56,7 +55,7 @@ final class ContactChats
 
         // El chat más reciente de cada persona entre los que quien mira puede abrir (los que nunca tuvieron mensajes, al final).
         $picked = [];
-        $visible = $this->inbox->visible(Conversation::query()->whereIn('contact_id', $ids), $userId, $seesAll)
+        $visible = ChatAccess::scope(Conversation::query()->whereIn('contact_id', $ids), $userId, $seesAll)
             ->orderByRaw('last_message_at IS NULL')->orderByDesc('last_message_at')->orderByDesc('id')
             ->get(['id', 'contact_id', 'channel_account_id', 'status', 'last_message_at']);
         foreach ($visible as $c) {

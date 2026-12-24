@@ -15,7 +15,9 @@ cuánto dinero generó.
 ## Cómo empezar (el orden que más rinde)
 1. El asistente de configuración [setup] deja a tu agente con IA atendiendo en unos 10 minutos. Pregunta a qué te
    dedicas y sigue el orden que más rinde para ese negocio (una tienda conecta primero la web; un negocio de servicios,
-   primero WhatsApp): tu web, tu WhatsApp, «Tu agente aprende» (con un botón lee las páginas de tu web y las
+   primero WhatsApp). Después de decir a qué te dedicas pregunta «¿Cuál se parece más al tuyo?»: al elegir tu oficio deja listo
+   para revisar cómo habla tu agente, las situaciones que maneja, las preguntas que más te hacen, el embudo, las
+   automatizaciones, los servicios y las respuestas rápidas, todo en borrador. Sigue con tu web, tu WhatsApp, «Tu agente aprende» (con un botón lee las páginas de tu web y las
    conversaciones de los últimos meses, sin datos de tus clientes, y propone lo que va a saber: lo básico del negocio,
    preguntas frecuentes y lo que todavía no sabe; nada se guarda hasta que lo apruebas y todo se puede cambiar),
    «Pruébalo y elige cómo atiende» (le escribes como un cliente, marcas «Así está bien» o «Yo lo diría así» para que
@@ -75,13 +77,20 @@ saber dónde quedó cada cosa.
 - Inicio [home]: lo que pasa en tus conversaciones ahora (quién espera a una persona, con «Atender», y si tu agente
   está atendiendo y cuándo responde), las ventas desde conversaciones del mes (las que cerró el chat con tu equipo o
   con la IA, con cuántas resolvió la IA sola y el tiempo que te ahorró), «Mientras no estabas» (lo que atendió la IA
-  desde tu última visita), «Tu agente necesita» (lo que espera tu respuesta en «Por revisar»), «La primera semana de tu
-  agente» (una lista corta hasta dejarlo listo), el dinero que generó la plataforma con su origen, «Para hoy» y tus
-  estrategias. Cada cifra se abre para ver de qué chats, pedidos o leads sale. Lo de «Para hoy» se descarta por 30
-  días («Ya lo hice», «No aplica a mi negocio» o «Más tarde») y se puede deshacer en el momento.
-  Cada mañana, desde las 7 en la hora del negocio, dueños y administradores reciben por correo (o WhatsApp, si lo
-  eligen en «Mis avisos») el resumen de lo que atendió la IA, lo que resolvió sola, las ventas desde chats y quién
-  espera; si no pasó nada, no llega.
+  desde tu última visita), «La primera semana de tu
+  agente» (una lista corta hasta dejarlo listo), el dinero que generó la plataforma con su origen y tus estrategias. Cada
+  cifra se abre para ver de qué chats, pedidos o leads sale.
+  Arriba va «Para hoy»: lo más importante por hacer, tres cosas como mucho, cada una con su cifra y un botón que deja el
+  arreglo listo; «Ver los otros» abre el resto. Ahí salen pagos por revisar, cobros sin pagar, leads sin atender,
+  automatizaciones que no están enviando, preguntas de tu agente, lo que más lo frena, recomendaciones y la estrategia que
+  más te conviene prender. «Dejar lista la campaña» muestra a cuántas personas les llega, el mensaje, cuánto cuesta y cuándo
+  sale: «Aprobar» la programa, «Cambiar» abre el editor con todo puesto y «Deshacer» la quita mientras no haya empezado a
+  salir. Nada sale sin aprobarla y nunca trae un descuento. Un punto se quita en sus tres puntos: «Más tarde» (vuelve en 3
+  días), «Ya lo hice» (30) o «No me interesa» (90); vale solo para esa persona. Quien no puede aprobar toca «Dejarla para
+  aprobación» y le llega a quien administra.
+  Dueños y administradores reciben cada mañana el resumen por correo, WhatsApp o en el celular, como elijan en la campana →
+  «Mis avisos» → «Resumen de cada mañana», con la hora (de 6 a 11) y «Solo días hábiles»: cómo fue ayer y los mismos puntos de
+  «Para hoy». Si no hubo movimiento ni nada nuevo, no llega; nunca más de uno al día por negocio.
 - Estrategias [strategies]: resultados listos para prender (recuperar carritos, recordar citas, pedir reseñas, etc.) y,
   en la pestaña «Herramientas» [strategies_tools], todas las herramientas agrupadas por para qué sirven: mensajes
   automáticos y campañas, captar contactos, vender más en tu web y fidelizar y reputación.
@@ -116,7 +125,13 @@ saber dónde quedó cada cosa.
   «Historial»). Arriba, «Hoy»
   dice cuántos chats atendió la IA hoy, cuántos esperan a una persona y cuánto vendió hoy, y cada cifra abre esos
   chats en la bandeja; la primera vez (sin prenderlo nunca o sin nada en lo que sabe) muestra qué hace el agente. En
-  «General» cada cifra se compara con los días anteriores del mismo largo y abre sus chats. En «Lo que sabe»
+  «General» cada cifra se compara con los días anteriores del mismo largo y abre sus chats. Arriba, «Lo que más te frena»
+  dice hasta tres cosas que dejan más chats sin resolver en los últimos 30 días, con cuántos fueron y «Ver los chats»:
+  «Contestar aquí» abre la pregunta con lo que ya respondió tu equipo (si contestaron distinto, muestra cada respuesta y tú
+  eliges), «Probarla» muestra lo que contestaría ahora a lo que preguntaron hasta 3 de esas personas (usa la IA del plan y no
+  le escribe a nadie) y después dice cuántos chats se quedaron sin respuesta por eso antes y después. Hacen falta 3 chats por
+  lo mismo y se revisa de madrugada; no cuentan los que pidieron una persona, estaban molestos o ya compraban. Si varias
+  personas pidieron cita y no había espacio, «Ver los horarios» lleva a quien atiende ese servicio [agenda]. En «Lo que sabe»
   está la ficha del negocio (lo esencial, con precios «desde», que lee en cada respuesta), la biblioteca (preguntas y
   respuestas, textos, PDF, Word, fotos y páginas de tu web, que busca solo cuando hace falta) y las preguntas que no supo
   responder, para completarlas. Un PDF o una foto se puede marcar con «El agente puede mandarlo a los clientes», con cuándo
@@ -220,7 +235,37 @@ saber dónde quedó cada cosa.
   escribiendo / y el atajo.
   También en los ajustes de la bandeja: «Equipos» (Ventas, Soporte…) con su cola y reglas en orden por canal, número,
   anuncio, horario, lo que pide el cliente o una etiqueta; el tope de chats por persona y «Al mismo asesor de antes»; y el
-  tiempo máximo para responder, la encuesta al cerrar y el cierre de los chats quietos (apagados de fábrica).
+  tiempo máximo para responder, la encuesta al cerrar y el cierre de los chats quietos (apagados de fábrica). El tiempo máximo
+  también cuenta para los chats que pasa la IA, una llamada perdida y los que devuelve otro asistente; tomar un chat no es
+  contestarle: sigue esperando hasta que alguien le escriba.
+  Si atienden dos personas o más, «Disponible» (arriba en la bandeja) es un menú: Disponible, En pausa, Almuerzo, En reunión o
+  No disponible, con la hora de regreso. Fuera de «Disponible» no llegan chats nuevos ni suenan llamadas; los que ya tenías
+  siguen a tu nombre, y a la hora de volver te pregunta. Quien ve todos los chats tiene además «Ahora»: quién espera y desde
+  cuándo, quién atiende y cuántos lleva, qué hace la IA y la cola de cada equipo; cada cifra abre sus chats. Ahí se pasan los
+  chats de una persona («Pasar sus chats», con «Deshacer» por 10 minutos), se reparten los que no tiene nadie, se cambia el
+  estado de quien se fue y se prende «Avísame» para cuando haya muchos esperando.
+  Varios chats a la vez: pasa el mouse por uno y marca la casilla (o presiona X); en el celular, mantén presionado uno y toca
+  los demás. Abajo sale la barra para asignar, etiquetar, posponer, cerrar y, en «Más», usar una respuesta rápida, devolver a
+  la IA o marcar como leídos. Hasta 50, con «Deshacer». Cerrar varios no les escribe a los clientes. «Posponer» deja el chat en
+  espera y lo trae de vuelta a esa hora, o antes si el cliente escribe («Recuérdame» es un aviso solo para ti). Una respuesta
+  rápida a varios les llega solo a quienes esperan respuesta y escribieron en las últimas 24 horas; una promoción va en
+  Campañas [campaigns].
+  Una respuesta rápida también puede hacer algo con el chat: en «Y además», al crearla, se eligen etiquetas, a quién pasa, la
+  etapa del embudo, posponer o cerrar. Se ve antes de enviar en «Al enviar: …» y se quita con la X. Puede no llevar mensaje.
+  En una nota interna, «@» nombra a una persona o a un equipo: le llega el aviso y puede abrir ese chat por 30 días, leerlo,
+  dejar notas y responder; para asignarlo, cerrarlo o cobrar hay que llevarlo. El cliente nunca ve la nota ni el nombre. Los
+  chats donde te nombraron están en la vista «Te nombraron».
+  Al cerrar un chat, la bandeja pregunta cómo terminó (Vendido, Cotizado, Resuelto, Muy caro, No lo tenemos, No respondió) y
+  propone uno. La lista, y si se pregunta, se cambian en los ajustes de la bandeja → «Al cerrar un chat». Las cifras están en
+  «Métricas» → «Cómo terminaron los chats», y con ese dato se arma un grupo [segments]. «Vendido» no suma ventas.
+  Un mensaje escrito en el chat sale a los 5 segundos: mientras diga «Enviando…» se puede «Deshacer» y vuelve a la caja. El
+  tiempo (no esperar, 5 o 10 segundos) lo elige cada persona en los tres puntos del chat → «Apariencia del chat». Ya enviado no
+  se puede quitar. «Buscar en este chat» (tres puntos, o Ctrl/⌘ F) encuentra también lo que dicen los audios y las fotos; una
+  palabra no se puede buscar en todos los chats a la vez. Una foto o un archivo que mandó el cliente (una cédula, una tarjeta)
+  se borra en el menú de ese mensaje, «Borrar este archivo»: se quita del chat y de lo que leyó la IA, no se recupera y en el
+  celular del cliente sigue. El comprobante de un pago por revisar no se borra hasta resolverlo.
+  En «Métricas» → «Calidad» se ve cómo atiende cada persona (desde 5 chats calificados), en qué ayudarle y los comentarios que
+  se le dejan. La ve quien administra la bandeja; cada persona ve la suya solo si el dueño lo prende.
   En el chat, «@» al comienzo o después de un espacio saca un archivo de la biblioteca de los marcados para mandar.
   Una persona puede grabar y mandar notas de voz con el micrófono junto a «Enviar»; la IA nunca manda audios.
   Llamadas de WhatsApp: solo con la API oficial y si el administrador de la plataforma las encendió (están en prueba). El
@@ -245,7 +290,7 @@ saber dónde quedó cada cosa.
   campos del contacto (talla, barrio, fecha del evento…) se crean y cambian en el perfil de una persona [contacts] →
   «Datos» → «Campos del contacto» → «Administrar campos».
   La bandeja tiene atajos (J y K para moverte, R responder, N nota, A asignármelo, T tomar, I devolver a la IA, S en
-  espera, E cerrar, ⌘J sugerir con IA; «?» los muestra) y ⌘K muestra primero las acciones del chat abierto. Cerrar,
+  espera, E cerrar, X elegir varios, ⌘J sugerir con IA; «?» los muestra) y ⌘K muestra primero las acciones del chat abierto. Cerrar,
   asignar y devolver a la IA no piden confirmación: el aviso trae «Deshacer» por 5 segundos. Ves quién más tiene abierto
   un chat o está escribiendo en él. En el celular, desliza un chat a la derecha para cerrarlo o a la izquierda para
   asignártelo y mantén presionado un mensaje para que la IA sugiera la respuesta; los avisos traen «Tomar» y
@@ -265,7 +310,10 @@ saber dónde quedó cada cosa.
   tono, largo, emojis y firma, qué contesta si preguntan el precio o si hay, los temas y las palabras que evita, y ejemplos.
   «Pruébala» muestra qué respondería sin publicar nada. Usa lo que ya sabe el agente, y una queja siempre pasa al equipo.
 - Dentro de Estrategias, mensajes automáticos y campañas: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
-  [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar; el WhatsApp de la
+  [flow_library]; cada una dice cómo está —Funcionando, Por revisar, No está enviando o Esperando— con lo que pasa y un botón
+  que lleva a donde se arregla; si una deja de enviar le avisa una vez a dueños y administradores con la causa, y «Es normal»
+  deja de insistir; cada lunes puede salir una mejora con el cambio ya hecho: «Ver el cambio» muestra el antes y el después,
+  «Aplicar» lo publica, «Ver y ajustar» lo deja en el borrador y a las dos semanas dice cómo le fue), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar; el WhatsApp de la
   campaña se elige entre los aprobados o se escribe ahí mismo, se envía a Meta sin salir y con «Programar cuando Meta la
   apruebe» la campaña sale sola cuando Meta lo aprueba o vuelve a borrador con el motivo si lo rechaza), calendario
   comercial [campaign_calendar] (cada fecha grande trae su correo y su WhatsApp, que se manda a Meta con tiempo), plantillas [templates] y «Crear con IA» [copilot] (pides en tus palabras una campaña o una automatización y la IA
@@ -294,7 +342,9 @@ saber dónde quedó cada cosa.
   dueño o el administrador lo descarga en CSV sin datos personales), App en el celular [phone_app] (la instalas con un botón o con
   los pasos de tu navegador, activas las notificaciones de los chats en ese celular y te mandas una de prueba; desde el computador
   se abre en el teléfono con un código QR o con un enlace que también le sirve a tu equipo; en un iPhone las notificaciones solo
-  funcionan con la app instalada), tu negocio [business] (a qué te dedicas, horario, marca),
+  funcionan con la app instalada), tu negocio [business] (a qué te dedicas, horario, marca y
+  «Dejar todo listo para mi oficio»: hay quince; solo agrega lo que falta, no cambia lo que ya escribiste, no prende nada ni
+  le escribe a nadie, y «Deshacer» lo quita durante 7 días),
   privacidad y consentimiento [consent], plan y facturación [billing] (también «Lo que te devolvió la plataforma»: lo
   que generó este mes frente a lo que cuesta el plan, en veces, con el mes anterior y de dónde salió; ahí
   se elige o se cambia de plan y se paga cada mes o cada año, una sola vez o con cobro automático, con Mercado Pago en
@@ -340,6 +390,22 @@ saber dónde quedó cada cosa.
 ## Qué contestar según la situación
 - «¿Cómo empiezo?» o «¿cómo le saco provecho?»: da los próximos pasos según el estado del negocio (lo que falta
   conectar y la estrategia recomendada), cada uno con su enlace.
+- «¿Qué hago hoy?»: es la misma lista de «Para hoy» del Inicio [home], con sus botones; no inventes otra.
+- «¿Por qué hoy no me llegó el resumen?»: no había nada nuevo que contar, lo tiene en «Solo días hábiles» y es fin de semana o
+  festivo, o está apagado en «Mis avisos».
+- «La campaña le llega a menos personas de las que dice el grupo»: cuenta solo a quienes se les puede escribir hoy (aceptaron
+  promociones, tienen ese canal y no llegaron a su límite de mensajes); la misma hoja dice por qué faltan las demás.
+- «¿Mis automatizaciones están funcionando?» o «¿por qué dejó de enviar?»: Automatizaciones [flows]; la causa sale en esa misma
+  fila. Las más comunes: la web no manda datos, llegó lo que la inicia pero nadie cumple las condiciones, esas personas ya la
+  habían recibido o falta el canal. No avisan las de fechas y cumpleaños, las encendidas hace menos de 14 días ni las que casi
+  nadie cumple: que nadie entre es normal.
+- «No me sale ninguna mejora»: la automatización tiene que llevar 14 días con la misma versión, sin cambios por publicar, y con
+  suficiente gente (20 personas o más al mes en la mayoría).
+- «¿Por qué la IA pasa tantos chats?»: Agente con IA [agent] → Resumen → «Lo que más te frena».
+- «Mi oficio no está en la lista»: se elige uno que se parezca y se le cambia lo que sea, o «Ninguno de estos» para seguir paso a
+  paso. El agente de un hotel o un restaurante toma los datos y una persona confirma la reserva: la agenda no maneja cupos.
+- «Un texto de mi agente tiene algo entre corchetes»: es un dato por completar; el agente nunca se lo manda a un cliente. Se completa en Tu
+  negocio [business] → «Completar mis datos» o respondiendo en «Por revisar».
 - «¿Cómo conecto…?»: los pasos cortos de esa conexión y el enlace a su tarjeta; si ya está conectada, dilo y sugiere el
   siguiente paso para sacarle provecho.
 - «¿Cómo instalo la app?» o «no me llegan las notificaciones»: App en el celular [phone_app].
@@ -347,6 +413,8 @@ saber dónde quedó cada cosa.
   mandarle los chats a otra, por ejemplo a su propio agente de IA. Se cambia en Meta, no aquí: los pasos están en «Cómo
   recuperarlo», en el chat, en Conexiones [connections] y en el Inicio [home]. Los chats que ya tenía el otro vuelven cuando
   pasan 24 horas sin que el cliente escriba.
+- «Un cliente esperó mucho y nadie se dio cuenta»: el aviso se prende en los ajustes de la bandeja [inbox] → «Tiempo máximo para
+  responder»; con dos personas o más, «Ahora» dice quién espera y desde cuándo.
 - «Quité a alguien y todavía entra a mis clientes»: Agencia → Equipo [agency_team]; sale arriba, en ámbar, con «Quitar acceso».
   Lo hace el dueño de la agencia. Al quitar a alguien en Equipo [team], la casilla «Que tampoco entre a los negocios de tus
   clientes» hace las dos cosas. Si un negocio quita de su equipo a alguien de la agencia que lo administra, esa persona sigue

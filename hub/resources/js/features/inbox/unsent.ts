@@ -7,7 +7,9 @@ import { errorMessage } from '@/features/contacts/errors';
 import { isApiError } from '@/lib/api';
 import { toast, useToasts } from '@/stores/toast';
 import { useConversationActions } from './api';
+import { afterBody, type AfterSend, setAfterSend, useReplySteps, withWaits } from './bulk/afterSend';
 import { type ComposerQuote, isComposerOpen, sendQuoteToComposer, sendTextToComposer } from './chatBus';
+import { clearHeld, useHeld, withHeld } from './held';
 import { clientIdFor, draftFor, keepDraft, newClientId, optimisticMessage, settleAttempt } from './lib';
 import { arrivedIds, clearSent, partId, useSending, withSending } from './sending';
 import { type TextLimits, textParts, textPlan } from './textParts';
@@ -28,6 +30,8 @@ export interface Unsent {
     keepAi: boolean;
     /** El mensaje al que respondía. */
     quote: ComposerQuote | null;
+    /** Lo que se hace con el chat cuando salga (0.88.0, `bulk/afterSend.ts`). */
+    after?: AfterSend | null;
     reason: string;
     at: string;
 }
@@ -95,17 +99,23 @@ export function withUnsent(messages: ChatMessage[], unsent: Unsent[], limits: Te
 }
 
 /**
- * Los mensajes del chat (`messages`: también los anteriores ya cargados) con lo que está saliendo y lo que no salió, cada uno una
- * sola vez. Lo que el hub ya trae se quita de esas dos listas: también lo que parecía no haber salido y sí llegó.
+ * Los mensajes del chat (`messages`: también los anteriores ya cargados) con lo que está saliendo, lo que todavía se puede deshacer
+ * (0.88.0, `held.ts`) y lo que no salió, cada uno una sola vez. Lo que el hub ya trae se quita de esas listas: también lo que parecía no
+ * haber salido y sí llegó.
  */
 export function useOwnMessages(c: ConversationDetail, messages: ChatMessage[]): ChatMessage[] {
     const sending = useSending(c.id);
+    const held = useHeld(c.id);
     const unsent = useUnsent(c.id);
     useEffect(() => {
         clearSent(c.id, c.messages);
+        clearHeld(c.id, c.messages);
         unsent.filter((u) => leftOf(c.messages, u, c.account).text === null).forEach((u) => dropUnsent(c.id, u.clientId));
-    }, [c, sending, unsent]);
-    return useMemo(() => withUnsent(withSending(messages, sending, c.account), unsent, c.account), [messages, sending, unsent, c.account]);
+    }, [c, sending, held, unsent]);
+    return useMemo(
+        () => withUnsent(withHeld(withSending(messages, sending, c.account), held, c.account), unsent, c.account),
+        [messages, sending, held, unsent, c.account],
+    );
 }
 
 /** Si ese chat ya no está en pantalla, un aviso dice a quién no le llegó y lleva a él. False si está a la vista. */
@@ -150,7 +160,8 @@ export function useUnsentActions(workspaceId: string, c: ConversationDetail, nam
     const navigate = useNavigate();
     const conversationId = c.id;
     const { send, retry } = useConversationActions(workspaceId, conversationId);
-    const now = { t, c, name, post: send.mutateAsync, retry, open: () => void navigate(`/w/${workspaceId}/bandeja/${conversationId}`) };
+    const { tell: tellSteps } = useReplySteps(c);
+    const now = { t, c, name, post: send.mutateAsync, tellSteps, retry, open: () => void navigate(`/w/${workspaceId}/bandeja/${conversationId}`) };
     const live = useRef(now);
     useEffect(() => {
         live.current = now;
@@ -169,22 +180,26 @@ export function useUnsentActions(workspaceId: string, c: ConversationDetail, nam
     );
     const onUnsent = useCallback(
         (clientId: string, action: UnsentAction) => {
-            const { post, c: chat } = live.current;
+            const { post, tellSteps: done, c: chat } = live.current;
             const item = useUnsentStore.getState().chats[conversationId]?.find((u) => u.clientId === clientId);
             if (!item) return;
             const left = leftOf(chat.messages, item, chat.account);
             if (action === 'edit' && left.text !== null && !editText(left.text)) return;
             dropUnsent(conversationId, clientId);
             if (action === 'edit' && item.quote && !left.some) sendQuoteToComposer(conversationId, item.quote);
+            if (action === 'edit' && item.after) setAfterSend(conversationId, item.after);
             if (action !== 'retry' || left.text === null) return;
             // El mismo identificador si no se supo cómo terminó (el hub manda solo lo que falte); si lo rechazó, uno nuevo.
             const again = left.some ? clientId : clientIdFor(conversationId, item.body);
-            post({ ...item.body, client_id: again, ...(item.keepAi ? { keep_ai: true } : {}) }).then(
-                () => settleAttempt(conversationId, item.body, again, null),
+            post({ ...item.body, ...afterBody(item.after), client_id: again, ...(item.keepAi ? { keep_ai: true } : {}) }).then(
+                (r) => {
+                    settleAttempt(conversationId, item.body, again, null);
+                    if (item.after) done(r.steps ?? null, true);
+                },
                 (e: unknown) => {
                     settleAttempt(conversationId, item.body, again, e);
                     const { t: tell, name: who, open } = live.current;
-                    const reason = unsentReason(e, tell);
+                    const reason = withWaits(unsentReason(e, tell), item.after, tell);
                     keepUnsent(conversationId, { ...item, clientId: again }, e, reason);
                     tellUnsentElsewhere(conversationId, { t: tell, name: who, reason, open });
                 },

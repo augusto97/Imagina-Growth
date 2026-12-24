@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Support;
 
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\Conversation;
@@ -27,7 +28,8 @@ final class TeamStepsIn
     private const AGENT_KEY = 'agent:';
 
     /**
-     * Antes de enviar o de pasar el chat (`SalesAgent`), releyendo cómo está ahora.
+     * Antes de enviar o de pasar el chat (`SalesAgent`), releyendo cómo está ahora. También cuenta lo que una persona acaba de mandar y
+     * todavía puede deshacer (0.88.0, `HeldSends`): si lo deshace, la IA vuelve a intentarlo.
      *
      * @param  string  $seenUntil  el último mensaje que leyó el turno
      * @param  bool  $followUp  un seguimiento: puede salir con la IA en pausa, así que solo cuenta lo que cambió desde que empezó
@@ -40,14 +42,20 @@ final class TeamStepsIn
         }
         $still = $followUp ? $now->status === $before->status && $now->ai_mode === $before->ai_mode : $now->status !== 'closed' && $now->ai_mode === 'auto';
 
-        return ! $still || self::wrote($now->id, $seenUntil);
+        return ! $still || self::wrote($now->id, $seenUntil) || HeldSends::pending($now->id);
+    }
+
+    /** ¿Lo escribió la IA? */
+    public static function fromAgent(Message $message): bool
+    {
+        return str_starts_with((string) $message->idempotency_key, self::AGENT_KEY);
     }
 
     /** Justo antes de salir de la fila (`SendMessageJob`): solo para lo que escribió el agente, y solo lo que hizo una persona. */
     public static function whileQueued(Message $message): bool
     {
         $chat = $message->conversation_id ?? $message->source_id;
-        if ($message->source_type !== 'inbox' || $chat === null || ! str_starts_with((string) $message->idempotency_key, self::AGENT_KEY)
+        if ($message->source_type !== 'inbox' || $chat === null || ! self::fromAgent($message)
             // «Volver a enviar» (`RetryInboxMessage`): lo pidió una persona.
             || isset(((array) $message->payload)['retried_by'])) {
             return false;

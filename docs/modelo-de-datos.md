@@ -88,7 +88,7 @@ Convenciones para MariaDB:
 | `tracked_links` | code, workspace_id, message_id, contact_id, url, created_at |
 | `conversations` | id, workspace_id, contact_id, channel_account_id, status (`open`, `pending`, `closed`), assignee_id?, labels (json), ai_mode (`off`, `assist`, `auto`), window_expires_at, last_inbound_at, last_outbound_at, first_response_seconds? (lo que esperó el cliente a una persona en el ciclo, 0.76.0; null si nadie la esperó), ad_entry_at? (llegó de un anuncio de clic a WhatsApp, 0.45.0), ad_free_until? (hasta cuándo Meta no cobra, 0.45.0), blocked_at?, blocked_by? y blocked_scope? (`provider`, `window`, `here`, `failed`: la persona está bloqueada y hasta dónde llega, 0.80.0; índice con workspace_id) |
 | `conversation_messages` | se reutiliza `messages` con `conversation_id`; los adjuntos van en `message_attachments` |
-| `quick_replies` | id, workspace_id, shortcut, title, body (puede llevar `{{ contacto.* }}` y `{{ tienda.* }}`), attachment (json: path en el disco privado, name, kind, mime, size; 0.32.0), location (json: lat, lng, name?, address?; 0.32.0) |
+| `quick_replies` | id, workspace_id, shortcut, title, body (puede llevar `{{ contacto.* }}` y `{{ tienda.* }}`), attachment (json: path en el disco privado, name, kind, mime, size; 0.32.0), location (json: lat, lng, name?, address?; 0.32.0), steps (json, null: lo que hace con el chat, en el orden en que corre —`{type: labels, add, remove}`, `{type: stage, pipeline, stage}`, `{type: assign, user \| team}`, `{type: snooze, preset}`, `{type: close}`—, con identificadores públicos; `Support\QuickReplySteps`, 0.88.0, migración `2027_11_19_880101`). Con `steps`, `body` puede ir vacío |
 | `calls` | id, workspace_id, channel_account_id, conversation_id?, contact_id?, provider_call_id (único con `channel_account_id`), direction (`in`, `out`), status (`ringing`, `answered`, `completed`, `missed`, `rejected`, `failed`), answered_by? (usuario), rejected_by? (usuario; null si la rechazó el hub por la regla), started_at, answered_at?, ended_at?, duration_seconds?, cost_minor? y currency? (solo las salientes: el costo real de Meta, si llega), placed_by? (usuario que llamó), purpose? (`service` | `sales`) y country? (país del número llamado; los tres solo en las salientes, 0.36.0), end_reason? (`no_one_available`, `out_of_hours`, `timeout`, `rejected`, `customer`, `agent`, `failed`), timestamps. Índices (`workspace_id`, `started_at`), (`workspace_id`, `status`), (`conversation_id`, `started_at`) y `contact_id`. Llamadas de WhatsApp por la API oficial (0.35.0, migración `2027_01_11_350100_create_calls_table`, `docs/diseno/llamadas-whatsapp.md` §4): **sin audio ni texto de la llamada**, y el SDP nunca se guarda aquí (la oferta va cifrada a la caché hasta 2 minutos). Exportar, borrar y unir contactos las incluyen; se purgan a los 730 días, como los mensajes. Lo que se activó en cada número va en `channel_accounts.config.calling` (`enabled`, `callback_permission`, `show_icon`, `synced_at`, `hours_fingerprint`, `last_error`) |
 | `call_permissions` | id, workspace_id, channel_account_id, contact_id, status (`granted`, `denied`, `none`), kind? (`temporary`, `permanent`), source? (`callback`: su llamada lo dio; `request`: aceptó «¿Te podemos llamar?»; `profile`: lo dio desde el perfil del negocio), granted_at?, expires_at? (null en el permanente), unanswered_streak (llamadas del negocio seguidas sin contestar; 4 lo quitan), ended_reason? (`customer`, `unanswered`, `meta`), timestamps. Único (`channel_account_id`, `contact_id`); índice (`workspace_id`, `contact_id`). El permiso para llamar por WhatsApp (0.36.0, migración `2027_01_18_360100_create_call_permissions_tables`, `docs/diseno/llamadas-whatsapp.md` §3.2 y §4): **sin datos personales en claro**, solo IDs, fechas y estados. Exportar, borrar y unir contactos lo incluyen |
 | `call_permission_requests` | id, workspace_id, channel_account_id, contact_id, conversation_id?, requested_by? (usuario; la IA nunca lo pide), via (`interactive`, `template`), message_id? (el ID público `msg_…`), sent_at, response? (`accepted`, `rejected`), responded_at?, timestamps. Índices (`channel_account_id`, `contact_id`, `sent_at`), (`workspace_id`, `sent_at`) y `contact_id`. Cada «¿Te podemos llamar?» (0.36.0), para los topes de Meta (1 cada 24 h y 2 cada 7 días por persona) y la historia del chat. Exportar, borrar, unir contactos y la purga a los 730 días lo incluyen |
@@ -350,7 +350,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 - El texto de los mensajes entrantes va cifrado en `messages.payload.text`. Lo que el cliente comparte sin ser texto también va en el `payload` cifrado (0.10.2): `location` (`lat`, `lng`, `name`, `address`), `contacts` (lista de `name`, `phones`, `email`, `company`) y, en el mensaje al que reaccionó, `reaction` (`emoji`, `at`).
 - Nuevas: `conversation_notes` (notas internas, cifradas; desde la 0.16.0 `for_ai` —instrucción para la IA en ese chat— y `ai_cleared_at` —cuándo dejó de regir: la quitaron o se cerró el chat—), `conversation_events` (asignaciones, estados, etiquetas, modo de IA, traspasos y ventas, para las métricas por agente; desde la 0.87.0, en `data.file` del tipo `message`, qué archivo de la biblioteca salió y en qué versión), `quick_replies`, `message_attachments` y `push_subscriptions` (notificaciones de la PWA, cifradas).
 
-- «Recuérdame» y «Enviar más tarde» (0.32.0, migración `2026_12_31_320100`, modulos.md M11): `inbox_reminders` (ID `irm_…`; `workspace_id`, `conversation_id`, `user_id` —solo lo ve quien lo pidió—, `remind_at`, `cancel_on_reply`, `note` cifrada de hasta 200, `status` `pending`|`done`|`cancelled`, `cancel_reason` `manual`|`replied`, `fired_at`, `cancelled_at`) e `inbox_scheduled_messages` (ID `ism_…`; `workspace_id`, `conversation_id`, `user_id`, `send_at`, `type` `text`|`media`|`template`, `payload` cifrado —el texto, el archivo subido o la plantilla con sus variables; `mediumText` desde la 0.85.0, migración `2027_11_16_850201`: cinco mensajes con muchas tildes o emojis, ya cifrados, no cabían en `text`—, `keep_ai`, `cancel_on_reply` —no sale si el cliente escribe antes, 0.84.0, migración `2027_11_09_840401`; queda `cancelled` con `reason` `replied`—, `status` `scheduled`|`sending`|`sent`|`failed`|`cancelled`, `locked_until` —el alquiler de quien lo está enviando—, `attempts`, `message_id`, `reason`, `sent_at`, `cancelled_at`). `conversation_events` suma `reminder`, `scheduled`, `scheduled_failed` y `scheduled_cancelled`. Las dos se borran con los datos del contacto; los programados pendientes y fallidos entran en su exportación.
+- «Recuérdame» y «Enviar más tarde» (0.32.0, migración `2026_12_31_320100`, modulos.md M11): `inbox_reminders` (ID `irm_…`; `workspace_id`, `conversation_id`, `user_id` —solo lo ve quien lo pidió—, `remind_at`, `cancel_on_reply`, `note` cifrada de hasta 200, `status` `pending`|`done`|`cancelled`, `cancel_reason` `manual`|`replied`|`replaced`, `fired_at`, `cancelled_at`; desde la 0.88.0 `snooze` —«Posponer»: tiene el chat en espera hasta esa hora, hay uno por chat y posponerlo otra vez deja el anterior con `replaced`; el aviso es de quien tenga el chat y no cuenta entre los 3 de cada persona; migración `2027_11_19_880103`—) e `inbox_scheduled_messages` (ID `ism_…`; `workspace_id`, `conversation_id`, `user_id`, `send_at`, `type` `text`|`media`|`template`, `payload` cifrado —el texto, el archivo subido o la plantilla con sus variables; `mediumText` desde la 0.85.0, migración `2027_11_16_850201`: cinco mensajes con muchas tildes o emojis, ya cifrados, no cabían en `text`—, `keep_ai`, `cancel_on_reply` —no sale si el cliente escribe antes, 0.84.0, migración `2027_11_09_840401`; queda `cancelled` con `reason` `replied`—, `status` `scheduled`|`sending`|`sent`|`failed`|`cancelled`, `locked_until` —el alquiler de quien lo está enviando—, `attempts`, `message_id`, `reason`, `sent_at`, `cancelled_at`). `conversation_events` suma `reminder`, `scheduled`, `scheduled_failed` y `scheduled_cancelled`. Las dos se borran con los datos del contacto; los programados pendientes y fallidos entran en su exportación.
 - Bienvenida y ausencia sin IA (0.32.0, sin migración, modulos.md M11): `workspaces.settings.inbox.auto_reply` = `{welcome: {enabled, text}, away: {enabled, text}, reply_minutes}` (texto null = el de fábrica; minutos de 5 a 1.440). Lo que sale es un `messages` de servicio con `source_type = inbox` e `idempotency_key` `auto:{conversación}:{mensaje}`, y su evento `message` en `conversation_events` lleva `actor = auto` y `data.auto` = `welcome`|`away`.
 
 **Agente de ventas**
@@ -437,7 +437,7 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
 
 | Tabla | Columnas clave |
 |---|---|
-| `oauth_connections` (prefijo `oac`) | id, workspace_id, provider (`meta`, `meta_whatsapp`, `google`, `tiktok`), subject (`''` = el espacio de trabajo, `staff:{id}` = una persona de la agenda, `waba:{id}` = una cuenta de WhatsApp), status (`active`, `expired`, `revoked`, `error`), external_id?, account_name?, scopes (json), credentials (cifrado: access_token, refresh_token), assets (json: cuentas autorizadas, sin secretos), expires_at?, refreshed_at?, checked_at?, last_error?, alert_state? (`expires_7d`, `expires_1d`, `expired`: el último estado avisado por correo; lote 4), alert_sent_at?, connected_by?, connected_at? (0.81.0: la última vez que alguien autorizó la cuenta; `updated_at` la mueve la revisión de cada noche), revoked_at?; único por (workspace_id, provider, subject) |
+| `oauth_connections` (prefijo `oac`) | id, workspace_id, provider (`meta`, `meta_whatsapp`, `google`, `tiktok`), subject (`''` = el espacio de trabajo, `staff:{id}` = una persona de la agenda, `waba:{id}` = una cuenta de WhatsApp, `sheets` = la cuenta de Google de las hojas, 0.90.0), status (`active`, `expired`, `revoked`, `error`), external_id?, account_name?, scopes (json), credentials (cifrado: access_token, refresh_token), assets (json: cuentas autorizadas, sin secretos), expires_at?, refreshed_at?, checked_at?, last_error?, alert_state? (`expires_7d`, `expires_1d`, `expired`: el último estado avisado por correo; lote 4), alert_sent_at?, connected_by?, connected_at? (0.81.0: la última vez que alguien autorizó la cuenta; `updated_at` la mueve la revisión de cada noche), revoked_at?; único por (workspace_id, provider, subject) |
 | `oauth_states` | id (sha256 del nonce), workspace_id, user_id, provider, payload (cifrado: uso, sujeto, retorno, verificador PKCE), expires_at. Se borra al usarse: un solo uso |
 
 - `ad_destinations.oauth_connection_id` y `channel_accounts.oauth_connection_id`: el destino o la cuenta toma el token de la conexión (siempre del mismo espacio de trabajo) y cae al pegado a mano si la conexión se cierra.
@@ -888,6 +888,72 @@ Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled,
 
 `inbox_queue_watches` (migración `2027_11_19_880303`): quién pidió «Avísame» en «Ahora». Una fila por persona y negocio (`inbox_queue_watches_person`): `chats` (5), `minutes` (15) y `notified_at` (como mucho un aviso por hora). Sin fila no hay aviso. Se borra al apagarlo, cuando la persona deja de ver todos los chats o sale del equipo.
 
+`inbox_bulk_sends` (migración `2027_11_19_880102`): cada respuesta rápida que se manda a varios chats (`Actions\SendToChats`). Dice en qué va para seguir donde iba si el servidor se cae, y a quién no le llegó. **Sin datos de los clientes:** los identificadores de los chats y de los mensajes; el texto guardado es el de la respuesta, con sus variables sin llenar. Se borra a los 30 días (`igr:retention:purge`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Público `ibs_…` |
+| `workspace_id`, `user_id` | char 26 | Quién la mandó. Índice `inbox_bulk_sends_recent (workspace_id, user_id, created_at)` |
+| `quick_reply_id`, `reply` | char 26; json | Qué respuesta y cómo era al enviarla: `{title, body, attachment, location, steps}` |
+| `request_key` | char 36, null | La clave del panel: dos toques son un solo envío. Única `inbox_bulk_sends_once` con `workspace_id` |
+| `status` | varchar 12 | `running`, `done` o `stopped` («Parar») |
+| `items`, `total` | json, int | Por chat: `state` (`waiting`, `sending`, `sent` o `skipped`), `reason` y `detail` si no salió (`Support\BulkRecipients`), `message`, lo que faltó de los pasos (`missing`), a quién pasó (`to`, `queued`) y, mientras espera, `account`, `seen` y `attempts` |
+| `next_at` | timestamp, null | Hasta cuándo se le espera: si pasó, `igr:inbox:later` lo retoma. Índice `inbox_bulk_sends_due (status, next_at)` |
+| `finished_at` | timestamp, null | Cuándo terminó; parado, cuando acaba el que iba saliendo |
+
+Sin migración: en `conversation_events`, `status` suma `until` (hasta cuándo se pospuso el chat; si ya estaba en espera, `from` y `to` son `pending`) y `survey: false` (se cerró junto con otros: no se le pregunta cómo lo atendimos). Cómo estaba cada chat antes de cambiar varios a la vez no va en una tabla: queda 2 minutos en caché, para «Deshacer» (`Support\ChatSnapshot`).
+
+`conversation_mentions` (migración `2027_11_19_880201`, prefijo `cmt`): a quién nombraron con «@» en una nota interna. Mientras no venza, esa persona puede abrir **ese** chat (`Inbox\Support\ChatAccess`, la única que lee la tabla para eso). Se une y se borra con el chat (`ContactTables::CHATS`, `DeleteContactData`); no entra en la exportación de la persona, como las notas internas.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Público `cmt_…` |
+| `workspace_id`, `conversation_id`, `note_id` | char 26 | El chat y la nota. Índice `conversation_mentions_chat (conversation_id)` |
+| `user_id` | char 26 | A quién. Única `conversation_mentions_person (note_id, user_id)`: una vez por nota, aunque la nombren a ella y a su equipo |
+| `mentioned_by`, `team_id` | char 26, null | Quién la nombró, y el equipo si le llegó por él |
+| `seen_at` | timestamp, null | Cuándo tuvo el chat a la vista: el número de «Te nombraron» |
+| `expires_at` | timestamp, null | 30 días; se adelanta a hoy cuando sale del equipo o deja de atender. Índice `conversation_mentions_active (workspace_id, user_id, expires_at)` |
+
+`conversation_notes.mentions` (json, null): los nombres como quedaron escritos, `[{label, user}|{label, team}]`, para resaltarlos aunque la persona cambie de nombre o se vaya.
+
+`conversations` gana cómo terminó el chat (migración `2027_11_19_880202`): lo de su **último** cierre, que se conserva si se vuelve a abrir hasta que se cierra de nuevo. Solo lo escribe `UpdateConversation`.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `outcome` | varchar 24, null | La clave del resultado (`Inbox\Outcomes\CloseOutcomes`); null con `outcome_at` = se cerró sin decirlo. Índice `conversations_outcome (workspace_id, outcome, outcome_at)` |
+| `outcome_at` | timestamp, null | Cuándo se cerró; null = se cerró antes de la 0.88.0 y no sale en las cifras. Índice `conversations_closed (workspace_id, outcome_at)` |
+| `outcome_by` | varchar 32, null | Quién lo cerró: una persona, `ai` o `system` (la inactividad) |
+
+Sin migración: `workspaces.settings.inbox.close` guarda `{mode: ask|skip|required, outcomes?: [{key, name?, color, archived?}]}`; sin `outcomes` valen los seis de fábrica, y el nombre de fábrica no se guarda. `conversation_events` suma en `status` el resultado (`outcome`, y `outcome_name` con el nombre de ese día) y `outcome_before` (lo que decía antes, para «Deshacer»), y el tipo `outcome` (alguien lo corrigió en un chat ya cerrado).
+
+`ai_conversation_scores`, desde la 0.88.0 (migración `2027_11_19_880402`, `Inbox\Quality`): de quién es la nota de cada chat y lo que se conversó sobre ella. Va en la exportación (la nota y su motivo; del comentario, solo que existe) y se borra con los datos de la persona.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `user_id`, `people_at` | char 26, null; timestamp, null | A nombre de quién queda (`ScorePeople`) y cuándo se supo. Con `people_at` y sin `user_id`, no es de nadie; sin `people_at`, es de antes de la 0.88.0 y la completa `igr:quality:people` |
+| `evidence_message_id` | char 26, null | El mensaje que explica la nota. Nunca una copia de lo que dice |
+| `comment`, `commented_by`, `commented_at` | text cifrado; char 26; timestamp | Lo que le escribió quien administra. Se borra a los 180 días |
+| `reply`, `replied_at` | text cifrado; timestamp | Lo que contestó la persona. Se borra con el comentario |
+| `recheck`, `recheck_note`, `recheck_at`, `rechecked_by`, `rechecked_at` | varchar 8; text cifrado; timestamp; char 26; timestamp | Si pidió que la revisaran: `asked`, `kept` (se queda) o `removed` (ya no cuenta). La nota de texto se borra a los 180 días |
+| `excluded_by`, `excluded_at` | char 26; timestamp | «Esta nota no cuenta»: fuera de todo promedio (`ConversationScore::counted()`) |
+
+`inbox_held_sends` (migración `2027_11_19_880401`): lo que alguien mandó desde el editor y todavía puede deshacer (`Actions\HeldSends`). Va en la unión de contactos, la exportación y el borrado de los datos de la persona. Se borra al día siguiente de salir o deshacerse y a la semana si no pudo salir, con su archivo si ningún mensaje lo usa (`igr:inbox:held`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | Interno `ihs_…`; la pantalla usa `client_id` |
+| `workspace_id`, `conversation_id`, `user_id` | char 26 | De quién y en qué chat. Índice `(workspace_id, conversation_id, status)` |
+| `client_id` | char 36 | El que le puso la pantalla. Único con `workspace_id`: el mismo pedido dos veces guarda uno solo |
+| `items` | mediumtext, cifrado, null | Las partes que faltan (texto, archivo o ubicación), con el `client_id` de cada una. Se vacía al salir |
+| `keep_ai` | bool | «Que siga la IA» |
+| `quick_reply_id` | char 26, null | La respuesta rápida que se usó (migración `2027_11_19_880403`): lo que hace además con el chat corre cuando salió todo |
+| `status` | varchar 12 | `held` (esperando), `releasing` (saliendo), `sent`, `undone` o `failed` |
+| `clicked_at`, `release_at` | timestamp(3) | La hora del clic, con la que queda en el chat, y cuándo sale. Índice `(status, release_at)` |
+| `locked_until` | timestamp(3), null | El proceso que lo está mandando lo tiene hasta esa hora; si se cae, otro termina |
+| `problem` | text, cifrado, null | Por qué no pudo salir |
+
+**Un archivo del cliente que se borró** (`Erase\EraseClientFile`, sin migración): su fila de `message_attachments` desaparece y `messages.payload` queda con `type`, lo que el cliente escribió si se conservó (`text`), la cita y `erased` (`what`: `image`, `document`, `audio`, `video`, `sticker` o `file`; `reason`: `id_document`, `card`, `private_photo`, `mistake` u `other`; `note`, hasta 80 letras con «Otro motivo»; `text`, si también se borró lo que escribió; `by` y `at`), todo cifrado. `conversation_events` suma `file_erased` (`{message, what, reason}`, sin la nota), que sirve para quitarlo también de los mensajes viejos que alguien ya tenía cargados. Un mensaje con `erased` no vuelve a bajar su archivo, ni a transcribirse, ni a mirarse.
+
 ### Imagina Base de ida y vuelta (0.64.0)
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.
@@ -1161,6 +1227,18 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 - `2027_11_20_890301`: `business_kits` (prefijo `bkt`): un oficio aplicado en un negocio. Una fila vigente por negocio y oficio (`undone_at` null); al deshacerla, la siguiente vez es otra. `kit` es la clave de `hub/resources/kits/<clave>.json` y `country`, con qué textos se aplicó. `created` (JSON): `[{part, item, type, id, hash}]`, lo que creó cada parte y la huella de cómo quedó: solo lo que conserva su huella se pone al día o se deshace. `answers` (**cifrado**): `values`, los datos que la persona escribió, y `before`, lo que decían la ficha y el tono antes del cambio. `applied_by`, `applied_at`, `undone_by`. No guarda datos de contactos.
 - `ai_agent_questions.origin = setup` reúne lo de la primera vez y lo que deja preguntado un oficio; no cuenta para el tope de preguntas pendientes con el que el agente deja de proponer.
 
+### Lo que más frena al agente (0.89.0)
+
+`docs/diseno/se-mantiene-solo.md` §6, inteligencia.md §6.26. Sin tablas nuevas: es la misma lista de preguntas del agente.
+
+- `2027_11_20_890401`:
+  - `ai_agent_turns.friction_id` (char 26, nula) con el índice (`workspace_id`, `friction_id`, `created_at`, `conversation_id`): por qué la IA se quedó sin respuesta en ese turno. Es el ID de `ai_agent_questions` (lo que no sabe) o de `booking_services` (no había espacio), o una de dos
+    marcas: `FrictionSignals::NOTHING` (no era de no saber) y `WAITING` (nadie más lo ha preguntado). Null: nadie lo ha mirado. Los chats se cuentan con esta columna; no se guarda el número en ningún lado.
+  - `ai_agent_questions.theme` (**cifrado**): el nombre corto del asunto, «tus tiempos de entrega»; se pone una vez. `check_run_id`: la última prueba de la respuesta con lo que preguntaron esos chats (`ai_agent_test_runs`).
+- `ai_agent_questions`: `origin` suma `friction` (la hizo la revisión de la noche). `context` suma `samples` (cómo lo preguntaron) y `replies` (lo que respondió el equipo), hasta 8 de cada uno como `{turn, text}`: con el turno del que salió, para borrar lo de una persona. `refs` suma `looked` (los turnos ya
+  leídos sin una respuesta que sirva).
+- `ai_agent_test_cases.status` suma `trial` (un caso suelto de esa prueba, con su chat en `source_conversation_id`) y `ai_agent_test_runs.purpose`, `friction`. No salen entre las pruebas del negocio y se purgan con los turnos (`ai_agent_turns` más un día).
+
 ### Se conecta con lo que ya usas (0.90.0)
 
 `docs/diseno/conexiones-abiertas.md` §9 y §10. Actualizar no prende nada: las acciones que existían siguen igual.
@@ -1169,7 +1247,23 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
   `alone`; las que cambian algo, `customer`: como funcionaban. «Apagada» es `status = paused`.
 - `2027_11_21_900002`: `sheet_links` (prefijo `shl`): una hoja de Google en uso. `use` (`export`: guardar en ella; `lookup`: el agente busca; `append`: el agente anota), `subject` y `subject_id` (qué se guarda), `file_id` y `file_name`, `tab_id` (el número de la
   pestaña: no cambia si le cambian el nombre) y `tab_name`, `columns` (JSON: el título de cada columna y qué va en ella), `options` (JSON: filtros), `status` (`on`, `off`: la apagó una persona, `broken`: espera a que alguien la arregle), `problem`
-  (`auth`, `gone`, `tab`, `forbidden`, `setup` o `column_missing`) con `problem_detail` y `problem_at`, `used_at` y `created_by`. La clave de la cuenta de Google vive en `oauth_connections` (`subject = sheets`), nunca aquí.
+  (`auth`, `gone`, `tab`, `forbidden`, `setup` o `column_missing`; en las de guardar, también `column_twice`, `rejected` y `full`, y `busy` o `connection` mientras espera a Google sin dejar de estar prendida) con `problem_detail` y `problem_at`, `used_at` y
+  `created_by`. La clave de la cuenta de Google vive en `oauth_connections` (`subject = sheets`), nunca aquí. En las de guardar, `options` lleva además unas marcas de la app: con qué cuenta de Google se hizo, si se llenó y a qué hoja sigue.
+- `2027_11_21_900101`: `sheet_rows`: cada registro que se guarda en una hoja, y la cola de lo que falta escribir. `link_id`, `record` (`lead`, `order`, `charge`, `appointment`, `contact`, `submission`, `landing`, `widget`, `ad`) y `record_id` (único con la hoja),
+  `contact_id` (de quién es), `state` (`new`; `sending`: se mandó y no se sabe si quedó; `written`; `gone`: la persona borró la fila y no vuelve), `pending`, `old` (de «Traer también lo anterior»: va después de lo nuevo), `erase` (hay que vaciar la fila:
+  `deleted`, `merged` o `person`), `rev` (sube con cada cambio), `hash` (la huella de lo último que se escribió), `claim`, `sent_at` y `written_at`. **No guarda ningún dato de la persona.** Al borrar a alguien, sus filas se borran en cuanto se vacían en la hoja; las de sus pedidos y cobros se quedan sin decir de quién son.
+- `2027_11_21_900102`: en `sheet_links`, cómo va cada hoja de guardar: `layout` (JSON: en qué fila están los títulos, dónde estaba cada columna, el título que le puso la persona y unas huellas para reconocerla), `since` (desde qué fecha entra un registro),
+  `filled_at` (null: falta poner en la cola lo que ya existía), `next_at` y `tries` (cuándo se intenta otra vez) y `swept_at` (último repaso de lo que cambió sin avisar).
+- `2027_11_21_900201`: en `ai_agent_actions`, `template` (la clave de `hub/resources/actions/<clave>.json` de la que salió; null: tu propio sistema), `template_setup` (JSON: lo que eligió la persona al armarla, sin claves, para volver a mostrarle sus pasos; null si después la cambió toda), `hidden_url` (**cifrada**: la dirección completa cuando ella misma es la clave, como la de Slack o Zapier;
+  `request.url` guarda entonces solo `https://<dominio>/`) y `fail_hint` (qué fue exactamente lo que falló, con las palabras de esa hoja o de esa app: `column`, `repeated`, `invalid_token`…; se quita al volver a funcionar).
+- `2027_11_21_900202`: `ai_agent_sheet_rows`: una fila que el agente anotó en una hoja, sin lo que dice. `id` (el de su ejecución, `ai_agent_action_runs`), `action_id`, `sheet_link_id`, `contact_id`, `conversation_id`, `code` (el que se ve en la hoja),
+  `digest` (huella de quién lo pidió y con qué datos: lo mismo en 24 horas no se anota dos veces) y `status` (`writing`, `written` o `unknown`: Google no contestó y no se sabe si quedó). Se borra a los 24 meses, como los mensajes; al borrar a la persona, sus
+  filas se vacían en la hoja (cumplimiento.md §9). Un `sheet_links` con `subject = action_before` es la hoja que una acción usaba antes y en la que dejó algo anotado.
+- `2027_11_21_900301`: `agent_apps` (prefijo `apg`): otra app conectada con su enlace para que el agente use lo que sabe hacer. `name`, `service` (`zapier`, `make`, `n8n`, `notion` u `other`), `host` (lo único del enlace que se muestra), `auth` (`none`, `key` o
+  `login`), `secrets` (**cifrado**: el enlace entero, la clave y su encabezado, y los permisos de la entrada con cuenta), `protocol`, `tools` (JSON: lo que sabe hacer, limpio y recortado, con su huella), `tools_count` y `tools_complete`, `status` (`on`, `login`: hay
+  que volver a entrar, `down`: no contesta), `problem` y `problem_at`, `failures` (revisiones seguidas que fallaron), `expires_at`, `checked_at` y `next_check_at`, y `created_by`. No guarda datos de contactos.
+- La misma migración agrega `agent_app_id` a `ai_agent_actions`: de qué app es una acción `mcp`. Solo tienen fila las que alguien prendió alguna vez; `request` lleva lo que aprobó (`{app, tool, seen, labels, fill, change}`), `fields` va vacío y «apagada» es
+  `paused`. Una apagada no cuenta para el tope de 20 acciones ni para el de 15 prendidas entre todas las apps.
 
 ### Casos y reclamos (0.91.0)
 

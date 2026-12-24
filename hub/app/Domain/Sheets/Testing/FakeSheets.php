@@ -9,6 +9,7 @@ use App\Domain\Sheets\Data\SheetChanges;
 use App\Domain\Sheets\Data\SheetColumn;
 use App\Domain\Sheets\Data\SheetDate;
 use App\Domain\Sheets\Data\SheetFile;
+use App\Domain\Sheets\Data\SheetGlance;
 use App\Domain\Sheets\Data\SheetTab;
 use App\Domain\Sheets\Support\SheetsError;
 
@@ -19,7 +20,11 @@ use App\Domain\Sheets\Support\SheetsError;
  *     $sheets->connect($ws->id);
  *     $file = $sheets->file('Precios', ['Lista' => [['Producto', 'Precio'], ['Cemento gris', '$ 32.000']]]);
  *     $sheets->fail('gone');                    // la siguiente llamada falla; fail('busy', 3), las tres siguientes
+ *     $sheets->failOn('change', 'rejected');    // la siguiente escritura; failOn('rows', 'connection', after: 1), la de después
+ *     $sheets->loseAnswer();                    // la siguiente escritura queda, pero su respuesta se pierde
  *     $sheets->read($file, 'Lista');            // lo que quedó escrito
+ *     $sheets->before('change', fn () => …);    // justo antes de la próxima llamada a `change`: la persona ordena la hoja
+ *     $sheets->after('change', fn () => throw new SheetsError('connection'));   // quedó escrito, pero la respuesta se perdió
  */
 final class FakeSheets implements SheetsApi
 {
@@ -29,14 +34,28 @@ final class FakeSheets implements SheetsApi
     /** @var array<string, array{name: string, tabs: array<int, array{name: string, rows: list<list<string>>}>}> */
     private array $files = [];
 
+    /** @var array<string, array<int, true>> por archivo, las pestañas que la persona ocultó */
+    private array $hidden = [];
+
     /** @var array{reason: string, times: int}|null */
     private ?array $failure = null;
+
+    /** @var array<string, array{reason: string, after: int}> por método */
+    private array $failures = [];
+
+    private bool $lost = false;
 
     /** @var list<array{0: string, 1: string}> método y archivo de cada llamada que habría ido a Google */
     public array $calls = [];
 
     /** @var list<array{file: string, tab: int, changes: SheetChanges}> */
     public array $written = [];
+
+    /** @var array<string, list<callable(): mixed>> */
+    private array $before = [];
+
+    /** @var array<string, list<callable(): mixed>> */
+    private array $after = [];
 
     private int $next = 0;
 
@@ -81,7 +100,47 @@ final class FakeSheets implements SheetsApi
 
     public function fail(string $reason, int $times = 1): self
     {
-        $this->failure = ['reason' => $reason, 'times' => $times];
+        $this->failure = $times > 0 ? ['reason' => $reason, 'times' => $times] : null;
+
+        return $this;
+    }
+
+    /** Falla la próxima llamada de ese método; con `after`, deja pasar antes esas. */
+    public function failOn(string $method, string $reason, int $after = 0): self
+    {
+        $this->failures[$method] = ['reason' => $reason, 'after' => $after];
+
+        return $this;
+    }
+
+    /** La próxima escritura queda en la hoja, pero Google «no contesta». */
+    public function loseAnswer(): self
+    {
+        $this->lost = true;
+
+        return $this;
+    }
+
+    /**
+     * Algo que pasa una vez, justo antes de la próxima llamada a ese método (o de la que sigue, si se pide dos veces).
+     *
+     * @param  callable(): mixed  $do
+     */
+    public function before(string $method, callable $do): self
+    {
+        $this->before[$method][] = $do;
+
+        return $this;
+    }
+
+    /**
+     * Algo que pasa una vez, cuando ese método ya hizo lo suyo y antes de que conteste.
+     *
+     * @param  callable(): mixed  $do
+     */
+    public function after(string $method, callable $do): self
+    {
+        $this->after[$method][] = $do;
 
         return $this;
     }
@@ -117,6 +176,16 @@ final class FakeSheets implements SheetsApi
     public function renameTab(string $fileId, string $from, string $to): void
     {
         $this->files[$fileId]['tabs'][$this->tabId($fileId, $from)]['name'] = $to;
+    }
+
+    public function hideTab(string $fileId, string $name): void
+    {
+        $this->hidden[$fileId][$this->tabId($fileId, $name)] = true;
+    }
+
+    public function renameFile(string $fileId, string $to): void
+    {
+        $this->files[$fileId]['name'] = $to;
     }
 
     public function removeTab(string $fileId, string $name): void
@@ -161,6 +230,16 @@ final class FakeSheets implements SheetsApi
         return new SheetTab($id, $title, 1000, 26);
     }
 
+    public function addColumns(string $workspaceId, string $fileId, int $tabId, int $row, int $column, array $columns): void
+    {
+        $rows = $this->tab($workspaceId, 'addColumns', $fileId, $tabId);
+        foreach ($columns as $i => $c) {
+            $line = $rows[$row] ?? [];
+            $rows[$row] = array_replace(array_fill(0, max(count($line), $column + $i + 1), ''), $line, [$column + $i => $c->title]);
+        }
+        $this->files[$fileId]['tabs'][$tabId]['rows'] = array_values(array_map(array_values(...), $rows));
+    }
+
     public function rows(string $workspaceId, string $fileId, int $tabId, int $maxRows, int $maxColumns): array
     {
         $rows = array_map(fn (array $row): array => array_slice($row, 0, $maxColumns), array_slice($this->tab($workspaceId, 'rows', $fileId, $tabId), 0, $maxRows));
@@ -183,6 +262,14 @@ final class FakeSheets implements SheetsApi
         return $out;
     }
 
+    public function glance(string $workspaceId, string $fileId, int $tabId, int $headRows, ?int $column = null): SheetGlance
+    {
+        $rows = $this->tab($workspaceId, 'glance', $fileId, $tabId);
+        $codes = $column === null ? [] : array_filter(array_map(fn (array $row): string => $row[$column] ?? '', $rows), fn (string $v): bool => $v !== '');
+
+        return $this->done('glance', new SheetGlance(array_slice($rows, 0, $headRows), $codes));
+    }
+
     public function change(string $workspaceId, string $fileId, int $tabId, SheetChanges $changes, bool $waiting = false): void
     {
         if ($changes->isEmpty()) {
@@ -195,11 +282,36 @@ final class FakeSheets implements SheetsApi
             }
             $rows[$cell->row] = array_replace(array_fill(0, max(count($rows[$cell->row]), $cell->column + 1), ''), $rows[$cell->row], [$cell->column => self::seen($cell->value)]);
         }
+        while ($changes->rows !== [] && $rows !== [] && implode('', $rows[array_key_last($rows)]) === '') {
+            array_pop($rows);   // Google agrega después de la última fila que tiene algo
+        }
         foreach ($changes->rows as $row) {
             $rows[] = array_map(self::seen(...), $row);
         }
         $this->files[$fileId]['tabs'][$tabId]['rows'] = array_values(array_map(array_values(...), $rows));
         $this->written[] = ['file' => $fileId, 'tab' => $tabId, 'changes' => $changes];
+        $this->done('change', null);
+        if ($this->lost) {
+            $this->lost = false;
+
+            throw new SheetsError('connection');
+        }
+    }
+
+    /**
+     * @template T
+     *
+     * @param  T  $answer
+     * @return T
+     */
+    private function done(string $method, mixed $answer): mixed
+    {
+        $do = isset($this->after[$method]) ? array_shift($this->after[$method]) : null;
+        if ($do !== null) {
+            $do();
+        }
+
+        return $answer;
     }
 
     /** @return list<list<string>> */
@@ -215,7 +327,17 @@ final class FakeSheets implements SheetsApi
         if (! $this->connected($workspaceId)) {
             throw new SheetsError('auth');
         }
+        $do = isset($this->before[$method]) ? array_shift($this->before[$method]) : null;
+        if ($do !== null) {
+            $do();
+        }
         $this->calls[] = [$method, $fileId];
+        if (isset($this->failures[$method]) && $this->failures[$method]['after']-- <= 0) {
+            $reason = $this->failures[$method]['reason'];
+            unset($this->failures[$method]);
+
+            throw new SheetsError($reason);
+        }
         if ($this->failure !== null) {
             $reason = $this->failure['reason'];
             $this->failure = $this->failure['times'] > 1 ? ['reason' => $reason, 'times' => $this->failure['times'] - 1] : null;
@@ -229,12 +351,12 @@ final class FakeSheets implements SheetsApi
 
     private function present(string $id): SheetFile
     {
-        $tabs = [];
+        $tabs = [[], []];
         foreach ($this->files[$id]['tabs'] as $tabId => $tab) {
-            $tabs[] = new SheetTab($tabId, $tab['name'], max(1000, count($tab['rows'])), max(26, ...array_map('count', $tab['rows']), ...[0]));
+            $tabs[(int) isset($this->hidden[$id][$tabId])][] = new SheetTab($tabId, $tab['name'], max(1000, count($tab['rows'])), max(26, ...array_map('count', $tab['rows']), ...[0]));
         }
 
-        return new SheetFile($id, $this->files[$id]['name'], 'https://docs.google.com/spreadsheets/d/'.$id.'/edit', $tabs);
+        return new SheetFile($id, $this->files[$id]['name'], 'https://docs.google.com/spreadsheets/d/'.$id.'/edit', ...$tabs);
     }
 
     /** Como se ve en la hoja. */

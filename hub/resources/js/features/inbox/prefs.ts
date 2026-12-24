@@ -4,7 +4,8 @@ import { type ChatPrefs, DEFAULT_CHAT_PREFS, parseChatPrefs } from './lib';
 
 /*
  * Cómo se ve y se comporta la bandeja en este navegador (0.9.0): fondo del chat, color de las burbujas, tamaño de la letra, interlineado y separación de los mensajes (0.25.1),
- * Enter para enviar, sonido, avisos del sistema y el número en la pestaña. Solo preferencias, nunca datos de clientes.
+ * Enter para enviar, cuánto se puede deshacer un envío (0.88.0), sonido, avisos del sistema y el número en la pestaña. Solo preferencias,
+ * nunca datos de clientes.
  */
 
 interface ChatPrefsState extends ChatPrefs {
@@ -30,6 +31,7 @@ export const useChatPrefs = create<ChatPrefsState>()(
                 lineHeight: s.lineHeight,
                 spacing: s.spacing,
                 enterSends: s.enterSends,
+                undoSeconds: s.undoSeconds,
                 sound: s.sound,
                 desktop: s.desktop,
                 titleCount: s.titleCount,

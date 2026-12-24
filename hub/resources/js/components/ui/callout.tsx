@@ -50,7 +50,8 @@ export function Callout({
                 {title ? <p className="igr:font-semibold igr:text-foreground">{title}</p> : null}
                 {children ? <div className={cn('igr:text-muted-foreground', title ? 'igr:mt-0.5' : null)}>{children}</div> : null}
             </div>
-            {action ? <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:items-center igr:gap-2 igr:max-sm:w-full igr:max-sm:pl-7">{action}</div> : null}
+            {/* En el celular la acción va debajo del texto, y cerrar se queda arriba a la derecha. */}
+            {action ? <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:items-center igr:gap-2 igr:max-sm:order-last igr:max-sm:w-full igr:max-sm:pl-7">{action}</div> : null}
             {onDismiss ? (
                 <button
                     type="button"

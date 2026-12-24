@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Jobs;
 
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
@@ -63,8 +64,9 @@ final class SendAutoReply implements ShouldQueue, WorkspaceAware
             return;
         }
         $answered = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')->where('id', '>', $this->messageId)->exists();
-        // Al leerlo con su contexto resultó ser una charla personal (0.84.0): la bienvenida del negocio sobra.
-        if ($answered || PersonalTalk::inChat($conversation)) {
+        // Al leerlo con su contexto resultó ser una charla personal (0.84.0): la bienvenida del negocio sobra. También si alguien del
+        // equipo ya le está contestando (0.88.0, `HeldSends`).
+        if ($answered || PersonalTalk::inChat($conversation) || HeldSends::pending($conversation->id)) {
             return;
         }
         $text = AutoReply::text($workspace, AgentSettings::current($workspace->id), $this->kind);

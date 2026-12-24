@@ -15,9 +15,11 @@ use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Actions\ScheduledMessages;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
+use App\Domain\Intelligence\Ai\Agent\Sheets\ForgetSheetRows;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Suppression;
@@ -26,6 +28,7 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Jobs\EraseActivity;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
+use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -123,6 +126,8 @@ final class DeleteContactData
                 }
             }
             $counts['orders_unlinked'] = Order::query()->whereIn('contact_id', $ids)->update(['contact_id' => null, 'projected_at' => now()]);
+            // Sus filas en las hojas de Google del negocio (0.90.0): se vacían; un pedido o un cobro se quedan allá con sus cifras y sin la persona.
+            $counts['sheet_rows'] = ExportQueue::forgetPerson($workspace->id, $ids);
             $counts['identities'] = ContactIdentity::query()->whereIn('contact_id', $ids)->delete();
             $counts['consents'] = DB::table('contact_consents')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->delete();
             $counts['consent_evidence'] = DB::table('consent_events')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('action', '!=', 'revoked')->delete();
@@ -182,6 +187,8 @@ final class DeleteContactData
             foreach (array_chunk($conversationIds, 500) as $chunk) {
                 $counts['ai_order_checks'] += $ws('ai_order_checks')->whereIn('conversation_id', $chunk)->delete();
             }
+            // Lo que el agente anotó de la persona en las hojas del negocio (0.90.0): aquí se olvida y allá se vacía por su código.
+            $sheetRows = ForgetSheetRows::codes($workspace->id, $ids, array_map(strval(...), array_values($conversationIds)));
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
             // Las notas de sus chats (también la del comprobante y las instrucciones para la IA, 0.16.0), su historia y los
@@ -189,9 +196,11 @@ final class DeleteContactData
             $counts['conversation_notes'] = 0;
             foreach (array_chunk($conversationIds, 500) as $chunk) {
                 $counts['conversation_notes'] += $ws('conversation_notes')->whereIn('conversation_id', $chunk)->delete();
+                $ws('conversation_mentions')->whereIn('conversation_id', $chunk)->delete(); // a quién nombraban esas notas (0.88.0)
                 // «Recuérdame» y «Enviar más tarde» (0.32.0): lo pendiente de sus chats se va (el texto programado es suyo).
                 $ws('inbox_reminders')->whereIn('conversation_id', $chunk)->delete();
                 ScheduledMessages::purge($workspace->id, $chunk);
+                HeldSends::purge($workspace->id, $chunk); // lo que el equipo le escribió y todavía podía deshacer (0.88.0)
                 $ws('conversation_events')->whereIn('conversation_id', $chunk)->delete();
                 $ws('notices')->where('subject_type', 'conversation')->whereIn('subject_id', $chunk)->delete();
             }
@@ -333,7 +342,7 @@ final class DeleteContactData
             // Junto con el borrado y no después (0.84.0): si algo falla de aquí en adelante, queda escrito qué falta.
             $request->refresh()->forceFill([
                 'status' => DataRequest::ERASING, 'contact_id' => null, 'evidence' => ['deleted' => $counts] + ($request->evidence ?? []),
-                'erase_pending' => ['contacts' => $ids, 'anonymous' => $anonymous, 'files' => array_values(array_filter($files))],
+                'erase_pending' => ['contacts' => $ids, 'anonymous' => $anonymous, 'files' => array_values(array_filter($files))] + ($sheetRows === [] ? [] : ['sheets' => $sheetRows]),
             ])->save();
             $this->audit->handle('contact.deleted', null, ['contact' => 'ct_'.$ids[0], 'counts' => $counts], $workspace->id, null, $userId);
 

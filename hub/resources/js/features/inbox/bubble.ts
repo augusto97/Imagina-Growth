@@ -7,7 +7,7 @@ import { OPTIMISTIC_PREFIX } from './lib';
 import type { ChatCard, ChatMessage, ChatQuoted } from './types';
 
 /** Lo que no se puede citar: lo que aún se envía, lo borrado y los marcadores del historial. */
-const NOT_QUOTABLE = new Set(['revoked', 'media_placeholder', 'reaction']);
+const NOT_QUOTABLE = new Set(['revoked', 'erased', 'media_placeholder', 'reaction']);
 
 /** La cita que el editor manda como `reply_to`, o null si ese mensaje no se puede citar. */
 export function toComposerQuote(m: Pick<ChatMessage, 'id' | 'direction' | 'text' | 'type' | 'status'>): ComposerQuote | null {

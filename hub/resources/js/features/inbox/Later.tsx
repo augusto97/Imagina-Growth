@@ -14,17 +14,20 @@ import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import type { AfterSend } from './bulk/afterSend';
+import { DoesLater } from './bulk/AfterSendLine';
+import { doesText } from './bulk/steps';
 import {
     customRange,
     editBody,
     hasLater,
-    LATER_PRESETS,
     laterRows,
     type LaterPresetKey,
     type LaterRefusal,
     type LaterReminder,
     type LaterScheduled,
     type LaterWhen,
+    offeredPresets,
     REMINDER_NOTE_MAX,
     refusalOf,
     reminderBody,
@@ -34,6 +37,8 @@ import {
     useLaterActions,
     whenBody,
 } from './later';
+import { isGuest } from './mentions/guest';
+import { useNamesInMessage } from './mentions/useNamesInMessage';
 import { SendsIn, SendsInStatus } from './SendsIn';
 import { sendPlan } from './textParts';
 import type { ConversationDetail, InboxUpload } from './types';
@@ -79,8 +84,9 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                                 {s.waiting ? <span className="igr:text-muted-foreground"> · {s.waiting}</span> : null}
                                 {s.cancel_on_reply ? <span className="igr:text-muted-foreground"> · {t('inbox.later.onReplyBadgeSend')}</span> : null}
                                 {!s.mine && s.by.name ? <span className="igr:text-muted-foreground"> · {t('inbox.later.by', { name: s.by.name })}</span> : null}
+                                {s.does && s.does.length > 0 ? <span className="igr:text-muted-foreground"> · {t('inboxBulk.after.later', { does: s.does.join(' · ') })}</span> : null}
                             </span>
-                            {s.status === 'scheduled' ? (
+                            {s.status === 'scheduled' && (s.mine || !isGuest(c)) ? (
                                 <>
                                     <Button
                                         size="sm"
@@ -194,7 +200,7 @@ export function LaterDialog({
 }: {
     c: ConversationDetail;
     mode: LaterMode;
-    draft?: { text: string; uploadId: string | null; fileName: string | null; fileKind: InboxUpload['kind'] | null; keepAi: boolean };
+    draft?: { text: string; uploadId: string | null; fileName: string | null; fileKind: InboxUpload['kind'] | null; keepAi: boolean; after?: AfterSend | null };
     editing?: LaterScheduled;
     onClose: () => void;
     onScheduled?: () => void;
@@ -224,7 +230,9 @@ export function LaterDialog({
     const written = draft ? draft.text : text;
     const file = draft ? draft.fileKind : (editing?.file?.kind ?? null);
     const plan = useMemo(() => sendPlan(written, c.account, file ? [file] : []), [written, c.account, file]);
-    const ready = when !== null && (mode === 'remind' || (plan.over === 0 && (body !== null || changes !== null)));
+    // Un nombre del equipo no le llega al cliente (0.88.0): el del editor ya se preguntó; el de uno programado se quita aquí.
+    const names = useNamesInMessage(mode === 'edit' ? text : '', setText);
+    const ready = when !== null && (mode === 'remind' || (plan.over === 0 && !names.named && (body !== null || changes !== null)));
 
     const fail = (e: unknown) => {
         const r = refusalOf(e);
@@ -289,6 +297,7 @@ export function LaterDialog({
                                 </p>
                             </div>
                             <SendsIn plan={plan} className="igr:block" />
+                            <DoesLater does={doesText(draft.after?.does)} />
                         </div>
                     ) : null}
                     {editing && editing.type !== 'template' ? (
@@ -308,12 +317,14 @@ export function LaterDialog({
                                 onChange={(e) => setText(e.target.value)}
                             />
                             <SendsInStatus plan={plan} />
+                            {names.line}
                         </div>
                     ) : null}
+                    <DoesLater does={(editing?.does ?? []).join(' · ')} />
                     <fieldset className="igr:space-y-1.5">
                         <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('inbox.later.pickWhen')}</legend>
                         <div className="igr:grid igr:grid-cols-2 igr:gap-1.5">
-                            {LATER_PRESETS.map((key) => {
+                            {offeredPresets(data).map((key) => {
                                 const preset = data?.presets.find((p) => p.key === key);
                                 return (
                                     <ChoiceButton key={key} active={choice === key} onClick={() => setChoice(key)}>

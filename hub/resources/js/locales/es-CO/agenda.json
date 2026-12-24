@@ -368,6 +368,14 @@
             "editorHelp": "Quién atiende las citas y en qué zona horaria trabaja.",
             "business": "Negocio",
             "businessHelp": "Lo usan las personas sin horario propio.",
+            "space": {
+                "title": "Abre más espacio para «{{name}}»",
+                "who_one": "Atiende {{names}}: agrega horas en su semana o suma a otra persona al servicio.",
+                "who_other": "Atienden {{names}}: agrega horas en su semana o suma a otra persona al servicio.",
+                "anyone": "Atiende cualquiera de tu equipo: agrega horas al horario del negocio o al de cada persona.",
+                "nobody": "Nadie de tu equipo atiende este servicio ahora: suma a una persona.",
+                "edit": "Editar el servicio"
+            },
             "name": "Nombre",
             "email": "Correo",
             "emailHelp": "Para avisarle de sus citas. Se guarda cifrado.",

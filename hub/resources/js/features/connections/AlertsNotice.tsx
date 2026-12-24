@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { RecoverButton } from '@/features/channels/OtherAssistant';
+import { useConnectSheets } from '@/features/sheets/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
@@ -55,6 +56,7 @@ export function AlertAction({ alert }: { alert: ConnectionAlert }) {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const start = useStartConnection(workspace.id);
+    const sheets = useConnectSheets(workspace.id);
     const action = reconnectAction(alert);
     if (!canManage) {
         return (
@@ -83,10 +85,10 @@ export function AlertAction({ alert }: { alert: ConnectionAlert }) {
             </Button>
         );
     }
-    const connect = () =>
-        start.mutate({ provider: action.provider, returnTo: 'conexiones' }, { onError: (e) => toast.error(t('connections.toast.startError'), isApiError(e) ? e.message : undefined) });
+    const onError = (e: Error) => toast.error(t('connections.toast.startError'), isApiError(e) ? e.message : undefined);
+    const connect = () => (action.kind === 'sheets' ? sheets.mutate(undefined, { onError }) : start.mutate({ provider: action.provider, returnTo: 'conexiones' }, { onError }));
     return (
-        <Button size="sm" variant="outline" loading={start.isPending} onClick={connect}>
+        <Button size="sm" variant="outline" loading={start.isPending || sheets.isPending} onClick={connect}>
             {label}
         </Button>
     );

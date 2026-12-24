@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { eventLine } from './lib';
 import { MetricsTab } from './MetricsTab';
+import { NO_CLOSED_CHATS } from './outcomes/outcomes.fixtures';
 import { ServiceLevelCard } from './ServiceLevel';
 import { connectedWords, ratingAverage, serviceBody, serviceChanged, serviceDraft, withValue } from './serviceLevel';
 import { statusHub } from './status.fixtures';
@@ -205,8 +206,8 @@ describe('Métricas con la atención', () => {
     };
 
     it('muestra la calificación, la de la IA, las respuestas tarde y las columnas por persona', async () => {
-        vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/inbox/metrics') ? metrics : {}));
-        wrap(<MetricsTab />);
+        vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/inbox/outcomes/stats') ? NO_CLOSED_CHATS : url.includes('/inbox/metrics') ? metrics : {}));
+        wrap(<MetricsTab onShow={() => undefined} />);
         expect(await screen.findByText('Lo que dicen tus clientes')).toBeTruthy();
         expect(screen.getByText('4,5')).toBeTruthy();
         expect(screen.getByText('4 respuestas · 75% contentos')).toBeTruthy();
@@ -218,8 +219,8 @@ describe('Métricas con la atención', () => {
     });
 
     it('separa lo que tarda el equipo de lo que tarda la IA y explica desde cuándo cuenta cada uno (0.76.0)', async () => {
-        vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/inbox/metrics') ? metrics : {}));
-        wrap(<MetricsTab />);
+        vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/inbox/outcomes/stats') ? NO_CLOSED_CHATS : url.includes('/inbox/metrics') ? metrics : {}));
+        wrap(<MetricsTab onShow={() => undefined} />);
         expect(await screen.findByText('Primera respuesta del equipo')).toBeTruthy();
         expect(screen.getByText('4 min')).toBeTruthy();
         expect(screen.getByText('Primera respuesta de la IA')).toBeTruthy();
@@ -230,9 +231,9 @@ describe('Métricas con la atención', () => {
     it('sin calificaciones ni tiempo máximo dice cómo empezar, no tres tarjetas vacías (0.84.0)', async () => {
         const nobody = { count: 0, avg: null, good_pct: null };
         vi.spyOn(api, 'get').mockImplementation((url: string) =>
-            Promise.resolve(url.includes('/inbox/metrics') ? { ...metrics, rating: { ...nobody, ai: nobody }, service: { enabled: false, minutes: 15, late: 0 } } : {}),
+            Promise.resolve(url.includes('/inbox/outcomes/stats') ? NO_CLOSED_CHATS : url.includes('/inbox/metrics') ? { ...metrics, rating: { ...nobody, ai: nobody }, service: { enabled: false, minutes: 15, late: 0 } } : {}),
         );
-        wrap(<MetricsTab />);
+        wrap(<MetricsTab onShow={() => undefined} />);
         expect(await screen.findByText(/Todavía nadie ha calificado la atención/)).toBeTruthy();
         expect(screen.getByRole('link', { name: 'Ir a los ajustes' }).getAttribute('href')).toContain('tab=ajustes');
         expect(screen.queryByText('Sin calificaciones todavía')).toBeNull();
@@ -240,8 +241,8 @@ describe('Métricas con la atención', () => {
 
     it('en el celular, por persona va en filas y no en una tabla que se desliza (0.84.0)', async () => {
         vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
-        vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/inbox/metrics') ? metrics : {}));
-        wrap(<MetricsTab />);
+        vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/inbox/outcomes/stats') ? NO_CLOSED_CHATS : url.includes('/inbox/metrics') ? metrics : {}));
+        wrap(<MetricsTab onShow={() => undefined} />);
         expect(await screen.findByText(/5 chats · 20 mensajes · responde en 3 min · nota 4,3 · 3 h 20 min en línea/)).toBeTruthy();
         expect(screen.getByText(/2 tarde/)).toBeTruthy();
         expect(screen.queryByRole('table')).toBeNull();
@@ -250,9 +251,9 @@ describe('Métricas con la atención', () => {
 
     it('sin tiempo máximo lo dice y no muestra la columna', async () => {
         vi.spyOn(api, 'get').mockImplementation((url: string) =>
-            Promise.resolve(url.includes('/inbox/metrics') ? { ...metrics, service: { enabled: false, minutes: 15, late: 0 } } : {}),
+            Promise.resolve(url.includes('/inbox/outcomes/stats') ? NO_CLOSED_CHATS : url.includes('/inbox/metrics') ? { ...metrics, service: { enabled: false, minutes: 15, late: 0 } } : {}),
         );
-        wrap(<MetricsTab />);
+        wrap(<MetricsTab onShow={() => undefined} />);
         expect(await screen.findByText('Pon un tiempo máximo en Ajustes')).toBeTruthy();
         expect(screen.queryByRole('columnheader', { name: 'Tarde' })).toBeNull();
     });

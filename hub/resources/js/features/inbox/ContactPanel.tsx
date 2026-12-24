@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ErrorState } from '@/components/ui/misc';
 import { SIDE_ACTION, SIDE_LINK, SIDE_SECTIONS, SideFacts, SideSection } from '@/components/ui/side-section';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { BriefCard } from '@/features/leads/BriefCard';
@@ -36,20 +36,28 @@ import { ProgressCard } from './ProgressCard';
 import { ContactSuggestions } from './Premium';
 import { adWindowLine, type AdWindowLine } from './adWindow';
 import { newClientId, sellsOnline, visitorPresence } from './lib';
+import { isGuest, isGuestPanel } from './mentions/guest';
+import { NamedPanel } from './mentions/NamedPanel';
+import { CartSection, OrderLine } from './PanelPurchases';
 import { RenameContact } from './RenameContact';
 import type { AiMemory, ContactPanelData, PanelLead, WebVisitor } from './types';
 
 /**
- * El perfil del contacto (columna al lado del chat desde xl; hoja aparte por debajo, InboxPage). Un apartado debajo del
- * otro, separados por la línea de pelo y sin cajas (v5): quién es, en qué va, lo que hay que saber para atenderlo y sus
- * compras. Lo que no tiene nada que decir no aparece, y ningún dato sale dos veces.
+ * El perfil del contacto (columna al lado del chat desde xl; hoja aparte por debajo, InboxPage). A quien solo nombraron en el chat
+ * (0.88.0) le toca otro más corto, `NamedPanel`: el completo pide cosas que el hub le niega.
  */
 export function ContactPanel({ id }: { id: string }) {
-    const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const panel = useContactPanel(workspace.id, id);
-    const conversation = useConversationSnapshot(workspace.id, id);
-    const highlights = useHighlights(workspace.id, { kind: 'chat', id });
+    const chat = useConversationSnapshot(workspace.id, id);
+    const seesAll = useCan('viewAllContacts');
+    const guest = isGuest(chat.data);
+    // Si el chat pasa a ser suyo (o deja de serlo) con el panel abierto, lo que hay guardado es del otro.
+    const outdated = chat.data !== undefined && panel.data !== undefined && isGuestPanel(panel.data) !== guest;
+    const { refetch } = panel;
+    useEffect(() => {
+        if (outdated) void refetch();
+    }, [outdated, refetch]);
 
     if (blockedByError(panel)) {
         return (
@@ -58,8 +66,28 @@ export function ContactPanel({ id }: { id: string }) {
             </div>
         );
     }
-    if (!panel.data) return <PanelSkeleton />;
-    const d = panel.data;
+    // Quien no ve todos los chats puede ser invitado: hasta saberlo no se pinta el completo.
+    if (!panel.data || (!seesAll && chat.data === undefined && !blockedByError(chat))) return <PanelSkeleton />;
+    if (isGuestPanel(panel.data)) {
+        return (
+            <NamedPanel conversationId={id} seed={chat.data?.contact?.id} data={panel.data}>
+                {/* Sin el enlace a su chat de WhatsApp: ese no lo puede abrir. */}
+                {chat.data?.channel === 'web' ? <WebVisitorSection visitor={chat.data.visitor ? { ...chat.data.visitor, whatsapp_conversation_id: null } : null} phone={null} /> : null}
+            </NamedPanel>
+        );
+    }
+    return guest ? <PanelSkeleton /> : <FullPanel id={id} d={panel.data} />;
+}
+
+/**
+ * El perfil completo: un apartado debajo del otro, separados por la línea de pelo y sin cajas (v5): quién es, en qué va, lo que hay que
+ * saber para atenderlo y sus compras. Lo que no tiene nada que decir no aparece, y ningún dato sale dos veces.
+ */
+function FullPanel({ id, d }: { id: string; d: ContactPanelData }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const conversation = useConversationSnapshot(workspace.id, id);
+    const highlights = useHighlights(workspace.id, { kind: 'chat', id });
     if (!('contact' in d)) return null;
     const c = d.contact;
     const money = (v: string, currency?: string | null) => formatMoney(v, currency ?? workspace.currency, workspace.locale);
@@ -142,27 +170,7 @@ export function ContactPanel({ id }: { id: string }) {
                     <SideFacts items={facts} />
                 </SideSection>
             ) : null}
-            {store && d.cart ? (
-                <SideSection
-                    title={t('inbox.panel.cart')}
-                    action={
-                        <Badge variant={d.cart.status === 'abandoned' ? 'warning' : 'secondary'}>
-                            {t(`inbox.panel.cartStatus.${d.cart.status}`, { defaultValue: d.cart.status })}
-                        </Badge>
-                    }
-                >
-                    <p className="igr:font-medium igr:tabular-nums">
-                        {t('inbox.panel.cartSummary', { count: d.cart.items_count, total: money(d.cart.subtotal, d.cart.currency) })}
-                    </p>
-                    <ul className="igr:mt-1 igr:text-muted-foreground">
-                        {d.cart.items.map((i, k) => (
-                            <li key={k}>
-                                {i.qty} × {i.name ?? '—'}
-                            </li>
-                        ))}
-                    </ul>
-                </SideSection>
-            ) : null}
+            {store && d.cart ? <CartSection cart={d.cart} /> : null}
             {store && d.orders.length > 0 ? <LastOrders conversationId={id} orders={d.orders} /> : null}
             {store && d.last_product_viewed ? (
                 <SideSection title={t('inbox.panel.lastViewed')}>
@@ -232,13 +240,7 @@ function LastOrders({ conversationId, orders }: { conversationId: string; orders
                     const confirm = confirmState(o);
                     return (
                         <li key={o.id} className="igr:space-y-2 igr:py-3 igr:first:pt-1 igr:last:pb-0">
-                            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3">
-                                <span className="igr:min-w-0">
-                                    <span className="igr:font-medium">#{o.number ?? '—'}</span>
-                                    <span className="igr:text-muted-foreground"> · {t(`orderStatus.${o.status}`, { defaultValue: o.status })}</span>
-                                </span>
-                                <span className="igr:shrink-0 igr:font-medium igr:tabular-nums">{formatMoney(o.total, o.currency ?? workspace.currency, workspace.locale)}</span>
-                            </div>
+                            <OrderLine order={o} />
                             {o.shipment ? <ShipmentRow conversationId={conversationId} shipment={o.shipment} /> : null}
                             {confirm !== 'hidden' || o.can_pay ? (
                                 <div className="igr:flex igr:flex-wrap igr:gap-1.5">
