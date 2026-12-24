@@ -105,6 +105,19 @@ it('encuentra lo que está mal y dice dónde', function (Closure $break, string 
     }, 'mx.words: «parqueadero de motos» no aparece'],
 ]);
 
+it('distingue una marca de una palabra que se escribe igual', function (string $text, bool $brand) {
+    $raw = rawKit('clinica_dental');
+    $raw['quick_replies'][5]['body'] = $text;
+
+    expect(str_contains(implode("\n", KitRules::problems('clinica_dental', $raw)), 'las marcas y las ciudades'))->toBe($brand);
+})->with([
+    'la tarjeta' => ['Puedes pagar con tarjeta Visa cuando quieras.', true],
+    'el permiso para viajar' => ['¿Necesitas el certificado para una visa?', false],
+    'la transportadora' => ['Te lo mandamos por Envía mañana mismo.', true],
+    'el verbo' => ['¿A qué correo se envía la factura?', false],
+    'un cargo' => ['Coordinadora de la sede: pregunta por ella.', false],
+]);
+
 it('cambia las palabras del país sin tocar los espacios ni las herramientas', function () {
     $raw = ['name' => 'Arriendos', 'vertical' => 'real_estate', 'blanks' => [], 'faqs' => [
         ['question' => '¿Qué piden para el arriendo?', 'answer' => 'Para el arriendo: [arriendo]. Arriendo desde un año.', 've' => ['question' => '¿Qué piden para alquilar?']],

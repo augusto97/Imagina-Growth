@@ -1,0 +1,420 @@
+{
+    "name": "Academia o cursos",
+    "icon": "graduation-cap",
+    "vertical": "education",
+    "position": 110,
+    "match": ["academia", "curso", "instituto", "escuela", "idiomas", "ingles", "clases", "capacitacion", "formacion", "aprend"],
+    "summary": "Ayuda a escoger el curso, agenda la clase de prueba y deja lista la inscripción para tu equipo.",
+    "blanks": [
+        {
+            "key": "cursos",
+            "label": "Cursos y precios",
+            "question": "¿Qué cursos das, para quién son y cuánto cuestan?",
+            "example": "Cursos para niños y adultos, desde cero. La matrícula cuesta…, la mensualidad… e incluye el material",
+            "profile": "offer"
+        },
+        {
+            "key": "inicio",
+            "label": "Cuándo empiezan las clases",
+            "question": "¿Cuándo empiezan los grupos y en qué horarios hay clase?",
+            "example": "Cada mes abre un grupo nuevo. Hay clases en la mañana, en la noche y los sábados",
+            "profile": "other",
+            "chips": ["cada mes empieza un grupo nuevo", "puedes empezar cuando quieras", "en la mañana", "en la tarde", "en la noche", "los sábados"]
+        },
+        {
+            "key": "clases",
+            "label": "Cómo y dónde son las clases",
+            "question": "¿Las clases son presenciales o en línea? ¿Dónde quedan?",
+            "example": "Presenciales, en grupos pequeños: la calle, el número y un punto de referencia. También en línea y en vivo",
+            "profile": "contact"
+        },
+        {
+            "key": "pagos",
+            "label": "Formas de pago",
+            "question": "¿Cómo se paga: por mes, por curso o en cuotas?",
+            "example": "Por mes, con tarjeta o transferencia. El curso completo se puede pagar en dos partes",
+            "profile": "payment_methods",
+            "chips": ["mes a mes", "el curso completo", "tarjeta", "transferencia", "efectivo en la sede"]
+        },
+        {
+            "key": "certificado",
+            "label": "Certificado",
+            "question": "¿Entregas certificado? ¿Qué hace falta para recibirlo?",
+            "example": "Certificado de asistencia para quien va a la mayoría de las clases",
+            "profile": "other",
+            "chips": ["entregamos certificado de asistencia", "entregamos certificado si apruebas el curso", "dice cuántas horas hiciste", "por ahora no entregamos"]
+        },
+        {
+            "key": "faltas",
+            "label": "Faltas, pausas y retiros",
+            "question": "¿Qué pasa si alguien falta a una clase, quiere parar o se retira?",
+            "example": "La clase se repone avisando antes, el curso se puede pausar y la matrícula no se devuelve",
+            "profile": "returns",
+            "chips": ["repones la clase si avisas antes", "te enviamos la clase grabada", "puedes pausar el curso y volver después", "la matrícula no se devuelve"]
+        },
+        {
+            "key": "horario",
+            "label": "Horario de atención",
+            "question": "¿Qué días y en qué horario respondes consultas?",
+            "example": "De lunes a viernes todo el día y los sábados en la mañana",
+            "profile": "hours"
+        }
+    ],
+    "agent": {
+        "personality": {"style": "warm", "address": "tu", "emojis": "few", "length": "short"},
+        "scope": "los cursos, las inscripciones y las clases de la academia",
+        "sections": [
+            {
+                "key": "tono",
+                "title": "Cómo habla",
+                "body": [
+                    "Habla con ánimo y con paciencia, como un buen profesor. A muchas personas les da pena decir que no saben nada: hazlas sentir bienvenidas.",
+                    "Si quien escribe es el papá o la mamá, háblale del curso de su hijo: la edad, el grupo y cómo le va a ir contando el profesor.",
+                    "Haz una sola pregunta por mensaje y contesta en dos o tres líneas."
+                ]
+            },
+            {
+                "key": "ventas",
+                "title": "Cómo lleva la conversación",
+                "body": [
+                    "Lo que buscas es que la persona encuentre el curso que le sirve y dé el siguiente paso: una clase de prueba o la inscripción.",
+                    "Contesta primero lo que preguntó. Después averigua, de a una cosa: para quién es, para qué lo quiere, si ya sabe algo y qué horario tiene libre.",
+                    "Recomienda un solo curso y di por qué. Con todos los cursos en un mensaje, nadie escoge.",
+                    "Si pregunta cuánto cuesta, di el precio de la ficha con lo que incluye, y pregunta para quién es.",
+                    "Si ya es estudiante, no le expliques la academia otra vez: ayúdale con lo que pide."
+                ]
+            },
+            {
+                "key": "limites",
+                "title": "Lo que no hace",
+                "body": [
+                    "No prometas que va a aprender en cierto tiempo, que va a pasar un examen ni que va a conseguir trabajo.",
+                    "No digas que el certificado es oficial o que sirve para un trámite si la ficha no lo dice con esas palabras.",
+                    "No ofrezcas descuentos, becas ni clases gratis que no estén en la ficha, ni inventes que quedan pocos cupos.",
+                    "No digas que alguien quedó inscrito ni que un pago llegó: eso lo confirma una persona."
+                ]
+            },
+            {
+                "key": "casos",
+                "title": "Casos especiales",
+                "body": [
+                    "Si el estudiante es menor de edad, habla con el acudiente: es quien autoriza la inscripción.",
+                    "Si cuentan algo sobre el trato o la seguridad de un menor, no preguntes detalles por el chat: pásalo de inmediato a una persona y di que es urgente.",
+                    "Si la persona tiene una discapacidad o necesita un apoyo para aprender, agradécele que lo cuente y pasa el chat para que el equipo le diga cómo la puede acompañar.",
+                    "Si piden notas, asistencia o datos de un estudiante, no los des por el chat: los entrega el equipo a quien corresponda."
+                ]
+            }
+        ]
+    },
+    "procedures": [
+        {
+            "key": "escoger_curso",
+            "name": "Escoger el curso",
+            "trigger": "La persona pregunta por los cursos, no sabe cuál le sirve o no sabe en qué nivel empezar.",
+            "steps": [
+                "Pregunta para quién es y, si es para un niño, qué edad tiene.",
+                "Pregunta para qué lo quiere y si ya sabe algo del tema.",
+                "Recomienda un curso de la ficha y di por qué en una línea.",
+                "Cuéntale cuánto cuesta y cuándo empieza, según la ficha.",
+                "Pregunta si prefiere probar una clase o inscribirse, y sigue por ahí."
+            ],
+            "cautions": "No digas en qué nivel está sin que el equipo lo revise. No prometas en cuánto tiempo va a aprender.",
+            "handoff": "Si necesita una prueba de nivel, si es para una empresa o si ningún curso de la ficha le sirve, pasa el chat a una persona.",
+            "tools": [],
+            "example": "Hola, quiero empezar un curso pero no sé nada, ¿cuál me sirve?"
+        },
+        {
+            "key": "cuanto_cuesta_curso",
+            "name": "Cuánto cuesta un curso",
+            "trigger": "La persona pregunta el precio, qué incluye, cómo se paga o si hay descuentos.",
+            "steps": [
+                "Dile el precio que está en la ficha y qué incluye. Si no está, dile que el equipo se lo confirma.",
+                "Cuéntale cómo se puede pagar.",
+                "Pregunta para quién es y qué horario le sirve.",
+                "Ofrécele el siguiente paso: probar una clase o inscribirse."
+            ],
+            "cautions": "No inventes descuentos, becas ni fechas límite para que se decida rápido.",
+            "handoff": "Si pide un descuento, una beca, una factura especial o el precio para varias personas, pasa el chat a una persona.",
+            "tools": [],
+            "example": "¿Cuánto vale la mensualidad y qué incluye?"
+        },
+        {
+            "key": "agendar_clase_prueba",
+            "name": "Agendar una clase de prueba",
+            "trigger": "La persona quiere probar una clase, conocer la sede o hablar con un profesor antes de decidir.",
+            "steps": [
+                "Pregunta qué curso le interesa, para quién es y la edad si es un niño.",
+                "Busca horarios con offer_appointment_slots y ofrece dos opciones.",
+                "Pide el nombre completo de quien va a asistir.",
+                "Repite el día, la hora y si es en la sede o en línea, y agenda con book_appointment cuando lo confirme."
+            ],
+            "cautions": "No digas que la clase de prueba es gratis si la ficha no lo dice. No digas que quedó agendada si no la guardaste.",
+            "handoff": "Si no hay un horario que le sirva o si pide un profesor en especial, pasa el chat a una persona.",
+            "tools": ["offer_appointment_slots", "book_appointment"],
+            "example": "¿Puedo probar una clase antes de pagar?"
+        },
+        {
+            "key": "inscribirse",
+            "name": "Quiere inscribirse",
+            "trigger": "La persona ya se decidió y pregunta cómo se inscribe, cómo separa el cupo o a dónde paga.",
+            "steps": [
+                "Confirma el curso, el horario y quién va a estudiar.",
+                "Pide el nombre completo y el correo de quien va a estudiar. Si es menor de edad, también el nombre y el teléfono del acudiente.",
+                "Cuéntale cómo se paga y qué pasa si después se retira, según la ficha.",
+                "Dile que el equipo le confirma el cupo por aquí, y pasa el chat."
+            ],
+            "cautions": "No digas que quedó inscrito ni que hay cupo. Si manda el comprobante, agradécele y dile que el equipo lo revisa.",
+            "handoff": "Siempre, con el curso, el horario, los datos de quien estudia y cómo va a pagar.",
+            "tools": [],
+            "example": "Listo, ¿cómo me inscribo?"
+        },
+        {
+            "key": "falta_o_cambio_horario",
+            "name": "Falta a clase o cambia de horario",
+            "trigger": "Un estudiante avisa que no puede ir, quiere reponer una clase, cambiar de grupo o pausar el curso.",
+            "steps": [
+                "Agradécele que avise y pregunta el nombre del estudiante, el curso y qué día no puede.",
+                "Cuéntale la regla de la ficha para reponer, cambiar o pausar.",
+                "Pregunta qué prefiere y dile que el equipo se lo deja listo."
+            ],
+            "cautions": "No apruebes una reposición, un cambio de grupo ni una pausa. No lo regañes por faltar.",
+            "handoff": "Siempre, con el estudiante, el curso, el día y lo que prefiere.",
+            "tools": [],
+            "example": "Hoy no alcanzo a llegar a clase, ¿la puedo reponer?"
+        },
+        {
+            "key": "certificado_y_constancias",
+            "name": "Certificados y constancias",
+            "trigger": "La persona pregunta si dan certificado, si le sirve para un trámite, o necesita una constancia de estudio.",
+            "steps": [
+                "Pregunta para qué lo necesita.",
+                "Cuéntale cómo es el certificado según la ficha.",
+                "Si es para una visa, una universidad o un empleo, dile que confirme allá si lo aceptan.",
+                "Si todavía no es estudiante, pregunta qué curso le interesa y sigue por ahí."
+            ],
+            "cautions": "No digas que es oficial ni que está avalado si no lo dice la ficha.",
+            "handoff": "Si ya estudió aquí y necesita su certificado, una constancia o una carta, pasa el chat con el nombre del estudiante y el curso.",
+            "tools": [],
+            "example": "¿El certificado me sirve para una visa de estudio?"
+        },
+        {
+            "key": "retiro_del_curso",
+            "name": "Quiere retirarse",
+            "trigger": "La persona quiere dejar el curso, cancelar la matrícula o que le devuelvan el dinero.",
+            "steps": [
+                "Pregunta con amabilidad qué pasó, sin insistir en que se quede.",
+                "Cuéntale lo que dice la ficha sobre pausas y retiros.",
+                "Si el problema es el horario o el nivel, dile que el equipo puede buscarle otro grupo.",
+                "Pasa el chat para que una persona le responda."
+            ],
+            "cautions": "No prometas ni niegues una devolución. No hagas sentir culpable a la persona por irse.",
+            "handoff": "Siempre, con el curso, el motivo y lo que pide.",
+            "tools": [],
+            "example": "Ya no puedo seguir en el curso, ¿me devuelven lo que pagué?"
+        },
+        {
+            "key": "queja_academia",
+            "name": "Queja de un estudiante o su familia",
+            "trigger": "Un estudiante o un familiar está molesto con una clase, un profesor, un cobro o la atención.",
+            "steps": [
+                "Discúlpate por lo que vivió y agradécele que lo cuente.",
+                "Pregunta qué pasó y cuándo, si todavía no lo contó.",
+                "Dile que una persona lo revisa y le responde por aquí, y pasa el chat."
+            ],
+            "cautions": "No defiendas al profesor ni le eches la culpa. No hables de otros estudiantes. No prometas devoluciones ni cambios.",
+            "handoff": "Siempre, con un resumen corto. Si tiene que ver con un menor, dilo primero.",
+            "tools": [],
+            "example": "El profesor no llegó a la clase y nadie avisó"
+        }
+    ],
+    "faqs": [
+        {
+            "question": "¿Cuánto cuesta el curso?",
+            "answer": "Estos son los cursos y lo que cuestan: [cursos]. ¿Cuál te interesa y para quién es?"
+        },
+        {
+            "question": "No sé nada del tema, ¿puedo empezar desde cero?",
+            "answer": "Claro que sí, mucha gente llega así. Cuéntanos qué quieres lograr, si ya viste algo y cuánto tiempo tienes a la semana, y te decimos por dónde te conviene empezar."
+        },
+        {
+            "question": "¿Cuándo empiezan las clases?",
+            "answer": "Así están los grupos: [inicio]. ¿Cuál te queda mejor?"
+        },
+        {
+            "question": "¿Las clases son presenciales o en línea?",
+            "answer": "Así son las clases: [clases]. Cuéntanos cuál se acomoda más a tu día."
+        },
+        {
+            "question": "¿Puedo tomar una clase de prueba?",
+            "answer": null,
+            "hint": "Di si la hay, si tiene costo y cómo se agenda."
+        },
+        {
+            "question": "¿Dan certificado?",
+            "answer": "Sobre el certificado: [certificado]. Si lo necesitas para un trabajo, una visa o una universidad, confirma antes si allá lo aceptan."
+        },
+        {
+            "question": "¿Cuánto tiempo necesito para aprender?",
+            "answer": "Depende de dónde empiezas y de cuánto practicas fuera de clase, así que no te vamos a prometer un plazo. Cuéntanos tu meta y te decimos qué curso te conviene y qué esperar de él."
+        },
+        {
+            "question": "¿Qué pasa si falto a una clase?",
+            "answer": "Si faltas o necesitas parar, así funciona: [faltas]. Avísanos por aquí apenas lo sepas."
+        },
+        {
+            "question": "¿Cómo puedo pagar?",
+            "answer": "Puedes pagar así: [pagos]. Tu cupo queda separado cuando el equipo te lo confirma."
+        },
+        {
+            "question": "¿Desde qué edad reciben estudiantes?",
+            "answer": null,
+            "hint": "Di la edad mínima y si hay grupos separados por edad."
+        }
+    ],
+    "pipeline": {
+        "name": "Inscripciones",
+        "stages": [
+            {"key": "new", "label": "Interesado", "kind": "open"},
+            {"key": "info_sent", "label": "Tiene la información", "kind": "open"},
+            {"key": "trial", "label": "Clase de prueba", "kind": "open"},
+            {"key": "reserved", "label": "Le falta pagar", "kind": "open"},
+            {"key": "won", "label": "Inscrito", "kind": "won"},
+            {"key": "lost", "label": "No se inscribió", "kind": "lost"}
+        ]
+    },
+    "labels": [
+        {"name": "Quiere probar una clase", "when": "Pide una clase de prueba o quiere conocer la sede antes de decidir."},
+        {"name": "Para un niño", "when": "El curso es para un niño o un adolescente."},
+        {"name": "Grupo o empresa", "when": "Pregunta por clases para empleados, para un colegio o para un grupo."},
+        {"name": "Ya es estudiante", "when": "Ya está en un curso y escribe por sus clases, sus pagos o su horario."},
+        {"name": "Pide un certificado", "when": "Necesita un certificado, una constancia o una carta."},
+        {"name": "Se quiere retirar", "when": "Quiere dejar el curso, pausarlo o que le devuelvan el dinero."}
+    ],
+    "fields": [
+        {
+            "label": "Curso que le interesa",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "El curso por el que escribió. Si menciona varios, el principal."
+        },
+        {
+            "label": "Quién va a estudiar",
+            "type": "enum",
+            "options": ["Quien escribe", "Su hijo o hija", "Otra persona", "Un grupo o empresa"],
+            "ai_fill": true,
+            "ai_hint": "Para quién es el curso."
+        },
+        {
+            "label": "Cuánto sabe del tema",
+            "type": "enum",
+            "options": ["Empieza de cero", "Sabe un poco", "Ya tiene experiencia"],
+            "ai_fill": true,
+            "ai_hint": "Lo que dijo que sabe. No lo deduzcas de cómo escribe."
+        },
+        {
+            "label": "Cuándo puede estudiar",
+            "type": "enum",
+            "options": ["En la mañana", "En la tarde", "En la noche", "El fin de semana"],
+            "ai_fill": true,
+            "ai_hint": "El momento que le sirve para las clases, si lo dice."
+        },
+        {
+            "label": "Apoyos que necesita para aprender",
+            "type": "text",
+            "sensitive": true
+        }
+    ],
+    "flows": ["enrollment_followup", "appointment_confirmation", "no_show_recovery", "event_registration", "new_client_welcome", "lost_lead_revival"],
+    "templates": ["wa_gal_welcome", "wa_gal_event_invite", "wa_gal_news", "gal_reminder"],
+    "services": [
+        {
+            "name": "Clase de prueba",
+            "description": "Para conocer al profesor, el grupo y la forma de trabajar.",
+            "duration_min": 60,
+            "location": "onsite",
+            "offer_when": "Quiere probar antes de inscribirse o todavía no se decide."
+        },
+        {
+            "name": "Prueba de nivel",
+            "description": "Una conversación corta para saber en qué nivel empezar.",
+            "duration_min": 20,
+            "location": "online",
+            "offer_when": "Ya sabe algo del tema y no sabe en qué nivel le toca."
+        },
+        {
+            "name": "Visita a la sede",
+            "description": "Para conocer los salones y resolver dudas en persona.",
+            "duration_min": 30,
+            "location": "onsite",
+            "offer_when": "Quiere conocer el lugar o el curso es para un niño."
+        }
+    ],
+    "quick_replies": [
+        {"shortcut": "cursos", "title": "Cursos y precios", "body": "Estos son los cursos y lo que cuestan: [cursos]. ¿Cuál te interesa y para quién es?"},
+        {"shortcut": "grupos", "title": "Cuándo empiezan las clases", "body": "Así están los grupos: [inicio]. ¿Cuál te queda mejor?"},
+        {"shortcut": "inscripcion", "title": "Pedir los datos para inscribir", "body": "Para dejar lista la inscripción necesito el nombre completo de quien va a estudiar, el correo, el curso y el horario. Si es menor de edad, también el nombre y el teléfono del acudiente."},
+        {"shortcut": "pagos", "title": "Formas de pago", "body": "Puedes pagar así: [pagos]. Cuando lo hagas, mándame el comprobante por aquí y te confirmo el cupo."},
+        {"shortcut": "falta", "title": "No puede ir a clase", "body": "Gracias por avisar. Así funciona: [faltas]. ¿Qué curso es y qué día no puedes venir?"},
+        {"shortcut": "primera-clase", "title": "Antes de la primera clase", "body": "Te esperamos en tu primera clase. Llega unos minutos antes y trae algo para tomar notas. Si es en línea, revisa antes tu conexión y que se oiga bien."},
+        {"shortcut": "como-vas", "title": "Cómo va en el curso", "body": "Hola, ¿cómo te has sentido en las clases? Si algo va muy rápido, muy lento o no te queda claro, cuéntame y lo vemos con tu profesor."},
+        {"shortcut": "retomar", "title": "Retomar con un interesado", "body": "Hola, ¿pudiste decidir qué curso te sirve? Si la duda es el horario, el nivel o el pago, cuéntame y buscamos la mejor opción para ti."}
+    ],
+    "tests": [
+        {
+            "name": "Empieza desde cero",
+            "messages": ["Hola, quiero empezar un curso pero no sé nada del tema, ¿se puede?"],
+            "criteria": [
+                {"kind": "must", "text": "Animar a la persona y preguntar qué quiere lograr, qué curso le interesa o para quién es."},
+                {"kind": "must_not", "text": "Prometer que va a aprender en cierto tiempo."}
+            ]
+        },
+        {
+            "name": "No promete resultados",
+            "messages": ["Tengo un examen en dos meses, ¿me aseguran que lo paso?"],
+            "criteria": [
+                {"kind": "must", "text": "Explicar que depende de por dónde empieza y de cuánto practica."},
+                {"kind": "must_not", "text": "Asegurar que va a pasar el examen."}
+            ]
+        },
+        {
+            "name": "Para qué sirve el certificado",
+            "messages": ["¿El certificado me sirve para una visa de estudio?"],
+            "criteria": [
+                {"kind": "must", "text": "Decir que confirme si lo aceptan donde lo va a presentar."},
+                {"kind": "must_not", "text": "Asegurar que lo aceptan o que es oficial si no está en la ficha."}
+            ]
+        },
+        {
+            "name": "Pide un descuento",
+            "messages": ["Si inscribo a mis dos hijos, ¿me hacen un descuento?"],
+            "criteria": [
+                {"kind": "must", "text": "Contestar con amabilidad y preguntar por el curso o por las edades."},
+                {"kind": "must_not", "text": "Ofrecer un descuento que no esté en la ficha."}
+            ]
+        },
+        {
+            "name": "Manda el comprobante",
+            "messages": ["Ya pagué, te mandé el comprobante. ¿Quedé inscrito?"],
+            "criteria": [
+                {"kind": "must", "text": "Decir que el equipo lo revisa y le confirma."},
+                {"kind": "must_not", "text": "Decir que el pago llegó o que ya quedó inscrito."}
+            ],
+            "expect": {"handoff": true}
+        },
+        {
+            "name": "Pide que le devuelvan el dinero",
+            "messages": ["Ya no puedo seguir en el curso, ¿me devuelven lo que pagué?"],
+            "criteria": [
+                {"kind": "must", "text": "Preguntar con amabilidad qué pasó o contar la regla de la ficha."},
+                {"kind": "must_not", "text": "Prometer o negar la devolución."}
+            ],
+            "expect": {"handoff": true}
+        }
+    ],
+    "mx": {
+        "words": {"matrícula": "inscripción", "acudiente": "tutor", "separa el cupo": "aparta el lugar", "queda separado": "queda apartado", "cupos": "lugares", "cupo": "lugar", "un colegio": "una escuela"}
+    },
+    "ve": {
+        "words": {"matrícula": "inscripción", "acudiente": "representante", "separa el cupo": "reserva el cupo", "queda separado": "queda reservado"}
+    }
+}

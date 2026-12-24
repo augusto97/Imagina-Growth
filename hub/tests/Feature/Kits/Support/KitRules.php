@@ -57,10 +57,13 @@ final class KitRules
         'templates' => [1, 6], 'services' => [0, 6], 'quick_replies' => [4, 10], 'tests' => [4, 8], 'match' => [2, 12]];
 
     /** Marcas, pasarelas, transportadoras y ciudades: son de cada negocio. */
-    private const NAMES = ['nequi', 'daviplata', 'bancolombia', 'davivienda', 'pse', 'efecty', 'addi', 'sistecredito', 'mercado pago', 'mercadopago', 'wompi', 'bold', 'paypal', 'visa', 'mastercard',
-        'oxxo', 'spei', 'clip', 'zelle', 'pago movil', 'binance', 'cashea', 'banesco', 'mercantil', 'rappi', 'uber', 'didi', 'ifood', 'pedidosya', 'servientrega', 'coordinadora', 'interrapidisimo', 'envia',
-        'dhl', 'fedex', 'estafeta', 'mrw', 'zoom', 'tealca', 'invisalign', 'google', 'facebook', 'instagram', 'tiktok', 'shein', 'zara', 'nike', 'adidas', 'fincaraiz', 'metrocuadrado', 'inmuebles24', 'airbnb',
+    private const NAMES = ['nequi', 'daviplata', 'bancolombia', 'davivienda', 'pse', 'efecty', 'addi', 'sistecredito', 'mercado pago', 'mercadopago', 'wompi', 'paypal', 'mastercard',
+        'oxxo', 'spei', 'zelle', 'pago movil', 'binance', 'cashea', 'banesco', 'rappi', 'uber', 'didi', 'ifood', 'pedidosya', 'servientrega', 'interrapidisimo',
+        'dhl', 'fedex', 'mrw', 'tealca', 'invisalign', 'google', 'facebook', 'instagram', 'tiktok', 'shein', 'zara', 'nike', 'adidas', 'fincaraiz', 'metrocuadrado', 'inmuebles24', 'airbnb',
         'booking', 'bogota', 'medellin', 'cali', 'barranquilla', 'bucaramanga', 'pereira', 'manizales', 'cartagena', 'cdmx', 'monterrey', 'guadalajara', 'puebla', 'queretaro', 'caracas', 'maracaibo', 'valencia', 'barquisimeto'];
+
+    /** Marcas que también son una palabra: cuentan con mayúscula en medio de la frase («tarjeta Visa», no «una visa»). */
+    private const NAMES_ALSO_WORDS = ['Visa', 'Envía', 'Envia', 'Coordinadora', 'Mercantil', 'Bold', 'Clip', 'Zoom', 'Estafeta'];
 
     /** Palabras nuestras que un dueño no usa con su cliente. */
     private const JARGON = ['lead', 'leads', 'prospecto', 'prospectos', 'ticket', 'checkout', 'funnel', 'feedback', 'follow-up', 'template', 'chatbot', 'handoff'];
@@ -490,12 +493,14 @@ final class KitRules
         $out = [];
         $keys = array_column($kit->blanks, 'key');
         $names = '/(?<![\p{L}\p{N}])('.implode('|', array_map(fn (string $n): string => preg_quote($n, '/'), self::NAMES)).')(?![\p{L}\p{N}])/u';
-        $jargon = '/(?<![\p{L}\p{N}])('.implode('|', self::JARGON).')(?![\p{L}\p{N}])/iu';
+        $alsoWords = '/(?<=[\p{L},;:] )('.implode('|', self::NAMES_ALSO_WORDS).')(?![\p{L}\p{N}])/u';
+        // El nombre de una herramienta (`create_checkout_link`) no lo lee nadie: no cuenta como palabra del texto.
+        $jargon = '/(?<![\p{L}\p{N}_])('.implode('|', self::JARGON).')(?![\p{L}\p{N}_])/iu';
         foreach (self::texts($kit) as $at => $text) {
             if (preg_match('/[\d$€%]/u', $text, $m) === 1) {
                 $out[] = "{$at}: trae «{$m[0]}»; los precios, las horas y las cantidades son del negocio (van como espacio) y los números que sí van se escriben con letras";
             }
-            if (preg_match($names, KitCatalog::plainText($text), $m) === 1) {
+            if (preg_match($names, KitCatalog::plainText($text), $m) === 1 || preg_match($alsoWords, $text, $m) === 1) {
                 $out[] = "{$at}: nombra «{$m[1]}»; las marcas y las ciudades son de cada negocio";
             }
             if (preg_match($jargon, $text, $m) === 1) {
