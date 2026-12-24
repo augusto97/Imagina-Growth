@@ -53,7 +53,7 @@
 - **Con Google caído se contesta con la copia de hace menos de una hora**, y el agente lo dice: «según la hoja de hace 12 minutos». *Se decidió así porque un cliente sin respuesta es peor que un precio con su hora.* Si quitaron el permiso o
   borraron la hoja, no: ahí la copia se borra.
 - **Si la hoja cambia:** mover columnas, agregar otras o insertar filas arriba no rompe nada. Si una columna elegida ya no está (o ahora hay dos que se llaman igual), la acción se pausa **a la primera**, llega un aviso con qué pasó y el botón
-  «Arreglar las columnas» lleva al paso donde se elige la de ahora. Al volver a conectar la cuenta, las que se pausaron por el permiso vuelven solas.
+  «Revisar las columnas» lleva al paso donde se elige la de ahora. Al volver a conectar la cuenta, las que se pausaron por el permiso vuelven solas.
 - **Se prueba ahí mismo:** se escribe «cemento gris» y se ve un pedacito de chat con lo que encontró. Ese texto lo arma el código con los datos de la hoja, sin gastar en IA, y la pantalla explica qué hace el agente con eso. La prueba vale
   aunque no encuentre nada, si pudo leer la hoja.
 - Buscar tiene su propio tope (60 por chat y hora), aparte del de las demás acciones: quien compara precios pregunta mucho.
@@ -93,7 +93,7 @@ pide, un ejemplo de respuesta y **qué revisar si falla**, según lo que contest
 - **Se escriben leyendo la documentación oficial de cada app**, con el enlace en el archivo. Lo que la documentación no dice, no se pone.
 - **Los tres pasos de todas:** conectar (los pasos y la clave), los datos (qué pregunta el agente, y a dónde va) y probar. Lo que se puede elegir se trae de esa app con su nombre (la tabla, el tablero, la lista, la etapa); si la clave no deja
   verlo, se escribe a mano.
-- **Qué revisar si falla** sale de lo que contestó esa app, con el botón que lleva a donde se cambia: «El Zap está apagado», «En Notion falta darle permiso a la conexión sobre esa base». Nunca un código.
+- **Qué revisar si falla** sale de lo que contestó esa app, con el botón que lleva a donde se cambia: si Notion dice que no ve la base, la pantalla dice «Ábrela, toca «•••» arriba a la derecha, «Connections» y «+ Add connection»». Nunca un código.
 - **La dirección de Zapier, Make, n8n o Slack es una clave:** se guarda cifrada y después solo se ve su dominio y cómo termina. Una clave guardada no sigue a una dirección de otro lugar: hay que pegarla otra vez.
 - **El permiso con el que nacen:** las que consultan, «La usa sola»; las que cambian algo, «Pregunta al cliente». Una acción que solo manda algo dice «quedó enviado», no más de lo que se sabe.
 - Una acción hecha desde una plantilla se puede cambiar toda, como cualquiera («Cambiarla a mano»): sigue diciendo qué revisar si falla mientras siga llamando a esa app.
@@ -185,15 +185,6 @@ El contrato común queda en la rama base antes de repartir, con sus pruebas (`te
 - `Actions\SaveAgentAction::store(…)` guarda una de cualquier tipo (tope de 20, nombre corto único con `keyFor`, huella con `AgentAction::fingerprint`, vuelve a borrador si cambió lo que hace, vence las confirmaciones que esperaban, auditoría). `handle` y
   `PUT agent/actions/{id}` son solo para las llamadas (`http`).
 
-**Hojas** (módulo `Sheets`)
-- `Contracts\SheetsApi` es **la única puerta** a Google Sheets: `connected`, `create`, `open`, `addTab`, `rows`, `columns` y `change`. Por dentro, `Google\GoogleSheetsApi`: cuenta los topes de Google antes de llamar (285 por minuto en toda la plataforma y 55 por
-  cuenta; lo que corre solo usa hasta el 80 %), escribe textos como textos (nunca una fórmula) y una pestaña va por su número.
-- Una falla es `Support\SheetsError` con su motivo, su texto y si hace falta que alguien haga algo (`needsSomeone`); `busy` trae cuántos segundos esperar.
-- La cuenta es la conexión de Google con `subject = sheets` (`Support\SheetsConnection`), aparte de la de los anuncios y de los calendarios.
-- `sheet_links` (migración `900002`, `Models\SheetLink`): `broke()` dice si es la primera vez (solo entonces se avisa) y `works()` la arregla sola, salvo que la haya apagado una persona.
-- `GET sheets`, `GET sheets/files/{id}`, `GET sheets/files/{id}/tabs/{n}` y `POST sheets/files`, con `ws.manageWorkspace`; en el panel, `features/sheets/SheetChooser` (hoja y pestaña) y `useSheetPreview` (títulos y primeras filas).
-- Las pruebas usan `Testing\FakeSheets::install()`: hojas en memoria que se comportan como las de verdad (la persona las ordena, les cambia el nombre, las borra) y fallas a pedido.
-
 **El agente con hojas y la lista de acciones** (parte B)
 - `Sheets\Support\SheetCopy` es la copia de una pestaña (cinco minutos; una hora si Google no contesta; cifrada, hasta 512 KB), `SheetTable` la entiende (en qué fila están los títulos, celdas combinadas, columnas repetidas) y `SheetSearch` busca. Ninguna sabe
   de la IA: sirven para cualquier otra pantalla que lea una hoja.
@@ -206,6 +197,15 @@ El contrato común queda en la rama base antes de repartir, con sus pruebas (`te
 - Todo con `ws.manageWorkspace`: `GET agent/action-gallery`; `GET agent/sheet-actions/table`, `POST agent/sheet-actions/search|note|unnote`, `POST agent/sheet-actions`, `PUT agent/sheet-actions/{aga}`, `POST agent/actions/{aga}/refresh` («Leer ahora»);
   `POST agent/app-actions/options|test`, `POST agent/app-actions` y `PUT agent/app-actions/{aga}`.
 - En el panel, `features/agent/gallery`: `ActionStudio` es el cajón de «Nueva acción». `?nueva=1` abre la lista y `?nueva=<clave>`, una de ella; «Otra app» deja `?app=nueva`.
+
+**Hojas** (módulo `Sheets`)
+- `Contracts\SheetsApi` es **la única puerta** a Google Sheets: `connected`, `create`, `open`, `addTab`, `rows`, `columns` y `change`. Por dentro, `Google\GoogleSheetsApi`: cuenta los topes de Google antes de llamar (285 por minuto en toda la plataforma y 55 por
+  cuenta; lo que corre solo usa hasta el 80 %), escribe textos como textos (nunca una fórmula) y una pestaña va por su número.
+- Una falla es `Support\SheetsError` con su motivo, su texto y si hace falta que alguien haga algo (`needsSomeone`); `busy` trae cuántos segundos esperar.
+- La cuenta es la conexión de Google con `subject = sheets` (`Support\SheetsConnection`), aparte de la de los anuncios y de los calendarios.
+- `sheet_links` (migración `900002`, `Models\SheetLink`): `broke()` dice si es la primera vez (solo entonces se avisa) y `works()` la arregla sola, salvo que la haya apagado una persona.
+- `GET sheets`, `GET sheets/files/{id}`, `GET sheets/files/{id}/tabs/{n}` y `POST sheets/files`, con `ws.manageWorkspace`; en el panel, `features/sheets/SheetChooser` (hoja y pestaña) y `useSheetPreview` (títulos y primeras filas).
+- Las pruebas usan `Testing\FakeSheets::install()`: hojas en memoria que se comportan como las de verdad (la persona las ordena, les cambia el nombre, las borra) y fallas a pedido.
 
 | Parte | Qué | Migraciones | Textos |
 |---|---|---|---|
