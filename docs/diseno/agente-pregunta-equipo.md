@@ -172,6 +172,19 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
 - **«Probar ahora» con la dirección de prueba no la recupera,** porque no dice nada del sistema de verdad; el editor lo explica. De paso se corrigió que quitar la marca «Usar la URL de prueba» no cambiaba nada.
 - **Se ve también en Inicio** («Tu agente necesita») y en el resumen del agente, para quien no lee los avisos.
 
+**Lo que se decidió al construir el aviso a la agencia (0.87.0, el detalle en `docs/avisos.md` §2):**
+
+- **Uno por cambio, y todo junto:** se espera 5 minutos antes de contarlo (muchas caídas se arreglan solas: si volvió, no se dice nada) y sale como mucho un aviso cada 15 minutos con lo de todos los
+  clientes. Si Meta falla y se caen veinte, la agencia recibe uno con los veinte.
+- **Reemplaza los correos sueltos, no los duplica:** quien crea los negocios de sus clientes queda como dueño de cada uno y ya recibía un correo por cliente. De los clientes ahora recibe solo el que los
+  junta; de su propio negocio, el de siempre. Al dueño del cliente le llega lo mismo que antes.
+- **Más que canales:** también la clave de IA, un acceso vencido, los leads de anuncios y otro asistente en el número (§8), porque dejan al cliente igual de detenido. No lo que está por vencer ni lo que no
+  detiene nada.
+- **Que volvió se comprueba en la conexión, no en los avisos:** varias se arreglan sin que nadie avise (reconectar una cuenta, que se cumpla una restricción). Quitar algo a propósito no es «volvió».
+- **Quien salió no recibe nada,** aunque la caída sea de antes: se mira al entregar. A quien se quita en «Equipo» hoy le queda la cuenta de la agencia, así que también se mira el registro de actividad.
+- **Se elige una vez para todos los clientes** («Mis avisos» → «Clientes de tu agencia»): pedirlo negocio por negocio sería apagarlo veinte veces.
+- **La lista de clientes de la agencia dice lo mismo que el aviso,** porque ahí lleva cuando son varios: antes un número sin forma de pago en Meta salía ahí como «Todo en orden».
+
 ## 10. Quién construye qué
 
 | Parte | Puntos | Migraciones |

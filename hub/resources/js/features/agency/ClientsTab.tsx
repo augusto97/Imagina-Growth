@@ -325,7 +325,7 @@ function ClientItem({ client: c, showAccount, onEnter }: { client: AgencyClient;
 /** El texto de una señal, con «hace 3 horas» traducido aparte. */
 function useChipText(): (chip: HealthChip) => string {
     const { t } = useTranslation();
-    return (chip) => t(chip.key, { ...chip.params, since: chip.since ? t(chip.since.key, { count: chip.since.count }) : '' });
+    return (chip) => chip.text ?? t(chip.key, { ...chip.params, since: chip.since ? t(chip.since.key, { count: chip.since.count }) : '' });
 }
 
 /** Lo que el cliente tiene por revisar: lo más urgente con su punto de color y, debajo, lo demás en una línea de apoyo. */
@@ -347,7 +347,7 @@ function StateCell({ client }: { client: AgencyClient }) {
                 {rest.length > 0 ? (
                     <p className="igr:text-caption igr:text-muted-foreground">
                         {rest.map((chip, i) => (
-                            <Fragment key={chip.signal}>
+                            <Fragment key={`${chip.signal}-${i}`}>
                                 {i > 0 ? ' · ' : null}
                                 <span data-signal={chip.signal}>{text(chip)}</span>
                             </Fragment>

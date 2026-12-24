@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Support;
 
+use App\Domain\Agency\Alerts\AlertWords;
+use App\Domain\Agency\Models\AgencyAlert;
+
 /**
  * El estado de cada cliente en el panel de la agencia (0.31.0, A4): una sola lectura que pone las conversaciones
  * primero y dice el motivo. Cada señal tiene su nivel y su lugar en `SIGNALS` (de lo más urgente a lo menos); el motivo
@@ -11,6 +14,8 @@ namespace App\Domain\Agency\Support;
  *
  * - `whatsapp_down`: tiene WhatsApp pero ninguna cuenta activa (desconectada, con error o en pausa).
  * - `ai_unavailable`: el agente está prendido y la IA no responde (`AiAvailability`: apagada, fuera del plan o sin cupo).
+ * - `fallen`: algo dejó de funcionar y ya se le avisó al negocio y a la agencia (0.87.0, `AgencyAlerts::ongoing`): un número que no envía,
+ *   un acceso vencido, los leads de anuncios, la web. Cada cosa sale con las palabras del aviso (`fallen()`).
  * - `waiting_long`: hay chats que esperan a una persona hace `URGENT_WAIT_MINUTES` o más (`WaitingChats`).
  * - `whatsapp_problem`: atiende, pero una cuenta de WhatsApp tiene un problema o la calidad de Meta está en rojo.
  * - `waiting`: hay chats que esperan a una persona, desde hace menos.
@@ -28,6 +33,7 @@ final class ClientHealth
     public const SIGNALS = [
         'whatsapp_down' => 'critical',
         'ai_unavailable' => 'critical',
+        'fallen' => 'critical',
         'waiting_long' => 'critical',
         'whatsapp_problem' => 'attention',
         'waiting' => 'attention',
@@ -43,13 +49,15 @@ final class ClientHealth
     /**
      * @param  array{whatsapp: array{state: string}, agent: array{state: string}, waiting: array{count: int, minutes: int|null}, setup: array{finished: bool}|null}  $conversations
      * @param  array{status: string}  $web
+     * @param  list<array{text: string, covers: string|null}>  $fallen  `fallen()`
      * @return array{level: string, reason: string|null, signals: list<string>, urgency: int}
      */
-    public static function state(array $conversations, array $web): array
+    public static function state(array $conversations, array $web, array $fallen = []): array
     {
         $on = [];
         $on['whatsapp_down'] = $conversations['whatsapp']['state'] === 'down';
         $on['ai_unavailable'] = $conversations['agent']['state'] === 'no_ai';
+        $on['fallen'] = $fallen !== [];
         $waiting = $conversations['waiting']['count'] > 0;
         $long = $waiting && ($conversations['waiting']['minutes'] ?? 0) >= self::URGENT_WAIT_MINUTES;
         $on['waiting_long'] = $long;
@@ -70,6 +78,28 @@ final class ClientHealth
             'signals' => $signals,
             'urgency' => self::urgency($reason),
         ];
+    }
+
+    /**
+     * Lo que sigue caído y no dice ya una señal más urgente (sin WhatsApp, el agente sin su clave de IA). `covers` es la señal general que
+     * esto cuenta con más detalle: la pantalla no la repite.
+     *
+     * @param  list<AgencyAlert>  $alerts
+     * @param  array{whatsapp: array{state: string}, agent: array{state: string}}  $conversations
+     * @return list<array{text: string, covers: string|null}>
+     */
+    public static function fallen(array $alerts, array $conversations): array
+    {
+        $out = [];
+        foreach ($alerts as $alert) {
+            if (($alert->isWhatsApp() && $conversations['whatsapp']['state'] === 'down') || ($alert->topic === AgencyAlert::AI && $conversations['agent']['state'] === 'no_ai')) {
+                continue;
+            }
+            $out[] = ['text' => AlertWords::sentence($alert, down: true),
+                'covers' => $alert->isWhatsApp() ? 'whatsapp_problem' : ($alert->topic === AgencyAlert::SITE ? 'site_degraded' : null)];
+        }
+
+        return $out;
     }
 
     /** Menor es más urgente: el lugar del motivo en `SIGNALS`; sin motivo, después de todos. */

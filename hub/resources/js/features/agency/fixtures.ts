@@ -22,6 +22,7 @@ export const agencyClient = (over: Partial<AgencyClient> & { name: string }): Ag
         setup: { finished: true, completed: 6, total: 6 },
         sales: { currency: 'COP', total: '0.00', orders: 0 },
     },
-    state: { level: 'ok', reason: null, signals: [], urgency: 10 },
+    fallen: [],
+    state: { level: 'ok', reason: null, signals: [], urgency: 11 },
     ...over,
 });

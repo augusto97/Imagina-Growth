@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  * de donde ya se decide.
  *
  * - `whatsapp`: las cuentas de WhatsApp de todos los clientes en una consulta (`active`, `problem` —atiende, pero otra
- *   cuenta está caída o la calidad de Meta está en rojo—, `down` —ninguna activa— o `none`).
+ *   cuenta está caída, una no puede enviar (0.87.0) o la calidad de Meta está en rojo—, `down` —ninguna activa— o `none`).
  * - `agent`: los ajustes de todos en una consulta y, si está prendido, `AiAvailability::reason` (`on`, `off`, `no_ai`
  *   con `ai_reason`, o `not_in_plan` si el plan no trae el agente).
  * - `waiting`: los chats que esperan a una persona con **la** regla de la bandeja (`HomeConversations::waitingQuery` sobre
@@ -123,16 +123,17 @@ final class ClientConversations
         $out = [];
         // Sin los números que quitó una persona en Conexiones (0.71.1): no son una falla.
         $rows = DB::table('channel_accounts')->whereIn('workspace_id', $ids)->where('channel', 'whatsapp')
-            ->where(fn ($q) => $q->where('status', '!=', 'disconnected')->orWhereNull('removed_at'))->get(['workspace_id', 'status', 'quality_rating']);
+            ->where(fn ($q) => $q->where('status', '!=', 'disconnected')->orWhereNull('removed_at'))->get(['workspace_id', 'status', 'quality_rating', 'problem']);
         foreach ($rows->groupBy('workspace_id') as $workspaceId => $accounts) {
             $active = $accounts->whereIn('status', ChannelAccount::CONNECTED); // uno que Meta reconecta vuelve solo (0.75.0)
             $down = $accounts->whereIn('status', self::DOWN)->count();
-            $red = $active->filter(fn ($a) => strtoupper((string) $a->quality_rating) === 'RED')->count();
+            // La calidad de Meta en rojo, o un número que sigue conectado y no puede enviar (0.87.0, `ChannelHealth`).
+            $weak = $active->filter(fn ($a) => $a->problem !== null || strtoupper((string) $a->quality_rating) === 'RED')->count();
             $out[(string) $workspaceId] = [
                 'state' => match (true) {
                     $active->isEmpty() && $down > 0 => 'down',
                     $active->isEmpty() => 'none',
-                    $down > 0 || $red > 0 => 'problem',
+                    $down > 0 || $weak > 0 => 'problem',
                     default => 'active',
                 },
                 'accounts' => $accounts->count(),

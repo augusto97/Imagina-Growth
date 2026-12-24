@@ -22,7 +22,7 @@ Convenciones para MariaDB:
 | `workspaces` | id, ch_id, account_id, name, slug, country, timezone, currency, locale, industry, legal_name, privacy_policy_url, settings (json: estados pagados, ventanas de atribución, límites de frecuencia, captura temprana `early_capture` y quién la aceptó `early_capture_accepted`, modo de consentimiento), brand_kit (json: logo, colores, tono de voz), status (`active` o `closed`), closed_at, closed_by, purge_at («Cerrar este negocio», 0.34.0: 30 días para descargar o reabrir y borrado completo en `purge_at`, a los 60; `settings.closure.sites` guarda el estado de cada sitio para reabrirlo) |
 | `users` | id, name, email, password, two_factor_secret, locale, last_login_at, menu_notice_seen_at (0.20.0: cerró el aviso del menú nuevo, `diseno/enfoque-v3.md` §3.1), two_factor_exempt_until (0.44.1: cuenta para el revisor de Meta o Google, entra a su negocio sin la 2FA hasta esa fecha; nunca para quien administra la plataforma; `TwoFactorRequirement`), pending_email, pending_email_token (sha256) y pending_email_expires_at (0.81.0, `2027_10_19_810101`: el correo nuevo que falta confirmar), two_factor_reset_at (0.81.0: la plataforma le quitó la 2FA y se le pide activarla otra vez con cualquier rol) |
 | `workspace_user` | workspace_id, user_id, role (`owner`, `admin`, `marketing`, `agent`, `viewer`), notifications (json: `monthly_report` y `weekly_report` en falso si esa persona apagó el informe por correo; sin la clave, le llega) |
-| `account_user` | account_id, user_id, role (`agency_owner`, `agency_member`) |
+| `account_user` | account_id, user_id, role (`agency_owner`, `agency_member`), notices (json, 0.87.0: por dónde quiere «Clientes de tu agencia» de «Mis avisos», `{in_app, email, push}`; null = por los tres). `updated_at` dice cuándo la invitaron o le cambiaron el rol por última vez: elegir sus avisos no lo mueve |
 | `user_sessions` | id (`uss_`), user_id, device_type, os, browser, ip_hint? (la IP recortada: «190.85.x.x»), ip_hash? (HMAC con la clave de la app), created_at, last_seen_at, revoked_at?. Índice (user_id, last_seen_at). Una fila por sesión del panel, para listarlas y cerrarlas (0.34.0, A14; las sesiones viven en Redis). Las de más de 30 días se borran al abrir otra |
 | `site_connect_codes` | id, workspace_id, code_hash, site_url?, nonce?, return_url?, platform?, name?, created_by, expires_at (10 min), used_at? |
 | `sites` | id, ch_id, workspace_id, platform (`woocommerce`, `wordpress`), url, domains (json), public_key, secret (cifrado), secret_rotated_at, previous_secret (cifrado)?, previous_secret_expires_at?, pending_secret (cifrado)? y pending_secret_at?, removed_at? (0.79.0: eliminado de las listas; la fila se queda porque sus pedidos y eventos apuntan a ella) (rotación sin respuesta del sitio, 0.67.0), rest_url, name, status (`pending`, `connected`, `degraded`, `disconnected`), timezone, currency, plugin_version, wp_version, wc_version, php_version, capabilities (json: formularios detectados, HPOS, checkout de bloques, COGS), backfill_state (json: progreso y conciliación que informa el plugin), settings (json: estados pagados, contraentrega, pasarelas offline; ver `api-connector.md` §5.1), health (json: último heartbeat), connected_at, last_seen_at, last_event_at, tracking_domain? |
@@ -415,6 +415,7 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
 - `agency_templates` (nueva): las plantillas maestras de la agencia (flujos, segmentos, widgets, plantillas y campañas) en forma portable.
 - `monthly_reports` (nueva): el reporte mensual con marca (hechos, resumen, PDF y envío).
 - `monthly_report_reviews` (0.29.0): por cliente y mes (único por `workspace_id`, `period`), la nota de la agencia que va en el PDF (`note`, cifrada; `note_by`, `note_at`) y el estado de «Enviar a todos» (`send_status` `queued`|`failed`, `send_queued_at`, `send_queued_by`, `send_error`).
+- `agency_alerts` (0.87.0): lo que se le cayó a cada cliente de una agencia, mientras siga caído y 90 días después (más abajo, «Lo que se le cae a los clientes de una agencia»).
 - `support_sessions` (nueva): cada entrada de soporte o de la agencia a un espacio de trabajo, con su motivo; además queda en `audit_logs`. Desde la 0.44.0 `kind` (`agency` por defecto, o `platform`: quien administra la plataforma entra desde Plataforma → Clientes) y `closed_at` («Salir del soporte»); índice `(user_id, kind, ended_at)`. Una entrada `platform` vale mientras no tenga `closed_at`, con `ended_at` (la última actividad) en la última hora y `started_at` en las últimas 8 horas.
 
 **Planes, uso y facturación (M21)**
@@ -1079,3 +1080,13 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 
 - `2027_11_18_870402`: en `ai_agent_actions`, `fail_streak` (fallas seguidas del sistema del negocio, de fábrica 0), `fail_error` (`timeout`, `connection`, `unsafe_url`, `http_5xx`, `not_json`, `too_large`,
   `auth`, `unpaid`, `busy` o `changed`), `fail_status` (el código HTTP, si lo hubo), `failed_at`, `down_since` (desde cuándo está pausada porque falló; null = no lo está) y `down_until` (hasta cuándo no se ofrece).
+
+### Lo que se le cae a los clientes de una agencia (0.87.0)
+
+`docs/avisos.md` §2. Lo escriben `Agency\Alerts\AgencyAlerts` (se cayó) y `AlertWatch` (volvió, se contó).
+
+- `2027_11_18_870403`: `agency_alerts` (prefijo `aal`), una fila por caída. `account_id` (la agencia), `workspace_id` (el cliente), `topic` (`channel`, `assistant`, `connection`, `leads`, `ai` o `site`),
+  `subject` (el ID público de lo que se cayó), `state` (el del aviso del negocio), `label` y `detail` (**cifrados**: pueden llevar el número del negocio), `path` (a dónde lleva dentro del cliente),
+  `open_key` (única mientras siga abierta: nunca dos de lo mismo), `opened_at`, `closed_at`, `told_at` (la última vez que se contó) y `tell_at`: desde cuándo falta contarlo, que se cayó si sigue abierta o que
+  volvió si ya se cerró. Se borra a los 90 días de cerrarse (`igr:retention:purge`).
+- `account_user.notices` (§1), en la misma migración.

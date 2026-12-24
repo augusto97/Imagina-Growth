@@ -18,6 +18,7 @@
 | Meta pausó, rechazó o desactivó la plantilla de una automatización activa (0.84.0) | `WarnTemplateDownJob` | «Mis avisos» → Conexiones (`flow.template_down`), a dueños y administradores, una vez por plantilla y estado al día | — | Nuevo: antes esos mensajes se perdían y la automatización seguía «Activa», sin una marca | — |
 | Otro sistema no recibe los avisos de una automatización (0.84.0) | `WebhookDown` (paso «Avisar a otro sistema») | «Mis avisos» → Conexiones (`flow.webhook_down`), a dueños y administradores, una vez hasta que vuelva a responder | — | Nuevo: antes se intentaba una sola vez y el aviso se perdía sin decirlo | — |
 | Una acción propia del agente se pausó porque el sistema del negocio está fallando, o ya funciona (0.87.0) | `ActionHealth` | «Mis avisos» → Conexiones (`agent.action_down`, `agent.action_back`), a dueños y administradores, una vez al pausarse y otra al volver | — | Nuevo: dice qué revisar según el error y abre esa acción en la prueba. Antes el agente seguía llamando a un sistema caído y nadie se enteraba | — |
+| A un cliente de una agencia se le cayó un canal, la IA o su web, o ya volvió (0.87.0) | `AgencyAlerts` (lo anota cuando avisan `ConnectionAlerts` y `SiteAlerts`), `AlertWatch` y `DeliverAgencyAlerts` | campana, correo de la plataforma y celular, a la gente de la agencia, según «Mis avisos» → «Clientes de tu agencia» (`agency.client_down`, `agency.client_back`) | correo de la plataforma configurado | Nuevo: lleva el nombre del cliente y a dónde ir, una vez al caerse y otra al volver, y todo junto si son varios. Antes la agencia solo lo sabía si alguien suyo era también dueño en ese negocio, con un correo por cada cliente | — |
 | Terminó una acción del chat (0.79.0) | `EndChatTask` | «Mis avisos» → Conversaciones (`conversation.task_ended`), a quien la inició y, si sigue una persona, a quien atiende el chat | — | Nuevo: dice cómo terminó. Si agendó, sale el de la cita y no este | — |
 | Pagó y le falta hora (0.79.0) | `ConfirmPaidHold` | «Mis avisos» → Citas (`appointment.unplaced`), a dueños, administradores y quien atiende | — | Nuevo: el pago llegó tarde y la hora ya estaba ocupada | — |
 | Pago repetido (0.79.0) | `ApplyGatewayPayment` | «Mis avisos» → Conversaciones (`payment.duplicate`), a quienes reciben `payment.received` | — | Nuevo: un enlace pagado dos veces, para devolver uno | — |
@@ -39,7 +40,8 @@
 - Tiempo real con Reverb por `workspace.{ws_…}.notices.{usr_…}` (`NoticeCreated`, solo el ID); sin Reverb, consulta cada minuto.
 - «Mis avisos» por persona (`notice_preferences`): citas (en la app, correo, navegador, WhatsApp; de todo el negocio o solo las mías),
   leads (en la app, navegador; todo o solo los míos), conversaciones (en la app, navegador, correo y WhatsApp; de todo el negocio o solo
-  las mías, 0.9.0; y «Mostrar el mensaje en el aviso», 0.77.0) y conexiones (en la app, solo dueños y administradores).
+  las mías, 0.9.0; y «Mostrar el mensaje en el aviso», 0.77.0), conexiones (en la app, solo dueños y administradores) y, para la gente
+  de una agencia, «Clientes de tu agencia» (en la app, correo y navegador, 0.87.0, más abajo).
   De fábrica: dueños y administradores reciben todo; los demás, solo lo suyo. WhatsApp al equipo necesita un WhatsApp oficial y la
   plantilla `team_alert` aprobada; el número es el de «Mis avisos» o el de la ficha de vendedor.
 - Una persona recibe cada aviso una sola vez (`dedupe` en la caché) y nunca el que provocó ella misma desde el panel.
@@ -92,6 +94,23 @@
   no se pudo) a quien atiende el chat o a su equipo, por los canales de Conversaciones; lleva al chat, que queda esperando
   a una persona. Una vez por acción.
 
+### Lo que se les cae a los clientes de una agencia (0.87.0)
+
+- **A quién:** a la gente de la agencia (`account_user`), como esté en el momento de entregarlo. A quien ya salió no le llega, aunque la caída
+  sea de antes. De su propio negocio cada quien recibe el aviso de siempre; de los clientes donde también es dueño, este en vez de un correo
+  suelto por cada uno.
+- **Qué es una caída:** un canal que se desconectó, no vuelve, no envía o Meta restringió; otro asistente en el número; un acceso vencido; la
+  clave de IA; los leads de anuncios; y la web que dejó de enviar datos. Lo que está por vencer, el poco saldo, una infracción sin castigo, el
+  calendario de una persona o el tope de cupones se queda en el negocio.
+- **Cuándo:** a los 5 minutos de caerse (si vuelve antes, no se dice nada) y otra vez a los 5 minutos de volver. Todo lo que haya pendiente de la
+  agencia va junto, y como mucho sale un aviso cada 15 minutos; lo que se cayó y lo que volvió, en avisos aparte. Que volvió se sabe mirando
+  la conexión de verdad (`AlertStates`), también si se arregló por otro lado. Lo que alguien quita a propósito se cierra sin avisar.
+- **Qué dice:** con un cliente, su nombre, qué se cayó y qué revisar, y abre esa pantalla suya. Con varios, cuántos y cuáles, y abre la lista
+  de clientes de la agencia, que dice lo mismo de cada uno. El correo los trae todos, con lo de cada uno y su enlace.
+- **Por dónde:** la campana, el correo de la plataforma y el celular, los tres de fábrica. Se elige una vez y vale para todos los clientes
+  (`account_user.notices`), desde «Mis avisos» de cualquiera de sus negocios. El celular suena de 7 a. m. a 9 p. m. y nunca al volver.
+- **Al negocio no le cambia nada:** sus dueños y administradores reciben lo de siempre, aunque lo de la agencia falle.
+
 ### Lo que dice el aviso del celular (0.77.0)
 
 Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a ciegas. Ahora dice de qué se trata, como WhatsApp.
@@ -112,6 +131,8 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
 | Pago recibido | Ana Gómez pagó $ 150.000 | «Diseño del logo»: Mercado Pago aprobó el pago. |
 | Pago devuelto | Devolvieron el pago de Ana Gómez por $ 150.000 | Qué pasó y si el lead volvió a otra etapa |
 | Comprobante | Ana Gómez mandó un comprobante de pago | Por $ 85.000, según la imagen. La IA no lo confirma… |
+| Se le cayó algo a un cliente de la agencia (0.87.0) | Café Sierra: WhatsApp +57 300 111 2233 se desconectó | Qué pasó y qué revisar |
+| A varios clientes a la vez (0.87.0) | 3 clientes de tu agencia tienen algo caído | Café Sierra · Pinturas La 14 · Estudio Luna |
 | Terminó una acción (0.79.0) | Carlos respondió «Datos para soporte» | Sitio: mitienda.com · Necesita: no carga el pago |
 | Pagó y le falta hora (0.79.0) | Mario pagó y le falta elegir hora | Soporte por horas, $80.000. Su hora se ocupó mientras llegaba el pago. |
 | Pago repetido (0.79.0) | Mario pagó dos veces «Soporte por horas» | $80.000. Devuélvele uno en Mercado Pago: pago 123456790. |

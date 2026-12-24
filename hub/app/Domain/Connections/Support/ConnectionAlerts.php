@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Connections\Support;
 
+use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Mail\ConnectionAlertMail;
@@ -55,6 +56,9 @@ use Throwable;
  * (`alert_state`): `expires_7d` → `expires_1d` → `expired`, y se limpia cuando vuelve a estar bien. El Inicio y
  * Conexiones muestran `problems()` con el botón «Reconectar». Lo revisa `igr:connections:check` cada noche y, al
  * momento, `ConnectionTokens::markExpired`.
+ *
+ * Si el negocio es de una agencia, lo que se cae y lo que vuelve también lo sabe ella (0.87.0, `AgencyAlerts`): a su gente le llega junto
+ * con lo de los demás clientes en vez de un correo por cada uno.
  */
 class ConnectionAlerts
 {
@@ -96,7 +100,7 @@ class ConnectionAlerts
     /** Días que una cuenta de canal desconectada por Meta sigue en el aviso si nadie la reconecta. */
     public const CHANNEL_NOTICE_DAYS = 30;
 
-    public function __construct(private readonly CurrentWorkspace $current, private readonly Branding $branding) {}
+    public function __construct(private readonly CurrentWorkspace $current, private readonly Branding $branding, private readonly AgencyAlerts $agency) {}
 
     /** Estado que merece aviso, o null si la conexión está bien (o ya se desconectó a propósito). */
     public static function stateOf(OAuthConnection $c, ?CarbonImmutable $now = null): ?string
@@ -159,8 +163,9 @@ class ConnectionAlerts
         }
         $workspace = Workspace::query()->find($connection->workspace_id);
         if ($workspace !== null) {
+            $staff = str_starts_with($connection->subject, 'staff:');
             $this->send($workspace, $state, $connection->provider->label(), $connection->account_name, self::deadline($connection),
-                $state === self::EXPIRED ? $connection->last_error : null, str_starts_with($connection->subject, 'staff:') ? 'agenda' : 'conexiones', $connection->publicId());
+                $state === self::EXPIRED ? $connection->last_error : null, $staff ? 'agenda' : 'conexiones', $connection->publicId(), agency: ! $staff);
         }
 
         return $state;
@@ -223,7 +228,8 @@ class ConnectionAlerts
     /** Meta le prohibió algo a la cuenta de WhatsApp, o ya se lo devolvió (`$message` null). */
     public function channelRestricted(ChannelAccount $account, ?string $message): void
     {
-        $this->notifyChannel($account, $message !== null ? self::RESTRICTED : self::RESTRICTED_OK, $message);
+        // Una infracción sola avisa y no prohíbe nada: a la agencia le llega si de verdad algo dejó de salir.
+        $this->notifyChannel($account, $message !== null ? self::RESTRICTED : self::RESTRICTED_OK, $message, agency: $message === null || WhatsAppRestriction::active($account));
     }
 
     /** Queda poco saldo de SMS (0.80.0): un aviso, hasta que lo recarguen. */
@@ -239,12 +245,12 @@ class ConnectionAlerts
             : __('Ya llegan chats nuevos a tu bandeja. Los que tenía el otro asistente siguen con él hasta que pasen 24 horas sin que el cliente escriba.'));
     }
 
-    private function notifyChannel(ChannelAccount $account, string $state, ?string $detail): void
+    private function notifyChannel(ChannelAccount $account, string $state, ?string $detail, bool $agency = true): void
     {
         $workspace = Workspace::query()->find($account->workspace_id);
         if ($workspace !== null) {
             // Con la hora: el mismo problema puede volver y es otro aviso.
-            $this->send($workspace, $state, $account->channel->label(), $account->identity ?? $account->display_name, null, $detail, 'conexiones', $account->publicId().':'.now()->getTimestamp());
+            $this->send($workspace, $state, $account->channel->label(), $account->identity ?? $account->display_name, null, $detail, 'conexiones', $account->publicId().':'.now()->getTimestamp(), $agency);
         }
     }
 
@@ -425,7 +431,11 @@ class ConnectionAlerts
         return $out;
     }
 
-    private function send(Workspace $workspace, string $state, string $provider, ?string $account, ?CarbonImmutable $expiresAt, ?string $detail, string $path, string $ref): void
+    /**
+     * @param  string  $ref  el ID público de lo que avisa, con `:` y la hora si el mismo aviso puede repetirse
+     * @param  bool  $agency  en false, es cosa del negocio y a su agencia no se le cuenta
+     */
+    private function send(Workspace $workspace, string $state, string $provider, ?string $account, ?CarbonImmutable $expiresAt, ?string $detail, string $path, string $ref, bool $agency = true): void
     {
         $brand = $this->branding->for($workspace);
         $timezone = (string) ($workspace->timezone ?: 'America/Bogota');
@@ -458,7 +468,9 @@ class ConnectionAlerts
             path: $route,
             dedupe: 'connection:'.$ref.':'.$state,
         ));
-        $recipients = $workspace->users()->wherePivotIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])->pluck('email')
+        // A la gente de su agencia le llega junto con lo de sus otros clientes (0.87.0), no un correo por cada negocio.
+        $grouped = $agency ? $this->agency->record($workspace, $state, explode(':', $ref)[0], $provider, $account, $detail, $route) : [];
+        $recipients = $workspace->users()->wherePivotIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])->whereNotIn('users.id', $grouped)->pluck('email')
             ->map(fn ($e) => (string) $e)->filter(fn (string $e) => filter_var($e, FILTER_VALIDATE_EMAIL) !== false)->unique()->take(10);
         foreach ($recipients as $to) {
             try {
@@ -467,6 +479,6 @@ class ConnectionAlerts
                 Log::warning('igr.connections.alert_failed', ['workspace' => $workspace->id, 'ref' => $ref, 'state' => $state, 'error' => class_basename($e)]);
             }
         }
-        Log::info('igr.connections.alert', ['workspace' => $workspace->id, 'ref' => $ref, 'state' => $state, 'recipients' => $recipients->count()]);
+        Log::info('igr.connections.alert', ['workspace' => $workspace->id, 'ref' => $ref, 'state' => $state, 'recipients' => $recipients->count(), 'agency' => count($grouped)]);
     }
 }
