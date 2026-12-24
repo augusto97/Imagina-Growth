@@ -789,6 +789,10 @@
                     "title": "Pruébalo",
                     "description": "Escríbele como si fueras un cliente. No se envía nada a nadie.",
                     "more": "Al lado ves qué consultó y cuándo le pasaría el chat a tu equipo. En «Casos de prueba» repites las mismas preguntas después de cada cambio y en «Historial» vuelves a una versión anterior."
+                },
+                "conectar": {
+                    "title": "Claude y ChatGPT",
+                    "description": "Maneja tu negocio desde el asistente que ya usas. Cada persona conecta el suyo y puede lo mismo que en el panel."
                 }
             },
             "parts": {

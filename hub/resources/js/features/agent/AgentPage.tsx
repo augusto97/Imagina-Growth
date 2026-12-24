@@ -116,6 +116,7 @@ const KnowledgeTab = lazy(() => import('./KnowledgeTab').then((m) => ({ default:
 const TrainingSection = lazy(() => import('./Training').then((m) => ({ default: m.TrainingSection })));
 const AgentsSection = lazy(() => import('./Agents').then((m) => ({ default: m.AgentsSection })));
 const HistorySection = lazy(() => import('./History').then((m) => ({ default: m.HistorySection })));
+const AssistantConnect = lazy(() => import('@/features/assistants/AssistantConnect').then((m) => ({ default: m.AssistantConnect })));
 const AiCards = lazy(() => import('@/features/comments/AiCards').then((m) => ({ default: m.AiCards })));
 
 /** Mientras se baja una sección del estudio. */
@@ -138,8 +139,8 @@ function Deferred({ children }: { children: ReactNode }) {
  * arriba su identidad, si está atendiendo y «Lo de hoy» (la primera vez, qué hace); a la izquierda siete secciones: el
  * resumen (con su desempeño), «Por revisar» (todo lo que espera tu respuesta y la revisión de sus respuestas con
  * «Corregir y enseñar»), «Lo que sabe» (ficha y biblioteca, reglas, instrucciones), «Cómo atiende» (personalidad,
- * comentarios en redes, horario, avisos y traspasos, habilidades, seguimiento), los agentes, «Cómo aprende» y la prueba en vivo (con los casos
- * y el historial). Los cambios de los ajustes se guardan juntos con la barra de abajo, en cualquier sección. Quien no
+ * comentarios en redes, horario, avisos y traspasos, habilidades, seguimiento), los agentes, «Cómo aprende», la prueba en vivo (con los casos
+ * y el historial) y cómo conectar Claude o ChatGPT. Los cambios de los ajustes se guardan juntos con la barra de abajo, en cualquier sección. Quien no
  * administra la bandeja ve lo de hoy, el resumen y la revisión de las respuestas.
  */
 export function AgentPage() {
@@ -223,6 +224,7 @@ export function AgentPage() {
                                     </>
                                 ) : null}
                                 {section === 'entrenar' ? <TrainingSection /> : null}
+                                {section === 'conectar' ? <ConnectSection data={settings.data} /> : null}
                             </Suspense>
                         </div>
                     </div>
@@ -234,6 +236,20 @@ export function AgentPage() {
 
 /** La navegación a la izquierda y la sección a su lado; por debajo de `lg`, una encima de la otra. */
 const STUDIO_GRID = 'igr:grid igr:items-start igr:gap-x-8 igr:gap-y-4 igr:lg:grid-cols-[12.5rem_minmax(0,1fr)]';
+
+/** «Claude y ChatGPT» (0.90.0): cada persona conecta el suyo y maneja desde ahí lo que su rol le permite; también un asesor. */
+function ConnectSection({ data }: { data: AgentSettingsResponse }) {
+    return (
+        <>
+            <SectionHeader section="conectar" />
+            {data.mcp ? (
+                <Deferred>
+                    <AssistantConnect url={data.mcp.url} inPlan={data.mcp.in_plan} />
+                </Deferred>
+            ) : null}
+        </>
+    );
+}
 
 function KnowledgeTabFor({ raised = false }: { raised?: boolean }) {
     const store = useSellsOnline();
@@ -393,6 +409,7 @@ function SettingsStudio({
                             <TrainingSection />
                         </Deferred>
                     ) : null}
+                    {section === 'conectar' ? <ConnectSection data={data} /> : null}
                     {section === 'agentes' ? (
                         <Deferred>
                             <AgentsSection lookup={lookup} onConfigure={(key) => onAgent(key, 'atiende')} />

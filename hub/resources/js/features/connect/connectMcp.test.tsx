@@ -6,12 +6,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { keys } from '@/api/queries';
 import type { Ability, Me, Workspace } from '@/api/types';
 import { ConnectMcpPage } from './ConnectMcpPage';
-import { initialMcpWorkspace, mcpScopes, mcpWorkspaces, safeResumeUrl, workspaceHasMcp } from './mcpLogic';
+import { initialMcpWorkspace, mcpScopes, mcpWorkspaces, newMcpScopes, safeResumeUrl, workspaceHasMcp } from './mcpLogic';
 
 /*
- * Conectar Claude al servidor MCP con OAuth (0.34.0, revisión de módulos A14; docs/api-publica.md §11): la persona elige
- * el negocio entre los que ve en sus tableros y ve lo que Claude podrá hacer con su rol. Con varios negocios no se elige
- * ninguno, y uno sin el MCP en el plan no se puede elegir.
+ * Conectar Claude o ChatGPT al servidor MCP con OAuth (0.34.0, revisión de módulos A14; docs/api-publica.md §11): la persona elige
+ * el negocio y ve lo que podrá hacer desde ahí con su rol. Con varios negocios no se elige ninguno, y uno sin el MCP en el plan no se
+ * puede elegir. A quien ya lo tenía conectado y le falta un permiso (0.90.0) se le dice qué es lo nuevo.
  */
 
 const OWNER: Ability[] = ['viewDashboards', 'viewAllContacts', 'exportContacts', 'manageMarketing', 'manageApi'];
@@ -64,9 +64,9 @@ function renderPage(data: Me, request: object = REQUEST) {
 afterEach(cleanup);
 
 describe('lógica de /conectar-mcp', () => {
-    it('ofrece los negocios donde la persona ve los tableros', () => {
-        const list = mcpWorkspaces([ws('ws_a', 'A'), ws('ws_b', 'B', { abilities: ['viewAssignedContacts'] })]);
-        expect(list.map((w) => w.id)).toEqual(['ws_a']);
+    it('ofrece los negocios donde su rol le permite algo desde ahí', () => {
+        const list = mcpWorkspaces([ws('ws_a', 'A'), ws('ws_b', 'B', { abilities: ['viewAssignedContacts'] }), ws('ws_c', 'C', { abilities: ['useInbox', 'useLeads'] })]);
+        expect(list.map((w) => w.id)).toEqual(['ws_a', 'ws_c']);
         expect(mcpWorkspaces(undefined)).toEqual([]);
     });
 
@@ -79,14 +79,26 @@ describe('lógica de /conectar-mcp', () => {
         expect(initialMcpWorkspace([ws('ws_a', 'A', { modules: ['inbox'] })])).toBe('');
     });
 
+    it('a quien ya lo tenía conectado le deja elegido ese negocio y le dice qué es lo nuevo', () => {
+        const all = [ws('ws_a', 'A'), ws('ws_b', 'B')];
+        const before = { workspace: 'ws_b', scopes: ['mcp', 'analytics:read'] };
+        expect(initialMcpWorkspace(all, before)).toBe('ws_b');
+        expect(initialMcpWorkspace(all, { ...before, workspace: 'ws_x' })).toBe('');
+        expect(newMcpScopes(['analytics:read', 'leads:read'], 'ws_b', before)).toEqual(['leads:read']);
+        // En otro negocio, o la primera vez, no hay «lo nuevo»: todo lo es.
+        expect(newMcpScopes(['analytics:read', 'leads:read'], 'ws_a', before)).toEqual([]);
+        expect(newMcpScopes(['leads:read'], 'ws_b', null)).toEqual([]);
+    });
+
     it('Claude puede lo que permite el rol, como en el hub', () => {
         expect(mcpScopes(OWNER)).toEqual(['analytics:read', 'segments:read', 'contacts:read', 'contacts:pii', 'campaigns:write']);
         expect(mcpScopes(['viewDashboards'])).toEqual(['analytics:read']);
         expect(mcpScopes(['viewDashboards', 'viewAllContacts', 'manageMarketing'])).toEqual(['analytics:read', 'segments:read', 'contacts:read', 'campaigns:write']);
         expect(mcpScopes(['viewAssignedContacts'])).toEqual([]);
-        // 0.70.0: quien atiende la bandeja ve y cambia lo que sabe el agente (sin el Inicio, nada).
+        // 0.70.0: quien atiende la bandeja ve y cambia lo que sabe el agente.
         expect(mcpScopes(['viewDashboards', 'useInbox'])).toEqual(['analytics:read', 'agent:read', 'agent:write']);
-        expect(mcpScopes(['useInbox'])).toEqual([]);
+        // 0.90.0: un asesor, que no ve los tableros, también: el agente, sus leads y sus tareas.
+        expect(mcpScopes(['useInbox', 'useLeads'])).toEqual(['agent:read', 'agent:write', 'leads:read', 'leads:write']);
     });
 
     it('solo retoma una autorización del mismo hub', () => {
@@ -127,9 +139,30 @@ describe('ConnectMcpPage', () => {
         expect(screen.getAllByRole('listitem')).toHaveLength(5);
     });
 
-    it('sin acceso a los tableros de ningún negocio, lo dice y no ofrece aprobar', () => {
+    it('un asesor lo conecta con sus leads y sus tareas, sin las cifras del negocio', () => {
+        renderPage(me([ws('ws_a', 'Clínica Norte', { role: 'agent', abilities: ['useInbox', 'useLeads'] })]), { ...REQUEST, client: { name: 'ChatGPT' }, redirect_host: 'chatgpt.com' });
+        expect(screen.getByText('Conectar ChatGPT con tu negocio')).toBeInTheDocument();
+        expect(screen.getByText('Ver los leads, sus notas y sus tareas')).toBeInTheDocument();
+        expect(screen.queryByText('Consultar métricas e indicadores')).toBeNull();
+        expect(screen.queryByText('Nuevo')).toBeNull();
+        expect(screen.getByRole('button', { name: /Aprobar y volver/ })).toBeEnabled();
+    });
+
+    it('al volver a conectarlo, el negocio de antes ya está elegido y se marca lo nuevo', () => {
+        renderPage(me([ws('ws_a', 'Clínica Norte', { abilities: [...OWNER, 'useLeads'] }), ws('ws_b', 'Café del Eje')]), {
+            ...REQUEST,
+            connected: { workspace: 'ws_a', scopes: ['mcp', 'analytics:read', 'segments:read', 'contacts:read', 'contacts:pii', 'campaigns:write'] },
+        });
+        expect(screen.getByRole('radio', { name: /Clínica Norte/ })).toBeChecked();
+        expect(screen.getByText(/Ya lo tenías conectado/)).toBeInTheDocument();
+        expect(screen.getAllByText('Nuevo')).toHaveLength(2);
+        expect(screen.getByText('Ver los leads, sus notas y sus tareas').closest('li')).toHaveTextContent('Nuevo');
+        expect(screen.getByText('Consultar métricas e indicadores').closest('li')).not.toHaveTextContent('Nuevo');
+    });
+
+    it('sin un negocio donde se pueda conectar, lo dice y no ofrece aprobar', () => {
         renderPage(me([ws('ws_a', 'Clínica Norte', { abilities: ['viewAssignedContacts'] })]));
-        expect(screen.getByText(/No tienes acceso a los tableros/)).toBeInTheDocument();
+        expect(screen.getByText(/No eres parte de un negocio/)).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Aprobar y volver/ })).toBeNull();
         expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
     });

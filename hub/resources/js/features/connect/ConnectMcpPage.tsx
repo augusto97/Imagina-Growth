@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { api, isApiError } from '@/lib/api';
-import { initialMcpWorkspace, mcpScopes, mcpWorkspaces, safeResumeUrl, workspaceHasMcp } from './mcpLogic';
+import { initialMcpWorkspace, type McpConnected, mcpScopes, mcpWorkspaces, newMcpScopes, safeResumeUrl, workspaceHasMcp } from './mcpLogic';
 import { scopeKey } from './productLogic';
 
 interface McpRequest {
@@ -20,15 +20,17 @@ interface McpRequest {
     client?: { name: string };
     redirect_host?: string;
     auth_token?: string;
+    connected?: McpConnected | null;
 }
 
 const SELF = '/conectar-mcp';
 
 /**
- * /conectar-mcp (0.34.0, revisión de módulos A14; docs/api-publica.md §11): Claude (u otro cliente MCP) pide conectarse
- * al servidor MCP con OAuth. La persona ve quién lo pide y a dónde vuelve, elige el negocio (los que ve en sus tableros;
- * con varios, ninguno por defecto) y ve lo que Claude podrá hacer con su rol. Al aprobar, el navegador vuelve a Claude.
- * Si llegó sin haber entrado, el hub la manda aquí después de ingresar y esta pantalla retoma la autorización.
+ * /conectar-mcp (0.34.0, revisión de módulos A14; docs/api-publica.md §11): Claude, ChatGPT (u otro cliente MCP) pide conectarse
+ * al servidor MCP con OAuth. La persona ve quién lo pide y a dónde vuelve, elige el negocio (con varios, ninguno por defecto, o el que ya
+ * tenía conectado) y ve lo que podrá hacer con su rol. Al aprobar, el navegador vuelve a esa app. Si llegó sin haber entrado, el hub la
+ * manda aquí después de ingresar y esta pantalla retoma la autorización. A una conexión de antes le vuelve a salir si le falta un permiso
+ * (0.90.0): lo nuevo va marcado.
  */
 export function ConnectMcpPage() {
     const { t } = useTranslation();
@@ -46,7 +48,7 @@ export function ConnectMcpPage() {
     }, [resume]);
     const eligible = useMemo(() => mcpWorkspaces(me?.workspaces), [me]);
     const [workspaceId, setWorkspaceId] = useState<string | null>(null);
-    const chosenId = workspaceId ?? initialMcpWorkspace(eligible);
+    const chosenId = workspaceId ?? initialMcpWorkspace(eligible, pending.data?.connected);
     const selected = eligible.find((w) => w.id === chosenId) ?? null;
     const [busy, setBusy] = useState<'approve' | 'deny' | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -94,6 +96,7 @@ export function ConnectMcpPage() {
     };
 
     const scopes = selected ? mcpScopes(selected.abilities) : [];
+    const added = selected ? newMcpScopes(scopes, selected.id, pending.data?.connected) : [];
 
     return (
         <StandalonePage>
@@ -138,11 +141,19 @@ export function ConnectMcpPage() {
                             {selected ? (
                                 <div className="igr:space-y-1.5">
                                     <p className="igr:text-body igr:font-medium">{t('connect.mcp.allows', { name: info.name })}</p>
+                                    {added.length > 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('connect.mcp.again')}</p> : null}
                                     <ul className="igr:space-y-1 igr:text-support igr:text-muted-foreground">
                                         {scopes.map((s) => (
                                             <li key={s} className="igr:flex igr:gap-2">
                                                 <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
-                                                {t(scopeKey(s), { defaultValue: s })}
+                                                <span className="igr:min-w-0">
+                                                    {t(scopeKey(s), { defaultValue: s })}
+                                                    {added.includes(s) ? (
+                                                        <Badge variant="brand" className="igr:ml-1.5 igr:align-middle">
+                                                            {t('connect.mcp.new')}
+                                                        </Badge>
+                                                    ) : null}
+                                                </span>
                                             </li>
                                         ))}
                                     </ul>

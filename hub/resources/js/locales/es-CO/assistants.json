@@ -1,0 +1,39 @@
+{
+    "assistants": {
+        "title": "Conecta Claude o ChatGPT con tu negocio",
+        "description": "Pídele con tus palabras tus leads, tus tareas o tus ventas. Lo que le pidas cambiar queda hecho aquí, a tu nombre.",
+        "which": "Pasos para",
+        "url": "Dirección para conectarlo",
+        "notInPlan": "Tu plan no lo incluye",
+        "chatgpt": {
+            "steps": [
+                "Copia la dirección de arriba.",
+                "En la configuración de ChatGPT, busca dónde se agrega una app o un conector propio.",
+                "Pega la dirección y elige entrar con tu cuenta (OAuth). No hace falta una clave.",
+                "Entra aquí, elige el negocio y aprueba."
+            ],
+            "notes": [
+                "Según tu plan de ChatGPT, esa opción puede no salir o tenerla que activar quien administra tu organización."
+            ]
+        },
+        "ask": {
+            "title": "Qué pedirle",
+            "hint": "Puede lo mismo que tú en el panel, nunca más.",
+            "leads": [
+                "Muéstrame los leads nuevos de hoy",
+                "Pasa a Ana a Propuesta y ponle una tarea para el lunes",
+                "¿Qué tareas tengo atrasadas?"
+            ],
+            "sales": [
+                "¿Cómo fueron las ventas de este mes frente al anterior?",
+                "¿A qué clientes conviene escribirles hoy?"
+            ],
+            "setup": [
+                "¿Qué me falta por configurar?"
+            ],
+            "agent": [
+                "Enséñale a mi agente que los sábados cerramos a la 1"
+            ]
+        }
+    }
+}

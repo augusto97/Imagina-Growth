@@ -200,6 +200,8 @@ export interface AgentSettingsResponse {
     services?: { qualification: { sets: number; active: number }; booking: { module: boolean; services: number; packages?: string[] } };
     /** Lo que falta publicar (0.17.0). */
     draft?: DraftSummary;
+    /** Para conectar Claude o ChatGPT (0.90.0): la dirección y si el plan lo incluye. */
+    mcp?: { url: string; in_plan: boolean };
 }
 
 /**

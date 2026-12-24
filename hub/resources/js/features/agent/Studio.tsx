@@ -3,6 +3,7 @@ import {
     BotMessageSquare,
     BookOpen,
     Bot,
+    Cable,
     Calculator,
     CalendarCheck,
     ChevronRight,
@@ -82,6 +83,7 @@ const SECTION_ICON: Record<StudioSection, LucideIcon> = {
     agentes: UsersRound,
     aprendizaje: GraduationCap,
     probar: FlaskConical,
+    conectar: Cable,
 };
 
 /** Los íconos de las partes de cada sección (0.14.0). */
