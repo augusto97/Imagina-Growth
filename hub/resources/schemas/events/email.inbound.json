@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/email.inbound.json",
+  "title": "email.inbound",
+  "description": "Generado en el hub (v29, 0.96.0): una persona escribió un correo a uno de los buzones del negocio (sin el texto, el asunto ni las direcciones). Los correos automáticos, los boletines, los rebotes y los del mismo negocio no lo generan (eventos.md §4.6).",
+  "type": "object",
+  "required": [
+    "message_id",
+    "reply",
+    "attachments"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "channel_account_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "reply": {
+      "type": "boolean",
+      "description": "Contesta un correo o un mensaje que mandó el negocio."
+    },
+    "attachments": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Los archivos que trae, sin las imágenes que van dentro del texto."
+    },
+    "provider": {
+      "type": "string",
+      "maxLength": 20
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "message_id": "msg_01JE",
+      "channel_account_id": "cha_01JD",
+      "reply": false,
+      "attachments": 2,
+      "provider": "mailbox"
+    },
+    {
+      "message_id": "msg_01JF",
+      "reply": true,
+      "attachments": 0
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "message_id": "msg_01JE",
+      "reply": false,
+      "attachments": 0,
+      "subject": "Cotización"
+    },
+    {
+      "message_id": "msg_01JE",
+      "reply": "sí",
+      "attachments": 0
+    }
+  ]
+}

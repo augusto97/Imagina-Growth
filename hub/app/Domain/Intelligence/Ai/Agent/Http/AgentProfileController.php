@@ -347,7 +347,7 @@ final class AgentProfileController
     /** @return list<array{id: string, channel: string, name: string}> las cuentas de conversación para las reglas */
     private static function accounts(string $workspaceId): array
     {
-        return array_values(ChannelAccount::query()->where('workspace_id', $workspaceId)
+        return array_values(ChannelAccount::query()->where('workspace_id', $workspaceId)->holdsChats()
             ->whereIn('channel', array_map(fn (string $c) => Channel::from($c)->value, AgentConditions::CHANNELS))
             ->whereIn('status', ['active', 'paused', 'error', 'disconnected'])->orderBy('created_at')->limit(50)->get()
             ->map(fn (ChannelAccount $a): array => ['id' => $a->publicId(), 'channel' => $a->channel->value, 'name' => (string) $a->display_name])->all());

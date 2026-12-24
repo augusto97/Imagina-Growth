@@ -67,6 +67,7 @@ return [
         'form_submitted' => ['m', 'formulario', 'formularios'],
         'whatsapp_inbound' => ['m', 'mensaje de WhatsApp de un cliente', 'mensajes de WhatsApp de tus clientes'],
         'social_inbound' => ['m', 'mensaje de Instagram o Messenger', 'mensajes de Instagram o Messenger'],
+        'email_inbound' => ['m', 'correo de un cliente', 'correos de tus clientes'],
         'message_replied' => ['f', 'respuesta a tus mensajes', 'respuestas a tus mensajes'],
         'message_clicked' => ['m', 'clic en tus mensajes', 'clics en tus mensajes'],
         'message_read' => ['m', 'WhatsApp leído', 'mensajes de WhatsApp leídos'],

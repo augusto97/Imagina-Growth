@@ -20,7 +20,7 @@ final class SchemaRegistry
      * La última versión del contrato que acepta el hub (`_envelope.json`, eventos.md §8). El plugin la lee en
      * `/v1/s/config` y no manda una más nueva (0.75.0).
      */
-    public const VERSION = 28;
+    public const VERSION = 29;
 
     /** Eventos que solo genera el hub (eventos.md §4.6): ningún sitio puede enviarlos. */
     public const HUB_ONLY = [
@@ -32,6 +32,8 @@ final class SchemaRegistry
         'shipment.status_changed',
         // 0.53.0 (v14): un mensaje de Instagram Direct o Messenger (historias, preguntas sugeridas).
         'social.inbound',
+        // 0.96.0 (v29): un correo de una persona, en un buzón del negocio.
+        'email.inbound',
     ];
 
     /** Prefijos de eventos que solo genera el hub (eventos.md §4.6). */

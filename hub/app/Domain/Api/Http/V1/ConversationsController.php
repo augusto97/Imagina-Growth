@@ -206,7 +206,7 @@ final class ConversationsController
         foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->whereIn('message_id', $ids)->get(['actor', 'message_id']) as $e) {
             $authors[(string) $e->getAttribute('message_id')] = $e->actor;
         }
-        $files = MessageAttachment::query()->whereIn('message_id', $messages->modelKeys())->get()->groupBy('message_id');
+        $files = MessageAttachment::query()->whereIn('message_id', $messages->modelKeys())->where('inline', false)->get()->groupBy('message_id');
 
         return array_values($messages->map(fn (Message $m) => Presenters::message($m, $authors[$m->publicId()] ?? null, $files->get($m->id), $pii))->all());
     }

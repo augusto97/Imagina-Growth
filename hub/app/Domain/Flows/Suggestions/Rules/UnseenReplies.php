@@ -26,7 +26,7 @@ final class UnseenReplies implements SuggestionRule
     /** Cuánto se espera una respuesta al último mensaje. */
     private const LAST_WAIT = ['value' => 3, 'unit' => 'days'];
 
-    private const REPLIES = ['message.replied', 'whatsapp.inbound'];
+    private const REPLIES = ['message.replied', 'whatsapp.inbound', 'email.inbound'];
 
     /** El tope de «Esperar a que pase algo». */
     private const MAX_WAIT = 90 * 86400;

@@ -241,7 +241,7 @@ final class Presenters
             'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
             'status' => $m->shownStatus(),
             'failed_reason' => $m->failed_reason !== null ? Pii::scrub($m->failed_reason) : null,
-            'attachments' => $revoked || $files === null ? [] : $files->map(fn (MessageAttachment $a) => ['kind' => $a->kind, 'mime' => $a->mime, 'caption' => $show($a->caption)])->values()->all(),
+            'attachments' => $revoked || $files === null ? [] : $files->map(fn (MessageAttachment $a) => ['kind' => $a->kind, 'mime' => $a->mime, 'name' => $show($a->name), 'caption' => $show($a->caption)])->values()->all(),
             'created_at' => self::date($m->sent_at ?? $m->created_at),
             'delivered_at' => self::date($m->delivered_at),
             'read_at' => self::date($m->read_at),

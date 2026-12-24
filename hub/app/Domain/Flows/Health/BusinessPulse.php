@@ -22,7 +22,7 @@ final class BusinessPulse
     /** Algo que hizo una persona: una sola de estas cosas y el negocio sigue moviéndose. Las visitas no cuentan: siguen con la tienda cerrada. */
     private const SIGNS = [
         'order.created', 'order.paid', 'cart.item_added', 'cart.abandoned', 'checkout.started', 'form.submitted', 'widget.submitted', 'lead.created', 'quote.requested',
-        'appointment.booked', 'whatsapp.inbound', 'social.inbound', 'message.replied', 'customer.registered', 'payment_link.paid', 'survey.answered', 'review.collected',
+        'appointment.booked', 'whatsapp.inbound', 'social.inbound', 'email.inbound', 'message.replied', 'customer.registered', 'payment_link.paid', 'survey.answered', 'review.collected',
     ];
 
     /** Menos que esto sin nada no es un negocio quieto. */

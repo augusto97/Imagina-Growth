@@ -749,7 +749,7 @@ final class FlowLibrary
             ->edge('wa3', 'em3', 'failed');
 
         return self::flow(28, 'enrollment_followup', 'Interesado en un curso', 'Pidió información de un curso: le responde al instante con la clase de prueba, al día 3 lo invita a conocer a otros estudiantes y al 7 le recuerda hasta cuándo se puede inscribir. Se detiene si responde por WhatsApp o se inscribe.',
-            ['type' => 'event', 'event' => 'lead.created', 'filters' => [['prop' => 'origin', 'operator' => 'in', 'value' => ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat']]]],
+            ['type' => 'event', 'event' => 'lead.created', 'filters' => [['prop' => 'origin', 'operator' => 'in', 'value' => ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat', 'email']]]],
             ['event' => 'lead.won'], ['mode' => 'every_days', 'days' => 30], $g, 5);
     }
 
@@ -790,7 +790,7 @@ final class FlowLibrary
             ->chain('w3', 'task');
 
         return self::flow(29, 'property_interest', 'Interés en una propiedad', 'Preguntó por una propiedad: le responde al instante con «Agendar visita», al día 2 le muestra otras opciones y al 7 lo invita a conocerla. Si no agenda, al asesor le queda una llamada en «Hoy».',
-            ['type' => 'event', 'event' => 'lead.created', 'filters' => [['prop' => 'origin', 'operator' => 'in', 'value' => ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat']]]],
+            ['type' => 'event', 'event' => 'lead.created', 'filters' => [['prop' => 'origin', 'operator' => 'in', 'value' => ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat', 'email']]]],
             ['event' => 'appointment.booked'], ['mode' => 'every_days', 'days' => 30], $g, 5);
     }
 

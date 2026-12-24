@@ -41,7 +41,7 @@ final class ProfileQuery
         'fidelizacion' => ['points.earned', 'points.redeemed', 'points.expired', 'tier.changed', 'wallet.credited', 'wallet.debited', 'referral.shared', 'referral.converted'],
         'cuenta' => ['customer.registered', 'customer.updated', 'customer.logged_in', 'form.submitted'],
         'sitio' => ['widget.submitted', 'product_watch.created', 'product_watch.notified'],
-        'mensajes' => ['message.sent', 'message.delivered', 'message.opened', 'message.read', 'message.clicked', 'message.replied', 'message.failed', 'message.bounced', 'message.complained', 'message.unsubscribed', 'whatsapp.inbound', 'social.inbound', 'flow.entered', 'flow.exited'],
+        'mensajes' => ['message.sent', 'message.delivered', 'message.opened', 'message.read', 'message.clicked', 'message.replied', 'message.failed', 'message.bounced', 'message.complained', 'message.unsubscribed', 'whatsapp.inbound', 'social.inbound', 'email.inbound', 'flow.entered', 'flow.exited'],
         'resenas' => ['review.submitted', 'review.requested', 'review.collected'],
         'encuestas' => ['survey.answered', 'nps.answered'],
         'consentimiento' => ['consent.granted', 'consent.revoked'],

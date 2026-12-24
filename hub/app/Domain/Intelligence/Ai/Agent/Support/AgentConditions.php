@@ -27,7 +27,7 @@ final class AgentConditions
     public const CUSTOMER = ['any', 'new', 'returning'];
 
     /** Canales donde atiende el agente. */
-    public const CHANNELS = ['whatsapp', 'messenger', 'instagram', 'web'];
+    public const CHANNELS = ['whatsapp', 'messenger', 'instagram', 'web', 'email'];
 
     /** De dónde llegó: de cualquier lado o de un anuncio (0.17.0, #31). */
     public const SOURCE = ['any', 'ad'];

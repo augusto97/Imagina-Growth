@@ -29,7 +29,7 @@ final class GettingStarted
     public const SERVICES_FLOW = 'service_lead';
 
     /** Origen de los leads que captó la plataforma (MoneyGenerated::LEAD_ORIGINS). */
-    private const PLATFORM_LEAD_ORIGINS = ['form', 'whatsapp', 'web_chat', 'booking', 'quote'];
+    private const PLATFORM_LEAD_ORIGINS = ['form', 'whatsapp', 'web_chat', 'email', 'booking', 'quote'];
 
     /** @return array<string, mixed> */
     public function handle(Workspace $workspace): array

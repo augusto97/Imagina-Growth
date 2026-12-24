@@ -19,7 +19,7 @@ use App\Support\Tenancy\CurrentWorkspace;
  */
 final class WebhookText
 {
-    public const EVENTS = ['chat.message_received', 'whatsapp.inbound', 'social.inbound', 'message.sent'];
+    public const EVENTS = ['chat.message_received', 'whatsapp.inbound', 'social.inbound', 'email.inbound', 'message.sent'];
 
     public const MAX = 4096;
 
