@@ -198,6 +198,7 @@
             "charges": "Ver los cobros",
             "comments": "Ir a Comentarios",
             "agent_train": "Entrenar a tu agente",
+            "agent_connect": "Conectar Claude o ChatGPT",
             "agent_agents": "Ir a los agentes",
             "recommendations": "Ir a Productos recomendados",
             "watches": "Ir a Avisos de stock y precio",
