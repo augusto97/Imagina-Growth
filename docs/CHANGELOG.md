@@ -4,12 +4,12 @@
 
 Cada mañana sabes qué hacer, y ya está listo para aprobar. Tus automatizaciones dicen cómo están y te avisan si una deja de enviar. Tu
 agente te muestra qué lo hace pasarte más chats, con la respuesta que ya dio tu equipo. Y quien empieza elige su oficio y encuentra su
-negocio armado. Se instala con el botón de actualizar y no hay plugin nuevo para tus sitios. **Nada que te cueste dinero se enciende solo, y
-nada sale sin que lo apruebes.**
+negocio armado. Trae también la 0.88.0 («tu equipo, en orden»), que no salió aparte. Se instala con el botón de actualizar y no hay plugin
+nuevo para tus sitios. **Nada que te cueste dinero se enciende solo, y nada sale sin que lo apruebes.**
 
 **Lo que vas a notar al actualizar**
-- **«Para hoy» va arriba en el Inicio y es una sola lista.** «Tu agente necesita» y «Te conviene prender» ya no son tarjetas aparte: lo que
-  pedían sale ahí. También entran los pagos por revisar y los cobros sin pagar.
+- **«Para hoy» es una sola lista y va arriba en el Inicio** (en el celular, después de quién espera). «Tu agente necesita» y «Te conviene
+  prender» ya no son tarjetas aparte: lo que pedían sale ahí. También entran los pagos por revisar y los cobros sin pagar.
 - **En Automatizaciones ya no dice «Activa»:** cada una dice Funcionando, Por revisar, No está enviando o Esperando. Puede llegarte un aviso
   de una que llevaba tiempo parada sin que lo supieras.
 - **El resumen de cada mañana también llega al celular** a quien ya lo recibía y tenía activos los avisos. Si lo tenías apagado, sigue
