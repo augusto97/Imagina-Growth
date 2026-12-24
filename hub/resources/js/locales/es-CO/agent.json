@@ -117,6 +117,8 @@
             "list_quote_calculators": "Ver los cotizadores",
             "calculate_quote": "Calcular una cotización",
             "send_charge": "Enviar un cobro",
+            "prepare_quote": "Armar una cotización",
+            "my_quotes": "Cotizaciones del cliente",
             "add_label": "Poner una etiqueta",
             "save_contact_field": "Guardar un dato del contacto",
             "add_note": "Dejar una nota",
@@ -1053,8 +1055,8 @@
                         "help": "Hace tus preguntas de calificación de forma natural y guarda las respuestas."
                     },
                     "quotes": {
-                        "title": "Cotizar con tu cotizador",
-                        "help": "Hace las preguntas de tu cotizador y responde el rango que calcula la plataforma; la cotización queda en el lead."
+                        "title": "Cotizar",
+                        "help": "Arma la cotización de quien pide el precio de varias cosas. Si tienes un cotizador, también hace sus preguntas y responde el rango."
                     },
                     "knowledge": {
                         "title": "Buscar en tus documentos",

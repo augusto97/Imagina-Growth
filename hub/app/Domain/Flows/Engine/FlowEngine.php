@@ -88,8 +88,8 @@ final class FlowEngine
         }
         $now = CarbonImmutable::now();
         if ($run->status !== FlowRun::ACTIVE) {
-            // Terminó la espera y ya no hace falta: el pedido no va (0.78.0) o ya pasó lo que no pasaba (0.93.0). Un mensaje aplazado por
-            // el horario lo decide SendHandler.
+            // Terminó la espera y ya no hace falta: el pedido no va (0.78.0), la cotización ya no espera respuesta (0.92.0) o ya pasó lo
+            // que no pasaba (0.93.0). Un mensaje aplazado por el horario lo decide SendHandler.
             $over = RunOver::reason($run);
             if ($over !== null && FlowRunStep::query()->where('run_id', $run->id)->where('node_id', $run->current_node_id)
                 ->where('attempt', $run->attemptFor((string) $run->current_node_id))->value('outcome') !== 'deferred') {

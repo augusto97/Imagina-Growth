@@ -17,7 +17,8 @@ use Throwable;
 /**
  * Cierra un run (completed, exited o failed) y emite flow.exited con el motivo
  * (salvo en las pruebas). Motivos: completed, goal_reached, exit_node, filter,
- * unsubscribed, manual, failed, flow_paused, order_closed (TriggerOrder) y not_needed (0.93.0, WatchedRun).
+ * unsubscribed, manual, failed, flow_paused, order_closed (TriggerOrder), quote_closed
+ * (0.92.0, TriggerQuote) y not_needed (0.93.0, WatchedRun).
  */
 final class FinishRun
 {

@@ -31,6 +31,7 @@ use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
 use App\Domain\SalesQuotes\Support\QuotePrivacy;
 use App\Domain\Services\Leads\Close\LeadFiles;
+use App\Domain\Services\Leads\Import\ImportPrivacy;
 use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -288,6 +289,8 @@ final class DeleteContactData
             // Leads de anuncios (Meta y Google): lo que respondió en el formulario.
             $counts['lead_ad_leads'] = $ws('lead_ad_leads')->whereIn('contact_id', $ids)->delete();
             $ws('tracked_links')->whereIn('contact_id', $ids)->delete();
+            // Lo que vino de ella en un embudo de otro programa (0.92.0): queda la huella de la venta, para no volver a traerla.
+            $counts['lead_import_rows'] = ImportPrivacy::forget($workspace->id, $ids);
             // Fase 5: leads (con su historia y notas), citas y cotizaciones; entregas de webhooks.
             $leads = $ws('leads')->whereIn('contact_id', $ids)->pluck('id')->all();
             foreach (array_chunk($leads, 500) as $chunk) {

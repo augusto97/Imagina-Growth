@@ -130,6 +130,20 @@ final class LostReasons
         return [$key, $detail !== null ? mb_substr($detail, 0, 120) : null];
     }
 
+    /**
+     * El de una venta que viene de otro programa: el motivo con el que se emparejó y, de detalle, lo que decía allá («Es caro · Muy caro para el
+     * tamaño»), para no perderlo. Sin la lista es solo un texto: el nombre con el que se emparejó o, si no, como venía.
+     *
+     * @param  string|null  $label  con cuál de aquí se emparejó
+     * @return array{0: string|null, 1: string|null}
+     */
+    public function brought(?string $label, string $text): array
+    {
+        [$key, $kept] = $this->read(null, $label ?? $text);
+
+        return $key !== null ? $this->read($key, $text) : [null, $kept];
+    }
+
     /** Lo que eligió una persona: si la lista cambió mientras tanto, se lo dice en vez de guardar otro. */
     public function picked(?string $key): ?string
     {

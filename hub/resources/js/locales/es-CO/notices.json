@@ -35,7 +35,7 @@
                 },
                 "conversations": {
                     "title": "Conversaciones",
-                    "help": "Mensajes nuevos en tus chats, los chats que te asignan y los que la IA pasa a una persona. Con «De todo el negocio», también los chats sin dueño."
+                    "help": "Mensajes nuevos en tus chats, los chats que te asignan, los que la IA pasa a una persona y lo que pasa con tus cotizaciones. Con «De todo el negocio», también los chats sin dueño."
                 },
                 "cases": {
                     "title": "Casos",

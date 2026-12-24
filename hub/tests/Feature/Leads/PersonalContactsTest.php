@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
@@ -15,6 +16,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Services\Leads\Actions\DismissLead;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -257,4 +259,18 @@ it('la IA clasifica con las últimas líneas de la conversación y los hechos de
     $prompt = json_encode($this->ai->requests[0]['request']->messages, JSON_UNESCAPED_UNICODE);
     expect($prompt)->toContain('vienes a almorzar el domingo')->toContain('de_la_libreta_de_whatsapp_business')
         ->not->toContain('3001234567');
+});
+
+it('al quitar un lead del embudo, lo que ya pagó sigue sumando y nada queda nombrando uno que no está', function () {
+    $lead = personalLead($this, personalContact($this, 'mama@familia.co'));
+    DB::table('payment_links')->insert(['id' => strtolower((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $lead->contact_id, 'lead_id' => $lead->id, 'provider' => 'manual', 'concept' => 'Anticipo',
+        'amount' => 100000, 'currency' => 'COP', 'status' => 'paid', 'paid_at' => now(), 'paid_amount' => 100000, 'counts_in' => 'lead', 'created_at' => now(), 'updated_at' => now()]);
+    $sum = fn (): float => (float) MoneyGenerated::linkCharges($this->ws->id, now()->subDay()->toImmutable(), now()->addDay()->toImmutable())->sum('paid_amount');
+    expect($sum())->toBe(100000.0);
+    leadsRun($this, fn () => app(DismissLead::class)->handle($lead, 'not_a_lead'));
+    expect($sum())->toBe(100000.0)->and(DB::table('payment_links')->sole()->lead_id)->toBeNull();
+
+    // Una tabla nueva que nombre un lead dice aquí qué pasa con ella.
+    $tables = DB::table('information_schema.columns')->where('table_schema', DB::getDatabaseName())->where('column_name', 'lead_id')->pluck('table_name')->all();
+    expect($tables)->toEqualCanonicalizing([...DismissLead::REFERENCES, 'lead_activities', 'lead_assistant_marks', 'lead_tasks', 'lead_files', 'lead_import_rows']);
 });

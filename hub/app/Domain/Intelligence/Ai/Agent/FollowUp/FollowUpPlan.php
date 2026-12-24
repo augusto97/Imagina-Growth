@@ -8,9 +8,11 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Capture\Support\WhatsAppOptIn;
+use App\Domain\Cases\Support\CaseMark;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Consent\Policy\LegalWindow;
+use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Models\Flow;
@@ -38,7 +40,7 @@ use Carbon\CarbonInterface;
  *
  * El ciclo empieza con lo último que escribió el cliente (tocar «Sí, quiero» en la pregunta de permiso no cuenta como
  * respuesta) y se detiene solo cuando responde, compra, agenda, el lead se cierra, se da de baja o dice que no quiere
- * mensajes, el chat se cierra, una persona lo detiene o programa un mensaje, o ya salieron todos.
+ * mensajes, el chat se cierra, una persona lo detiene o programa un mensaje, o ya salieron todos. Mientras tenga un reclamo abierto, espera (0.91.0).
  */
 final class FollowUpPlan
 {
@@ -158,6 +160,10 @@ final class FollowUpPlan
         }
         if (($why = self::outcome($c, $contact, $since)) !== null) {
             return $none($why, $since, $contact, $step);
+        }
+        // Está reclamando (0.91.0): retomar la venta, también dentro de las 24 horas, sería no haberlo escuchado. Sigue si se resuelve a tiempo.
+        if (CaseMark::quiet($workspace, $contact)) {
+            return $none(PolicyDecision::OPEN_CASE, $since, $contact, $step);
         }
 
         $wait = $rules['steps'][$step - 1];

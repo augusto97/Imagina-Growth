@@ -1804,3 +1804,78 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 - **`ReplyGuard::ORDER_LOOKUPS`** (`get_order_status`): un pedido encontrado en el turno respalda lo que cuesta, pero no lo que queda de un producto (`STOCK_WORDS` sigue pidiendo mirar la tienda). Una herramienta nueva que devuelva precios va en `LIVE_LOOKUPS`.
 - **Diario:** `igr:sheets:write` (cada minuto; `--sweep`, 04:37) y `igr:agent:apps-check` (cada 10 minutos). Ninguno les escribe a clientes.
 - **Las pruebas del panel esperan hasta 20 s y cada `findBy…` hasta 5 s** (`vite.config.ts`, `test/setup.ts`): en una máquina con varias suites a la vez fallaban sin motivo.
+
+## 30. Casos, reclamos y página de ayuda (0.91.0)
+
+> El diseño está en `docs/diseno/casos-pqr-ayuda.md` y los detalles, en modulos.md M11, modelo-de-datos.md y cumplimiento.md §10.16. Aquí van solo las reglas que hay que seguir al tocar cada parte. Lo del agente con casos (abrirlos, contar en qué van) es de la 0.92.0.
+
+### Un caso y quién lo escribe
+
+- **`App\Domain\Cases\CaseDesk` es la única puerta de `support_cases`** (abrir, agregar, escribirle al cliente, mover, dar más tiempo, resolver, reabrir, anular, calificar, unir un chat). Cada paso queda en `support_case_events`, que no se edita. Lo que no se puede sale como `CaseRefused` con su `reason`.
+- **El plazo es de `CaseDeadline`** (días hábiles del país, `BusinessDays`), los avisos de `igr:cases:tick` y el enlace de `CaseLink` (la clave es el código con una firma: no se guarda). Al cliente le escribe solo `CaseMessenger`, por donde diga `CaseRoute`.
+- **Eventos** `case.opened`, `case.updated` y `case.resolved` (v25), sin lo que escribió la persona.
+
+### Los casos en el panel
+
+- **Nada escribe `support_cases` por fuera de `CaseDesk`.** El panel le pone las puertas: `routes/api/cases.php` → `Http\Panel\{Case,CaseStep,CaseNew,CaseEvidence,CaseSettings}Controller`. `cases/{case}` exige la forma `case_…` porque `cases-form.php` carga antes.
+- **Dos personas en el mismo caso:** `CaseDetail` da `version` (el último paso de la historia) y quien cambia algo lo manda en `since`; si alguien más hizo algo que hay que leer (`CaseDesk::since`, `MATTERS`), 409 con `reason: changed` y el caso como quedó. Una nota siempre entra. Lo
+  demás que no se puede, 422 con `reason` y `data`. `data: null` es que con ese paso dejó de verlo.
+- **Una nota (`/note`) y lo que se le escribe al cliente (`/tell`) son dos direcciones,** no un campo que se pueda quedar mal puesto. En el panel también son dos puertas (`CaseWrite`), con borradores aparte (`draftKey`).
+- **`Queries\CaseList`** es la lista, las cifras, los conteos y el buscador con la misma regla (`CaseAccess`). Sin consultas por fila. `late($ws, $userId, $seesAll)` da `{count, oldest, cases}` para «Para hoy»; `ofChat` y `brief` son la franja y la ficha (lo que lleva otra persona, sin `id`).
+  «Días que tardan» sale de `support_cases.took` (se anota al resolver), nunca de contar festivos en la consulta.
+- **`CasePreview`** arma el mensaje de «Abrir un caso» con el mismo texto que después manda `CaseMessenger`: si cambias uno de `CaseTexts`, cambian los dos.
+- **IA (`CaseWriter`):** `case_intake` y `case_answer`, económicas, solo al abrir esa ventana y guardadas por último mensaje o último paso. Una respuesta que ofrece algo que el equipo no escribió se descarta (`promises`). Una función nueva de estas lleva su texto en
+  `intelligence.json` (`names`) y `platform-settings.json`.
+- **Avisos (`CaseTeamNotices`, grupo `cases`):** a quien lo tiene; si no, a su equipo; si no, a quien administra. `all` no son todos los avisos de todos los casos, sino los que entran, los que se vencen y los que no quedaron bien. El grupo sale en «Mis avisos» solo si el negocio usa casos.
+- **Tiempo real:** `Realtime\CaseUpdated` (`case.updated`, canal `workspace.{ws}.inbox`), solo con IDs. En el panel, `useLiveCases`.
+- **`App\Support\Xlsx`** escribe una hoja de Excel sin dependencias, por partes y con todo texto como texto (`=`, `+`, `-` y `@` no se vuelven fórmulas). Úsala para una descarga nueva que no deba ser CSV.
+- **Panel (`features/cases`):** el caso abierto va en la dirección (`?caso=`, `useCaseDoor`), y `CaseHost` va una vez por pantalla. La hoja y «Abrir un caso» se bajan al abrirse (`lazy.tsx`). Personas y equipos salen de `cases/people.ts` y no de `features/inbox/api`, para que la lista no baje
+  los textos de la bandeja (`routeTexts.test.ts` sigue también los `import type`). Textos en `cases.json`.
+- **`connections.cases`** (`WorkspaceFeatures`): ya hubo un caso, la página para recibirlos está prendida o lo pidieron en los ajustes. Con eso salen la entrada del menú (`onlyIf: 'cases'`), «Mis avisos → Casos» y «Abrir un caso» en ⌘K. «Casos» y sus ajustes se encuentran con ⌘K siempre.
+- **Pruebas:** `tests/Feature/Cases/{CaseList,CasePanel,CaseNew,CaseAnswer,CaseAround,CaseTogether,CaseNotices,CaseEvidence}Test.php`, `tests/Tenancy/CasePanelTenancyTest.php`, `tests/Unit/Support/XlsxTest.php`; en el panel, `features/cases/*.test.*` con `cases.fixtures.ts`.
+
+### Lo que ve el cliente de un caso
+
+- **Rutas:** `routes/public/cases.php` (`/p/{clave}/pqr`, `/pqr/archivo`, `/pqr/mi-caso`, `/pqr/ejemplo`, `/caso/{token}`…), sin sesión ni CSRF, por `Http\Public\PublicCases` (negocio, CSP con nonce, colores, `ways`). Vistas en `resources/views/cases/`: un solo estilo en
+  `layout`, un solo script en `_script` (ES5, sin dependencias). **Funciona sin JavaScript**; con él no se sale de la página al enviar.
+- **`CaseForm` es la lectura de `settings.cases.form`** y de su nombre, su dirección, los tipos que ofrece y la autoridad del país. Apagado de fábrica. La página de un caso y «perdí mi enlace» abren aunque esté apagado.
+- **Lo que escribe un anónimo no está comprobado** (`known: false`): `OpenCaseFromForm` no cambia la ficha de nadie; lo escrito va cifrado en `support_cases.sender` y `CaseMessenger` manda las novedades a ese correo (`CaseRoute::$to`). A un teléfono escrito ahí no se le
+  escribe. Un pedido se une solo si es de ese contacto. La página nunca dice si un correo, un teléfono, un pedido o un número de caso existen.
+- **Repetir es el mismo caso:** el sello del formulario más lo escrito forman el `clientId`; lo mismo que ya está abierto, enviado en 24 h, también (las fotos nuevas se suman). 303 a la página del caso.
+- **Un tope o una protección no finge que se recibió:** vuelve con lo escrito y dice que no se guardó. Topes en `config/igr-public.php` → `cases` (20 casos al día por red, 5 por persona, 500 por negocio; 80 archivos por red y 3 GB por negocio; 40 cosas al día en un caso; 3
+  enlaces por caso y 20 pedidos por red en «perdí mi enlace»; 10 claves malas por chat).
+- **Archivos antes de enviar** (`CaseUploads`): `cases-tmp/` del disco privado, clave cifrada atada a la página y al negocio, 6 horas; `igr:cases:sweep-uploads` cada hora (`:47`). El tipo sale de lo que hay adentro (`CaseFiles`).
+- **`CaseClaim`:** «(ref: C…)» de 12 es la prueba de quien vio la página del caso (une ese chat aunque sea de otro contacto, `join(…, true)`); de 10, «perdí mi enlace» (solo si el chat es del mismo contacto). `CaseClaimInbound` va antes del agente; con otro asistente en el chat
+  se une y no se escribe.
+- **El enlace de un caso es una llave:** en los mensajes sale como `{links}/c/{clave de 64}` y `TrackedLinkController` lo resuelve con `CaseLink::follow`, **sin fila en `tracked_links`**. Quien arme otro mensaje con ese enlace usa `caso.enlace` o `CaseMessenger::link`.
+- **`CaseNews`** dice por dónde se entera el cliente y qué falta (WhatsApp: `none|unofficial|missing|pending|approved|rejected|paused|disabled|other_number`; correo: `own|platform|none`). `PrepareCaseTemplate` manda `wa_case_update` a Meta una sola vez y siempre porque una persona
+  lo pidió.
+- **Panel:** `GET|PATCH cases/form`, `POST cases/form/preview` y `POST cases/form/template` (`ws.manageInbox`). `features/cases/form/CaseFormSettings` es la pantalla; textos en `cases-form.json` (`casesForm.*`). La vista previa la sirve el hub, media hora, sin scripts.
+- **Pruebas:** `tests/Feature/Cases/{CaseForm,CasePage,CaseUploads,LostCase,CaseSender,CaseClaim,CaseNews,CaseFormSettings,CaseFormLooks}Test.php`, `tests/Tenancy/CaseFormTenancyTest.php`, ayudas en `CaseFormFixtures.php` (`cfo…`); en el panel, `features/cases/form/*.test.*`
+  (`publicPage.test.ts` corre el mismo script que sirve el hub).
+
+### La página de ayuda del negocio
+
+- **Módulo `App\Domain\HelpPage`.** Rutas públicas en `routes/public/help.php` (`/p/{clave}/ayuda`, `/ayuda/tema/{tema}`, `/ayuda/{respuesta}`, `POST …/sirvio`), sin sesión, CSRF ni JavaScript; vistas en `resources/views/help/`. API en `routes/api/help-page.php` (`agent/help-page…`):
+  ver, `ws.useInbox`; cambiar, `ws.manageInbox`. En el panel, `features/help-page/*` y `help-page.json` (`helpPage.*`).
+- **Si algo está a la vista se calcula, no se guarda** (`HelpItem::visible`: alguien la eligió y no trae nada por leer). Quien quiera saber qué se ve pregunta a `HelpItems`, la única lista (preguntas, textos y cuatro políticas de la ficha: `shipping`, `returns`, `payment_methods`, `hours`).
+  Solo `PublishHelpItems` muestra y quita, y lo audita (`agent.help_*`).
+- **Lo que viene de un chat se dice al guardar** (`from_chat` en `SaveKnowledgeSource`; en la ficha, `FromChat::policies`): espera a que alguien lo lea antes de verse, también si corrige algo publicado. **Un camino nuevo que le enseñe al agente algo salido de un chat tiene que decirlo.**
+- **`InternalContent` busca frases, sin IA.** Un patrón nuevo lleva su prueba de lo que sí y de lo que no (`tests/Unit/HelpPage/InternalContentTest.php`). `reviewed` es la lista de marcas que la persona leyó: se acepta eso, no la respuesta entera.
+- **La dirección (`public_slug`) se pone una vez** y se conserva si cambian el título, la quitan o la reemplazan (`HelpHeir`, `HelpSlug`).
+- **Caché (`HelpCache`, 10 minutos):** la renuevan los observadores de `ModuleServiceProvider`. Un `UPDATE` directo que cambie lo que se ve tiene que llamar a `HelpCache::bump`.
+- **`HelpSettings::on` es «¿está publicada?»** (prendida y con el agente en el plan). El enlace lo da `HelpLinks::open`, que es null si no abre; por dónde seguir, `HelpLinks::ways`. Nunca se arma a mano.
+- **El agente:** `AnswerLinks` le da el enlace de una respuesta de 120 palabras o más y `ReplyGuard` quita el que no abra.
+- **Lo que se aprende** (`help_feedback`): sumas por día, sin IP ni nada de la persona, 180 días (`RetentionPurgeCommand`). Topes: 200 filas al día por negocio y tipo, 20 «lo que le falta saber» al día, 90 visitas por minuto por persona. Los robots y la vista previa no cuentan.
+- **`Cases\Support\OrderProof`** comprueba la firma de «Tengo un problema con este pedido»: el número de la dirección nunca se cree.
+- **Plugin:** `PluginRelease::HELP_PAGE = '0.1.32'`. `Onsite\HelpSlots`, `Onsite\OrderHelp` y los widgets de Elementor pintan HTML fijo, igual para todos; con `help` en null no pintan nada (`connector/CLAUDE.md`).
+- **Pruebas:** `tests/Feature/HelpPage/*` (ayudas `hlp…` en `HelpFixtures.php`), `tests/Unit/HelpPage/*`, `tests/Tenancy/HelpPageTenancyTest.php`, `tests/Feature/Cases/OrderProofTest.php` (ayudas `opr…`); en el plugin, `tests/Wp/{HelpSlots,OrderHelp}Test.php` y `tests/Unit/Help0132Test.php`.
+
+### Sin promociones mientras reclama, y «Para hoy»
+
+- **Si una persona está reclamando lo sabe su ficha** (`contacts.case_open`: 0 no, 1 una solicitud o una sugerencia, 2 un reclamo). Solo la escribe `Cases\Support\CaseMark`, contando otra vez sus casos en una sentencia: quien cambie un caso, una o separe fichas o borre datos llama a `CaseMark::refresh($wsId, $contactIds)`, nunca un `UPDATE` propio. `igr:cases:marks` la corrige cada noche.
+- **`SendPolicy` 4c niega (`open_case`), nunca aplaza**, y se vuelve a mirar justo antes del proveedor (`recheck`), en los avisos del navegador de promoción y en las llamadas para vender. Ninguna pantalla ni tarea hace su propia versión de la regla: arma un `PolicyRequest` y pregunta.
+- **Quien arme un `PolicyRequest` desde una automatización pasa `flowId`:** la que empieza por `case.opened` o `case.updated` le habla de ese caso y sí le llega. Sin el dato, nunca saldría.
+- **Un cobro pendiente no es una promoción:** `reminder()` cumple lo mismo que un seguimiento, con `sells: false`. Un seguimiento de venta (`FollowUpPlan`, `NextFollowUp`) y una reseña (`SendReviewRequests`) sí esperan.
+- Un motivo nuevo de `PolicyDecision` lleva su texto en todos los informes que lo leen (`campaigns`, `contacts`, `inbox`, `onsite-commerce`, `reviews` y `segments.json`, y `lang/es/brief.php`), y `FlowDelivery::RIGHT` si no es una falla de la automatización.
+- **«Para hoy» trae un solo punto por los casos** (`Cases\Brief\CaseBriefSource`, grupo `cases`, entre `money` y `flows` en `MorningBrief::GROUPS`): `cases_late`, con los de hoy en su motivo, o `cases_today` si no hay ninguno vencido. La cifra sale de `CaseList::late` y `CaseList::filtered`, las mismas de la lista que abre y con lo que ve cada quien. No se puede quitar de la lista: se va al responder o al dar más tiempo.
