@@ -1,6 +1,7 @@
 import { ChevronDown, Eye, FileText, Globe, HelpCircle, type LucideIcon, NotebookPen, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { type SyntheticEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -223,7 +224,19 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
     const resync = useResyncSource(workspace.id);
     const remove = useDeleteSource(workspace.id);
     const [editing, setEditing] = useState<{ kind: SourceKind; source?: KnowledgeSource } | null>(null);
-    const [viewing, setViewing] = useState<string | null>(null);
+    // `?fuente=kns_…` abre lo que leyó de una fuente: es el enlace de «En qué se basó» y de los avisos (0.87.0).
+    const [params, setParams] = useSearchParams();
+    const viewing = params.get('fuente');
+    const setViewing = (id: string | null) =>
+        setParams(
+            (now) => {
+                const next = new URLSearchParams(now);
+                if (id) next.set('fuente', id);
+                else next.delete('fuente');
+                return next;
+            },
+            { replace: true, preventScrollReset: true },
+        );
     const [deleting, setDeleting] = useState<KnowledgeSource | null>(null);
     const [importing, setImporting] = useState(false);
     const full = data.usage.sources >= data.usage.max_sources;
@@ -361,6 +374,16 @@ function SourceRow({
                 </p>
                 {detail && detail !== s.title ? <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground">{detail}</p> : null}
                 {s.status === 'failed' && s.error_message ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{s.error_message}</p> : null}
+                {s.hidden_order ? (
+                    <p className="igr:mt-1 igr:text-caption igr:text-warning">
+                        {t('agent.knowledge.library.hiddenOrder')}{' '}
+                        {canManage ? (
+                            <Link to="?seccion=revisar&parte=orden" className="igr:font-medium igr:underline igr:underline-offset-2">
+                                {t('agent.knowledge.library.hiddenOrderReview')}
+                            </Link>
+                        ) : null}
+                    </p>
+                ) : null}
                 {s.status === 'failed' && s.error === 'blocked' && canManage ? (
                     <InlineFold label={t('allowVisits.title')} className="igr:mt-1">
                         <AllowVisits ip={seenFrom} className="igr:mt-2 igr:pb-1" />

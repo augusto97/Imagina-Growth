@@ -61,7 +61,7 @@ final class LearnFromTeamReply
                 // Lo que mandó otro sistema por la API (0.80.0) no lo escribió una persona.
                 ->where('idempotency_key', 'not like', 'inbox:'.$conversation->id.':api-%')))
             ->orderBy('id')->limit(5)->get()
-            ->map(fn (Message $m) => trim(SharedContent::describe((array) $m->payload)))->filter()->values()->all();
+            ->map(fn (Message $m) => trim(SharedContent::forAi((array) $m->payload)))->filter()->values()->all();
         if ($team === []) {
             return null;
         }
@@ -80,7 +80,7 @@ final class LearnFromTeamReply
         }
         $customer = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '<=', $inbound->id)
             ->orderByDesc('id')->limit(3)->get()->reverse()
-            ->map(fn (Message $m) => trim(SharedContent::describe((array) $m->payload)))->filter()->values()->all();
+            ->map(fn (Message $m) => trim(SharedContent::forAi((array) $m->payload)))->filter()->values()->all();
         $customerText = implode("\n", $customer);
         $aiSaid = $aiText !== '' ? $aiText : 'No respondió: pasó la conversación al equipo ('.self::reasonText((string) $turn->handoff_reason).').';
         $prompt = 'Cliente: '.PiiScrubber::scrub(mb_substr($customerText, 0, 1500))

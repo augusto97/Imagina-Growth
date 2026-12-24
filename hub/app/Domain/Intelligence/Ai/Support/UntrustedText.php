@@ -41,12 +41,13 @@ final class UntrustedText
     private const INVISIBLE = '/[\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180E}\x{200B}\x{200C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2060}-\x{206F}'
         .'\x{3164}\x{FE00}-\x{FE0E}\x{FEFF}\x{FFA0}\x{FFF9}-\x{FFFB}\x{E0000}-\x{E0FFF}\x00-\x08\x0B\x0C\x0E-\x1F\x7F]|(?<![\p{So}\p{Sk}\x{FE0F}])\x{200D}/u';
 
-    /** Lo que imita al sistema: etiquetas de conversación y los títulos con los que nosotros le hablamos (`AgentContext`). */
+    /** Lo que imita al sistema: etiquetas de conversación y los títulos con los que nosotros le hablamos (`AgentContext`, `FollowUpNudge`). */
     private const FAKE = [
         '/<\s*\/?\s*(?:system|assistant|human|user|developer|instructions?|instrucci[oó]n(?:es)?|prompt|context|tool[ _-]?(?:use|result|call)s?|function[ _-]?(?:call|result)s?|antml:[a-z_]+)\b[^<>]{0,120}>/iu',
         '/<\|[^<>|]{1,40}\|>/u',
         '/\[\s*\/?\s*(?:INST|SYS|SYSTEM)\s*\]|<<\s*\/?\s*SYS\s*>>/iu',
         '/Contexto de este mensaje\s*\(es para ti[^)\n]{0,80}\)\s*:?/iu',
+        '/\[\s*Nota del sistema[^\]\n]{0,80}\]/iu',
         '/Instrucci[oó]n(?:es)? del equipo para este chat(?:\s*\([^)\n]{0,260}\))?\s*:?/iu',
     ];
 
@@ -141,7 +142,7 @@ final class UntrustedText
     {
         $text = mb_scrub($text, 'UTF-8');
         $text = (string) preg_replace(self::INVISIBLE, '', $text);
-        if (strpbrk($text, '<[') !== false || str_contains($text, 'ste mensaje') || str_contains($text, 'ste chat')) {
+        if (strpbrk($text, '<[') !== false || stripos($text, 'este mensaje') !== false || stripos($text, 'este chat') !== false) {
             $text = (string) preg_replace(self::FAKE, ' ', $text);
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Support;
 
 use App\Domain\Inbox\Support\ProductPhotos;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Support\Money\Decimal;
 
 /**
@@ -19,6 +20,7 @@ use App\Support\Money\Decimal;
  *
  * `describe()` es lo que leen el agente con IA y el clasificador en lugar del mensaje: la ubicación con su nombre y
  * dirección, el contacto solo con su nombre (el agente no necesita el teléfono de un tercero) y el pedido con sus precios.
+ * `forAi()` es lo mismo, limpio, y es lo que va a la IA (0.87.0).
  */
 final class SharedContent
 {
@@ -215,6 +217,37 @@ final class SharedContent
         }
 
         return '';
+    }
+
+    /**
+     * Lo mismo, listo para la IA (0.87.0, docs/diseno/agente-pregunta-equipo.md §7): las palabras de la persona van todas, sin lo que no se
+     * ve ni lo que imita al sistema; lo que venía adentro de otra cosa (un PDF, una foto, el nombre de un producto, una ubicación o un
+     * contacto) va además sin las órdenes que traiga.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function forAi(array $payload): string
+    {
+        foreach (['order', 'location', 'contacts'] as $part) {
+            if (is_array($payload[$part] ?? null)) {
+                $payload[$part] = UntrustedText::data($payload[$part]);
+            }
+        }
+        if (is_string($payload['vision']['description'] ?? null) && trim($payload['vision']['description']) !== '') {
+            $payload['vision']['description'] = trim(UntrustedText::safe($payload['vision']['description'])) ?: 'no se alcanza a leer bien';
+        }
+
+        return UntrustedText::clean(self::describe($payload));
+    }
+
+    /**
+     * Solo lo que escribió o dijo la persona: su texto y su nota de voz, sin lo que venía adentro de una foto o un archivo.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function words(array $payload): string
+    {
+        return trim((is_string($payload['text'] ?? null) ? $payload['text'] : '')."\n".(self::heard($payload) ?? ''));
     }
 
     /**

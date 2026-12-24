@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Features\Summaries;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 
 /**
  * «Lo que dicen los clientes» para la ficha del producto (0.34.0, revisión de módulos W10, inteligencia.md §6.6): el
@@ -36,10 +37,12 @@ final class ShopperReviewSummary
     {
         $items = [];
         foreach (array_slice($reviews, 0, self::REVIEWS_MAX) as $r) {
+            // Las escribió cualquiera: lo que le dé órdenes a la IA no llega (0.87.0).
+            $r = ['rating' => $r['rating'], 'title' => UntrustedText::safe((string) $r['title']), 'body' => UntrustedText::safe((string) $r['body'])];
             $items[] = array_filter([
                 'estrellas' => $r['rating'],
-                'titulo' => $r['title'] !== null && trim($r['title']) !== '' ? PiiScrubber::scrub(mb_substr($r['title'], 0, 120)) : null,
-                'texto' => $r['body'] !== null && trim($r['body']) !== '' ? PiiScrubber::scrub(mb_substr($r['body'], 0, 400)) : null,
+                'titulo' => trim($r['title']) !== '' ? PiiScrubber::scrub(mb_substr($r['title'], 0, 120)) : null,
+                'texto' => trim($r['body']) !== '' ? PiiScrubber::scrub(mb_substr($r['body'], 0, 400)) : null,
             ], fn ($v) => $v !== null);
         }
         $facts = ['total_resenas' => $count, 'promedio' => $average, 'distribucion' => $distribution, 'resenas' => $items];

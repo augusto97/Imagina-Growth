@@ -10,12 +10,14 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\DraftConflict;
+use App\Domain\Intelligence\Ai\Agent\Support\HiddenOrders;
 use App\Domain\Knowledge\Actions\SaveAgentProfile;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Knowledge\Models\KnowledgeSource;
+use App\Domain\Knowledge\Support\KnowledgeHits;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Knowledge\Support\SitemapReader;
 use App\Domain\Knowledge\Support\SitePages;
@@ -47,10 +49,12 @@ final class KnowledgeController
         // El estudio lee la ficha del borrador (0.17.0, `?view=draft`); sin eso, la publicada.
         $settings = $request->query('view') === 'draft' ? AgentConfig::draft($ws->id)->settings : AgentSettings::current($ws->id);
         $sources = KnowledgeSource::query()->orderByDesc('created_at')->orderByDesc('id')->get();
+        // Las que traen un texto que le da órdenes al agente y nadie ha revisado (0.87.0).
+        $ordering = self::ordering($ws->id, $sources->all());
 
         return response()->json([
             'profile' => self::profile($settings),
-            'sources' => $sources->map(fn (KnowledgeSource $s) => self::source($s))->values(),
+            'sources' => $sources->map(fn (KnowledgeSource $s) => self::source($s) + ['hidden_order' => isset($ordering[$s->publicId()])])->values(),
             'usage' => $this->limits->usage($ws),
             'gaps_open' => KnowledgeGap::query()->where('status', 'open')->count(),
             'limits' => [
@@ -126,7 +130,7 @@ final class KnowledgeController
         $chunks = KnowledgeChunk::query()->where('source_id', $model->id)->orderBy('position')->limit(50)->get(['position', 'heading', 'text', 'tokens']);
 
         return response()->json([
-            'source' => self::source($model, true),
+            'source' => self::source($model, true) + ['hidden_order' => self::ordering($model->workspace_id, [$model]) !== []],
             'chunks' => $chunks->map(fn (KnowledgeChunk $c) => ['position' => $c->position, 'heading' => $c->heading, 'text' => mb_substr($c->text, 0, 600), 'tokens' => $c->tokens])->values(),
         ]);
     }
@@ -389,6 +393,17 @@ final class KnowledgeController
             'chunks' => $s->chunks_count, 'words' => $s->words, 'synced_at' => $s->synced_at?->toIso8601String(),
             'updated_at' => $s->updated_at?->toIso8601String(), 'can_resync' => $s->canResync(),
         ];
+    }
+
+    /**
+     * @param  array<int, KnowledgeSource>  $sources
+     * @return array<string, true> por `kns_…`
+     */
+    private static function ordering(string $workspaceId, array $sources): array
+    {
+        $foreign = array_filter($sources, fn (KnowledgeSource $s) => in_array($s->kind, KnowledgeHits::FOREIGN, true));
+
+        return HiddenOrders::waiting($workspaceId, array_values(array_map(fn (KnowledgeSource $s) => ['type' => $s->kind === 'web' ? 'page' : 'file', 'ref' => $s->publicId()], $foreign)));
     }
 
     /** @return array<string, mixed> */

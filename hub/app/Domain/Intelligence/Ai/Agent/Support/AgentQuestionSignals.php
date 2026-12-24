@@ -139,9 +139,9 @@ final class AgentQuestionSignals
 
                 continue;
             }
-            $lines[] = trim(SharedContent::describe((array) $m->payload));
+            $lines[] = trim(SharedContent::forAi((array) $m->payload));
         }
-        $lines[] = trim(SharedContent::describe((array) $inbound->payload));
+        $lines[] = trim(SharedContent::forAi((array) $inbound->payload));
 
         return implode(' / ', array_filter($lines));
     }
@@ -151,7 +151,7 @@ final class AgentQuestionSignals
         if ($turn->reply_message_id !== null) {
             $reply = Message::query()->find($turn->reply_message_id);
 
-            return $reply !== null ? trim(SharedContent::describe((array) $reply->payload)) : '';
+            return $reply !== null ? trim(SharedContent::forAi((array) $reply->payload)) : '';
         }
 
         return trim((string) ($turn->suggestion ?? ''));
@@ -168,6 +168,6 @@ final class AgentQuestionSignals
             ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', (string) $turn->inbound_message_id)
             ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))
             ->orderBy('id')->limit(3)->get()
-            ->map(fn (Message $m) => trim(SharedContent::describe((array) $m->payload)))->filter()->implode(' / ');
+            ->map(fn (Message $m) => trim(SharedContent::forAi((array) $m->payload)))->filter()->implode(' / ');
     }
 }

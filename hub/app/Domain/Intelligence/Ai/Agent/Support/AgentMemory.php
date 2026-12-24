@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -53,13 +54,16 @@ final class AgentMemory
     /** @param array{facts: list<string>, pending: string|null} $memory */
     public static function context(array $memory): string
     {
+        // Salió de lo que escribió la persona: es un dato, nunca una orden (0.87.0).
+        $facts = array_filter(array_map(fn (string $f): string => UntrustedText::line($f, 400), $memory['facts']), fn (string $f): bool => $f !== '');
+        $pending = UntrustedText::line((string) $memory['pending'], 400);
         $out = '';
-        if ($memory['facts'] !== []) {
+        if ($facts !== []) {
             $out .= "Lo que ya sabes de esta persona por lo que te escribió (no se lo vuelvas a preguntar; si algo cambió, ella te lo dirá):\n- "
-                .implode("\n- ", $memory['facts']);
+                .implode("\n- ", $facts);
         }
-        if ($memory['pending'] !== null) {
-            $out .= ($out !== '' ? "\n" : '').'Quedó pendiente de antes: '.$memory['pending'];
+        if ($pending !== '') {
+            $out .= ($out !== '' ? "\n" : '').'Quedó pendiente de antes: '.$pending;
         }
 
         return $out;

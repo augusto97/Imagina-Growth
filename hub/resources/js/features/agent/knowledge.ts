@@ -47,6 +47,8 @@ export interface KnowledgeSource {
     synced_at: string | null;
     updated_at: string | null;
     can_resync: boolean;
+    /** Trae un texto que intenta darle órdenes al agente y nadie lo ha revisado (0.87.0): ese pedazo no se usa. */
+    hidden_order?: boolean;
 }
 
 export interface KnowledgeResponse {

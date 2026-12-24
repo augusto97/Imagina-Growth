@@ -1,6 +1,7 @@
-import { ArrowRight, Check, CircleCheck, CircleHelp, Clock, CopyCheck, Globe, GraduationCap, ListChecks, MessageSquareWarning, MoveRight, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, CircleCheck, CircleHelp, Clock, CopyCheck, Globe, GraduationCap, ListChecks, MessageSquareWarning, MoveRight, Search, ShieldAlert, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,7 @@ import { PendingLessons } from './Learning';
 import { ProcedureSuggestionsPart } from './Procedures';
 import { ExperiencePart } from './Quality';
 import { changeShape, REVIEW_PARTS, type ReviewCounts, type ReviewPart, reviewTotal, type StudioSection } from './logic';
+import { hiddenOrderLink } from './origin';
 import { QuestionsFilter, QuestionsList, ReviewQuestionsButton } from './Questions';
 import { useReviewCounts } from './reviewCounts';
 import { PartNav, SectionHeader, StudioCard } from './Studio';
@@ -192,6 +194,7 @@ const KIND_ICON: Record<ProposalKind, LucideIcon> = {
     clarify: CircleHelp,
     taught: GraduationCap,
     page: Globe,
+    hidden_order: ShieldAlert,
 };
 
 function ProposalsPart() {
@@ -269,6 +272,10 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
     const Icon = KIND_ICON[p.kind];
     const chosen = p.options[option];
     const name = `proposal-${p.id}`;
+    // Un aviso no cambia nada: solo se dice «ya lo vi».
+    const notice = p.kind === 'page' || p.kind === 'hidden_order';
+    const alert = p.kind === 'conflict' || p.kind === 'hidden_order';
+    const origin = p.source ? hiddenOrderLink(p.source, workspace.id) : null;
     const run = () =>
         apply.mutate(
             { id: p.id, option },
@@ -281,16 +288,23 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
     return (
         <li className="igr:space-y-4 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5">
             <div className="igr:flex igr:gap-3">
-                <Icon className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', p.kind === 'conflict' ? 'igr:text-warning-icon' : 'igr:text-muted-foreground')} aria-hidden />
+                <Icon className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', alert ? 'igr:text-warning-icon' : 'igr:text-muted-foreground')} aria-hidden />
                 <div className="igr:min-w-0 igr:flex-1 igr:space-y-1">
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                        <Badge variant={p.kind === 'conflict' ? 'warning' : 'secondary'}>{t(`agent.proposals.kinds.${p.kind}`)}</Badge>
+                        <Badge variant={alert ? 'warning' : 'secondary'}>{t(`agent.proposals.kinds.${p.kind}`)}</Badge>
                         {p.impact === 'high' ? <Badge variant="destructive">{t('agent.proposals.important')}</Badge> : null}
                     </div>
                     <h3 className="igr:text-body igr:font-semibold igr:break-words">{p.title}</h3>
                     {p.summary ? <p className="igr:text-support igr:text-muted-foreground igr:break-words">{p.summary}</p> : null}
                 </div>
             </div>
+
+            {p.source ? (
+                <div className="igr:space-y-1.5">
+                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.proposals.hiddenSays')}</p>
+                    <blockquote className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-support igr:break-words">«{p.source.text}»</blockquote>
+                </div>
+            ) : null}
 
             {p.items.length > 0 ? (
                 <InlineFold
@@ -365,15 +379,27 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
                     loading={dismiss.isPending}
                     onClick={() =>
                         dismiss.mutate(p.id, {
-                            onSuccess: () => (p.kind === 'page' ? undefined : toast.success(t('agent.proposals.dismissed'))),
+                            onSuccess: () => (notice ? undefined : toast.success(t('agent.proposals.dismissed'))),
                             onError: (e) => toast.error(errorMessage(e, t)),
                         })
                     }
                 >
                     <ThumbsUp aria-hidden />
-                    {t(p.kind === 'page' ? 'agent.proposals.seen' : 'agent.proposals.dismiss')}
+                    {t(p.kind === 'hidden_order' ? 'agent.proposals.hiddenSeen' : notice ? 'agent.proposals.seen' : 'agent.proposals.dismiss')}
                 </Button>
-                {p.kind === 'page' ? null : (
+                {origin ? (
+                    <Button asChild size="sm">
+                        {origin.external ? (
+                            <a href={origin.to} target="_blank" rel="noopener noreferrer">
+                                {t(origin.label)}
+                                <ArrowUpRight aria-hidden />
+                            </a>
+                        ) : (
+                            <Link to={origin.to}>{t(origin.label)}</Link>
+                        )}
+                    </Button>
+                ) : null}
+                {notice ? null : (
                     <Button type="button" size="sm" loading={apply.isPending} disabled={!chosen} onClick={run}>
                         <Check aria-hidden />
                         {t(p.options.length > 1 ? 'agent.proposals.applyChosen' : 'agent.proposals.apply')}
