@@ -495,7 +495,7 @@ final class InboundHandler
      * no tiene ventana (`ConversationWindow`), no hay palabras de baja (por aquí no sale marketing) y no marca como
      * respondido un mensaje de otro canal. Despierta a la bandeja y al agente como cualquier entrante.
      *
-     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
+     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null, key: string|null}|null  $page
      * @param  array{no_ai?: bool, quiet?: bool, card?: bool}  $flags
      */
     public function handleWeb(ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId = null, array $flags = []): Message
@@ -514,7 +514,7 @@ final class InboundHandler
     }
 
     /**
-     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
+     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null, key: string|null}|null  $page
      * @param  array{no_ai?: bool, quiet?: bool, card?: bool}  $flags
      */
     private function storeWeb(Workspace $workspace, ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId, array $flags): Message
@@ -559,7 +559,7 @@ final class InboundHandler
      * tapado, o su correo. Queda en el chat donde sigue y nada más: ya se atendió, así que no despierta a la IA ni a las
      * automatizaciones, no suma no leídos ni avisa a nadie. Con `kind = authentication` el agente tampoco lo ve en la conversación.
      *
-     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
+     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null, key: string|null}|null  $page
      */
     public function handleCheck(ChannelAccount $account, Conversation $chat, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId = null, bool $card = false): Message
     {

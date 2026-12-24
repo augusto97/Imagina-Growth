@@ -67,7 +67,8 @@ describe('Shopify', () => {
         await bootWeb({ web: 'shopify' });
         await wait(50);
         expect(load).toHaveBeenCalledWith([{ name: 'consent-tracking-api', version: '1.0' }], expect.any(Function));
-        expect(consent(views()[0])).toEqual({ analytics: true, marketing: true, source: 'shopify' });
+        // `none`: la persona no respondió nada. En la app, «sí» a los anuncios es solo lo que alguien contestó.
+        expect(consent(views()[0])).toEqual({ analytics: true, marketing: true, source: 'none' });
         expect(views()[0]?.identity['anonymous_id']).toBeTruthy();
     });
 
@@ -202,7 +203,7 @@ describe('Wix', () => {
         wix({ analytics: true, defaultPolicy: true });
         await bootWeb({ web: 'wix' });
         await wait(50);
-        expect(consent(views()[0])).toEqual({ analytics: true, marketing: false, source: 'wix' });
+        expect(consent(views()[0])).toEqual({ analytics: true, marketing: false, source: 'none' });
     });
 
     it('acepta, y después se arrepiente', async () => {

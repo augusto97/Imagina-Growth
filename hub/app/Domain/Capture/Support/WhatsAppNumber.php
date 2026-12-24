@@ -36,10 +36,12 @@ final class WhatsAppNumber
      */
     public static function connected(Workspace $workspace, int $limit = 10): array
     {
-        return ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->whereIn('status', ChannelAccount::CONNECTED)
+        $numbers = ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->whereIn('status', ChannelAccount::CONNECTED)
             ->orderByDesc('is_default')->orderBy('created_at')->limit($limit)->get()
             ->filter(fn (ChannelAccount $account): bool => preg_match('/\d/', (string) $account->identity) === 1)
-            ->map(fn (ChannelAccount $account): ?string => self::digits($workspace, $account))->filter()->unique()->values()->all();
+            ->map(fn (ChannelAccount $account): ?string => self::digits($workspace, $account))->filter()->unique()->all();
+
+        return array_values($numbers);
     }
 
     /** Solo los dígitos (como los pide wa.me), o null si no hay número. */

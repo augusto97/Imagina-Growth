@@ -55,8 +55,9 @@ export function permission(cfg: Config, banner: () => void): Consent {
     // Un WordPress con la línea en vez del plugin. Va después de los avisos: dice «sí» a todo cuando el aviso no la usa.
     const wp = W.wp_has_consent;
     if (wp) return says(wp('statistics'), wp('marketing'), 'wp-consent-api');
-    // En ese país la tienda no pide permiso. Aun así, en estricto o con nuestro aviso prendido hace falta que la persona responda.
-    if (p && p[0] && !strict && !own) return says(1, p[1], who);
+    // En ese país la tienda no pide permiso. Aun así, en estricto o con nuestro aviso prendido hace falta que la persona responda. Va como `none`: es
+    // lo que la tienda configuró, no una respuesta, y el hub guarda como consentimiento lo que diga alguien (`ProjectConsents::projectBanner`).
+    if (p && p[0] && !strict && !own) return says(1, p[1], 'none');
     // La plataforma todavía no llega, o le está preguntando ahora mismo.
     if (p ? !p[0] : who && !read) return hold(who);
     const other = Array.from(document.scripts, (s) => HOSTS.exec(s.src)).find(Boolean);

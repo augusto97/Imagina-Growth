@@ -6,6 +6,8 @@ namespace App\Domain\Commerce\Support;
 
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Qué producto es una página (0.95.0, docs/diseno/en-cualquier-web.md §4 y §5). Una tienda con la línea de código no dice el ID del producto que
@@ -51,10 +53,33 @@ final class ProductPage
     /** El producto de esa página en esa web. Si tiene variantes, el principal. */
     public static function find(Site $site, ?string $url): ?Product
     {
-        $key = self::key($url);
+        return self::at($site, self::key($url));
+    }
 
-        return $key === null ? null : Product::withoutWorkspaceScope()->where('workspace_id', $site->workspace_id)->where('site_id', $site->id)->where('page_key', $key)
-            ->whereNull('deleted_at')->orderByRaw('parent_external_id is not null')->orderBy('external_id')->first();
+    /** Lo mismo con la huella ya calculada: es lo que se guarda de la página que alguien mira, sin su dirección completa. */
+    public static function at(Site $site, ?string $key): ?Product
+    {
+        return $key === null ? null : self::of($site)->where('page_key', $key)->orderByRaw('parent_external_id is not null')->orderBy('external_id')->first();
+    }
+
+    /**
+     * El ID del producto que alguien mira, como lo conoce el hub; `$said` es el que dijo su navegador. La tienda que nos manda su catálogo usa el mismo ID. En las
+     * demás manda el producto del archivo que tenga esa dirección; si no está, el que tenga ese ID; y si tampoco, ninguno: nadie podría consultarlo.
+     */
+    public static function viewed(Site $site, ?string $key, ?string $said): ?string
+    {
+        if (! $site->can(SiteCapabilities::PRODUCT_FEED)) {
+            return $said;
+        }
+        $product = self::at($site, $key) ?? ($said === null ? null : self::of($site)->where('external_id', $said)->first());
+
+        return $product === null ? null : (string) $product->external_id;
+    }
+
+    /** @return Builder<Product> */
+    private static function of(Site $site): Builder
+    {
+        return Product::withoutWorkspaceScope()->where('workspace_id', $site->workspace_id)->where('site_id', $site->id)->whereNull('deleted_at');
     }
 
     private static function query(string $raw): string
