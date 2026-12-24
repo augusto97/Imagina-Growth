@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Venció el plazo de una pregunta del agente al equipo y nadie contestó (0.87.0, `igr:agent:team-questions`): el chat pasa a una
@@ -74,21 +75,36 @@ final class ExpireTeamQuestion
 
             return 'closed';
         }
+        try {
+            $this->giveTo($c, $rows, 'agent:question:'.$first->id.':expired');
+        } catch (Throwable $e) {
+            // El cliente no se enteró o nadie recibió el chat: el minuto siguiente se intenta otra vez. El mensaje lleva su clave y no sale dos veces.
+            TeamQuestion::query()->whereKey($rows->pluck('id')->all())->where('status', 'expired')->update(['status' => 'pending']);
+
+            throw $e;
+        }
         foreach ($rows as $q) {
-            TeamQuestions::record($q, 'team_question_expired', 'ai');
             if ($q->reusable) {
                 rescue(fn () => $this->gaps->handle($q->workspace_id, $q->question));
             }
         }
+
+        return 'handoff';
+    }
+
+    /** @param Collection<int, TeamQuestion> $rows */
+    private function giveTo(Conversation $c, Collection $rows, string $key): void
+    {
         if (SalesAgent::windowOpen($c)) {
-            $this->messages->send($c, __('Todavía no tengo la respuesta. Le pasé tu conversación a una persona del equipo para que te conteste.'), 'agent:question:'.$first->id.':expired');
+            $this->messages->send($c, __('Todavía no tengo la respuesta. Le pasé tu conversación a una persona del equipo para que te conteste.'), $key);
+        }
+        foreach ($rows as $q) {
+            TeamQuestions::record($q, 'team_question_expired', 'ai');
         }
         $asked = $rows->map(fn (TeamQuestion $q): string => trim('«'.$q->question.'» '.$q->context))->implode("\n");
         // Entre las personas del agente que atendía (0.23.0), si las tiene.
         $agent = $c->ai_agent_id !== null ? AgentProfile::query()->find($c->ai_agent_id) : null;
         $this->update->handoff($c, 'no_team_answer', 'ai', __('Falta contestarle: :questions', ['questions' => $asked]),
             array_values(array_map('strval', (array) ($agent->handoff_assignees ?? []))), $agent?->key);
-
-        return 'handoff';
     }
 }

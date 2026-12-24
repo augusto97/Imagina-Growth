@@ -11,8 +11,12 @@ use App\Domain\Intelligence\Ai\Agent\Jobs\LearnFromTeam;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
+use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Data\DispatchResult;
+use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Sending\DefaultMessageDispatcher;
 use App\Domain\Services\Leads\Jobs\ExtractLeadBrief;
 use App\Domain\Services\Leads\Jobs\QualifyLeadWithAi;
 use App\Domain\Services\Leads\Jobs\RescoreLeadHistory;
@@ -25,6 +29,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use RuntimeException;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
 /** Un negocio con WhatsApp oficial y la IA atendiendo, para probar de punta a punta que el agente le pregunta al equipo (0.87.0). */
@@ -103,6 +108,27 @@ trait TeamQuestionFixtures
         $messages = array_filter($this->graph, fn (array $m) => in_array($m['type'] ?? null, ['text', 'interactive', 'template'], true));
 
         return array_values(array_map(fn (array $m) => (string) ($m['text']['body'] ?? $m['interactive']['body']['text'] ?? 'plantilla:'.($m['template']['name'] ?? '')), $messages));
+    }
+
+    /** El envío revienta la primera vez, como si la base o la cola se cayeran a mitad de camino. */
+    public function sendingBreaksOnce(): void
+    {
+        app()->instance(MessageDispatcher::class, new class(app(DefaultMessageDispatcher::class)) implements MessageDispatcher
+        {
+            private bool $broken = true;
+
+            public function __construct(private readonly MessageDispatcher $real) {}
+
+            public function dispatch(OutboundMessage $message): DispatchResult
+            {
+                if ($this->broken) {
+                    $this->broken = false;
+                    throw new RuntimeException('Se cayó a mitad de camino.');
+                }
+
+                return $this->real->dispatch($message);
+            }
+        });
     }
 
     public function chat(): Conversation

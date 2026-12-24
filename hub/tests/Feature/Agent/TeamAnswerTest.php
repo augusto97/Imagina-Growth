@@ -168,6 +168,18 @@ it('si el agente está escribiendo en ese chat cuando vence, espera al minuto si
     expect(($this->in)(fn () => app(ExpireTeamQuestion::class)->handle($q)))->toBe('handoff');
 });
 
+it('si el proceso se cae al vencer, el cliente igual se entera, una sola vez', function () {
+    $q = ($this->asked)();
+    $this->travel(16)->minutes();
+    $this->sendingBreaksOnce();
+    Artisan::call('igr:agent:team-questions');
+    expect(($this->fresh)($q)->status)->toBe('pending')->and($this->received())->toHaveCount(1)->and($this->chat()->handoff_reason)->toBeNull();
+    Artisan::call('igr:agent:team-questions');
+    Artisan::call('igr:agent:team-questions');
+    expect(($this->fresh)($q)->status)->toBe('expired')->and($this->received())->toHaveCount(2)->and($this->chat()->handoff_reason)->toBe('no_team_answer')
+        ->and(($this->in)(fn () => ConversationEvent::query()->where('kind', 'team_question_expired')->count()))->toBe(1);
+});
+
 it('alguien toma el chat justo antes: la IA no escribe y la respuesta queda para quien atiende', function () {
     $q = ($this->asked)();
     $pedro = $this->teammate(name: 'Pedro');
