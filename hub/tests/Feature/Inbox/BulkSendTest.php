@@ -11,6 +11,7 @@ use App\Domain\Inbox\Models\QuickReply;
 use App\Domain\Intelligence\Ai\Agent\Jobs\LearnFromTeam;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -35,8 +36,8 @@ uses(MessagingFixtures::class);
 
 /*
  * Una respuesta rápida a varios chats (0.88.0, docs/diseno/equipo-en-orden.md §2.3): se ve antes a quién le llega y cómo le queda al
- * primero; sale a un mensaje por segundo por número, nunca dos veces, solo a quien escribió de último en las últimas 24 horas; se puede
- * parar y dice a quién no le llegó y por qué. Si el proceso se cae, sigue donde iba o lo dice.
+ * primero; sale a un mensaje por segundo por número, nunca dos veces, solo a quien está esperando y escribió en las últimas 24 horas; se
+ * puede parar y dice a quién no le llegó y por qué. Si el proceso se cae, sigue donde iba o lo dice.
  */
 
 beforeEach(function () {
@@ -162,6 +163,26 @@ it('antes de enviar se ve a quién le llega, a quién no y por qué, y cómo le 
         ->and($no['answered']['text'])->toBe('ya le escribieron y no ha contestado');
     // Mirar no manda ni guarda nada.
     expect($this->out)->toBe([])->and(DB::table('inbox_bulk_sends')->count())->toBe(0)->and(DB::table('messages')->count())->toBe(0);
+});
+
+it('también les llega a los que esperan a una persona aunque la IA haya escrito de último, y no a los que ya tienen respuesta', function () {
+    $reply = bksReply($this);
+    $ai = ['awaiting_since' => null, 'last_outbound_at' => now()->subMinutes(5), 'ai_mode' => 'auto']; // la IA le contestó después
+    $passed = bksChat($this, 'Ana', ['ai_hold' => 'handoff'] + $ai); // lo pasó a una persona y le sigue haciendo compañía
+    $asked = bksChat($this, 'Beto', $ai); // le preguntó algo al equipo y nadie ha contestado
+    $question = ($this->in)(fn () => TeamQuestion::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $asked->id, 'contact_id' => $asked->contact_id,
+        'question' => '¿A qué hora salen los pedidos hoy?', 'reusable' => false, 'status' => 'pending', 'due_at' => now()->addMinutes(10)]));
+    $talking = bksChat($this, 'Carla', $ai); // con la IA, sin nada pendiente
+    $answered = bksChat($this, 'Dora', ['ai_hold' => 'team', 'ai_mode' => 'off'] + $ai);
+    $chats = [$passed, $asked, $talking, $answered];
+
+    $res = bksPreview($this, $this->owner, $reply, $chats)->assertOk();
+    expect($res->json('to'))->toBe(2)->and(array_map(fn ($g) => [$g['reason'], array_column($g['people'], 'name')], $res->json('skipped')))->toBe([['answered', ['Carla', 'Dora']]]);
+    bksSend($this, $this->owner, $reply, $chats)->assertCreated();
+    expect($this->out)->toBe(['Hola Ana: hoy salimos más tarde.', 'Hola Beto: hoy salimos más tarde.'])
+        // Como si se escribiera en cada chat: ya no esperan a nadie y la pregunta queda contestada.
+        ->and(($this->in)(fn () => $question->refresh()->status))->toBe('taken')
+        ->and(bksPreview($this, $this->owner, $reply, [$passed, $asked])->assertOk()->json('to'))->toBe(0);
 });
 
 it('manda a cada uno su mensaje como si lo hubieran escrito a mano, y dos toques son un solo envío', function () {

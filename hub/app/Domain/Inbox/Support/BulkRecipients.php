@@ -21,9 +21,10 @@ use Carbon\CarbonImmutable;
  * A quién le llega una respuesta rápida que se manda a varios chats y a quién no, con el motivo (0.88.0, docs/diseno/equipo-en-orden.md
  * §2.3). Se pregunta antes de enviar, para decirlo, y otra vez justo antes de cada mensaje.
  *
- * Es para quien está esperando: el cliente escribió de último, en las últimas 24 horas. Vale para todos los canales con ventana y también
- * para un WhatsApp no oficial, que no la tiene pero cierra los números que escriben mucho a quien no está hablando. Para lo demás están las
- * plantillas (una por una) y Campañas.
+ * Es para quien está esperando y escribió en las últimas 24 horas. Esperar es lo mismo que en la bandeja (`WaitingChats`): escribió de último,
+ * o la IA lo pasó a una persona o le preguntó algo al equipo y nadie ha contestado, aunque ella le haya dicho algo después. Las 24 horas valen
+ * para todos los canales con ventana y también para un WhatsApp no oficial, que no la tiene pero cierra los números que escriben mucho a quien
+ * no está hablando. Para lo demás están las plantillas (una por una) y Campañas.
  */
 final class BulkRecipients
 {
@@ -49,10 +50,11 @@ final class BulkRecipients
         $accounts = ChannelAccount::query()->whereIn('id', array_values(array_unique(array_map(fn (Conversation $c): string => $c->channel_account_id, $chats))))->get()->keyBy('id')->all();
         $gone = array_values(array_filter($ids, fn (?string $id): bool => $id !== null && ! isset($chats[$id])));
         $taken = $gone === [] || $seesAll ? [] : Conversation::query()->whereIn('id', $gone)->whereIn('team_id', InboxTeam::idsOf($userId))->whereNotNull('assignee_id')->pluck('id')->all();
+        $asks = WaitingChats::askingAmong(WaitingChats::asking([$reply->workspace_id]), array_map(strval(...), array_keys($chats)));
         $why = [];
         foreach ($ids as $publicId => $id) {
             $c = $id !== null ? $chats[$id] ?? null : null;
-            $why[$publicId] = $c === null ? (in_array($id, $taken, true) ? 'taken' : 'gone') : $this->why($c, $accounts[$c->channel_account_id] ?? null, $reply, $seen, $userId);
+            $why[$publicId] = $c === null ? (in_array($id, $taken, true) ? 'taken' : 'gone') : $this->why($c, $accounts[$c->channel_account_id] ?? null, $reply, $seen, $userId, in_array($c->id, $asks, true));
         }
 
         return ['chats' => $chats, 'why' => $why, 'accounts' => $accounts];
@@ -62,15 +64,16 @@ final class BulkRecipients
      * Por qué no se le escribe a este chat, o null si se le puede escribir.
      *
      * @param  array<string, string|null>  $seen
+     * @param  bool  $asks  la IA le preguntó algo al equipo sobre este chat y nadie ha contestado
      */
-    public function why(Conversation $c, ?ChannelAccount $account, QuickReply $reply, array $seen, string $userId): ?string
+    private function why(Conversation $c, ?ChannelAccount $account, QuickReply $reply, array $seen, string $userId, bool $asks): ?string
     {
         return match (true) {
             $c->status === 'closed' => 'closed',
             $c->isBlocked() => 'blocked',
             $c->ai_hold === 'review' => 'review',
             BulkChats::takenBySomeone($c, $seen, $userId) => 'taken',
-            ! self::wroteLast($c) => 'answered',
+            ! $asks && ! self::waits($c) => 'answered',
             ! self::open($c, $account) => 'window',
             $account === null || ! $account->acceptsSends() => 'channel',
             $reply->attachment !== null && ! $this->drivers->capabilitiesOf($account)->sends((string) ($reply->attachment['kind'] ?? '')) => 'file',
@@ -78,13 +81,10 @@ final class BulkRecipients
         };
     }
 
-    /**
-     * ¿Lo último lo escribió el cliente? Mientras espera, sí, aunque le haya salido la bienvenida o la IA le haya dicho que lo pasa con una
-     * persona.
-     */
-    private static function wroteLast(Conversation $c): bool
+    /** ¿Espera a alguien? Con el chat ya en manos de una persona (`handoff`), sí hasta que le escriban, aunque la IA le siga contestando. */
+    private static function waits(Conversation $c): bool
     {
-        return $c->awaiting_since !== null
+        return $c->awaiting_since !== null || $c->ai_hold === 'handoff'
             || ($c->last_inbound_at !== null && ($c->last_outbound_at === null || $c->last_inbound_at->greaterThan($c->last_outbound_at)));
     }
 
