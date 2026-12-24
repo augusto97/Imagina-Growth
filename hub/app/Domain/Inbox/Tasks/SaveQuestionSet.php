@@ -26,7 +26,7 @@ final class SaveQuestionSet
     public const OPTION_MAX = 60;
 
     /** Los comandos de las acciones (`ACTION_COMMAND` en `features/inbox/chatActions.ts`): unas preguntas no pueden quitarles el suyo. */
-    public const RESERVED = ['agendar', 'pedir-datos', 'cobrar', 'enlace-agenda', 'formulario'];
+    public const RESERVED = ['agendar', 'pedir-datos', 'cobrar', 'enlace-agenda', 'formulario', 'caso'];
 
     /** Un campo del contacto para cada tipo de pregunta; un correo no va a un campo propio (se guarda en el resumen, cifrado). */
     private const FIELD_TYPE = ['text' => 'text', 'number' => 'number', 'date' => 'date', 'choice' => 'enum', 'yes_no' => 'bool'];

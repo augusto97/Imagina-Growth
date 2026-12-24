@@ -11,6 +11,7 @@ use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Cases\Models\SupportCaseEvent;
 use App\Domain\Cases\Models\SupportCaseFile;
 use App\Domain\Cases\Support\CaseDeadline;
+use App\Domain\Cases\Support\CaseFiles;
 use App\Domain\Cases\Support\CaseLink;
 use App\Domain\Cases\Support\CaseRoute;
 use App\Domain\Commerce\Models\Order;
@@ -67,7 +68,7 @@ final class CaseDetail
             'history' => $history, 'version' => $history !== [] ? $history[array_key_last($history)]['id'] : null, 'news_at' => $case->news_at?->toIso8601String(),
             'route' => $contact !== null && $case->status !== 'cancelled' ? self::route($ws, $this->messenger->route($ws, $case, $userId)) : null,
             'link' => $contact !== null ? CaseLink::url($ws, $case) : null,
-            'policy' => AgentSettings::current($ws->id)->profileTexts()['returns'] ?? null,
+            'policy' => AgentSettings::current($ws->id)->profileTexts()['returns'] ?? null, 'limits' => CaseFiles::limits(),
         ];
     }
 

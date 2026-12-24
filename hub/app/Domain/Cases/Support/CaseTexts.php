@@ -80,7 +80,10 @@ final class CaseTexts
             'extended' => [(string) __('Necesitamos más tiempo para tu caso :number.', $number), $body, $due.' '.$see],
             'resolved' => [(string) __('Ya tenemos la respuesta de tu caso :number:', $number), $body,
                 (string) __('Si no quedó resuelto, dilo aquí hasta el :day:', ['day' => self::day($ws, CaseDeadline::reopenUntil($ws, $case) ?? now())])],
-            'reopened' => [(string) __('Volvimos a abrir tu caso :number. :due', $number + ['due' => $due]), null, $see],
+            // Lo que escribió el equipo le llega; lo que dijo la persona no se le repite.
+            'reopened' => $event->actor === 'team' && $body !== null
+                ? [(string) __('Volvimos a abrir tu caso :number.', $number), $body, $due.' '.$see]
+                : [(string) __('Volvimos a abrir tu caso :number. :due', $number + ['due' => $due]), null, $see],
             'cancelled' => [(string) __('Anulamos tu caso :number:', $number), $body, (string) __('Aquí queda el registro:')],
             // La persona perdió el enlace y lo pidió.
             'link' => [(string) __('Nos pediste el enlace de tu caso :number.', $number), null, $see],

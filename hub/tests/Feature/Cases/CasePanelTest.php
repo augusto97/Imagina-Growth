@@ -56,7 +56,9 @@ it('abre un caso con lo que pasó, su plazo, su historia y por dónde se le va a
     expect($data)->toMatchArray(['number' => 1001, 'status' => 'reviewing', 'title' => 'Tapa rota', 'subject' => 'Tapa rota', 'what' => 'El pedido llegó con la tapa rota y se regó la mitad.', 'theirs' => false, 'known' => true,
         'sender' => null, 'days' => 15, 'due_on' => '2027-01-26', 'first_due_on' => null, 'left' => 15, 'tone' => 'ok', 'answer' => null, 'news' => true, 'checklist' => [], 'parent' => null, 'reopen_until' => null])
         ->and($data['conversation_id'])->toBe($this->chat->publicId())->and($data['link'])->toBe(CaseLink::url($this->ws->refresh(), $case))
-        ->and($data['route'])->toMatchArray(['via' => 'chat', 'channel' => 'whatsapp', 'missing' => [], 'to' => null, 'away' => false]);
+        ->and($data['route'])->toMatchArray(['via' => 'chat', 'channel' => 'whatsapp', 'missing' => [], 'to' => null, 'away' => false])
+        // Lo que cabe en un envío lo dice el hub: el panel avisa antes de subir algo que no va a entrar.
+        ->and($data['limits'])->toMatchArray(['files' => 5, 'fileMb' => 10, 'types' => ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']]);
     $history = $data['history'];
     expect(array_column($history, 'kind'))->toBe(['opened', 'reviewing', 'note', 'told', 'added'])->and(array_column($history, 'visible'))->toBe([true, true, false, true, true])
         ->and($history[2])->toMatchArray(['body' => 'Hablé con la bodega: hay reemplazo.', 'by' => $this->owner->name, 'mine' => true, 'sent' => null])->and($history[3]['sent'])->toMatchArray(['via' => 'chat'])

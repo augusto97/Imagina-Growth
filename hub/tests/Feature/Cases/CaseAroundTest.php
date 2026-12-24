@@ -84,16 +84,19 @@ it('los ajustes no dejan el negocio sin ningún tipo, ni con un plazo imposible,
 });
 
 it('«Casos» sale en el menú con el primero, con el formulario prendido o si lo piden en los ajustes', function () {
-    expect(carMenu($this))->toBeFalse();
-    $this->patchJson("{$this->base}/cases/settings", ['menu' => true])->assertOk();
+    // `alone`: ya sale sin pedirlo, así que los ajustes no lo preguntan.
+    $alone = fn (): bool => $this->actingAs($this->owner)->getJson("{$this->base}/cases/settings")->assertOk()->json('alone');
+    expect(carMenu($this))->toBeFalse()->and($alone())->toBeFalse();
+    $this->patchJson("{$this->base}/cases/settings", ['menu' => true])->assertOk()->assertJsonPath('alone', false);
     expect(carMenu($this))->toBeTrue();
     $this->patchJson("{$this->base}/cases/settings", ['menu' => false])->assertOk();
     expect(carMenu($this))->toBeFalse();
     CaseForm::save($this->ws->refresh(), ['on' => true]);
-    expect(carMenu($this))->toBeTrue();
+    expect(carMenu($this))->toBeTrue()->and($alone())->toBeTrue();
     CaseForm::save($this->ws->refresh(), ['on' => false]);
+    expect($alone())->toBeFalse();
     $case = casOpen($this);
-    expect(carMenu($this))->toBeTrue();
+    expect(carMenu($this))->toBeTrue()->and($alone())->toBeTrue();
     // Anularlo no lo esconde: alguien lo va a buscar ahí.
     casDo($this, fn (CaseDesk $d) => $d->cancel($case, 'Repetido', false, $this->owner->id));
     expect(carMenu($this))->toBeTrue();

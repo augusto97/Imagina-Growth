@@ -236,6 +236,7 @@ it('no deja pedir documentos, tarjetas ni claves, ni guardar donde no va', funct
     $post(['type' => 'choice', 'options' => ['Una']])->assertJsonValidationErrors('questions.0.options');
     $post([], ['shortcut' => 'Con Espacio'])->assertJsonValidationErrors('shortcut');
     $post([], ['shortcut' => 'agendar'])->assertJsonValidationErrors(['shortcut' => 'Ese atajo ya abre una acción del chat. Usa otro.']);
+    $post([], ['shortcut' => 'caso'])->assertJsonValidationErrors(['shortcut' => 'Ese atajo ya abre una acción del chat. Usa otro.']);
     $post([], ['shortcut' => 'bien-0'])->assertJsonValidationErrors(['shortcut' => 'Ya hay unas preguntas con ese atajo.']);
     $post([], ['questions' => array_fill(0, 9, $this->question)])->assertJsonValidationErrors('questions');
     $post([], ['questions' => []])->assertJsonValidationErrors('questions');
