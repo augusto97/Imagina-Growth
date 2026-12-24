@@ -106,7 +106,12 @@ final class BringLeads implements ShouldQueue, WorkspaceAware
     /** Se acabó el tiempo o la memoria a mitad de un lote: lo que entró se queda y «Seguir» continúa desde ahí. */
     public function failed(?Throwable $e = null): void
     {
-        LeadImport::query()->withoutGlobalScopes()->where('workspace_id', $this->workspaceIdValue)->whereKey($this->importId)->whereIn('status', ['queued', 'running'])->update(['status' => 'failed', 'finished_at' => now()]);
+        $workspace = Workspace::query()->find($this->workspaceIdValue);
+        $import = LeadImport::query()->withoutGlobalScopes()->where('workspace_id', $this->workspaceIdValue)->whereKey($this->importId)->whereIn('status', ['queued', 'running'])->first();
+        if ($workspace !== null && $import !== null) {
+            $import->forceFill(['status' => 'failed', 'finished_at' => now(), 'settled_at' => now()])->save();
+            app(ComputeSegmentsQuietly::class)->all($workspace);
+        }
     }
 
     /** La hora de llegada y las etapas nuevas, una sola vez. */
@@ -209,7 +214,9 @@ final class BringLeads implements ShouldQueue, WorkspaceAware
         Cache::put(RedisKey::for($workspace->id, 'leads:any'), true, 300);
         $audit->handle('leads.imported', $import, ['totals' => $totals, 'from' => $import->source, 'status' => $import->status], $workspace->id, null, $import->user_id);
         // Los grupos con estas personas adentro, ya y sin avisar; mientras tanto `JustBrought` las deja por fuera de los avisos.
-        $segments->now($workspace);
+        if ($segments->now($workspace)['failed'] > 0) {
+            $segments->all($workspace);
+        }
         $import->forceFill(['settled_at' => now()])->save();
     }
 
