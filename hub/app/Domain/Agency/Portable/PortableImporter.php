@@ -6,6 +6,7 @@ namespace App\Domain\Agency\Portable;
 
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Pace\Pace;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Onsite\Models\OnsiteWidget;
@@ -222,6 +223,7 @@ final class PortableImporter
             'holdout_pct' => max(0, min(50, (int) ($item['holdout_pct'] ?? 0))),
             'send_mode' => in_array($mode, Campaign::SEND_MODES, true) && $mode !== 'scheduled' ? $mode : 'now',
             'send_at' => null,
+            'pace' => Pace::from(is_array($item['pace'] ?? null) ? $item['pace'] : null)?->toArray(),
             'created_by' => $this->requireUser()->id,
         ]);
 
