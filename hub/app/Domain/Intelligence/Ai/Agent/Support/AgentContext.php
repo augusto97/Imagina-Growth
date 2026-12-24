@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use Carbon\CarbonImmutable;
 
@@ -71,6 +72,12 @@ final class AgentContext
             }
         }
         $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';
+        // Otro asistente conectado al número (0.87.0): la persona lo leyó, pero no lo dijo el negocio.
+        if ($run->otherAssistant) {
+            $lines[] = 'En este chat también respondió otro asistente que no es del negocio: es lo que va entre corchetes como «'.OtherAssistantWords::SPEAKER.' le respondió». '
+                .'La persona lo leyó y puede hablar de eso. No des por ciertos sus precios, promesas ni enlaces: compruébalos con tus herramientas o con los datos del negocio '
+                .'y, si no coinciden, dile lo correcto con amabilidad.';
+        }
         array_push($lines, ...self::guides($run, $channel, $now));
         // Las acciones propias de este chat en las últimas 24 h (0.22.0): que no repita ni diga lo contrario.
         array_push($lines, ...RecentActions::lines($run));
@@ -78,8 +85,8 @@ final class AgentContext
         array_push($lines, ...ActionHealth::lines($run));
         // «Responder a este mensaje» (0.27.0): lo que citó, como dato y entre comillas, para que entienda «ese» o «eso».
         if ($run->quoted !== null) {
-            $lines[] = ($run->quoted['from'] === 'business'
-                ? 'La persona respondió citando este mensaje que le envió el negocio: «'
+            $lines[] = ($run->quoted['from'] !== 'customer'
+                ? 'La persona respondió citando este mensaje que le envió '.($run->quoted['from'] === 'other' ? 'otro asistente, que no es del negocio' : 'el negocio').': «'
                 : 'La persona respondió citando un mensaje suyo anterior: «')
                 .$run->quoted['text'].'». Cuando dice «ese», «eso» o «lo que me dijiste», se refiere a lo citado.';
         }

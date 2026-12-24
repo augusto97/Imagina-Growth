@@ -81,6 +81,7 @@ use App\Domain\Messaging\Forms\Support\ChatFormReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
@@ -351,7 +352,7 @@ final class SalesAgent implements ConversationAgent
         foreach ($rows as $m) {
             $text = SharedContent::describe((array) $m->payload);
             if ($text !== '') {
-                $history[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
+                $history[] = self::line($m, $text);
             }
         }
         [$run->followUpRoute, $run->followUpPlan, $run->followUpAsks] = [$route, $plan, $ask];
@@ -425,6 +426,9 @@ final class SalesAgent implements ConversationAgent
         $current = $inbound !== null ? SharedContent::describe((array) $inbound->payload) : null;
         $last = $current ?? ($history !== [] ? (string) end($history)['content'] : '');
         $customerTexts = array_values(array_map(fn (array $m) => (string) $m['content'], array_filter($history, fn (array $m) => $m['role'] === 'user')));
+        // Lo que contestó otro asistente (0.87.0) no lo dijo ella: ni sus cifras ni sus enlaces respaldan nada.
+        $run->otherAssistant = OtherAssistantWords::in($customerTexts) || ($run->quoted['from'] ?? null) === 'other';
+        $customerTexts = array_map(OtherAssistantWords::without(...), $customerTexts);
         // Lo que recuerda de la persona salió de sus mensajes: sus cifras cuentan como dichas por ella.
         if ($run->memory !== null) {
             $customerTexts = [...$customerTexts, ...$run->memory['facts']];
@@ -438,7 +442,7 @@ final class SalesAgent implements ConversationAgent
         if ($run->quoted !== null) {
             if ($run->quoted['from'] === 'business') {
                 $said[] = $run->quoted['text'];
-            } else {
+            } elseif ($run->quoted['from'] === 'customer') {
                 $customerTexts[] = $run->quoted['text'];
                 $run->customerTexts = $customerTexts;
             }
@@ -474,7 +478,7 @@ final class SalesAgent implements ConversationAgent
         // Ordenar el chat (0.24.0): solo cuando atiende solo o en «Pruébalo», nunca en una sugerencia ni en un seguimiento.
         $run->organizing = ($mode === 'auto' && ! $followUp) || $run->isTest;
         $tools = $this->toolbox->for($run);
-        $alreadyTalking = collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
+        $alreadyTalking = $run->otherAssistant || collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
         $lessons = AgentLessons::active($run->workspace->id);
         // Varios agentes (0.23.0): la función del agente y a quién puede pasar el chat; sin agentes, null (el mismo system).
         $team = $run->multiAgent ? ['name' => $run->agent?->name, 'description' => $run->agent?->description, 'targets' => $run->transferTargets] : null;
@@ -842,9 +846,9 @@ final class SalesAgent implements ConversationAgent
     /**
      * El mensaje que la persona citó (0.27.0): WhatsApp manda el ID del proveedor del mensaje citado (`payload.context_id`,
      * `InboundHandler`); se busca en la misma cuenta y del mismo contacto. Un botón tocado también trae ese ID y no es
-     * una cita.
+     * una cita. `other`: se lo dijo otro asistente conectado al número (0.87.0), no el negocio.
      *
-     * @return array{from: 'business'|'customer', text: string}|null
+     * @return array{from: 'business'|'customer'|'other', text: string}|null
      */
     private static function quoteOf(Conversation $conversation, Message $inbound): ?array
     {
@@ -853,14 +857,19 @@ final class SalesAgent implements ConversationAgent
         if (! is_string($context) || $context === '' || ! empty($payload['button_payload']) || ! empty($payload['option_reply']) || $conversation->channel_account_id === null) {
             return null;
         }
-        $quoted = ProviderMessages::find($conversation->channel_account_id, $context, $conversation->contact_id, ['direction', 'payload']);
+        $quoted = ProviderMessages::find($conversation->channel_account_id, $context, $conversation->contact_id, ['direction', 'payload', 'source_type']);
         // Uno que no pasó por la bandeja, con lo que respondió Imagina Whats (0.79.0, `FetchQuotedMessage`).
         $asked = $quoted === null && is_array($payload['quoted'] ?? null) ? $payload['quoted'] : null;
         $from = $quoted === null ? ($asked['direction'] ?? null) : $quoted->direction;
         $text = $quoted === null ? (string) ($asked['text'] ?? '') : SharedContent::describe((array) $quoted->payload);
         $text = trim((string) preg_replace('/\s+/u', ' ', $text));
 
-        return $text === '' ? null : ['from' => $from === 'out' ? 'business' : 'customer', 'text' => mb_substr($text, 0, 400)];
+        if ($text === '') {
+            return null;
+        }
+        $who = $from === 'out' ? 'business' : 'customer';
+
+        return ['from' => $quoted !== null && OtherAssistantWords::wrote($quoted) ? 'other' : $who, 'text' => mb_substr($text, 0, 400)];
     }
 
     /** ¿El modelo no terminó? Si ya avisó a una persona, un «déjame confirmarlo con el equipo» sí es una respuesta. */
@@ -1335,11 +1344,26 @@ final class SalesAgent implements ConversationAgent
         foreach ($rows as $m) {
             $text = SharedContent::describe((array) $m->payload);
             if ($text !== '') {
-                $out[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
+                $out[] = self::line($m, $text);
             }
         }
 
         return self::normalize($out);
+    }
+
+    /**
+     * Un mensaje del chat como lo lee el modelo. Lo que contestó otro asistente conectado al número (0.87.0) va marcado y del lado de la
+     * persona: el modelo no lo dijo, ni lo dijo el negocio.
+     *
+     * @return array{role: 'user'|'assistant', content: string}
+     */
+    private static function line(Message $m, string $text): array
+    {
+        if (OtherAssistantWords::wrote($m)) {
+            return ['role' => 'user', 'content' => OtherAssistantWords::quote($text)];
+        }
+
+        return ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
     }
 
     /**
