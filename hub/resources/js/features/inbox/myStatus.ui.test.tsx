@@ -12,6 +12,7 @@ import { useToasts } from '@/stores/toast';
 import { InboxHost, StatusStrip } from './InboxHost';
 import { MyStatusControl } from './MyStatus';
 import { HEARTBEAT_MS } from './myStatus';
+import { useInboxTeams } from './routing';
 import { type StatusHub, statusHub } from './status.fixtures';
 
 /*
@@ -125,7 +126,7 @@ describe('elegir mi estado', () => {
         // El menú sigue abierto, dice a qué hora vuelve y ofrece otras.
         expect(within(menu).getByRole('menuitemradio', { name: /^Almuerzo\s*Vuelves a la/ })).toBeChecked();
         const until = within(menu).getByRole('group', { name: '¿Hasta cuándo?' });
-        expect(within(until).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['15 minutos', '30 minutos', '1 hora', 'Otra hora']);
+        expect(within(until).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['15 min', '30 min', '1 hora', 'Otra hora']);
         await user.click(within(until).getByRole('menuitem', { name: '15 minutos' }));
         await waitFor(() => expect(hub.sent.at(-1)).toMatchObject({ status: 'lunch', minutes: 15 }));
         // Tocar otra vez el que ya está no le vuelve a dar una hora.
@@ -249,6 +250,27 @@ describe('el mismo en todos los aparatos', () => {
         await pass(20);
         expect(said()).toBe('Tu estado: Disponible');
         expect(beats).toBe(3);
+    });
+
+    it('cuántos hay disponibles en cada equipo cambia con el estado de cada quien', async () => {
+        const asked = () => vi.mocked(api.get).mock.calls.filter(([path]) => path.endsWith('/inbox/teams')).length;
+        const member = (id: string, online: boolean) => ({ id, name: id, status: online ? 'available' : 'pause', back_at: null, online });
+        const teams = { data: [{ id: 'itm_1', name: 'Ventas', method: 'round_robin', mine: false, waiting: 0, members: [member('usr_2', true), member('usr_3', true)] }], max: 20 };
+        const get = vi.mocked(api.get).getMockImplementation();
+        vi.mocked(api.get).mockImplementation((path: string, signal) => (path.endsWith('/inbox/teams') ? Promise.resolve({ ...teams } as never) : (get?.(path, signal) ?? Promise.reject(new Error(path)))));
+        function Teams() {
+            return <p>{useInboxTeams('ws_1').data?.data.map((team) => `${team.name}: ${team.members.filter((m) => m.online).length}`)}</p>;
+        }
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <Teams />
+            </QueryClientProvider>,
+        );
+        expect(await screen.findByText('Ventas: 2')).toBeInTheDocument();
+        teams.data = teams.data.map((team) => ({ ...team, members: [member('usr_2', false), member('usr_3', true)] }));
+        live('inbox.people', { user: 'usr_2' });
+        expect(await screen.findByText('Ventas: 1')).toBeInTheDocument();
+        expect(asked()).toBe(2);
     });
 
     it('una respuesta vieja no pisa lo que acabo de tocar', async () => {

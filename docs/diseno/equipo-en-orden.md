@@ -89,18 +89,28 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 
 ## 5. «Ahora»
 
-- Pestaña nueva en Conversaciones para quien ve todos los chats, si atienden dos personas o más. Arriba, lo que pide actuar: «5 clientes llevan más de 15 minutos», con «Verlos». Si no hay nada,
-  lo dice en verde. **«Llevan mucho» es el tiempo máximo de respuesta del negocio** si lo tiene prendido, o 15 minutos: dos números distintos para lo mismo confunden.
+- Pestaña nueva en Conversaciones para quien ve todos los chats, si atienden dos personas o más.
+- **Arriba, solo lo que alguien tiene que hacer**, con el botón que lo hace: como mucho cuatro líneas y un solo botón principal, con lo del cliente primero. Que haya clientes esperando es lo normal y no
+  enciende nada. Piden actuar: los que llevan mucho («5 clientes llevan más de 15 minutos esperando. El primero lleva 42 min», «Verlos»); los que nadie tiene, si alguno lleva mucho o no hay nadie
+  disponible («Repartir ahora» o «Ponerme disponible»); la IA prendida que no puede responder, con el porqué y dónde se arregla; y los chats de alguien que no está, si sus clientes llevan mucho y hay a
+  quién pasárselos, o de quien ya no atiende. Si no hay nada, lo dice en verde: «Todo en orden».
+- **«Llevan mucho» es el tiempo máximo de respuesta del negocio** si lo tiene prendido, o 15 minutos: dos números distintos para lo mismo confunden.
+- **Cada cifra se toca y abre esos mismos chats**, con lo que los recorta a la vista encima de la lista y una X para quitarlo, también en el celular: «Chats de Laura», «Esperan hace más de 15 minutos»,
+  «En la cola de Ventas». No están en «Filtros»: vienen de aquí. Elegir otra vista o estado los quita, y «Atrás» vuelve a «Ahora».
 - **Quién espera:** cuántos, desde cuándo el que más, y los diez que más llevan, con quién los tiene. **La regla es `WaitingChats`**: la cifra nunca difiere de la lista. Desde cuándo espera cada uno
   también es una sola regla (`WaitingChats::sinceSql`): los que la IA pasó a una persona y siguió contestando no tenían reloj y quedaban al final de «Quién lleva más esperando»; ahora van en su lugar.
 - **Quién atiende:** cada persona con su estado, sus chats abiertos y el tope («7 de 10», «Lleno»), cuántos le esperan y desde cuándo. Al tocarla: «Ver sus chats», «Pasar sus chats a otra persona»
-  y «Cambiar su estado» (quien administra la bandeja, para quien dejó la app en «Disponible» y se fue). Quien ya no atiende sale mientras le queden chats: nadie más los está mirando.
+  y «Cambiar su estado» (quien administra la bandeja, para quien dejó la app en «Disponible» y se fue). Quien ya no atiende sale mientras le queden chats: nadie más los está mirando. Van por estado y
+  por nombre, no por cuántos chats tienen: se actualiza sola, y una fila que salta bajo el dedo hace tocar a quien no es. Con más de ocho, quienes no están y no tienen chats quedan detrás de «Ver 6
+  personas más».
 - **La IA:** cuántos chats atiende sola ahora, y si está apagada, solo sugiere, no puede responder (sin saldo, sin conexión) o a esta hora le toca al equipo, se dice con su enlace. **Los equipos:**
   cuántos esperan en la cola de cada uno, con «Repartir ahora» (con las reglas de siempre, y también si el reparto automático está apagado: lo pidió una persona).
 - **Pasar los chats de alguien:** los abiertos o solo los que esperan, a una persona (aunque pase de su tope: se dice con cuántos queda) o entre quienes están disponibles y tienen cupo. Los que dejó en
   espera siguen a su nombre. La primera tanda (50) sale en la misma petición, así lo de todos los días se ve al instante; las demás, en la cola. Cada tanda se hace completa o no se hace. A quien los
-  recibe y a quien los tenía les llega un solo aviso. **Deshacer** dura 10 minutos y lo ven todos los que ven «Ahora»: vuelven los que nadie ha tocado, y se dice cuántos fueron.
-- Se actualiza sola (los avisos en vivo de la bandeja, y cada 30 segundos con la pestaña a la vista; oculta no pide nada).
+  recibe y a quien los tenía les llega un solo aviso. **Deshacer** dura 10 minutos y lo ven todos los que ven «Ahora»: vuelven los que nadie ha tocado, y se dice cuántos fueron. El resultado también
+  sale como aviso con «Deshacer», por si quien lo hizo ya cambió de pantalla. «Repartir» viene elegido si alguien tiene cupo; si no, hay que elegir a quién: nunca se pasan sin querer.
+- Se actualiza sola (los avisos en vivo de la bandeja, y cada 30 segundos con la pestaña a la vista; oculta no pide nada). Como el hub recuerda los números 5 segundos, cada aviso en vivo los pide
+  enseguida y otra vez al pasar ese rato. Los tiempos se cuentan con el reloj del hub, no con el del aparato.
 - **«Avísame»:** cada quien puede pedir un aviso cuando haya *tantos* clientes esperando más de *tantos* minutos (5 y 15), en el horario de atención y como mucho uno por hora. Apagado
   de fábrica.
 - `GET inbox/now` (`Queries\InboxNow`: consultas agrupadas, sin una por persona; el resultado se recuerda 5 segundos), `POST inbox/now/people/{usr}/hand-over {to?, only?: waiting}`,

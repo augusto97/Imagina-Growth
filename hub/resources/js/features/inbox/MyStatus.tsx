@@ -73,7 +73,7 @@ function StatusPicker({ mine, compact }: { mine: MyStatus; compact: boolean }) {
                         <ChevronDown className="igr:size-3.5 igr:opacity-60" aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="igr:w-72">
+                <DropdownMenuContent align="end" className="igr:w-76">
                     <DropdownMenuLabel>{mine.by !== null && mine.status !== null ? t('inboxNow.mine.setBy', { name: mine.by, status: name }) : t('inboxNow.mine.title')}</DropdownMenuLabel>
                     {STATUS_CHOICES.map((choice) => {
                         const current = choice === status;
@@ -103,12 +103,13 @@ function StatusPicker({ mine, compact }: { mine: MyStatus; compact: boolean }) {
                                             <DropdownMenuItem
                                                 key={minutes}
                                                 className={CHIP}
+                                                aria-label={length(minutes)}
                                                 onSelect={(e) => {
                                                     e.preventDefault();
                                                     change.mutate({ status: choice, minutes });
                                                 }}
                                             >
-                                                {length(minutes)}
+                                                {minutes === 60 ? length(minutes) : t('inboxNow.mine.short', { count: minutes })}
                                             </DropdownMenuItem>
                                         ))}
                                         <DropdownMenuItem className={CHIP} onSelect={() => setAsking(choice)}>

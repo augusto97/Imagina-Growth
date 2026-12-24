@@ -1,7 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import { inboxKeys } from './api';
+import { usePrivateChannel } from '@/lib/realtime';
+import { inboxKeys, refreshLive } from './api';
 import type { PersonStatus } from './teamStatus';
 import type { ConversationDetail, Intent } from './types';
 
@@ -223,6 +224,9 @@ export const teamKeys = {
 };
 
 export function useInboxTeams(ws: string, enabled = true) {
+    const qc = useQueryClient();
+    // Cuántos hay disponibles cambia con el estado de cada quien (0.88.0).
+    usePrivateChannel(`workspace.${ws}.inbox`, 'inbox.people', () => void refreshLive(qc, teamKeys.list(ws)));
     return useQuery({
         queryKey: teamKeys.list(ws),
         queryFn: ({ signal }) => api.get<{ data: InboxTeam[]; max: number }>(`${wsPath(ws)}/inbox/teams`, signal),

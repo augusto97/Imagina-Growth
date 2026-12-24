@@ -42,7 +42,7 @@ function Question({ mine }: { mine: MyStatus }) {
             className="igr-enter igr:flex igr:shrink-0 igr:flex-wrap igr:items-center igr:gap-x-2.5 igr:gap-y-1.5 igr:border-b igr:border-warning-line igr:bg-warning-soft igr:py-1.5 igr:pr-1.5 igr:pl-3 igr:text-support igr:lg:mb-2 igr:lg:rounded-xl igr:lg:border igr:lg:pl-4"
         >
             <StatusMark status={status} online={false} alert />
-            <p className="igr:min-w-0 igr:flex-1 igr:basis-44">
+            <p className="igr:min-w-0 igr:flex-1 igr:basis-64">
                 <span className="igr:font-semibold igr:text-foreground">{t(status === 'absent' ? 'inboxNow.ask.absentTitle' : 'inboxNow.ask.title')}</span>{' '}
                 <span className="igr:text-muted-foreground">{status === 'absent' ? t('inboxNow.ask.absentBody') : t('inboxNow.ask.body', { status: t(`inboxNow.status.${status}`) })}</span>
             </p>
