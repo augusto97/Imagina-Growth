@@ -1,7 +1,7 @@
 {
     "app": "Airtable",
     "name": "Anotar en Airtable",
-    "does": "Crea un registro en tu tabla con lo que pidió el cliente: un pedido, una reserva o un reclamo.",
+    "does": "Crea un registro en tu tabla con el pedido, la reserva o el reclamo.",
     "group": "tables",
     "icon": "table",
     "position": 25,

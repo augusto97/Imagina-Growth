@@ -1,7 +1,7 @@
 {
     "app": "Zapier",
     "name": "Mandar datos a Zapier",
-    "does": "Le pasa a tu Zap lo que pidió el cliente y sus datos, para que siga en las apps que ya usas.",
+    "does": "Le pasa a tu Zap lo que pidió el cliente, para que siga en otras apps.",
     "group": "automation",
     "icon": "zap",
     "position": 40,

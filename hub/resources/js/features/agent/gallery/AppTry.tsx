@@ -8,6 +8,7 @@ import { isApiError } from '@/lib/api';
 import { valueText } from '../actions';
 import { useTryApp } from './api';
 import { AgentSays, ChatLook } from './ChatLook';
+import { Outcome } from './Outcome';
 import { ProblemNote } from './ProblemNote';
 import { Steps } from './Rich';
 import type { AppTest, AskedDraft, GalleryApp, Trouble } from './types';
@@ -71,13 +72,13 @@ export function AppTry({
                 </Button>
                 <p className="igr:min-w-0 igr:flex-1 igr:basis-52 igr:text-caption igr:text-muted-foreground">{app.test}</p>
             </div>
-            <div aria-live="polite" className="igr:space-y-3">
+            <Outcome of={now}>
                 {now === null ? null : now.problem ? (
                     <ProblemNote trouble={now.problem} busy={test.isPending} onFix={() => (now.problem?.fix === 'retry' ? run() : now.problem ? onFix(now.problem) : undefined)} />
                 ) : (
                     <Answer app={app} result={now} />
                 )}
-            </div>
+            </Outcome>
         </section>
     );
 }

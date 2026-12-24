@@ -1,7 +1,7 @@
 {
     "app": "Make",
     "name": "Mandar datos a Make",
-    "does": "Le pasa a tu escenario lo que pidió el cliente y sus datos, para que siga en tus otras apps.",
+    "does": "Le pasa a tu escenario lo que pidió el cliente, para que siga en otras apps.",
     "group": "automation",
     "icon": "workflow",
     "position": 50,

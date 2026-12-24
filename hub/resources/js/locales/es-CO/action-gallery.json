@@ -22,12 +22,12 @@
         "cards": {
             "sheet_lookup": {
                 "name": "Buscar en una hoja",
-                "does": "Contesta con lo que dice tu hoja de Google: un precio, si queda o cómo va un pedido.",
+                "does": "Contesta con tu hoja de Google: un precio, si queda o cómo va un pedido.",
                 "words": "google sheets excel hoja de calculo tabla lista de precios inventario catalogo consultar disponible cupos existencias estado"
             },
             "sheet_append": {
                 "name": "Anotar en una hoja",
-                "does": "Agrega una fila a tu hoja de Google con lo que pidió el cliente: un pedido, una reserva o un reclamo.",
+                "does": "Agrega una fila a tu hoja de Google con el pedido, la reserva o el reclamo.",
                 "words": "google sheets excel hoja de calculo tabla guardar registrar escribir pedidos reservas citas reclamos interesados"
             },
             "mcp": {
@@ -37,7 +37,7 @@
             },
             "own": {
                 "name": "Tu propio sistema",
-                "does": "Para una app hecha a tu medida. La arma alguien de tu equipo que sepa de sistemas.",
+                "does": "Para una app hecha a tu medida. La arma alguien que sepa de sistemas.",
                 "words": "api webhook direccion desarrollador programador a la medida avanzado"
             }
         },
@@ -362,7 +362,6 @@
         "try": {
             "title": "Haz la prueba",
             "helpRead": "Así ves qué contesta y qué puede decir tu agente.",
-            "helpWrite": "Va de verdad, con un cliente de ejemplo.",
             "asks": "Lo que preguntaría un cliente",
             "run": "Probar",
             "ok": "{{app}} lo recibió bien.",

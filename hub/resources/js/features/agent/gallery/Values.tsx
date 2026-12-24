@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Field } from '@/components/ui/field';
 import { Input, Select } from '@/components/ui/input';
+import { cn } from '@/lib/cn';
 import { parseOptions, sampleValues } from '../actions';
 import { sampleOf } from './model';
 import type { AskedDraft } from './types';
@@ -19,7 +20,7 @@ export function ValueFields({ fields, typed, onChange, errors, legend }: { field
     return (
         <fieldset className="igr:min-w-0">
             <legend className="igr:mb-2 igr:text-support igr:font-medium igr:text-foreground">{legend}</legend>
-            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
+            <div className={cn('igr:grid igr:gap-3', fields.length > 1 && 'igr:sm:grid-cols-2')}>
                 {fields.map((f) => {
                     const value = samples[f.key] ?? '';
                     const change = (now: string) => onChange({ ...typed, [f.key]: now });

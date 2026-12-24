@@ -1,7 +1,7 @@
 {
     "app": "Trello",
     "name": "Crear una tarjeta en Trello",
-    "does": "Pone una tarjeta en tu tablero con lo que hay que hacer, los datos del cliente y el enlace del chat.",
+    "does": "Pone una tarjeta en tu tablero con lo que hay que hacer y el enlace del chat.",
     "group": "team",
     "icon": "board",
     "position": 80,

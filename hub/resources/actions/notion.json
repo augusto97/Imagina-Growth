@@ -1,7 +1,7 @@
 {
     "app": "Notion",
     "name": "Anotar en Notion",
-    "does": "Agrega una fila a tu base con lo que pidió el cliente: un pedido, un interesado o un reclamo.",
+    "does": "Agrega una fila a tu base con el pedido, el interesado o el reclamo.",
     "group": "tables",
     "icon": "notebook",
     "position": 30,

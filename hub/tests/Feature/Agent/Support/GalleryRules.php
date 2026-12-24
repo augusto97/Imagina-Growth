@@ -122,7 +122,7 @@ final class GalleryRules
     private static function head(GalleryApp $app, array $raw): array
     {
         $out = [];
-        foreach (['app' => [2, 24], 'name' => [6, 40], 'does' => [30, 120], 'when' => [30, AgentAction::WHEN_MAX], 'test' => [15, 160], 'success' => [10, 80]] as $part => $between) {
+        foreach (['app' => [2, 24], 'name' => [6, 40], 'does' => [30, 85], 'when' => [30, AgentAction::WHEN_MAX], 'test' => [15, 160], 'success' => [10, 80]] as $part => $between) {
             $out = [...$out, ...self::long($part, (string) $raw[$part], $between)];
         }
         if (! in_array($app->group, self::GROUPS, true)) {

@@ -127,7 +127,7 @@ export function AppWizard({
                 <DataStep app={app} draft={draft} setDraft={setDraft} asking={asking} table={table} problemAt={wizard.problemAt} onFix={(trouble) => goFix(trouble.fix)} onConnect={() => wizard.go(0)} chat={chat} />
             ) : (
                 <>
-                    <StepTitle title={t('actionGallery.try.title')} help={t(app.kind === 'read' ? 'actionGallery.try.helpRead' : 'actionGallery.try.helpWrite')} />
+                    <StepTitle title={t('actionGallery.try.title')} help={app.kind === 'read' ? t('actionGallery.try.helpRead') : undefined} />
                     <AppTry
                         app={app}
                         payload={payload}

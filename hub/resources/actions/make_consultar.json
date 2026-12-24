@@ -1,7 +1,7 @@
 {
     "app": "Make",
     "name": "Preguntarle a Make",
-    "does": "Le pregunta a tu escenario y contesta con lo que diga: un precio, un estado o un cupo.",
+    "does": "Le pregunta a tu escenario y contesta con lo que diga: un precio o un cupo.",
     "group": "automation",
     "icon": "workflow",
     "position": 52,

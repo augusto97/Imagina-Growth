@@ -344,7 +344,7 @@ describe('Buscar en una hoja', () => {
 
     it('la columna que ya no está se cambia por la de ahora desde el botón de su tarjeta', async () => {
         const broken = action({
-            down: { since: new Date().toISOString(), until: new Date(Date.now() + 3_600_000).toISOString(), error: 'changed', check: 'La columna «Precio» ya no está.' },
+            down: { since: new Date().toISOString(), until: new Date(Date.now() + 3_600_000).toISOString(), retrying: false, error: 'changed', http_status: null, check: 'La columna «Precio» ya no está.' },
             detail: { ...action({}).detail, problem: { reason: 'column', text: 'La columna «Precio» ya no está.', fix: 'columns' } },
         } as Partial<AgentAction>);
         const now = { ...prices, columns: [column(0, 'Producto', 'name'), column(1, 'Valor', 'say'), column(2, 'Costo', 'private')] };
@@ -404,6 +404,38 @@ describe('Anotar en una hoja', () => {
 
         await press(g('foot.buttons.activate'));
         await waitFor(() => expect(lastBody(spies.post, '/sheet-actions')).toMatchObject({ activate: true, type: 'sheet_append', done_template: 'Listo, quedó anotado. Tu código es {{respuesta.Código}}.' }));
+    });
+
+    it('lo que contestó la prueba se trae a la vista: en el celular queda debajo de los botones de guardar', async () => {
+        const seen: string[] = [];
+        // jsdom no trae `scrollIntoView`.
+        const proto = Element.prototype as Partial<Element>;
+        proto.scrollIntoView = function (this: Element) {
+            seen.push(this.textContent);
+        };
+        try {
+            hub({
+                get: { '/sheet-actions/table': { table: orders } },
+                post: { '/sheet-actions/note': (body: Record<string, unknown>) => ({ ok: true, row: [{ title: 'Producto', value: 'Cemento gris' }], asks: '', code: body.write ? 'PRUEBA-AB12' : null }) },
+            });
+            show();
+            await open(g('cards.sheet_append.name'));
+            await pickSheet();
+            await screen.findByRole('table', { name: g('sheet.look') });
+            await press(g('foot.buttons.next'));
+            await press(g('foot.buttons.next'));
+            await screen.findByRole('button', { name: g('note.write') });
+            seen.length = 0;
+            await press(g('note.look'));
+            await screen.findByText(g('note.rowLook'));
+            expect(seen).toHaveLength(1);
+            await press(g('note.write'));
+            await screen.findByText(g('note.writtenTitle'));
+            expect(seen).toHaveLength(2);
+            expect(seen[1]).toContain(g('note.writtenTitle'));
+        } finally {
+            delete proto.scrollIntoView;
+        }
     });
 
     it('en una pestaña vacía se empieza con unas columnas ya pensadas', async () => {

@@ -25,7 +25,7 @@ En la dirección van codificadas y en el cuerpo conservan su tipo: `"{{cantidad}
 
 | Parte | Qué lleva |
 |---|---|
-| `app` · `name` · `does` | Cómo se llama la app · qué hace, empezando por el verbo · una línea que diga para qué sirve, con las palabras de un dueño («Le avisa a tu equipo en un canal cuando…») |
+| `app` · `name` · `does` | Cómo se llama la app · qué hace, empezando por el verbo · una línea (hasta 85 letras) que diga para qué sirve, con las palabras de un dueño («Le avisa a tu equipo en un canal cuando…») |
 | `group` · `icon` · `position` | `tables`, `automation`, `team` o `customers` · uno de `icons.ts` · su lugar, de diez en diez |
 | `search` | Otras palabras con las que alguien la buscaría, en minúscula y sin tildes |
 | `kind` | `read` si trae un dato (el agente la usa solo) · `write` si cambia o manda algo (el cliente confirma) |

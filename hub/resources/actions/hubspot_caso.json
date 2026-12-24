@@ -1,7 +1,7 @@
 {
     "app": "HubSpot",
     "name": "Abrir un caso en HubSpot",
-    "does": "Abre un ticket con lo que reporta el cliente, para que tu equipo lo siga desde HubSpot.",
+    "does": "Abre un ticket con lo que reporta el cliente, para que tu equipo lo siga.",
     "group": "customers",
     "icon": "ticket",
     "position": 95,

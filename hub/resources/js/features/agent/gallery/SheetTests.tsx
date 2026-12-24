@@ -13,6 +13,7 @@ import { toast } from '@/stores/toast';
 import { useTryNote, useTrySearch, useUnnote } from './api';
 import { AgentSays, ChatLook, CustomerSays } from './ChatLook';
 import { saidRow, troubleOf } from './model';
+import { Outcome } from './Outcome';
 import { ProblemNote } from './ProblemNote';
 import type { AskedDraft, SheetNote, SheetSearch, Trouble } from './types';
 import { ValueFields, valuesOf } from './Values';
@@ -36,7 +37,7 @@ interface TestProps {
 }
 
 /** «Cemento gris»: qué encuentra y qué le diría al cliente. Lo arma el código con los datos de la hoja, sin gastar en IA. */
-export function SearchTest({ payload, print, ready, onProven, onFix, onRefused, example, by }: TestProps & { /** Algo que sí está en la hoja. */ example: string; /** En qué lugar va la primera por la que busca, entre las que puede decir. */ by: number }) {
+export function SearchTest({ payload, print, ready, onProven, onFix, onRefused, example, by }: TestProps & { /** Algo que sí está en la hoja. */ example: string; /** Por cuál de las que puede decir se nombra una fila (`namedBy`). */ by: number }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const test = useTrySearch(workspace.id);
@@ -102,7 +103,7 @@ export function SearchTest({ payload, print, ready, onProven, onFix, onRefused, 
                     {t('actionGallery.search.try', { text: example })}
                 </Button>
             ) : null}
-            <div aria-live="polite">{now === null ? null : now.result.ok ? <Found query={now.query} result={now.result} by={by} /> : <SearchProblem trouble={now.result.problem} busy={test.isPending} onRetry={() => run(now.query)} onFix={onFix} />}</div>
+            <Outcome of={now}>{now === null ? null : now.result.ok ? <Found query={now.query} result={now.result} by={by} /> : <SearchProblem trouble={now.result.problem} busy={test.isPending} onRetry={() => run(now.query)} onFix={onFix} />}</Outcome>
         </section>
     );
 }
@@ -235,7 +236,7 @@ export function NoteTest({ payload, print, ready, onProven, onFix, onRefused, fi
                 </Button>
             </div>
             <p className="igr:text-caption igr:text-muted-foreground">{t('actionGallery.note.help')}</p>
-            <div aria-live="polite" className="igr:space-y-3">
+            <Outcome of={now}>
                 {now === null ? null : (
                     <>
                         {now.problem ? (
@@ -270,7 +271,7 @@ export function NoteTest({ payload, print, ready, onProven, onFix, onRefused, fi
                         <NoteLook note={now} written={code !== null} />
                     </>
                 )}
-            </div>
+            </Outcome>
         </section>
     );
 }

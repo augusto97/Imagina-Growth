@@ -1,7 +1,7 @@
 {
     "app": "HubSpot",
     "name": "Guardar el contacto en HubSpot",
-    "does": "Crea al cliente en HubSpot con su nombre, correo y teléfono, o lo pone al día si ya estaba.",
+    "does": "Guarda su nombre, su correo y su teléfono, o los pone al día si ya estaba.",
     "group": "customers",
     "icon": "contact",
     "position": 90,

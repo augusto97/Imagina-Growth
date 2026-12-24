@@ -1,7 +1,7 @@
 {
     "app": "n8n",
     "name": "Preguntarle a n8n",
-    "does": "Le pregunta a tu flujo y contesta con lo que diga: un precio, un estado o un cupo.",
+    "does": "Le pregunta a tu flujo y contesta con lo que diga: un precio o un cupo.",
     "group": "automation",
     "icon": "workflow",
     "position": 62,
