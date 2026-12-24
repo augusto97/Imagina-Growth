@@ -20,6 +20,7 @@ use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\Notices\Models\Notice;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
@@ -681,7 +682,21 @@ final class TeamQuestions
     private static function changed(Conversation $c, int $rows): void
     {
         if ($rows > 0) {
-            event(new InboxUpdated($c->workspace_id, $c->publicId(), 'question', $c->assignee_id));
+            self::updated($c);
+        }
+    }
+
+    /**
+     * Cambió algo de lo que se había preguntado (la contestaron, venció, alguien tomó el chat): las pantallas abiertas se ponen al día
+     * sin avisar otra vez. Si en ese chat ya no hay nada que contestar, la campana deja de contar el aviso de la pregunta.
+     */
+    public static function updated(Conversation $c): void
+    {
+        event(new InboxUpdated($c->workspace_id, $c->publicId(), 'question_done', $c->assignee_id));
+        if (! self::inChat($c->id)->where('status', 'pending')->exists()) {
+            $people = Workspace::query()->findOrFail($c->workspace_id)->users()->pluck('users.id')->all();
+            Notice::query()->whereIn('user_id', $people)->whereNull('read_at')->where('created_at', '>=', now()->subHours(self::REMEMBER_HOURS * 2))
+                ->where('kind', 'agent.question')->where('subject_type', 'conversation')->where('subject_id', $c->id)->update(['read_at' => now()]);
         }
     }
 

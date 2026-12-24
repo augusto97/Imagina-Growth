@@ -72,6 +72,9 @@ final class ExpireTeamQuestion
             if ($c !== null && ! $gone) {
                 TeamQuestions::waits($c); // lo atiende una persona y el cliente sigue esperando el dato
             }
+            if ($c !== null) {
+                TeamQuestions::updated($c);
+            }
 
             return 'closed';
         }
@@ -83,6 +86,7 @@ final class ExpireTeamQuestion
 
             throw $e;
         }
+        TeamQuestions::updated($c);
         foreach ($rows as $q) {
             if ($q->reusable) {
                 rescue(fn () => $this->gaps->handle($q->workspace_id, $q->question));

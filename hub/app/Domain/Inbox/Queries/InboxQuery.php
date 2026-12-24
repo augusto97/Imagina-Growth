@@ -986,9 +986,9 @@ final class InboxQuery
      * Para el número del menú y de la pestaña y los avisos con la app abierta (0.9.0): cuántos chats del negocio que la persona
      * ve tienen mensajes sin leer, cuántos esperan a una persona (`waiting`, el mismo número del Inicio y de la lista, 0.84.0) y
      * cuántos de esos los pasó la IA (`needs_person`, para avisar «La IA te pasó un chat» cuando sube). `teams` (0.78.0), si está en alguno: sus equipos,
-     * para avisarle de los chats sin dueño que esperan en la cola de uno.
+     * para avisarle de los chats sin dueño que esperan en la cola de uno. `questions` (0.87.0), si hay: en cuántos le pregunta algo la IA.
      *
-     * @return array{unread: int, needs_person: int, waiting: int, teams?: list<string>, comments?: int}
+     * @return array{unread: int, needs_person: int, waiting: int, questions?: int, teams?: list<string>, comments?: int}
      */
     public function badge(string $userId, bool $seesAll): array
     {
@@ -998,7 +998,7 @@ final class InboxQuery
         $teams = array_map(fn (string $id): string => PrefixedId::encode(InboxTeam::ID_PREFIX, $id), InboxTeam::idsOf($userId));
         $comments = CommentInbox::waiting(app(CurrentWorkspace::class)->id());
 
-        return ['unread' => $open['unread'], 'needs_person' => $open['handed'], 'waiting' => $open['needs_person']] + ($teams !== [] ? ['teams' => $teams] : []) + ($comments > 0 ? ['comments' => $comments] : []);
+        return ['unread' => $open['unread'], 'needs_person' => $open['handed'], 'waiting' => $open['needs_person']] + ($open['ai_question'] > 0 ? ['questions' => $open['ai_question']] : []) + ($teams !== [] ? ['teams' => $teams] : []) + ($comments > 0 ? ['comments' => $comments] : []);
     }
 
     /**
@@ -1066,6 +1066,8 @@ final class InboxQuery
             'type' => $last !== null ? (string) (((array) $last->payload)['type'] ?? 'text') : 'text',
             'assignee' => $c->assignee_id !== null ? PrefixedId::encode(User::ID_PREFIX, $c->assignee_id) : null,
             'ai_hold' => $c->ai_hold,
+            // Lo que la IA espera que contesten (0.87.0); null si nada.
+            'question' => TeamQuestionCards::asking($c->id),
         ];
     }
 

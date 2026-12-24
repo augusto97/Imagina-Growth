@@ -72,7 +72,9 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
   segunda se le dice quién ya contestó y qué.
 - `igr:agent:team-questions` cada minuto: vence las que pasaron su plazo → `UpdateConversation::handoff` con el motivo `no_team_answer`. También le deja a una
   persona una respuesta que la IA debía dar y no salió en 12 minutos (se perdió el trabajo de la cola).
-- Eventos del chat `team_question`, `team_answered`, `team_question_expired`; evento en tiempo real `question`; aviso `agent.question`.
+- Eventos del chat `team_question`, `team_answered`, `team_question_expired`; aviso `agent.question`. En tiempo real, `question` cuando la IA pregunta (avisa y suena con
+  la app abierta, con el texto de la pregunta que da `…/peek`) y `question_done` cuando ya no hay que contestarla (pone al día la pantalla sin avisar, y la campana deja
+  de contar ese aviso). `GET inbox/badge` lleva `questions` si hay: sin conexión en vivo, así se sabe que lo que subió fue una pregunta y no un traspaso (0.87.0).
 - En la lista de chats, la marca «Pregunta» y el filtro «Te preguntan», igual que las respuestas por aprobar (`AiReview.tsx`): esos chats cuentan en «Por atender»
   y van primero (`WaitingChats`). En Inicio, cuántas esperan.
 - En Resultados del agente: cuántas preguntó, cuántas se contestaron, en cuánto tiempo y cuántos chats no hubo que pasar.

@@ -2,6 +2,7 @@
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Jobs\TellTeamAnswer;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -11,7 +12,9 @@ use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Models\Notice;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Agent\Support\TeamQuestionFixtures;
 
@@ -120,4 +123,52 @@ it('cuando la IA avisa algo del chat, se entera también el equipo de esa cola',
     ($this->in)(fn () => Conversation::query()->whereKey($this->chat()->id)->update(['team_id' => $team->id, 'assignee_id' => null]));
     ($this->in)(fn () => app(NotifyTeamFromChat::class)->handle($this->ws, $this->chat(), 'callback', 'Pide que la llamen.'));
     expect(($this->in)(fn () => Notice::query()->where('kind', 'agent.notify')->pluck('user_id')->all()))->toBe([$luis->id]);
+});
+
+it('con la app abierta también se enteran: el aviso trae la pregunta y solo sale cuando la IA pregunta', function () {
+    $sent = collect();
+    Event::listen(InboxUpdated::class, fn (InboxUpdated $e) => $sent->push([$e->reason, $e->broadcastWith()]));
+    FakeAiGateway::install()->reply('¡Hola! ¿En qué te ayudo?');
+    $this->says('Hola');
+    $luis = $this->teammate(name: 'Luis');
+    $team = ($this->in)(fn () => InboxTeam::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Ventas', 'member_ids' => [$luis->id], 'method' => 'round_robin']));
+    ($this->in)(fn () => Conversation::query()->whereKey($this->chat()->id)->update(['team_id' => $team->id, 'assignee_id' => null]));
+    $q = ($this->asks)();
+    // Sin dueño, lleva el equipo de la cola: así le suena a quien no ve todos los chats.
+    $asked = $sent->where(0, 'question')->values();
+    expect($asked)->toHaveCount(1)->and($asked[0][1])->toMatchArray(['conversation' => $this->chat()->publicId(), 'assignee' => null, 'team' => $team->publicId()]);
+    $peek = "{$this->api}/inbox/conversations/{$this->chat()->publicId()}/peek";
+    $this->actingAs($this->owner)->getJson($peek)->assertOk()->assertJsonPath('question', '¿Hay talla 38 en la sede norte?');
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/badge")->assertOk()->assertJsonPath('questions', 1);
+
+    FakeAiGateway::install()->reply('Sí, quedan en la sede norte.');
+    $this->answer($q, 'Sí, quedan')->assertOk();
+    expect($sent->where(0, 'question'))->toHaveCount(1)->and($sent->where(0, 'question_done'))->not->toBeEmpty();
+    $this->actingAs($this->owner)->getJson($peek)->assertOk()->assertJsonPath('question', null);
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/inbox/badge")->assertOk()->json())->not->toHaveKey('questions');
+});
+
+it('la campana deja de contar la pregunta cuando ya nadie tiene que contestarla', function () {
+    $luis = $this->teammate(WorkspaceRole::Admin, 'Luis');
+    $q = ($this->asks)();
+    $unread = fn (): array => ($this->in)(fn () => Notice::query()->where('kind', 'agent.question')->whereNull('read_at')->pluck('user_id')->all());
+    expect($unread())->toEqualCanonicalizing([$this->owner->id, $luis->id]);
+
+    // Con otra pregunta pendiente en el mismo chat, todavía hay algo que contestar.
+    $second = ($this->in)(fn () => TeamQuestion::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $q->conversation_id, 'contact_id' => $q->contact_id, 'question' => '¿Abren el domingo?',
+        'reusable' => true, 'status' => 'pending', 'due_at' => now()->addMinutes(15)]));
+    Queue::fake([TellTeamAnswer::class]);
+    $this->answer($q, 'Sí, quedan')->assertOk();
+    expect($unread())->toHaveCount(2);
+    $this->answer($second, 'No')->assertOk();
+    expect($unread())->toBe([])->and(($this->in)(fn () => Notice::query()->where('kind', 'agent.question')->count()))->toBe(2);
+});
+
+it('dice qué pasó con «que lo recuerde para otros clientes»', function () {
+    Queue::fake([TellTeamAnswer::class]);
+    $q = ($this->asks)();
+    $this->answer($q, ['answer' => 'Sí, quedan', 'remember' => true])->assertOk()->assertJsonPath('ai_questions.0.learned', 'saved');
+    $phone = ($this->in)(fn () => TeamQuestion::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $q->conversation_id, 'contact_id' => $q->contact_id, 'question' => '¿Quién hace las garantías?',
+        'reusable' => true, 'status' => 'pending', 'due_at' => now()->addMinutes(15)]));
+    $this->answer($phone, ['answer' => 'Laura, en el 300 123 4567', 'remember' => true])->assertOk()->assertJsonPath('ai_questions.1.learned', null);
 });

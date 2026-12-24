@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Intelligence\Ai\Agent\Jobs\TellTeamAnswer;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
@@ -77,7 +76,7 @@ final class AnswerTeamQuestion
         // Lo que se sabe desde ya que la IA no puede dar queda para la persona en este momento, no en unos segundos.
         $why = TellTeamAnswer::blocked($conversation);
         $why !== null ? TellTeamAnswer::leave($conversation, $why) : TellTeamAnswer::dispatch($question->workspace_id, $question->id);
-        event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'question', $conversation->assignee_id));
+        TeamQuestions::updated($conversation);
 
         return $question->refresh();
     }

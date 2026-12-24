@@ -51,6 +51,12 @@ final class TeamQuestionCards
         return array_values(TeamQuestion::query()->where('conversation_id', $conversationId)->where(TeamQuestions::open(...))->orderBy('id')->limit(10)->get()->all());
     }
 
+    /** Lo que espera respuesta en el chat, lo más antiguo: el texto del aviso con la app abierta. */
+    public static function asking(string $conversationId): ?string
+    {
+        return TeamQuestion::query()->where('conversation_id', $conversationId)->where('status', 'pending')->orderBy('id')->first()?->question;
+    }
+
     /**
      * @param  array<string, string>  $names  quién es cada persona del equipo
      * @return array<string, mixed>
@@ -66,6 +72,8 @@ final class TeamQuestionCards
             'asked_at' => $q->created_at?->toIso8601String(), 'due_at' => $state === 'asks' ? $q->due_at?->toIso8601String() : null,
             'answer' => $q->answer, 'answered_by' => $q->answered_by !== null ? ($names[$q->answered_by] ?? null) : null,
             'reason' => $state === 'ready' ? $q->outcome_reason : null,
+            // `saved`: ya lo sabe para otros clientes; `proposed`: queda por aprobar; null: no se guardó.
+            'learned' => $q->learned,
         ];
     }
 
