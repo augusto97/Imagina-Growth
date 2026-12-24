@@ -19,7 +19,7 @@ final class UseProductFeed
         if ($draft->status !== ProductFeed::DRAFT || $draft->look === null || $draft->problem !== null || ($draft->look['question'] ?? null) !== null || ! FeedTask::take($draft, 'saving', ProductFeedJob::START)) {
             return false;
         }
-        $this->audit->handle('product_feed.used', $draft->site, ['host' => $draft->site?->host, 'products' => $draft->look['products'] ?? null, 'source' => $draft->source], $draft->workspace_id);
+        $this->audit->handle('product_feed.used', $draft->site, ['host' => $draft->site?->host, 'products' => $draft->look['products'] ?? null], $draft->workspace_id);
 
         return true;
     }

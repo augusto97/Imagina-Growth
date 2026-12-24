@@ -955,6 +955,10 @@ return [
         // Los textos de los ajustes de las cotizaciones (0.92.0).
         'pay_by_hand' => 'Cómo te pagan sin un enlace',
         'terms' => 'Condiciones',
+        // Los productos desde un archivo (0.95.0).
+        'products' => 'Productos',
+        'decimal' => 'Los centavos van después de',
+        'arrived' => 'Qué llegó',
     ],
     'values' => [
         'true' => 'Sí',
@@ -982,6 +986,10 @@ return [
                 'store' => 'Tienda online',
                 'services' => 'Servicios',
                 'both' => 'Tienda y servicios',
+            ],
+            'arrived' => [
+                'fewer' => 'Menos de la mitad de los productos',
+                'prices' => 'Precios muy distintos',
             ],
             'taxes' => [
                 'none' => 'No se cobran',

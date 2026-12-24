@@ -23,7 +23,7 @@ final class DecideProductFeed
         if (! self::asks($feed) || ! FeedStore::has($feed, FeedStore::WAITING) || ! FeedTask::take($feed, 'saving', ProductFeedJob::ACCEPT)) {
             return false;
         }
-        $this->audit->handle('product_feed.change_accepted', $feed->site, ['host' => $feed->site?->host] + self::facts($feed), $feed->workspace_id, userId: $user?->id);
+        $this->audit->handle('product_feed.change_accepted', $feed->site, self::facts($feed), $feed->workspace_id, userId: $user?->id);
 
         return true;
     }
@@ -35,7 +35,7 @@ final class DecideProductFeed
             return false;
         }
         $feed->forceFill(['question' => ['answer' => 'no'] + (array) $feed->question])->save();
-        $this->audit->handle('product_feed.change_refused', $feed->site, ['host' => $feed->site?->host] + self::facts($feed), $feed->workspace_id, userId: $user?->id);
+        $this->audit->handle('product_feed.change_refused', $feed->site, self::facts($feed), $feed->workspace_id, userId: $user?->id);
 
         return true;
     }
@@ -69,6 +69,6 @@ final class DecideProductFeed
     /** @return array<string, mixed> */
     private static function facts(ProductFeed $feed): array
     {
-        return array_intersect_key((array) $feed->question, ['kind' => 1, 'before' => 1, 'after' => 1]);
+        return ['host' => $feed->site?->host, 'arrived' => $feed->question['kind'] ?? null];
     }
 }
