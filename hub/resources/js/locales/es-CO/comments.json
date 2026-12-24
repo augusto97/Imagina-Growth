@@ -510,7 +510,8 @@
             },
             "agent": {
                 "title": "En los comentarios habla distinto",
-                "description": "Es público: responde más corto y con más cuidado que en el chat. Por privado habla como aquí."
+                "description": "Es público: responde más corto y con más cuidado que en el chat. Se enciende aparte, en cada cuenta.",
+                "connect": "Con una página de Facebook, una cuenta de Instagram o una página de LinkedIn conectada, la IA responde sus comentarios."
             },
             "badge": {
                 "answered": "Respondió la IA",

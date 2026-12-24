@@ -16,28 +16,51 @@ import { NetworkIcon } from './NetworkIcon';
 
 /**
  * «La IA en los comentarios» en resumen (0.65.0): una fila por cuenta con lo que hace (en público, por privado y con el spam) y lo que
- * hizo en los últimos días, y al final cómo habla en redes. Va al lado de los comentarios y, desde la 0.86.0, también en «Agente con
- * IA» → «Atiende»; se cambia en su página (`comentarios/ia`). La ve quien usa la bandeja: es su trabajo saber qué sale solo. Si la IA
- * no está disponible y alguna cuenta la espera, se dice una vez arriba (0.84.0).
+ * hizo en los últimos días, y al final cómo habla en redes. Se cambia en su página (`comentarios/ia`). Va al lado de los comentarios y,
+ * desde la 0.86.0, en «Agente con IA» → «Cómo atiende» → «Comentarios en redes» (`inAgent`), donde la gente la busca: ahí dice por qué
+ * no habla como en el chat y, sin redes conectadas, invita a conectarlas. La ve quien usa la bandeja: es su trabajo saber qué sale solo.
+ * Si la IA no está disponible y alguna cuenta la espera, se dice una vez arriba (0.84.0).
  */
-export function AiCards() {
+export function AiCards({ inAgent = false }: { inAgent?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const canManage = useCan('manageWorkspace');
     const query = useCommentAiPage(workspace.id);
     const data = query.data?.data;
     const page = `/w/${workspace.id}/comentarios/ia`;
-    if (data?.accounts.length === 0) return null;
+    const none = data?.accounts.length === 0;
+    if (none && !inAgent) return null;
 
     return (
         <Card id="comments-ai" className="igr:scroll-mt-4 igr:overflow-hidden">
-            <CardHeading title={t('comments.ai.title')} description={t('comments.ai.description')} />
+            {inAgent ? (
+                <CardHeading
+                    as="h3"
+                    title={t('comments.ai.agent.title')}
+                    description={t('comments.ai.agent.description')}
+                    action={
+                        <Button asChild variant="outline">
+                            <Link to={page}>{t(canManage ? 'comments.ai.configure' : 'comments.ai.view')}</Link>
+                        </Button>
+                    }
+                />
+            ) : (
+                <CardHeading title={t('comments.ai.title')} description={t('comments.ai.description')} />
+            )}
             {data?.ai_unavailable && data.accounts.some((a) => a.settings.enabled) ? (
                 <p className="igr:-mt-2 igr:flex igr:items-start igr:gap-1.5 igr:px-4 igr:pb-4 igr:text-caption igr:text-warning igr:sm:px-5">
                     <CircleAlert className="igr:mt-px igr:size-3.5 igr:shrink-0" aria-hidden />
                     {t(`comments.ai.unavailable.${data.ai_unavailable}`)}
                 </p>
             ) : null}
-            {data ? (
+            {none ? (
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:border-t igr:px-4 igr:py-4 igr:sm:px-5">
+                    <p className="igr:min-w-0 igr:flex-1 igr:basis-64 igr:text-support igr:text-muted-foreground">{t('comments.ai.agent.connect')}</p>
+                    <Button asChild>
+                        <Link to={`/w/${workspace.id}/conexiones?tarjeta=meta`}>{t('comments.ai.page.connect')}</Link>
+                    </Button>
+                </div>
+            ) : data ? (
                 <ul className={CARD_ROWS}>
                     {data.accounts.map((a) => (
                         <AiRow key={a.id} account={a} href={`${page}?cuenta=${a.id}`} />

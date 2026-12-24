@@ -767,6 +767,7 @@
                 "atiende": {
                     "label": "Partes de cómo atiende",
                     "personalidad": "Personalidad",
+                    "comentarios": "Comentarios en redes",
                     "horario": "Cuándo responde",
                     "avisos": "Avisos y traspasos",
                     "habilidades": "Habilidades",

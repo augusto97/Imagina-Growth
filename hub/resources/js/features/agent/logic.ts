@@ -281,8 +281,11 @@ export type ReviewPart = (typeof REVIEW_PARTS)[number];
 export const VIEWER_REVIEW_PARTS: readonly ReviewPart[] = ['respuestas'];
 export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos'] as const;
 export type KnowPart = (typeof KNOW_PARTS)[number];
-/** «Cómo atiende»: desde la 0.22.0, también las acciones propias (las llamadas a los sistemas del negocio). */
-export const ATTEND_PARTS = ['personalidad', 'horario', 'avisos', 'habilidades', 'acciones', 'cobros', 'ordenar', 'seguimiento'] as const;
+/**
+ * «Cómo atiende»: desde la 0.22.0, también las acciones propias (las llamadas a los sistemas del negocio); desde la 0.86.0, al lado de
+ * la personalidad del chat, cómo habla en los comentarios de las redes.
+ */
+export const ATTEND_PARTS = ['personalidad', 'comentarios', 'horario', 'avisos', 'habilidades', 'acciones', 'cobros', 'ordenar', 'seguimiento'] as const;
 export type AttendPart = (typeof ATTEND_PARTS)[number];
 /** «Pruébalo» (0.18.0): el chat en vivo, los casos de prueba y, desde la 0.32.0, el historial de versiones. */
 export const TEST_PARTS = ['chat', 'casos', 'versiones'] as const;
