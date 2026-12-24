@@ -14,6 +14,7 @@ use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\TriggerOrder;
+use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Inbox\Support\ChatOrder;
@@ -446,6 +447,10 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         // El pedido por el que empezó la automatización se canceló o se borró mientras esperaba (0.78.0), sea o no comercial.
         if (TriggerOrder::silencesMessage($message)) {
             return PolicyDecision::ORDER_CLOSED;
+        }
+        // La cotización por la que empezó ya tuvo respuesta, venció o la retiraron (0.92.0).
+        if (TriggerQuote::silencesMessage($message)) {
+            return PolicyDecision::QUOTE_CLOSED;
         }
 
         return $request->kind->isCommercial() && PurchaseSinceTrigger::happened($message) ? PolicyDecision::ALREADY_BOUGHT : null;

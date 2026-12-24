@@ -45,6 +45,23 @@ de motivos se prenden.
 - **«Tengo una pregunta»** abre el chat con el número de la cotización ya escrito. **«No por ahora»** pregunta por qué con la lista de motivos (§4), y nada más.
 - **Vencida**, no se puede aceptar: «Pedir que la actualicen» le avisa a quien la hizo, que la renueva con un toque.
 
+**Cómo quedó, y por qué:**
+
+- **Arriba, tres datos:** cuánto es, con cuánto empieza y hasta cuándo vale. «Aceptar» siempre está a la mano: abajo en el celular, a un lado en el computador.
+- **Todo se puede hacer sin JavaScript**, no solo leerla: marcar opcionales, aceptar, pagar, preguntar y decir que no. Con él, el total cambia al marcar y se firma con el dedo; sin él, el nombre escrito es la firma.
+- **Queda aceptado lo que estaba en la pantalla.** La versión y lo que marcó van con la aceptación. Si el negocio la cambió mientras tanto, la página dice qué cambió, conserva lo que la persona escribió y le pide aceptar otra vez.
+- **Aceptar y pagar son dos pasos.** Primero queda aceptada, con su copia; después se paga. Volver de la pasarela no es haber pagado: dice que espera la confirmación y se actualiza sola. Si la pasarela no abre, se lo dice y el equipo se entera.
+- **Quien dijo «No por ahora» puede aceptarla después**, mientras valga. Los motivos están dichos por el cliente («Es más de lo que quiero gastar») y guardan la clave de la lista del embudo (§4), así que al perder el lead ya viene marcado. No salen los que el negocio quitó de su lista ni los que escribió para sí.
+- **Su copia** le llega por el chat; si se cerró, por un número no oficial o por correo. Si no hay por dónde, la página le dice que su copia es ese enlace, que sigue abriendo. Lo que anota el equipo («me dijo que sí por teléfono») no le escribe a nadie.
+- **No dice de más:** ni su teléfono, ni su correo, ni un nombre que en realidad es un número. En los registros del servidor el enlace va tapado, y la página no la guardan los buscadores.
+- **El código** (apagado de fábrica; se prende en los ajustes o en una cotización):
+  - llega al WhatsApp o al correo que el negocio **ya tiene** de esa persona, y la página lo dice tapado («••• 4567»). Quien abra el enlace no puede escribir otro;
+  - primero por donde ya habla con el negocio: el mismo chat si sigue abierto; si se cerró, un número no oficial o la plantilla de códigos del oficial, que Meta cobra. «Mandarlo a mi correo» está al lado y no hay que esperar para cambiar de lado;
+  - **firma primero y escribe el código después.** Lo que firmó espera cifrado una hora: puede salir a buscar el código, volver y encontrar la página donde iba, también si el celular la recargó. Si corrige su nombre, sirve el que ya le llegó. Con dos personas en el mismo enlace, queda lo que firmó quien tiene el código;
+  - dura 10 minutos, cinco intentos y tres envíos por hora, los topes del chat de la web (0.90.0) y sus mismas piezas;
+  - **sin a dónde mandarlo no se le pide la firma:** la página le dice que le escriba al negocio, con el mensaje listo. Si no salió, el equipo se entera para aceptarla por él.
+  - A lo que anota el equipo y a un pago no se les pide.
+
 ### 2.4 Saber en qué va
 
 - **«Ana abrió tu cotización»**, la primera vez y, después, como mucho una al día. También cuando la acepta, cuando dice que no y el día antes de vencerse si no ha contestado. Le llega a quien la mandó, por donde recibe sus avisos.
@@ -54,11 +71,32 @@ de motivos se prenden.
 - **Al aceptarla:** el lead toma su valor. Si pagó, el pago lo gana, con la regla de siempre (`LeadMoney`: suma lo que ya pagó). Si no, le avisa a quien la hizo y él lo marca como ganado con un toque, o se elige en los ajustes que pase solo.
 - **La automatización «Cotización sin respuesta»** (la 22) arranca también con estas, una sola vez por cotización, y se detiene al aceptarla, al rechazarla o si la persona escribe.
 
+**Cómo quedaron los avisos y lo que sigue, y por qué:**
+
+- **Pedir la página nunca cuenta como abrirla.** Cuenta lo que avisa la página ya abierta, cuando lleva un momento a la vista y alguien la toca, mueve el ratón o usa el teclado; en un celular basta con tenerla unos segundos en la pantalla. No cuenta un navegador manejado por un programa ni alguien del equipo, aunque ya no tenga la sesión abierta. Sin JavaScript cuenta lo que la persona haga.
+- **A quién:** a quien la mandó y a quien hoy atiende ese chat, si es otra persona y con otras palabras. El toque lleva al chat, si lo puede abrir, o a la cotización.
+- **Un hecho, un aviso.** Aceptar pagando no manda dos: lo dice el del pago. «Tengo una pregunta» queda en la historia y no avisa aparte, porque el mensaje de la persona ya llega al chat.
+- **También avisa lo que se atora:** quiso pagar y la pasarela no abrió, quiso aceptar y el código no salió, pidió que la actualicen, o pagó una que ya habían cambiado y no quedó aceptada.
+- **El lead** toma el valor de la cotización al aceptarla y lo vendido es lo que de verdad pagó. Pasar solo a ganado al aceptarla se elige en los ajustes.
+- **La 22** cuenta una vez por cotización aunque diga «una vez cada 30 días», respeta «una sola vez por persona» y ocupa el lugar del seguimiento que venía por la etapa o el cotizador: la persona recibe uno solo, el de lo último que le mandaron.
+- **Los botones de sus recordatorios contestan solos** (`Chat\QuoteButtonReply`). El mensaje de WhatsApp es la plantilla que Meta ya aprobó y no lleva el enlace: quien toca «Quiero seguir» o «Mantenerla» lo recibe enseguida en ese chat, y «Por ahora no» queda como dicho en la página. «Tengo una pregunta» la atiende el agente o el equipo.
+
 ### 2.5 El agente la prepara
 
 - **Habilidad «Cotizar»**, apagada al actualizar. Cuando alguien pide precio de varias cosas, el agente la arma con el catálogo y **la deja lista para aprobar**: a tu equipo le llega «Ana pide 3 cosas, $2.400.000» con **Mandarla**, **Cambiar algo** o **No**. Es lo mismo de «El agente le pregunta a tu equipo» (0.87.0).
 - Se puede elegir que **la mande sola** cuando todos los renglones tienen precio en el catálogo y el total no pasa del valor que se ponga. Nunca pone un descuento.
 - Contesta «¿ya vieron mi cotización?», «¿hasta cuándo vale?» y «¿cómo pago?» con los datos de verdad.
+
+**Cómo quedó, y por qué:**
+
+- **Es un permiso más de «Lo que ya sabe hacer»** (Agente con IA → Cómo atiende → Acciones, 0.90.0), y nace apagado: la usa sola, le pide confirmación al cliente, le pregunta a tu equipo o está apagada. No depende de un módulo del plan.
+- **«La usa sola» pide un valor máximo.** Con otra moneda en la cuenta, el valor deja de servir y vuelve a preguntarle al equipo.
+- **La IA dice qué y cuánto; el precio lo pone el hub** con el catálogo y la agenda, con la oferta de hoy. No puede escribir un precio ni un descuento: si el cliente pide «hazme el 50 %», eso le llega al equipo como nota. Un producto con variaciones pregunta cuál.
+- **Siempre la ve el equipo** si falta un precio, si algo está agotado, si pasa del valor o si la persona pidió algo especial, aunque el permiso sea «la usa sola».
+- **La tarjeta del chat es la cotización por renglones**, con el precio que falta a la vista. «Cambiar algo» deja mover cantidades y precios y quitar renglones ahí mismo; «Ábrela completa» lleva al editor. Lo que se manda es lo que se vio.
+- **Si el cliente cambia de opinión, se cambia la misma** y el enlace sirve igual. Una que hizo una persona del equipo, o un borrador que alguien ya tocó, el agente no los cambia.
+- **El borrador queda hecho desde que se pide.** Si el equipo no contesta a tiempo y el chat pasa a una persona, ya lo tiene listo, y el resumen del chat lo dice.
+- **En el chat de la web, solo si comprobó quién es** (0.90.0). Sin comprobarlo, el agente habla de las que se mandaron en ese mismo chat y de ninguna otra.
 
 ## 3. Los datos que pide cada etapa
 

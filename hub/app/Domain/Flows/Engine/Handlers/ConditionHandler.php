@@ -10,6 +10,7 @@ use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Graph\Filters;
 use App\Domain\Flows\Support\FlowDates;
+use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Segments\Compiler\CompileContext;
 use App\Domain\Segments\Compiler\SegmentCompiler;
 
@@ -40,6 +41,12 @@ final class ConditionHandler implements NodeHandler
 
             return $this->outcome($ok, $config);
         }
+        // «Su lead sigue abierto», de «Cotización sin respuesta» (0.92.0): con una cotización del chat lo que cuenta es si sigue esperando
+        // respuesta, porque puede no tener lead.
+        $quote = self::asksOpenLead((array) ($config['definition'] ?? [])) ? TriggerQuote::open($state->run) : null;
+        if ($quote !== null) {
+            return $this->outcome($quote, $config);
+        }
         $ctx = CompileContext::forContact($state->workspace, $state->run->contact_id);
         try {
             $ok = $this->compiler->query((array) ($config['definition'] ?? []), $ctx)->exists();
@@ -48,6 +55,15 @@ final class ConditionHandler implements NodeHandler
         }
 
         return $this->outcome($ok, $config);
+    }
+
+    /** @param  array<mixed>  $definition */
+    private static function asksOpenLead(array $definition): bool
+    {
+        $all = array_values((array) ($definition['conditions'] ?? []));
+        $only = (array) ($all[0] ?? []);
+
+        return count($all) === 1 && [$only['type'] ?? null, $only['field'] ?? null, $only['operator'] ?? null] === ['lead', 'has_open_lead', 'is_true'];
     }
 
     /**
