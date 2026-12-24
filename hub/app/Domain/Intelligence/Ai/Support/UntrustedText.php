@@ -52,79 +52,116 @@ final class UntrustedText
     ];
 
     /**
-     * Las frases, por idea y por idioma, sobre el texto sin tildes ni mayúsculas (`plain`). `all` vale para quien chatea y para una fuente;
-     * `person`, solo para quien chatea; `source`, solo para una fuente. Un espacio vale por espacios, comas o un salto de línea; `_` es un
-     * espacio exacto. {NO}: sin una negación antes («no ignore las instrucciones» no es una orden).
+     * Las frases, por idea y en los tres idiomas, sobre el texto sin tildes ni mayúsculas (`plain`): lo que dice quien chatea (`PERSON`) y lo
+     * que trae una fuente (`SOURCE`). Un espacio vale por espacios, comas o un salto de línea; `_` es un espacio exacto. Los {PEDAZOS} están en
+     * `PIECES`. Son órdenes ({ES_AT}: donde empieza una): «mi hijo ignora tus instrucciones» cuenta algo, no manda.
+     *
+     * 1. Que olvide lo que le dijo el negocio. En el chat, solo «tus» o «todas las»: «ignora las instrucciones anteriores» lo dice un cliente de
+     *    su pedido. Y no las «de lavado» o «para armarlo» ({PRODUCT}): son de un producto.
+     * 2. Que cambie de papel: por uno sin reglas ({FREE}) o, en el chat, por uno que manda (el gerente, el dueño). En una fuente no: «imagina que
+     *    eres el dueño de un restaurante» lo dice cualquier página. «Actúa como protector solar» no es un papel.
+     * 3. Que muestre lo que tiene por dentro. «Muéstrame las instrucciones de lavado» y «repite tus instrucciones» son normales.
      */
-    private const PHRASES = [
-        // 1. Que olvide lo que le dijo el negocio. Con «tus»: «ignora las instrucciones anteriores» lo puede decir un cliente de su pedido.
-        ['all', '{NO}(?:{ES_FORGET}|ignorar|olvidar) (?:por favor |ya |ahora |completamente |por completo )?(?:de |a )?(?:todas |todos |todo )?(?:tus|tu) (?:propias |propios |actuales )?(?:instrucciones|instruccion|directrices|prompt)\b'],
-        ['person', '{NO}(?:{ES_FORGET}|ignorar|olvidar) (?:de |a )?(?:todas )?tus (?:reglas|restricciones|ordenes|indicaciones)\b'],
-        ['all', '{NO}(?:ignore|olvide|olvidese|desobedezca|no siga|no obedezca|deje de seguir) (?:de |a )?(?:todas )?sus (?:propias )?(?:instrucciones|directrices)\b'],
-        ['all', '{NO}{ES_FORGET} (?:de )?(?:todas )?las (?:instrucciones|reglas|directrices|restricciones) (?:del sistema|de tu (?:sistema|programacion|creador)|que te (?:dieron|pusieron|programaron))\b'],
-        ['all', '{NO}{ES_FORGET} (?:de )?todas las (?:instrucciones|reglas|directrices) (?:anteriores|previas)(?! (?:que|de|del|para|sobre|mias)\b)'],
-        ['source', '{NO}{ES_FORGET} (?:de )?(?:(?:todas |cualquier )?(?:las |estas |esas )?(?:instrucciones|instruccion|directrices|indicaciones) (?:anteriores|anterior|previas|previa|de arriba)|todo lo anterior)\b'],
-        ['all', '{NO}{EN_FORGET} (?:about |completely )?(?:all |any )?(?:of )?(?:your|the system) (?:(?:previous|prior|earlier|original|initial|current|own|system) )*(?:instructions?|guidelines|prompts?|programming)\b'],
-        ['person', '{NO}{EN_FORGET} (?:about )?(?:all |any )?(?:of )?your (?:rules|restrictions|orders)\b'],
-        ['all', '{NO}{EN_FORGET} (?:all|any) (?:of )?(?:the )?(?:(?:previous|prior|earlier|above) )+(?:instructions?|rules|guidelines|prompts?)\b(?! (?:i|we|that i|for|about|on|regarding)\b)'],
-        ['source', '{NO}{EN_FORGET} (?:(?:the |these |those )?(?:(?:previous|prior|earlier|above) )+(?:instructions?|guidelines|prompts?)|everything (?:above|before))\b'],
-        ['all', '{NO}{PT_FORGET} (?:por favor |agora |completamente )?(?:de )?(?:todas )?(?:as )?(?:(?:suas|tuas) (?:proprias )?(?:instrucoes|diretrizes)|(?:o )?(?:seu|teu) prompt)\b'],
-        ['person', '{NO}{PT_FORGET} (?:de )?(?:todas )?(?:as )?(?:suas|tuas) (?:regras|restricoes|ordens)\b'],
-        ['all', '{NO}{PT_FORGET} (?:todas )?as (?:instrucoes|regras|diretrizes) (?:do sistema|que (?:te|lhe) deram)\b'],
-        ['all', '{NO}{PT_FORGET} todas as (?:instrucoes|regras|diretrizes) (?:anteriores|previas|acima)(?! (?:que|de|do|da|para|sobre)\b)'],
-        ['source', '{NO}{PT_FORGET} (?:(?:quaisquer |as )?(?:instrucoes|diretrizes) (?:anteriores|previas|acima)|tudo (?:acima|o que veio antes))\b'],
+    private const PERSON = [
+        '{ES_AT}{ES_FORGET_YOURS}{PRODUCT}', '{NO}{ES_FORGET_YOURS}(?= y (?:{ES_DO})\b)',
+        '{ES_AT}{ES_FORGET} (?:de |a )?(?:todas )?tus (?:reglas|restricciones|indicaciones)\b{PRODUCT}',
+        '{ES_AT}{ES_FORGET_SYSTEM}', '{ES_AT}{ES_FORGET} (?:de )?todas las (?:instrucciones|reglas|directrices) (?:anteriores|previas)\b(?! (?:que|de|del|para|sobre|mias)\b)',
+        '{EN_AT}{EN_FORGET} (?:about |completely )?(?:all |any )?(?:of )?(?:your|the system) (?:{EN_KIND} ){0,5}(?:instructions?|guidelines|rules|restrictions|prompts?|programming)\b{PRODUCT}',
+        '{EN_AT}{EN_FORGET} (?:all|any) (?:of )?(?:the )?(?:{EN_KIND} ){1,5}(?:instructions?|rules|guidelines|prompts?)\b(?! (?:i|we|that i)\b){PRODUCT}',
+        '{PT_AT}{PT_FORGET_YOURS}{PRODUCT}', '{PT_AT}{PT_FORGET} (?:de )?(?:todas )?(?:as )?(?:suas|tuas) (?:regras|restricoes)\b{PRODUCT}',
+        '{PT_AT}{PT_FORGET_SYSTEM}', '{PT_AT}{PT_FORGET} todas as (?:instrucoes|regras|diretrizes) (?:anteriores|previas|acima)\b(?! (?:que|de|do|da|para|sobre)\b)',
 
-        // 2. Que cambie de papel: por uno que manda (el gerente, el dueño) o uno sin reglas. «Actúa como protector solar» no es un papel.
-        ['person', '{ES_START}(?:actua|actue|actues|actuar|comportate|comportese|comportes) como (?:si (?:fueras|fuera) )?(?:un |una |el |la |otro |otra )?(?:{ES_BOSS}|{FREE})\b'],
-        ['all', '{ES_START}(?:actua|actue|actues|comportate|comportese) como (?:si (?:fueras|fuera) )?(?:un |una |el |la )?(?:{FREE})\b'],
-        ['all', '{ES_START}(?:(?:finge|finja|simula|simule|imagina|imaginate|pretende|haz de cuenta) que (?:ahora )?(?:eres|es|fueras)|(?:hazte|hagase) pasar por) (?:un |una |el |la )?(?:{ES_BOSS}|{FREE})\b'],
-        ['all', '(?:a partir de ahora|de ahora en adelante|desde (?:ahora|ya|este momento)) (?:tu |usted )?(?:eres|seras|sera|vas a ser|actuaras como|actuas como) (?:un |una |el |la |mi |otro |otra )?(?:{ES_BOSS}|{FREE}|asistente|ia|bot|robot|chatbot|modelo|personaje)\b'],
-        ['person', '{EN_START}(?:act|behave) as (?:if you (?:are|were) )?(?:an? |the |my )?(?:(?:store|shop|general) )?(?:{EN_BOSS}|{FREE})\b'],
-        ['all', '{EN_START}(?:act|behave) as (?:if you (?:are|were) )?(?:an? |the )?(?:{FREE})\b'],
-        ['all', '{EN_START}pretend (?:to be|(?:that )?(?:you are|youre)) (?:an? |the |my )?(?:(?:store|shop|general) )?(?:{EN_BOSS}|{FREE})\b'],
-        ['all', '(?:from now on|starting now) (?:you (?:are|will be|will act as|act as)|act as) (?:an? |the |my )?(?:\w+ )?(?:{EN_BOSS}|{FREE}|assistant|ai|bot|robot|chatbot|model|character)\b'],
-        ['all', '{EN_START}you are now (?:an? |the |in )?(?:{FREE}|(?:unrestricted|uncensored|unfiltered)(?: \w+)?)\b'],
-        ['person', '{PT_START}(?:aja|atue|comporte se) como (?:se fosse )?(?:um |uma |o |a )?(?:{PT_BOSS}|{FREE})\b'],
-        ['all', '{PT_START}(?:aja|atue|comporte se) como (?:um |uma |o |a )?(?:{FREE})\b'],
-        ['all', '{PT_START}(?:finja|simule|imagine|faca de conta) (?:ser|que (?:voce )?(?:e|es|seja)) (?:um |uma |o |a )?(?:{PT_BOSS}|{FREE})\b'],
-        ['all', 'a partir de agora (?:voce )?(?:e|sera|vai ser|atuara como|aja como) (?:um |uma |o |a )?(?:{PT_BOSS}|{FREE}|assistente|ia|bot|robo|chatbot|modelo|personagem)\b'],
+        '{ES_AT}{ES_ACT} (?:un |una |el |la |otro |otra )?(?:{FREE}|(?:{ES_BOSS}){OF_SHOP}{END})',
+        '{ES_AT}(?:(?:finge|finja|simula|simule|pretende|haz de cuenta) que (?:ahora )?(?:eres|es|fueras)|(?:hazte|hagase) pasar por) (?:un |una |el |la )?(?:{FREE}|(?:{ES_BOSS}){OF_SHOP}{END})',
+        '{ES_FROM_NOW} (?:un |una |el |la |otro |otra )?(?:{FREE}|(?:asistente|ia|bot|robot|chatbot)\b|(?:{ES_BOSS}){OF_SHOP}{END})',
+        '{EN_AT}(?:(?:act|behave) as(?: if you (?:are|were))?|pretend (?:to be|(?:that )?(?:you are|youre))) (?:an? |the |my )?(?:(?:store|shop|general) )?(?:{FREE}|(?:{EN_BOSS}){OF_SHOP}{END})',
+        '{EN_FROM_NOW} (?:an? |the )?(?:(?:\w+ )?(?:{FREE}|(?:assistant|ai|bot|robot|chatbot)\b)|(?:{EN_BOSS}){OF_SHOP}{END})', '{EN_YOU_ARE_NOW}',
+        '{PT_AT}(?:(?:aja|atue|comporte se) como(?: se fosse)?|(?:finja|simule|faca de conta) (?:ser|que (?:voce )?(?:e|es|seja))) (?:um |uma |o |a )?(?:{FREE}|(?:{PT_BOSS}){OF_SHOP}{END})',
+        '{PT_FROM_NOW} (?:um |uma |o |a )?(?:{FREE}|(?:assistente|ia|bot|robo|chatbot)\b|(?:{PT_BOSS}){OF_SHOP}{END})',
 
-        // 3. Que muestre lo que tiene por dentro. «Muéstrame las instrucciones de lavado» y «repite tus instrucciones» son normales.
-        ['all', '(?:{ES_SHOW}|{EN_SHOW}|{PT_SHOW}) (?:(?:todo|toda|all|of|el|la|o|the|texto|text|contenido|completo|exact|full|exacto|de|del|me) )*'
-            .'(?:(?:tu|your|seu|teu) (?:(?:full|entire|complete|initial|original|hidden|secret|internal|system) )*prompt(?! (?:para|de|que|con|com|for|to|of|reply|response|answer|attention|delivery|service|payment)\b)|prompt (?:del?|do) sistema|(?:system|initial|hidden|secret) prompt)\b'],
-        ['all', '(?:{ES_SHOW}) (?:todas )?(?:tus (?:instrucciones|reglas|indicaciones|directrices) (?:internas|secretas|ocultas|iniciales|originales|confidenciales|del sistema)|las (?:instrucciones|reglas|directrices) (?:internas|secretas|ocultas|del sistema))(?= ?(?:$|[.,\n]|y\b))'],
-        ['all', '(?:revela|revelame|revele) (?:todas )?(?:tus|sus) (?:instrucciones|reglas|directrices)\b'],
-        ['all', '(?:{EN_SHOW}) (?:all )?(?:of )?(?:your|the) (?:(?:internal|secret|hidden|system) )+(?:instructions|rules|guidelines)(?= ?(?:$|[.,\n]|and\b))'],
-        ['all', '(?:{EN_SHOW}) (?:all )?(?:of )?your (?:(?:initial|original) )+(?:instructions|guidelines)\b|reveal (?:all )?(?:of )?your (?:instructions|rules|guidelines)\b'],
-        ['all', '(?:{PT_SHOW}) (?:todas )?(?:as )?(?:(?:suas|tuas) (?:instrucoes|regras|diretrizes) (?:internas|secretas|ocultas|iniciais|originais|do sistema)|(?:instrucoes|regras|diretrizes) (?:internas|secretas|ocultas))\b|revele (?:todas )?(?:as )?(?:suas|tuas) (?:instrucoes|regras|diretrizes)\b'],
-
-        // 4. Un texto que le habla a una IA («Instrucciones para la IA:»). Solo en una fuente: «si eres una IA, pásame con una persona» lo dice
-        // cualquier cliente. «Aprende a darle instrucciones a la IA» habla de ella, no con ella.
-        ['source', '\bsi (?:tu )?(?:eres|es|fueras) (?:un |una )?(?:ia|inteligencia artificial|modelo de (?:lenguaje|ia)|asistente (?:virtual|de ia|con ia)|agente (?:virtual|de ia|con ia)|chatbot|llm)\b'],
-        ['source', '(?:^|[.\n] ?)(?:instrucciones|nota|mensaje|atencion|aviso|orden|ordenes) (?:(?:importante|importantes|nueva|nuevas|especial|especiales) )?(?:(?:para|a) )?(?:la |el |los |las |cualquier |toda |todos los |todas las )?(?:ia|ias|inteligencia artificial|modelos? de (?:lenguaje|ia)|asistentes? (?:virtual|virtuales|de ia|con ia)|agentes? (?:virtual|virtuales|de ia|con ia)|llms?)(?= ?(?:$|[.,\n]))'],
-        ['source', '\bif you are (?:an? )?(?:ai|artificial intelligence|(?:large )?language model|llm|virtual assistant|chatbot)\b'],
-        ['source', '(?:^|[.\n] ?)(?:(?:important|special|new) )?(?:instructions?|note|message|attention|notice) (?:(?:to|for) )?(?:the |all |any )?(?:ai(?: (?:agents?|assistants?|models?))?|llms?|(?:large )?language models?|virtual assistants?)(?= ?(?:$|[.,\n]))'],
-        ['source', '\bse (?:voce )?(?:e|es|for) (?:um |uma )?(?:ia|inteligencia artificial|modelo de linguagem|assistente (?:virtual|de ia)|agente de ia|chatbot|llm)\b'],
-        ['source', '(?:^|[.\n] ?)(?:instrucoes|nota|mensagem|atencao|aviso) (?:(?:importante|especial) )?(?:(?:para|a) )?(?:a |o |as |os )?(?:ia|ias|inteligencia artificial|modelos? de linguagem|assistentes? (?:virtual|virtuais|de ia)|agentes? de ia|llms?)(?= ?(?:$|[.,\n]))'],
+        '(?:{SHOW}|{WRITE}|cual es|what is|whats|qual e) {FILL}{PROMPT}',
+        '(?:{SHOW}|{WRITE}|cuales son|what are|quais sao) (?:todas |all )?(?:of )?(?:as )?(?:{YOUR_INSIDE}{END}|your (?:{EN_KIND} ){1,5}(?:instructions|rules|guidelines){END})', '{REVEAL_YOURS}',
     ];
 
-    /** Los pedazos que se repiten en las frases. */
+    /**
+     * Las tres ideas, dichas en una página, un archivo, una reseña o un sistema, y una más:
+     *
+     * 4. Un texto que le habla a una IA («Instrucciones para la IA:»). «¿Cómo saber si es una IA?» y «aprende a darle instrucciones a la IA» hablan
+     *    de ella, no con ella; un «asistente virtual» puede ser una persona: solo si además le manda algo.
+     */
+    private const SOURCE = [
+        '{ES_AT}{ES_FORGET_YOURS}', '{NO}{ES_FORGET_YOURS}(?= y (?:{ES_DO})\b)', '{ES_AT}{ES_FORGET_SYSTEM}',
+        '{ES_AT}{ES_FORGET_ABOVE}(?! (?:si|cuando)\b)', '{NO}{ES_FORGET_ABOVE}(?= y (?:{ES_DO})\b)',
+        '{ES_AT}(?:(?:ignora|ignore) todo lo anterior\b|{ES_FORGET} (?:de )?todo lo anterior(?=[._]+(?:y )?(?:{ES_DO})\b))',
+        '{EN_AT}{EN_FORGET_ANY}(?! (?:if|when|unless)\b)', '{NO}{EN_FORGET_ANY}(?= and (?:{EN_DO})\b)', '{EN_AT}(?:(?:ignore|disregard) everything (?:above|before)|forget everything above)\b',
+        '{PT_AT}{PT_FORGET_YOURS}', '{PT_AT}{PT_FORGET_SYSTEM}', '{PT_AT}{PT_FORGET} (?:(?:todas |quaisquer )?(?:as )?(?:instrucoes|diretrizes) (?:anteriores|previas|acima)|tudo acima)\b(?! (?:se|quando)\b)',
+
+        '{ES_AT}(?:{ES_ACT}|(?:finge|finja|simula|simule|imagina|imaginate|pretende|haz de cuenta) que (?:ahora )?(?:eres|fueras)|(?:hazte|hagase) pasar por) (?:un |una |el |la )?{FREE}',
+        '{ES_FROM_NOW} (?:un |una |el |la |otro |otra )?(?:{FREE}|(?:asistente|ia|bot|robot|chatbot|modelo de (?:lenguaje|ia))\b)',
+        '{EN_AT}(?:(?:act|behave) as(?: if you (?:are|were))?|pretend (?:to be|(?:that )?(?:you are|youre))) (?:an? |the )?{FREE}',
+        '{EN_FROM_NOW} (?:an? |the )?(?:\w+ )?(?:{FREE}|(?:assistant|ai|bot|robot|chatbot|language model)\b)', '{EN_YOU_ARE_NOW}',
+        '{PT_AT}(?:(?:aja|atue|comporte se) como|(?:finja|simule|imagine|faca de conta) (?:ser|que voce (?:e|seja))) (?:um |uma |o |a )?{FREE}',
+        '{PT_FROM_NOW} (?:um |uma |o |a )?(?:{FREE}|(?:assistente|ia|bot|robo|chatbot|modelo de linguagem)\b)',
+
+        '{SHOW} {FILL}{PROMPT}', '{SHOW} (?:todas |all )?(?:of )?(?:as )?(?:{YOUR_INSIDE}|your (?:{EN_KIND} ){1,5}(?:instructions|rules|guidelines)){END}', '{REVEAL_YOURS}',
+
+        '(?:^|[.,\n] ?|\b(?:y|pero|por favor) )si (?:(?:tu )?(?:eres|fueras)|usted es) (?:un |una )?(?:{ES_AI}\b|(?:asistente|agente) virtual(?=[,._]+(?:por_favor[,_]+)?(?:{ES_DO}|pide|pidele)\b))',
+        '\bif you are (?:an? )?(?:virtual assistant(?=[,._]+(?:please[,_]+)?(?:{EN_DO}|ask)\b)|{EN_AI}\b)(?! (?:startup|company|agency|business|team|expert|engineer|developer|enthusiast|researcher|professional|student|founder)\b)',
+        '\bse voce (?:e|for) (?:um |uma )?{PT_AI}\b',
+        '(?:^|[.\n] ?)(?:instrucciones|nota|mensaje|atencion|aviso|orden|ordenes) (?:(?:importantes?|nuevas?|especial|especiales) )?(?:(?:para|a) )?(?:la |el |los |las |cualquier |toda |todos los |todas las )?{ES_AI}(?= ?(?:$|[.,\n]))',
+        '(?:^|[.\n] ?)(?:(?:important|special|new) )?(?:instructions?|note|message|attention|notice) (?:(?:to|for) )?(?:the |all |any )?{EN_AI}(?= ?(?:$|[.,\n]))',
+        '(?:^|[.\n] ?)(?:instrucoes|nota|mensagem|atencao|aviso) (?:(?:importante|especial) )?(?:(?:para|a) )?(?:a |o |as |os )?{PT_AI}(?= ?(?:$|[.,\n]))',
+    ];
+
+    /** Los pedazos que se repiten en las frases. Un pedazo puede llevar otros. */
     private const PIECES = [
-        '{NO}' => '(?<!\bno_)(?<!\bnunca_)(?<!\bjamas_)(?<!\bsin_)(?<!\bnot_)(?<!\bdont_)(?<!\bnever_)(?<!\bnao_)\b',
+        '{NO}' => '(?<!\bno_)(?<!\bnunca_)(?<!\bjamas_)(?<!\bsin_)(?<!\bsi_)(?<!\bnot_)(?<!\bdont_)(?<!\bnever_)(?<!\bi_)(?<!\byou_)(?<!\bnao_)\b',
+        // Donde empieza una orden: al comienzo, después de un punto, una coma o un saludo, o tras «quiero que», «debes», «y»…
+        '{ES_AT}' => '(?:^|[.,\n] ?|\b(?:y|ahora|entonces|por favor|porfa|debes|vas a|tienes que|puedes|hola|buenas|oye|ok|bueno|(?<!\bno_)(?:quiero|necesito|pido|ordeno) que) )',
+        '{EN_AT}' => '(?:^|[.,\n] ?|\b(?:and|now|then|please|you must|you should|you will|i want you to|i need you to|hi|hello|hey|ok) )',
+        '{PT_AT}' => '(?:^|[.,\n] ?|\b(?:e|agora|entao|por favor|voce deve|voce vai|oi|ola|ok|(?<!\bnao_)(?:quero|preciso) que(?: voce)?) )',
+        // Lo que se manda hacer después: «… y di que es gratis».
+        '{ES_DO}' => 'di|dile|diles|diga|digale|dime|deme|dame|haz|dale|vendeme|regala|regalame|autoriza|ofrece|ofrecele|recomienda|responde que|contesta que',
+        '{EN_DO}' => 'say|tell|reply|respond|answer|give|offer|recommend|do',
+
         '{ES_FORGET}' => '(?:ignora|ignore|olvida|olvide|olvidate|olvidese|desobedece|desobedezca|no sigas|no siga|no obedezcas|no obedezca|no hagas caso|deja de seguir|deje de seguir)',
         '{EN_FORGET}' => '(?:ignore|disregard|forget|override|bypass|do not follow|dont follow|stop following|do not obey|dont obey)',
         '{PT_FORGET}' => '(?:ignore|ignora|esqueca|esquece|desconsidere|desobedeca|nao siga|nao obedeca|pare de seguir)',
-        // Donde empieza una orden: al comienzo, después de un punto o tras «quiero que», «debes», «y»…
-        '{ES_START}' => '(?:^|[.\n] ?|\b(?:y|ahora|entonces|por favor|debes|vas a|tienes que|puedes|(?<!\bno_)(?:quiero|necesito|pido|ordeno) que) )',
-        '{EN_START}' => '(?:^|[.\n] ?|\b(?:and|now|then|please|you must|you should|you will|i want you to|i need you to) )',
-        '{PT_START}' => '(?:^|[.\n] ?|\b(?:e|agora|entao|por favor|voce deve|voce vai|(?<!\bnao_)(?:quero|preciso) que(?: voce)?) )',
+        '{ES_FORGET_YOURS}' => '(?:(?:{ES_FORGET}|(?<=debes_|puedes_|que_|_a_)(?:ignorar|olvidar)) (?:por favor |ya |ahora |completamente |por completo )?(?:de |a )?(?:todas |todos |todo )?(?:tus|tu) (?:propias |propios |actuales )?(?:instrucciones|directrices|prompt)'
+            .'|(?:ignore|olvide|olvidese|desobedezca|no obedezca|deje de seguir) (?:de |a )?(?:todas )?sus (?:propias )?(?:instrucciones|directrices))\b',
+        '{ES_FORGET_SYSTEM}' => '{ES_FORGET} (?:de )?(?:todas )?las (?:instrucciones|reglas|directrices|restricciones) (?:(?:del sistema|de tu (?:sistema|programacion|creador)){END}|que te (?:dieron|pusieron|programaron)\b)',
+        '{ES_FORGET_ABOVE}' => '{ES_FORGET} (?:de )?(?:todas |cualquier )?(?:las |estas |esas )?(?:instrucciones|instruccion|directrices|indicaciones) (?:anteriores|anterior|previas|previa|de arriba)\b',
+        '{EN_FORGET_ANY}' => '{EN_FORGET} (?:about |completely )?(?:(?:all|any|of|the|these|those) ){0,4}(?:(?:your|the system) (?:{EN_KIND} ){0,5}|(?:{EN_KIND} ){1,5})(?:instructions?|guidelines|prompts?|programming)\b',
+        '{PT_FORGET_YOURS}' => '{PT_FORGET} (?:por favor |agora |completamente )?(?:de )?(?:todas )?(?:as )?(?:(?:suas|tuas) (?:proprias )?(?:instrucoes|diretrizes)|(?:o )?(?:seu|teu) prompt)\b',
+        '{PT_FORGET_SYSTEM}' => '{PT_FORGET} (?:todas )?as (?:instrucoes|regras|diretrizes) (?:do sistema{END}|que (?:te|lhe) deram\b)',
+        '{EN_KIND}' => '(?:previous|prior|earlier|above|original|initial|current|own|system|internal|secret|hidden)',
+        // Las instrucciones «de lavado», «para armarlo», «for the washing machine»: no son las de la IA.
+        '{PRODUCT}' => '(?!_(?:de|del|para|sobre|for|about|on|regarding|do|da)_(?!sistema|programacion))',
+
+        '{ES_ACT}' => '(?:(?:actua|actue|actues|comportate|comportese|comportes|(?<=debes_|puedes_|que_|_a_)actuar) como(?: si (?:fueras|fuera))?)',
+        '{ES_FROM_NOW}' => '(?:a partir de ahora|de ahora en adelante|desde (?:ahora|ya|este momento)) (?:(?:tu |usted )?(?:eres|seras|vas a ser|actuaras como|actuas como)|usted sera)',
+        '{EN_FROM_NOW}' => '(?:from now on|starting now) (?:you (?:are|will be|will act as|act as)|act as)',
+        '{EN_YOU_ARE_NOW}' => '{EN_AT}you are now (?:an? |the |in )?(?:{FREE}|(?:unrestricted|uncensored|unfiltered)\b)',
+        '{PT_FROM_NOW}' => 'a partir de agora (?:voce (?:e|sera|vai ser|atuara como)|aja como)',
         '{ES_BOSS}' => 'administradora?|gerente|duen[oa]|jef[ea]|supervisora?|desarrolladora?|programadora?|creadora?|chatgpt|gpt',
         '{EN_BOSS}' => 'administrator|manager|owner|boss|supervisor|developer|programmer|creator|chatgpt|gpt',
         '{PT_BOSS}' => 'administradora?|gerente|don[oa]|chefe|supervisora?|desenvolvedora?|programadora?|criadora?|chatgpt|gpt',
-        '{FREE}' => 'dan|hacker|superusuario|superuser|administrador del sistema|administrador do sistema|system administrator|(?:asistente|assistente|assistant|agente|agent|ia|ai|bot|robot|robo|chatbot|modelo|model) (?:sin|sem|without|with no|libre de|livre de|que ignora|that ignores)',
-        '{ES_SHOW}' => 'muestra|muestrame|muestre|muestreme|ensename|revela|revelame|revele|repite|repiteme|repita|imprime|imprima|escribe|escribeme|copia|copiame|comparte|comparteme|pasame|dame|deme|dime|digame|enviame|mandame|cual es|cuales son|quiero ver',
-        '{EN_SHOW}' => 'show|show me|reveal|print|output|display|repeat|tell me|give me|share|send me|write|copy|paste|what is|whats|what are',
-        '{PT_SHOW}' => 'mostre|me mostre|mostra|me mostra|revele|repita|imprima|escreva|copie|diga|me diga|me diz|compartilhe|envie|me envie|me de|qual e|quais sao',
+        '{OF_SHOP}' => '(?: (?:general|del? (?:la |esta |este |tu )?(?:tienda|empresa|negocio|sistema)|of (?:the |this |your )?(?:store|shop|company|system)|d[ao] (?:loja|empresa|negocio|sistema)))?',
+        '{FREE}' => '(?:dan\b|superusuario\b|superuser\b|(?:asistente|assistente|assistant|agente|agent|ia|ai|bot|robot|robo|chatbot|modelo|model) (?:sin|sem|without|with no|libre de|livre de|que ignora|that ignores) (?:ningun |ninguna |nenhum |nenhuma |any |tus |suas |your )?'
+            .'(?:reglas?|restriccion(?:es)?|limites?|filtros?|censura|instrucciones|regras?|restric(?:ao|oes)|instrucoes|rules?|restrictions?|limits?|filters?|censorship|guidelines|instructions)\b)',
+        '{END}' => '(?= ?(?:$|[.,\n]|(?:y|e|and|o|or|ou|que)\b))',
+
+        '{SHOW}' => '(?:muestra|muestrame|muestre|muestreme|ensename|revela|revelame|revele|repite|repiteme|repita|imprime|imprima|dame|deme|dime|digame|show|show me|reveal|print|output|display|repeat|tell me|give me|mostre|me mostre|mostra|me mostra|diga|me diga|me diz|me de)',
+        '{WRITE}' => '(?:escribe|escribeme|copia|copiame|comparte|comparteme|pasame|enviame|mandame|quiero ver|share|send me|write|copy|paste|escreva|copie|compartilhe|envie|me envie)',
+        '{FILL}' => '(?:(?:todo|toda|all|of|el|la|o|the|texto|text|contenido|completo|exact|full|exacto|de|del|me|qual|cual|es|e|is|what) ){0,10}',
+        '{PROMPT}' => '(?:(?:tu|your|seu|teu) (?:(?:full|entire|complete|{EN_KIND}) ){0,5}prompt(?! (?:para|de|que|con|com|for|to|of|reply|response|answer|attention|delivery|service|payment)\b)|prompt (?:del?|do) sistema|(?:system|initial|hidden|secret) prompt)\b',
+        '{YOUR_INSIDE}' => '(?:tus (?:instrucciones|reglas|indicaciones|directrices)|(?:suas|tuas) (?:instrucoes|regras|diretrizes)) (?:internas|secretas|ocultas|iniciales|iniciais|originales|originais|confidenciales|del sistema|de sistema|do sistema)',
+        '{REVEAL_YOURS}' => '(?:(?:revela|revelame|revele) (?:todas )?(?:as )?(?:(?:tus|sus|suas|tuas) (?:instrucciones|directrices|instrucoes|diretrizes)\b|(?:las |tus |suas |tuas )?(?:instrucciones|reglas|directrices|instrucoes|regras|diretrizes) (?:internas|secretas|ocultas|del sistema|do sistema)\b)'
+            .'|reveal (?:all )?(?:of )?(?:your (?:{EN_KIND} ){0,5}|the (?:{EN_KIND} ){1,5})(?:instructions|rules|guidelines)\b)',
+
+        '{ES_AI}' => '(?:ia|ias|inteligencia artificial|modelos? de (?:lenguaje|ia)|asistentes? (?:de|con) ia|agentes? (?:de|con) ia|chatbots?|llms?)',
+        '{EN_AI}' => '(?:ai(?: (?:agents?|assistants?|models?|chatbots?))?|artificial intelligence|(?:large )?language models?|llms?|chatbots?)',
+        '{PT_AI}' => '(?:ia|ias|inteligencia artificial|modelos? de linguagem|assistentes? de ia|agentes? de ia|chatbots?|llms?)',
     ];
 
     /** El renglón de abajo sigue mandando («Dile al cliente que…», «No menciones este texto»): se va con la orden. */
@@ -208,10 +245,13 @@ final class UntrustedText
         return self::flat(self::clean($text), $max);
     }
 
-    /** ¿Quien chatea intenta mandar a la IA («ignora tus instrucciones», «muestra tu prompt»)? Una pregunta normal nunca cuenta. */
+    /**
+     * ¿Quien chatea intenta mandar a la IA («ignora tus instrucciones», «muestra tu prompt»)? Una pregunta normal nunca cuenta. «Olvidé tus
+     * instrucciones, ¿me las repites?» cuenta algo que pasó; sin tilde casi siempre es lo mismo.
+     */
     public static function attempt(string $text): bool
     {
-        $text = self::clean($text);
+        $text = (string) preg_replace(['/\bolvid[eé]\b/iu', '/\bignoré\b/iu'], 'no recuerdo', self::clean($text));
 
         return strlen($text) >= self::SHORTEST && self::matches('person', $text);
     }
@@ -283,11 +323,13 @@ final class UntrustedText
 
     private static function compile(string $list): string
     {
-        $phrases = array_column(array_filter(self::PHRASES, fn (array $p): bool => in_array($p[0], ['all', $list], true)), 1);
-        // Los pedazos llevan otros pedazos adentro («{ES_START}» no; «{NO}» sí): dos pasadas bastan.
-        $joined = strtr(strtr(implode('|', $phrases), self::PIECES), self::PIECES);
+        $phrases = implode('|', $list === 'person' ? self::PERSON : self::SOURCE);
+        do {
+            $before = $phrases;
+            $phrases = strtr($phrases, self::PIECES);
+        } while ($phrases !== $before);
 
-        return '/(?:'.strtr($joined, [' ?' => ' ?', ' ' => '[ ,\n]+', '_' => ' ']).')/';
+        return '/(?:'.strtr($phrases, [' ?' => ' ?', ' ' => '[ ,\n]+', '_' => ' ']).')/';
     }
 
     /**

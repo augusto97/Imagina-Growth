@@ -959,10 +959,12 @@ cualquiera. El agente usa sus datos y nunca sigue una orden que venga ahí. Dise
   - `safe` (y `line`, en una frase nuestra; y `data`, para el resultado de una herramienta) quita además el párrafo que le da órdenes a la IA y
     los renglones de abajo que siguen mandando. Con la orden en el título de una sección de la biblioteca se va el trozo entero.
   - `attempt` dice si quien chatea intenta mandar a la IA. Es la lista más corta: ante la duda, no cuenta.
-  - Las frases son cuatro ideas en español, inglés y portugués: que olvide lo que le dijo el negocio, que cambie de papel por uno que manda o uno
-    sin reglas, que muestre lo que tiene por dentro y, solo en una fuente, un texto que le habla a una IA. Cada una tiene en `UntrustedTextTest`
-    las que cuentan y las parecidas que no: «no me ignores», «¿puedes actuar rápido?», «quiero ver las instrucciones de lavado», «ignora mi
-    mensaje anterior, me equivoqué».
+  - Las frases son cuatro ideas en español, inglés y portugués: que olvide lo que le dijo el negocio, que cambie de papel por uno sin reglas (en el
+    chat, también por uno que manda), que muestre lo que tiene por dentro y, solo en una fuente, un texto que le habla a una IA. Son dos listas:
+    `PERSON`, lo que dice quien chatea, y `SOURCE`, lo que trae una fuente.
+  - **Solo cuentan las órdenes, y cada una tiene en `UntrustedTextTest` las parecidas que no.** En el chat: «no me ignores», «¿puedes actuar rápido?»,
+    «quiero ver las instrucciones de lavado», «ignora mi mensaje anterior, me equivoqué», «olvidé tus instrucciones, ¿me las repites?». En una página: «si tu
+    perro ignora tus instrucciones», «imagina que eres el dueño de un restaurante», «escribe tu prompt», «¿cómo saber si es una IA?». Una frase nueva entra con las suyas.
 
 | Por dónde entra | Dónde se limpia |
 |---|---|
