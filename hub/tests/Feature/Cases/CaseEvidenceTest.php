@@ -108,7 +108,7 @@ it('el registro lleva todos los que entraron en esos días, también los anulado
             'Pedido o cita' => '-5', 'Responder a más tardar' => '2027-01-26', 'Respondido' => '2027-01-04', '¿A tiempo?' => 'Sí', 'Días hábiles que tardó' => '0', 'La respuesta' => 'Se devolvió.', 'Teléfono' => (string) $this->contact->refresh()->phone])
         ->and($rows[1])->toMatchArray(['De qué es' => 'Queja', 'Estado' => 'Anulado', 'Por qué se anuló' => 'Repetido.', 'Responsable' => 'Laura Ríos', '¿A tiempo?' => null])
         ->and(array_column(ceeSheet($this, ['days' => 0]), 'Número'))->toBe(['1001', '1002', '1003']);
-    expect(AuditLog::query()->where('action', 'support_case.list_exported')->first()?->after ?? AuditLog::query()->where('action', 'support_case.list_exported')->first()?->toArray())->not->toBeNull();
+    expect(AuditLog::query()->where('action', 'support_case.list_exported')->orderBy('id')->first()->changes)->toBe(['count' => 2, 'days' => 30]);
 
     $this->actingAs(casAgent($this))->getJson($this->url.'/export')->assertForbidden();
 });

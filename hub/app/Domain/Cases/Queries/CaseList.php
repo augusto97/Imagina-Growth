@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Cases\Queries;
 
+use App\Domain\Cases\CaseDesk;
 use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Cases\Support\CaseAccess;
 use App\Domain\Cases\Support\CaseDeadline;
@@ -13,6 +14,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -195,6 +197,24 @@ final class CaseList
         }
 
         return $rows;
+    }
+
+    /**
+     * Los que hay que tener a la vista en el chat de una persona: los abiertos, primero el que se vence antes. Sin ninguno, el que se respondió hace
+     * poco si después volvió a escribir: quizás no quedó resuelto. Si no tiene, cuesta una sola consulta.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function ofChat(Workspace $ws, Conversation $chat, string $userId, bool $seesAll): array
+    {
+        $wrote = $chat->last_inbound_at;
+        $cases = SupportCase::query()->where('contact_id', $chat->contact_id)->where(fn (Builder $w) => $w->whereIn('status', SupportCase::OPEN)
+            ->when($wrote !== null, fn (Builder $q) => $q->orWhere(fn (Builder $x) => $x->where('status', 'resolved')->where('resolved_at', '<', $wrote)->where('resolved_at', '>=', now()->subDays(CaseDesk::REOPEN_DAYS + 1)))))
+            ->orderByRaw("status = 'resolved'")->orderBy('due_at')->limit(4)->get();
+        $open = $cases->filter(fn (SupportCase $c): bool => $c->isOpen())->take(3);
+        $shown = $open->isNotEmpty() ? $open : $cases->filter(fn (SupportCase $c): bool => CaseDeadline::reopenUntil($ws, $c)?->isFuture() === true)->sortByDesc('resolved_at')->take(1);
+
+        return $this->brief($ws, array_values($shown->all()), $userId, $seesAll);
     }
 
     /** @return Builder<SupportCase> */

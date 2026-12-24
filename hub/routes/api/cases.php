@@ -3,6 +3,7 @@
 use App\Domain\Cases\Http\Panel\CaseController;
 use App\Domain\Cases\Http\Panel\CaseEvidenceController;
 use App\Domain\Cases\Http\Panel\CaseNewController;
+use App\Domain\Cases\Http\Panel\CaseSettingsController;
 use App\Domain\Cases\Http\Panel\CaseStepController;
 use Illuminate\Support\Facades\Route;
 
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('throttle:240,1,cases')->group(function (): void {
     Route::get('cases', [CaseController::class, 'index']);
     Route::get('cases/for', [CaseNewController::class, 'of']);
+    Route::get('cases/settings', [CaseSettingsController::class, 'show']);
+    Route::patch('cases/settings', [CaseSettingsController::class, 'update']);
     Route::get('cases/new', [CaseNewController::class, 'show']);
     Route::get('cases/new/dates', [CaseNewController::class, 'dates']);
 });
