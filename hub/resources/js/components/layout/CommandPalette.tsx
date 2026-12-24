@@ -315,6 +315,13 @@ export function CommandPalette() {
                                         {t('command.connectCharges')}
                                     </Item>
                                 ) : null}
+                                {/* Una pestaña de «Leads» que no sale en el menú (0.92.0). */}
+                                {creates.includes('quote') ? (
+                                    <Item value="accion:cotizaciones" keywords={[t('command.quotes'), t('command.quotesKeywords')]} onSelect={() => go(`${base}/leads?tab=cotizaciones`)}>
+                                        <FileText />
+                                        {t('command.quotes')}
+                                    </Item>
+                                ) : null}
                                 {/* Una pantalla dentro de «Comentarios» que no sale en el menú (0.86.0). */}
                                 {sections.some((section) => section.items.some((item) => item.key === 'comments')) ? (
                                     <Item value="accion:comentarios-ia" keywords={[t('command.commentsAi'), t('command.commentsAiKeywords')]} onSelect={() => go(`${base}/comentarios/ia`)}>
