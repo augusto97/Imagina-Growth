@@ -502,7 +502,7 @@
             "exit": "Terminar",
             "give_points": "Dar puntos",
             "give_wallet": "Dar saldo a favor",
-            "assign_agent": "Asignar a una persona",
+            "assign_agent": "Asignar a una persona o equipo",
             "lead_stage": "Mover etapa del lead",
             "crm_task": "Crear tarea",
             "lead_followup": "Seguimiento con IA",
@@ -640,12 +640,10 @@
         },
         "watch": {
             "chat_unanswered": {
-                "name": "Nadie de tu equipo contesta un chat",
-                "text": "Nadie de tu equipo contesta un chat en {{time}}"
+                "name": "Nadie de tu equipo contesta un chat"
             },
             "appointment_unconfirmed": {
-                "name": "Una cita sigue sin confirmar",
-                "text": "Una cita sigue sin confirmar a {{time}} de empezar"
+                "name": "Una cita sigue sin confirmar"
             }
         },
         "offset": {
@@ -1105,16 +1103,10 @@
                 "segment": "Al entrar o salir de un grupo de clientes",
                 "date": "Por una fecha del cliente (cumpleaños, renovación…)",
                 "threshold": "Al llegar a una cifra (compras, puntaje…)",
-                "watch": "Cuando algo no pasa (nadie contesta, sin confirmar…)",
                 "manual": "Cuando la inscribes a mano o por la API",
                 "webhook": "Cuando otro sistema avisa (webhook)"
             },
             "event": "Qué pasa",
-            "watchMoment": "Qué es lo que no pasa",
-            "watchAfter": "Cuánto tiempo lleva",
-            "watchBefore": "Cuánto falta",
-            "watchHours": "Contar solo en tu horario",
-            "watchHoursHelp": "Las noches y los días cerrados no suman.",
             "segment": "Grupo de clientes",
             "on": "Momento",
             "onEntered": "Al entrar",
@@ -1411,7 +1403,7 @@
             "exit": "La persona termina aquí.",
             "give_points": "Suma puntos del programa de fidelización.",
             "give_wallet": "Suma saldo a favor para su próxima compra.",
-            "assign_agent": "Asigna la conversación y la solicitud a una persona del equipo.",
+            "assign_agent": "Le pasa el chat y el lead a una persona o a un equipo.",
             "lead_stage": "Mueve la solicitud del cliente a otra etapa, como si lo hiciera alguien del equipo.",
             "crm_task": "Le deja una tarea o una llamada al vendedor en «Hoy».",
             "lead_followup": "La IA escribe un seguimiento con lo que pidió la persona, sin inventar datos, y lo envía por el primer canal que pueda.",
@@ -1484,13 +1476,6 @@
             "allHelp_other": "Entran {{n}} personas de una vez.",
             "allCost": "Un mensaje de WhatsApp a {{n}} que lo aceptó cuesta unos {{amount}}.",
             "allCost_other": "Un mensaje de WhatsApp a las {{n}} que lo aceptaron cuesta unos {{amount}}.",
-            "watching": "{{n}} ya está así hoy",
-            "watching_other": "{{n}} ya están así hoy",
-            "watchNew": "Solo lo que cumpla su tiempo desde ahora",
-            "watchNewHelp": "Con los que ya están así no pasa nada.",
-            "watchAll": "También los que ya están así",
-            "watchAllHelp": "Entra {{n}} de una vez.",
-            "watchAllHelp_other": "Entran {{n}} de una vez.",
             "titlePublish": "Antes de publicar"
         },
         "activate": {

@@ -47,6 +47,14 @@ export function ResultsBar({ data, days, onDays, loading }: { data: FlowAnalytic
                     <dl className="igr:flex igr:flex-wrap igr:items-start igr:gap-x-5 igr:gap-y-2">
                         <Kpi label={t('flows.analytics.entered')} value={s ? formatNumber(s.entered, workspace.locale) : '—'} sub={control > 0 ? t('flows.analytics.inControl', { count: control }) : undefined} />
                         <Kpi label={t('flows.analytics.live')} value={s ? formatNumber(s.live, workspace.locale) : '—'} />
+                        {/* «Cuando algo no pasa» (0.93.0): con quiénes terminó antes de seguir, porque ya no hacía falta. */}
+                        {s?.not_needed ? (
+                            <Tooltip content={t('flowsWaiting.count.help')}>
+                                <div>
+                                    <Kpi label={t('flowsWaiting.count.label')} value={formatNumber(s.not_needed, workspace.locale)} />
+                                </div>
+                            </Tooltip>
+                        ) : null}
                         {/* También los días de la atribución después de terminar (0.76.0). */}
                         <Tooltip content={t('flows.analytics.convertedHelp', { days: s?.window_days ?? 5 })}>
                             <div>

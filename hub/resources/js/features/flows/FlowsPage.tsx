@@ -48,6 +48,7 @@ import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
 import { useArchivedFlows, useCreateFlow, useDuplicateFlow, useFlowLibrary, useFlowOptions, useFlows, useFlowStatus, useUpdateFlow } from './api';
 import { useActivateFlow } from './EntryDialog';
 import { calmText, CONDITION_LOOK, HealthBadge, HealthNote, troubleOf } from './Health';
+import { actsQuietly, timesText } from './runWords';
 import { PHONE_QUERY } from './builder/prefs';
 import { businessKind, servesAudience } from './business';
 import { triggerText } from './catalog';
@@ -397,8 +398,10 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
     const revenue = Number(month?.revenue ?? 0);
     const word = goalWord(f.goal?.event);
     const daily = month?.daily;
-    const calm = calmText(f);
-    const moving = month !== null && (month.conversions > 0 || month.messages > 0);
+    // «Cuando algo no pasa» (0.93.0): cuántas veces actuó y cuántas ya no hacía falta dice más que cuánta gente entró.
+    const calm = timesText(t, f, workspace.locale) ?? calmText(f);
+    const quiet = actsQuietly(f);
+    const moving = quiet || (month !== null && (month.conversions > 0 || month.messages > 0));
     // «respondieron 84 → 12 ventas en el chat» este mes (M6); sin tienda, solo las respuestas.
     const replies = month
         ? repliesLine(t, 'flows.money', { replied: month.replied ?? 0, chat_sales: store ? (month.chat_sales ?? { revenue: '0', orders: 0 }) : { revenue: '0', orders: 0 } }, workspace.locale)
@@ -473,13 +476,15 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                                 ? t(`flows.list.goalDone.${word}`, { count: month.conversions })
                                 : store && revenue > 0
                                   ? t('flows.list.summary.revenueHint', { count: month?.orders ?? 0 })
-                                  : month && month.messages > 0
-                                    ? t('flows.list.sent', { count: month.messages })
-                                    : f.status === 'paused'
-                                      ? t('flows.list.pausedNow')
-                                      : t('flows.list.nothingYet')}
+                                  : month && quiet
+                                    ? t('flowsWaiting.count.people', { count: month.entered ?? 0, n: formatNumber(month.entered ?? 0, workspace.locale) })
+                                    : month && month.messages > 0
+                                      ? t('flows.list.sent', { count: month.messages })
+                                      : f.status === 'paused'
+                                        ? t('flows.list.pausedNow')
+                                        : t('flows.list.nothingYet')}
                         </p>
-                        {month && (month.entered ?? 0) > 0 ? <Funnel month={month} word={word} /> : null}
+                        {month && !quiet && (month.entered ?? 0) > 0 ? <Funnel month={month} word={word} /> : null}
                     </div>
                     <div className="igr:pl-12 igr:text-support igr:max-lg:empty:hidden igr:lg:pl-0">
                         {f.holdout_pct > 0 ? <ControlText flow={f} meta={meta} /> : null}

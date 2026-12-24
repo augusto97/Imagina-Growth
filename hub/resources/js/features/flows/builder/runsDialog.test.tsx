@@ -7,7 +7,7 @@ import type { Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { loadTexts } from '@/lib/i18n';
-import type { FlowRunRow, GraphNode } from '../types';
+import type { FlowOptions, FlowRunRow, GraphNode } from '../types';
 import { RunsDialog } from './RunsDialog';
 
 /* 0.84.0, guía v5: quién va por la automatización, en filas; sin nadie no hay nada que filtrar, y el paso se nombra por lo que hace. */
@@ -20,7 +20,7 @@ const run = (id: string, patch: Partial<FlowRunRow>): FlowRunRow => ({
     id, contact: { id: `ct_${id}`, name: `Persona ${id}` }, status: 'waiting', current_node_id: 'n2', is_holdout: false, exit_reason: null, next_run_at: '2026-12-27T15:00:00Z', started_at: '2026-12-23T15:00:00Z', ended_at: null, ...patch,
 });
 
-function dialog(rows: (status: string) => FlowRunRow[]) {
+function dialog(rows: (status: string) => FlowRunRow[], patch: { nodes?: GraphNode[]; options?: FlowOptions } = {}) {
     const get = vi.spyOn(api, 'get').mockImplementation((url: string) => {
         const data = rows(new URL(url, 'http://x').searchParams.get('status') ?? '');
         return Promise.resolve({ data, meta: { total: data.length, page: 1, last_page: 1 } });
@@ -29,7 +29,7 @@ function dialog(rows: (status: string) => FlowRunRow[]) {
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <MemoryRouter>
                 <WorkspaceContext.Provider value={{ me, workspace }}>
-                    <RunsDialog flowId="fl_1" open onOpenChange={() => undefined} nodes={nodes} options={undefined} />
+                    <RunsDialog flowId="fl_1" open onOpenChange={() => undefined} nodes={patch.nodes ?? nodes} options={patch.options} />
                 </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>,
@@ -37,7 +37,7 @@ function dialog(rows: (status: string) => FlowRunRow[]) {
     return get;
 }
 
-beforeAll(() => loadTexts(['flows']));
+beforeAll(() => loadTexts(['flows', 'flows-waiting']));
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -62,6 +62,24 @@ describe('quién va por la automatización', () => {
         expect(row('Persona 2').getByText('Paso: Generar cupón único')).toBeInTheDocument();
         expect(row('Persona 3').getByText('Salió · Se dio de baja')).toBeInTheDocument();
         expect(screen.queryByText(/n2|n7/)).toBeNull();
+    });
+
+    it('«Cuando algo no pasa»: por qué entró, qué pasó si ya no hacía falta y qué no se hizo', async () => {
+        dialog(
+            () => [
+                run('1', { status: 'exited', exit_reason: 'not_needed', current_node_id: null, next_run_at: null, started_at: '2026-12-23T15:10:00Z', watch: { why: 'Llevaba 32 minutos sin respuesta', ended: { text: 'le respondieron', at: '2026-12-23T15:42:00Z' } } }),
+                run('2', { status: 'exited', exit_reason: 'not_needed', current_node_id: null, next_run_at: null, started_at: '2026-12-23T15:10:00Z', watch: { why: 'Llevaba 3 días sin pagar', ended: { text: 'pagó', at: '2026-12-26T12:00:00Z' } } }),
+                run('3', { status: 'completed', exit_reason: 'completed', current_node_id: null, next_run_at: null, watch: { why: 'Llevaba 31 minutos sin respuesta', ended: null }, undone: [{ node_id: 'n9', reason: 'taken', by: 'usr_2' }, { node_id: 'borrado', reason: 'taken', by: null }] }),
+            ],
+            { nodes: [...nodes, { id: 'n9', type: 'chat_close', config: {} }], options: { team: [{ id: 'usr_2', name: 'Ana' }] } as FlowOptions },
+        );
+        await screen.findAllByRole('listitem');
+        const row = (name: string) => within(screen.getAllByRole('listitem').find((li) => li.textContent.includes(name)) ?? document.body);
+        expect(row('Persona 1').getByText('Llevaba 32 minutos sin respuesta')).toBeInTheDocument();
+        expect(row('Persona 1').getByText('Ya no hacía falta: le respondieron a las 10:42 a. m.')).toBeInTheDocument();
+        expect(row('Persona 2').getByText('Ya no hacía falta: pagó el 26 de diciembre')).toBeInTheDocument();
+        expect(row('Persona 3').getByText('No se hizo «Cerrar el chat»: Ana lo tomó mientras tanto')).toBeInTheDocument();
+        expect(row('Persona 3').getByText('Un paso no se hizo: alguien del equipo lo tomó mientras tanto')).toBeInTheDocument();
     });
 
     it('un estado sin nadie deja volver a verlos todos', async () => {

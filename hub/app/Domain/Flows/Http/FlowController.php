@@ -29,6 +29,7 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Queries\FlowAnalytics;
 use App\Domain\Flows\Queries\FlowListResults;
+use App\Domain\Flows\Queries\UndoneSteps;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
@@ -317,9 +318,10 @@ final class FlowController
         $visible = Contact::query()->whereKey(collect($page->items())->pluck('contact_id')->unique()->all());
         ContactAccess::scope($visible);
         $contacts = $visible->get()->keyBy('id');
+        $undone = UndoneSteps::of(array_values(array_map(fn (FlowRun $run): string => $run->id, $page->items())));
 
         return response()->json([
-            'data' => collect($page->items())->map(function (FlowRun $run) use ($contacts) {
+            'data' => collect($page->items())->map(function (FlowRun $run) use ($contacts, $undone) {
                 $contact = $contacts->get($run->contact_id);
 
                 return [
@@ -334,6 +336,8 @@ final class FlowController
                     'ended_at' => $run->ended_at?->toIso8601String(),
                     // «Cuando algo no pasa» (0.93.0): por qué entró y, si ya no hacía falta, qué había pasado.
                     'watch' => WatchWords::run($run),
+                    // Lo que no hizo y por qué (0.93.0): alguien tomó el chat, ya no hay chat, el mensaje no salió.
+                    'undone' => $undone[$run->id] ?? [],
                 ];
             })->values(),
             'meta' => ['total' => $page->total(), 'page' => $page->currentPage(), 'last_page' => $page->lastPage()],

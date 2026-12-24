@@ -4,6 +4,8 @@ use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Watches\WatchedMoments;
 use App\Domain\Flows\Watches\WatchWords;
+use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +75,21 @@ it('un recorrido que empezó por otra cosa no dice nada de esto', function () {
     $this->flowEvent('cart.abandoned', $this->cartProps(), $this->contact);
 
     expect(wscRuns($this, $flow)[0]['watch'])->toBeNull();
+});
+
+it('dice qué no hizo y por qué: quién lo tomó mientras tanto', function () {
+    $ana = $this->seller('Ana');
+    $flow = $this->waitingFlow($this->watchOf('chat_unanswered', 30, 'minutes'), [
+        self::waitStep(10, 'minutes'), ['id' => 'cierra', 'type' => 'chat_close', 'config' => []], ['id' => 'dato', 'type' => 'update_attribute', 'config' => ['key' => 'revisar', 'value' => 'si']],
+    ]);
+    $chat = $this->waitingChat();
+    $this->later(31);
+    expect(wscRuns($this, $flow)[0]['undone'])->toBe([]);
+
+    $this->inside(fn () => app(AssignConversation::class)->claim($chat->refresh(), $ana->id));
+    $this->later(11);
+    // De lo que sí hizo no hay nada que explicar.
+    expect(wscRuns($this, $flow)[0]['undone'])->toBe([['node_id' => 'cierra', 'reason' => 'taken', 'by' => 'usr_'.$ana->id]]);
 });
 
 it('de cada cosa sabe decir qué pasó', function (string $moment, string $table, array $change, string $says) {
@@ -154,6 +171,7 @@ it('para armarla: qué se puede elegir, qué hace ya la app y quién más empiez
     $team = $this->team('Ventas');
     $other = $this->waitingFlow($this->watchOf('chat_unanswered', 60, 'minutes'), attrs: ['name' => 'Avisar a la hora']);
     wscSet($this, ['inbox' => ['service' => ['response' => ['enabled' => true, 'minutes' => 15, 'reassign' => true], 'idle' => ['enabled' => true, 'remind' => true, 'remind_hours' => 4, 'close_hours' => 12]]]]);
+    PaymentAccount::query()->create(['workspace_id' => $this->ws->id, 'provider' => PaymentAccount::MERCADO_PAGO, 'name' => 'Tienda', 'mode' => 'production', 'currency' => 'COP', 'status' => 'active', 'config' => ['access_token' => 'APP_USR-prueba']]);
 
     $options = $this->actingAs($this->owner)->getJson($this->api('/options'))->assertOk()->json();
     $of = fn (string $key): array => collect($options['watches'])->firstWhere('key', $key);
@@ -164,6 +182,8 @@ it('para armarla: qué se puede elegir, qué hace ya la app y quién más empiez
         ->and($of('chat_unanswered')['alongside'][0]['text'])->toContain('15 minutos')->toContain('pasa solo a otra persona')
         ->and($of('customer_silent')['alongside'][0]['text'])->toContain('a las 4 horas')->toContain('12 horas después')
         ->and($of('chat_pending')['alongside'])->toBe([])
+        // Un enlace de pago dura tres días si nadie dice otra cosa: con «después de 5 días» no entraría casi nadie, y se dice antes de armarla.
+        ->and($of('payment_link_unpaid')['alongside'][1]['text'])->toContain('Un enlace dura 3 días')
         ->and($of('appointment_unconfirmed'))->toMatchArray(['available' => false, 'choices' => [], 'alongside' => []]);
     expect($options['chat']['teams'])->toBe([['id' => $team->publicId(), 'name' => 'Ventas']])
         ->and($options['chat']['outcome_mode'])->toBe('ask')->and($options['chat']['outcomes'])->not->toBe([])

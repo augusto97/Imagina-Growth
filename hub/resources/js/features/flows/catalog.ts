@@ -1,5 +1,8 @@
 import {
+    AlarmClock,
     Bell,
+    Bot,
+    CheckCheck,
     ClipboardList,
     Clock,
     Flag,
@@ -12,7 +15,9 @@ import {
     Radio,
     Shuffle,
     Split,
+    StickyNote,
     Tag,
+    Tags,
     Ticket,
     Webhook,
     Zap,
@@ -33,13 +38,14 @@ import { PUSH_NODE_DEFAULTS } from '@/features/onsite/push/push';
 import { messageExcerpt } from './builder/messagePreview';
 import { AI_REACTIVATE_DEFAULTS, aiReactivateSummary } from './builder/nodes/AiReactivateConfig';
 import type { FlowOptions, GraphNode, Trigger } from './types';
+import { watchExtras, watchSay } from './watchText';
 
 /* Catálogo de nodos de modulos.md M09 para el constructor. Las ramas y la validación son del servidor (NodeTypes). */
 
 /** Largo máximo de «Responder en el chat» (`ChatReplyHandler::TEXT_MAX`). */
 export const CHAT_REPLY_MAX = 1000;
 
-export type Category = 'trigger' | 'wait' | 'logic' | 'action' | 'control';
+export type Category = 'trigger' | 'wait' | 'logic' | 'action' | 'chat' | 'control';
 
 export interface NodeMeta {
     icon: LucideIcon;
@@ -80,7 +86,7 @@ export const NODE_META: Record<string, NodeMeta> = {
     exit: { icon: Flag, category: 'control', branches: [], defaults: () => ({}) },
     give_points: { icon: Award, category: 'action', branches: [null], defaults: () => ({ points: 100 }) },
     give_wallet: { icon: Wallet, category: 'action', branches: [null], defaults: () => ({ amount: '10000' }) },
-    assign_agent: { icon: UserCheck, category: 'action', branches: [null, 'failed'], defaults: () => ({ mode: 'auto' }) },
+    assign_agent: { icon: UserCheck, category: 'chat', branches: [null, 'failed'], defaults: () => ({ mode: 'auto' }) },
     lead_stage: { icon: Briefcase, category: 'action', branches: [null, 'failed'], defaults: () => ({ stage: 'contacted' }) },
     crm_task: { icon: ListTodo, category: 'action', branches: [null], defaults: () => ({ title: '', kind: 'task', due_in: { value: 1, unit: 'days' }, assign: 'lead_owner' }) },
     lead_followup: { icon: Sparkles, category: 'action', branches: [null, 'failed'], defaults: () => ({ channels: ['whatsapp', 'email'], step: 1 }) },
@@ -88,6 +94,12 @@ export const NODE_META: Record<string, NodeMeta> = {
     chat_reply: { icon: Reply, category: 'action', branches: [null, 'failed'], defaults: () => ({ text: '' }) },
     // «Enviar un formulario» (0.81.0): agendar, cotizar o calificar dentro de WhatsApp.
     chat_form: { icon: ClipboardList, category: 'action', branches: [null, 'failed'], defaults: () => ({ form: null, source_id: null }) },
+    // Lo que le hace al chat (0.93.0, `ChatStepHandler`): si no se puede, el paso se salta y sigue; no tiene salida de «Falló».
+    chat_close: { icon: CheckCheck, category: 'chat', branches: [null], defaults: () => ({ outcome: null }) },
+    chat_pending: { icon: AlarmClock, category: 'chat', branches: [null], defaults: () => ({ mode: 'tomorrow' }) },
+    chat_label: { icon: Tags, category: 'chat', branches: [null], defaults: () => ({ add: [], remove: [] }) },
+    chat_note: { icon: StickyNote, category: 'chat', branches: [null], defaults: () => ({ text: '' }) },
+    chat_ai: { icon: Bot, category: 'chat', branches: [null], defaults: () => ({ mode: 'auto' }) },
 };
 
 export const PALETTE: { category: Category; types: string[] }[] = [
@@ -95,8 +107,9 @@ export const PALETTE: { category: Category; types: string[] }[] = [
     { category: 'logic', types: ['condition', 'ab_split', 'channel_split'] },
     {
         category: 'action',
-        types: ['send_whatsapp', 'send_email', 'send_sms', 'send_push', 'chat_reply', 'chat_form', 'lead_followup', 'ai_reactivate', 'coupon', 'tag', 'update_attribute', 'notify_team', 'webhook', 'give_points', 'give_wallet', 'assign_agent', 'lead_stage', 'crm_task'],
+        types: ['send_whatsapp', 'send_email', 'send_sms', 'send_push', 'chat_reply', 'chat_form', 'lead_followup', 'ai_reactivate', 'coupon', 'tag', 'update_attribute', 'notify_team', 'webhook', 'give_points', 'give_wallet', 'lead_stage', 'crm_task'],
     },
+    { category: 'chat', types: ['assign_agent', 'chat_label', 'chat_note', 'chat_pending', 'chat_close', 'chat_ai'] },
     { category: 'control', types: ['exit'] },
 ];
 
@@ -209,6 +222,11 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
         case 'give_wallet':
             return Number(s(c.amount)) > 0 ? t('loyalty.flowNode.summaryWallet', { amount: formatNumber(Number(s(c.amount))) }) : t('loyalty.flowNode.missing');
         case 'assign_agent': {
+            if (c.mode === 'other') return t('flows.summary.assignOther');
+            if (c.mode === 'team') {
+                const team = options?.chat?.teams.find((m) => m.id === c.team_id);
+                return team ? t('flows.summary.assignTeam', { name: team.name }) : t(s(c.team_id) === '' ? 'flows.summary.pickTeam' : 'flows.summary.goneTeam');
+            }
             if (c.mode !== 'user') return t('flows.summary.assignAuto');
             const person = options?.team?.find((m) => m.id === c.user_id);
             return person ? t('flows.summary.assignUser', { name: person.name }) : t('flows.summary.pickPerson');
@@ -233,11 +251,33 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
             return s(c.text) || t('flows.summary.noReply');
         case 'chat_form':
             return s(c.source_id) ? t(`channels.forms.kinds.${s(c.form)}`, { defaultValue: '' }) : t('channels.forms.choose');
+        case 'chat_close': {
+            const outcome = options?.chat?.outcomes.find((o) => o.key === c.outcome);
+            if (outcome) return t('flows.summary.chatCloseAs', { name: outcome.name });
+            return t(closeMissing(node, options) ? 'flowsWaiting.chat.outcomePick' : 'flows.summary.chatClose');
+        }
+        case 'chat_pending':
+            return c.mode === 'tomorrow' ? t('flows.summary.chatPendingTomorrow') : t('flows.summary.chatPendingFor', { duration: durationText(t, c.duration) });
+        case 'chat_label': {
+            const add = Array.isArray(c.add) ? (c.add as string[]) : [];
+            const remove = Array.isArray(c.remove) ? (c.remove as string[]) : [];
+            return [add.length ? `+ ${add.join(', ')}` : '', remove.length ? `− ${remove.join(', ')}` : ''].filter(Boolean).join(' · ') || t('flows.summary.chatLabelNone');
+        }
+        case 'chat_note':
+            return messageExcerpt(t, s(c.text), 120) ?? t('flows.summary.chatNoteNone');
+        case 'chat_ai':
+            return t(c.mode === 'off' ? 'flows.summary.chatAiOff' : 'flows.summary.chatAiOn');
         case 'exit':
             return t('flows.summary.exit');
         default:
             return metaOf(node.type).phase ? t('flows.summary.comingPhase', { phase: metaOf(node.type).phase }) : '';
     }
+}
+
+/** «Cerrar el chat» sin decir cómo terminó cuando el negocio lo pide, o con un resultado que ya no está en su lista (0.93.0). */
+export function closeMissing(node: Pick<GraphNode, 'config'>, options: FlowOptions | undefined): boolean {
+    const outcome = s(node.config.outcome);
+    return outcome === '' ? options?.chat?.outcome_mode === 'required' : options?.chat !== undefined && !options.chat.outcomes.some((o) => o.key === outcome);
 }
 
 /** «la cita» o «la fecha del evento»: la fecha de referencia de una espera o una condición por fecha. */
@@ -296,7 +336,7 @@ export function triggerText(t: TFunction, trigger: Trigger, options?: FlowOption
         case 'threshold':
             return trigger.metric ? t('flows.triggerText.threshold', { metric: t(`flows.metrics.${trigger.metric}`), operator: t(`flows.operators.${trigger.operator}`), value: trigger.value ?? '' }) : t('flows.triggerText.pick');
         case 'watch':
-            return trigger.moment ? t(`flows.watch.${trigger.moment}.text`, { time: durationText(t, trigger.for) }) : t('flows.triggerText.pick');
+            return trigger.moment ? [watchSay(t, trigger, durationText(t, trigger.for), options), ...watchExtras(t, trigger, options)].join(', ') : t('flows.triggerText.pick');
         case 'manual':
             return t('flows.triggerText.manual');
         case 'webhook':

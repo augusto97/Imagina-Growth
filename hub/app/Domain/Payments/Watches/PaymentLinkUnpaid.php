@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Payments\Watches;
 
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Watches\RemindsMoney;
+use App\Domain\Payments\Actions\CreatePaymentLink;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentLinkEvents;
@@ -71,7 +73,10 @@ final class PaymentLinkUnpaid implements RemindsMoney
 
     public function alongside(Workspace $workspace): array
     {
-        return [['text' => __('Desde «Cobros» se le puede recordar a mano. El día que alguien lo haga, esta automatización no le manda otro recordatorio.'), 'action' => __('Ver los cobros'), 'path' => 'cobros']];
+        return [
+            ['text' => __('Desde «Cobros» se le puede recordar a mano. El día que alguien lo haga, esta automatización no le manda otro recordatorio.'), 'action' => __('Ver los cobros'), 'path' => 'cobros'],
+            ['text' => __('Un enlace dura :time, si no se elige otra cosa al cobrar. Cuando se vence, ya no entra aquí.', ['time' => Durations::words(Durations::of(CreatePaymentLink::DEFAULT_HOURS * 3600))]), 'action' => null, 'path' => null],
+        ];
     }
 
     public function data(): array

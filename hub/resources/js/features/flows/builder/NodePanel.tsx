@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Input, Select, Textarea } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { ListInput } from '@/components/ui/list-input';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -23,14 +22,19 @@ import { CHAT_REPLY_MAX, eventLabel, metaOf } from '../catalog';
 import { groupedEvents } from '../eventGroups';
 import { completeGroup } from '../definition';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
+import { AssignConfig, ChatStepConfig } from './nodes/ChatStepConfig';
+import { DurationInput, Field, PersonSelect } from './fields';
 import { FilterRows } from './FilterRows';
+import { PaceNote } from './PaceNote';
 import { SendingNumber } from '@/features/templates/wa/SendingNumber';
 import { SendPushConfig } from './nodes/SendPushConfig';
 import { StepMessage } from './StepMessage';
 import { stepChannel, type StepChannel, stepTemplate } from './messagePreview';
 import { couponBefore, fitTemplates, triggerData } from '../templateFit';
 import { dataWords } from '@/features/templates/scope';
-import type { Filter, FlowOptions, Graph, GraphNode, Trigger, WatchUnit } from '../types';
+import type { Filter, FlowOptions, Graph, GraphNode, Trigger } from '../types';
+
+export { DurationInput, Field };
 
 type Config = Record<string, unknown>;
 
@@ -53,35 +57,6 @@ interface Props {
 
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : fallback);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x)) : []);
-
-export function Field({ label, htmlFor, help, children }: { label: string; htmlFor?: string; help?: ReactNode; children: ReactNode }) {
-    return (
-        <div className="igr:space-y-1">
-            <Label htmlFor={htmlFor}>{label}</Label>
-            {children}
-            {help ? <p className="igr:text-caption igr:text-muted-foreground">{help}</p> : null}
-        </div>
-    );
-}
-
-export function DurationInput({ id, value, onChange, disabled, units = ['minutes', 'hours', 'days'] }: { id: string; value: unknown; onChange: (v: { value: number; unit: string }) => void; disabled: boolean; units?: WatchUnit[] }) {
-    const { t } = useTranslation();
-    const d = (value ?? {}) as { value?: number; unit?: string };
-    const amount = typeof d.value === 'number' ? d.value : 1;
-    const unit = d.unit ?? 'hours';
-    return (
-        <div className="igr:flex igr:gap-2">
-            <Input id={id} type="number" min={1} max={365} className="igr:w-24" value={amount} disabled={disabled} onChange={(e) => onChange({ value: Math.max(1, Number(e.target.value) || 1), unit })} />
-            <Select aria-label={t('flows.config.unit')} value={unit} disabled={disabled} onChange={(e) => onChange({ value: amount, unit: e.target.value })}>
-                {units.map((u) => (
-                    <option key={u} value={u}>
-                        {t(`flows.unitNames.${u}`)}
-                    </option>
-                ))}
-            </Select>
-        </div>
-    );
-}
 
 export function NodePanel({ node, options, issues, readOnly, webhookSecret, onChange, onDelete, trigger, graph, onEditTemplate, onCreateTemplate, creatingTemplate = false }: Props) {
     const { t } = useTranslation();
@@ -421,21 +396,16 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                     </>
                 );
                 break;
-            case 'assign_agent': {
-                const mode = str(c.mode, 'auto');
-                body = (
-                    <>
-                        <Field label={t('flows.config.assignMode')} htmlFor={id('mode')} help={t('flows.config.assignHelp')}>
-                            <Select id={id('mode')} value={mode} disabled={readOnly} onChange={(e) => set({ mode: e.target.value, user_id: e.target.value === 'user' ? (c.user_id ?? null) : null })}>
-                                <option value="auto">{t('flows.config.assignAuto')}</option>
-                                <option value="user">{t('flows.config.assignUser')}</option>
-                            </Select>
-                        </Field>
-                        {mode === 'user' ? <PersonSelect id={id('user')} value={str(c.user_id)} team={options.team ?? []} disabled={readOnly} onChange={(user_id) => set({ user_id })} /> : null}
-                    </>
-                );
+            case 'assign_agent':
+                body = <AssignConfig nodeId={node.id} config={c} options={options} readOnly={readOnly} onChange={set} />;
                 break;
-            }
+            case 'chat_close':
+            case 'chat_pending':
+            case 'chat_label':
+            case 'chat_note':
+            case 'chat_ai':
+                body = <ChatStepConfig node={node} options={options} readOnly={readOnly} onChange={onChange} />;
+                break;
             case 'lead_stage': {
                 const stages = options.lead_stages ?? [];
                 body = (
@@ -578,6 +548,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                 </ul>
             ) : null}
             {t(`flows.nodeHelp.${node.type}`, { defaultValue: '' }) !== '' ? <p className="igr:text-support igr:text-pretty igr:text-muted-foreground">{t(`flows.nodeHelp.${node.type}`)}</p> : null}
+            <PaceNote node={node} graph={graph} trigger={trigger} options={options} />
             {body}
             {!readOnly ? (
                 <div className="igr:border-t igr:pt-3">
@@ -588,23 +559,6 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                 </div>
             ) : null}
         </div>
-    );
-}
-
-/** Una persona del equipo (asignar o dueño de la tarea). */
-function PersonSelect({ id, value, team, disabled, onChange }: { id: string; value: string; team: { id: string; name: string }[]; disabled: boolean; onChange: (v: string | null) => void }) {
-    const { t } = useTranslation();
-    return (
-        <Field label={t('flows.config.person')} htmlFor={id}>
-            <Select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
-                <option value="">—</option>
-                {team.map((m) => (
-                    <option key={m.id} value={m.id}>
-                        {m.name}
-                    </option>
-                ))}
-            </Select>
-        </Field>
     );
 }
 

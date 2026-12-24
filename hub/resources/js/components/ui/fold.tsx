@@ -75,9 +75,9 @@ export function BoxFold({
 }
 
 /** Un detalle corto dentro de un aviso o una tarjeta (el mensaje técnico, lo que hay que revisar): su nombre con la flecha y, al abrirlo, lo demás. */
-export function InlineFold({ id, label, defaultOpen = false, children, className }: { id?: string; label: ReactNode; defaultOpen?: boolean; children: ReactNode; className?: string }) {
+export function InlineFold({ id, label, defaultOpen = false, onOpen, children, className }: { id?: string; label: ReactNode; defaultOpen?: boolean; onOpen?: () => void; children: ReactNode; className?: string }) {
     return (
-        <details id={id} open={defaultOpen} className={cn('igr:group/inline igr:text-support', className)}>
+        <details id={id} open={defaultOpen} onToggle={onOpen ? (e) => (e.currentTarget.open ? onOpen() : undefined) : undefined} className={cn('igr:group/inline igr:text-support', className)}>
             <summary className="igr:inline-flex igr:min-h-6 igr:cursor-pointer igr:list-none igr:items-center igr:gap-1.5 igr:rounded igr:pointer-coarse:min-h-10 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:[&::-webkit-details-marker]:hidden">
                 {label}
                 <ChevronDown className="igr:size-3.5 igr:shrink-0 igr:transition-transform igr:group-open/inline:rotate-180" aria-hidden />

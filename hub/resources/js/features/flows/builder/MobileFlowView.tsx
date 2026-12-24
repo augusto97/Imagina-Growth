@@ -262,6 +262,7 @@ function ResultFigures({ data, flow }: { data: FlowAnalytics; flow: FlowDetail }
         <div className="igr:space-y-3">
             <FigureStrip label={t('flows.mobile.resultsTitle')}>
                 <FigureItem label={t('flows.analytics.entered')} value={<span data-testid="mobile-entered">{n(s.entered)}</span>} hint={control > 0 ? t('flows.analytics.inControl', { count: control }) : undefined} />
+                {s.not_needed ? <FigureItem label={t('flowsWaiting.count.label')} value={n(s.not_needed)} /> : null}
                 <FigureItem
                     label={t('flows.analytics.converted')}
                     value={<span data-testid="mobile-converted">{n(s.converted)}</span>}

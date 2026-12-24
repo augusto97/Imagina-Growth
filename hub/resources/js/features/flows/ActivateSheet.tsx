@@ -83,7 +83,15 @@ export function ActivateSheet({ flow, options, onClose, onDone, onError }: Props
                     ) : entry.isPending ? (
                         <Skeleton className="igr:h-10 igr:rounded-lg" />
                     ) : (
-                        <EntryQuestions entry={entry.data} finish={finish} onlyNew={onlyNew} onFinish={(v) => setPicked({ ...picked, finish: v })} onOnlyNew={(v) => setPicked({ ...picked, onlyNew: v })} />
+                        <EntryQuestions
+                            flowId={flow.id}
+                            entry={entry.data}
+                            finish={finish}
+                            onlyNew={onlyNew}
+                            onFinish={(v) => setPicked({ ...picked, finish: v })}
+                            onOnlyNew={(v) => setPicked({ ...picked, onlyNew: v })}
+                            onLeave={onClose}
+                        />
                     )}
                     {missing.length > 0 ? (
                         <Callout

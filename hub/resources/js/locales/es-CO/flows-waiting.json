@@ -1,0 +1,254 @@
+{
+    "flows": {
+        "test": {
+            "reasons": {
+                "no_chat": "Esa persona no tiene un chat",
+                "blocked": "Ese chat está bloqueado",
+                "closed": "El chat ya estaba cerrado",
+                "review": "La respuesta de la IA espera que alguien la apruebe",
+                "taken": "Alguien del equipo lo tomó mientras tanto",
+                "client_waiting": "El cliente volvió a escribir y espera respuesta",
+                "outcome_gone": "Ese resultado ya no existe: elige otro en el paso",
+                "snoozed": "El chat ya estaba en espera",
+                "labels_full": "El chat ya tiene todas las etiquetas que caben",
+                "same": "Ya estaba así",
+                "no_ai": "Tu agente con IA no atiende ese chat",
+                "team_gone": "Ese equipo ya no existe: elige otro en el paso",
+                "nobody_else": "No había otra persona disponible",
+                "moves_limit": "El chat ya cambió de manos 3 veces hoy",
+                "already_today": "Hoy ya se le recordó"
+            }
+        },
+        "watch": {
+            "customer_silent": {
+                "name": "Un cliente no vuelve a escribir"
+            },
+            "chat_pending": {
+                "name": "Un chat sigue en espera"
+            },
+            "lead_in_stage": {
+                "name": "Un lead no se mueve de etapa"
+            },
+            "payment_link_unpaid": {
+                "name": "Un enlace de pago sigue sin pagarse"
+            },
+            "quote_unanswered": {
+                "name": "Una cotización sigue sin respuesta"
+            },
+            "case_due_soon": {
+                "name": "Un caso está por vencerse"
+            },
+            "order_not_shipped": {
+                "name": "Un pedido pagado no ha salido"
+            },
+            "subscription_renews": {
+                "name": "Una suscripción está por renovarse"
+            }
+        },
+        "categories": {
+            "chat": "El chat"
+        },
+        "nodes": {
+            "chat_close": "Cerrar el chat",
+            "chat_pending": "Dejar el chat en espera",
+            "chat_label": "Etiquetar el chat",
+            "chat_note": "Dejar una nota",
+            "chat_ai": "Prender o pausar la IA"
+        },
+        "nodeHelp": {
+            "chat_close": "Cierra el chat. Si el cliente vuelve a escribir, se abre de nuevo.",
+            "chat_pending": "Saca el chat de los abiertos por un rato. Cuando se cumple el tiempo, vuelve solo.",
+            "chat_label": "Le pone o le quita etiquetas al chat, para encontrarlo en la bandeja.",
+            "chat_note": "Deja una nota que ve tu equipo en el chat. El cliente no la ve.",
+            "chat_ai": "Deja que la IA siga atendiendo ese chat, o la pausa para que lo atienda una persona."
+        },
+        "summary": {
+            "assignTeam": "Al equipo {{name}}",
+            "assignOther": "A otra persona disponible",
+            "pickTeam": "Elige el equipo",
+            "goneTeam": "Ese equipo ya no existe",
+            "chatClose": "Lo cierra",
+            "chatCloseAs": "Lo cierra como «{{name}}»",
+            "chatPendingFor": "En espera durante {{duration}}",
+            "chatPendingTomorrow": "En espera hasta mañana",
+            "chatLabelNone": "Escribe la etiqueta",
+            "chatNoteNone": "Escribe la nota",
+            "chatAiOn": "La IA atiende ese chat",
+            "chatAiOff": "Pausa la IA en ese chat"
+        },
+        "config": {
+            "assignTeam": "Un equipo",
+            "assignOther": "Otra persona que esté disponible"
+        }
+    },
+    "flowsWaiting": {
+        "group": "Cuando algo no pasa",
+        "sentence": "Cuándo empieza, en una frase",
+        "unavailable": "{{name}} (hoy no lo usas)",
+        "unavailableHelp": "Tu negocio todavía no usa esto, así que nadie entra. Elige otra cosa o empieza a usarlo.",
+        "say": {
+            "chat_unanswered": "Cuando nadie de tu equipo le responde a un cliente en [time]",
+            "customer_silent": "Cuando un cliente no vuelve a escribir en [time]",
+            "chat_pending": "Cuando un chat lleva [time] en espera",
+            "appointment_unconfirmed": "Cuando una cita sigue sin confirmar a [time] de empezar",
+            "lead_in_stage": "Cuando un lead lleva [time] en la misma etapa",
+            "payment_link_unpaid": "Cuando un enlace de pago lleva [time] sin pagarse",
+            "quote_unanswered": "Cuando una cotización lleva [time] sin respuesta",
+            "case_due_soon": "Cuando un caso se vence en [time], contando días hábiles",
+            "order_not_shipped": "Cuando un pedido pagado lleva [time] sin salir",
+            "subscription_renews": "Cuando una suscripción se renueva en [time]"
+        },
+        "sayOf": {
+            "appointment_unconfirmed": "Cuando una cita de [services] sigue sin confirmar a [time] de empezar",
+            "lead_in_stage": "Cuando un lead lleva [time] en [stages]",
+            "case_due_soon": "Cuando un caso de tipo [kinds] se vence en [time], contando días hábiles"
+        },
+        "with": {
+            "hours": "contando [hours]",
+            "channels": "en [channels]",
+            "teams": "en los chats de [teams]",
+            "cod": "[cod]"
+        },
+        "all": {
+            "channels": "todos los canales",
+            "teams": "todo tu equipo",
+            "services": "cualquier servicio",
+            "stages": "la misma etapa",
+            "kinds": "cualquiera"
+        },
+        "allOption": {
+            "channels": "Todos los canales",
+            "teams": "Todo tu equipo",
+            "services": "Cualquier servicio",
+            "stages": "Cualquier etapa",
+            "kinds": "Cualquiera"
+        },
+        "gone": "algo que ya no existe",
+        "goneOption": "Ya no existe: quítalo",
+        "label": {
+            "amount": "Cuánto tiempo",
+            "unit": "Minutos, horas o días",
+            "hours": "Qué horas cuentan",
+            "channels": "En qué canales",
+            "teams": "De qué equipos",
+            "services": "De qué servicios",
+            "stages": "En qué etapas",
+            "kinds": "De qué tipos",
+            "cod": "Los de contraentrega"
+        },
+        "unit": {
+            "minutes_one": "minuto",
+            "minutes_other": "minutos",
+            "hours_one": "hora",
+            "hours_other": "horas",
+            "days_one": "día",
+            "days_other": "días"
+        },
+        "hours": {
+            "open": "solo tu horario",
+            "all": "todas las horas",
+            "yours": "Tu horario: {{hours}}",
+            "change": "Cambiarlo",
+            "none": "Todavía no has puesto tu horario de atención: cuentan todas las horas.",
+            "add": "Ponerlo",
+            "days": "Los días se cuentan completos, también cuando no abres. Para contar tu horario, ponlo en horas."
+        },
+        "cod": {
+            "without": "sin los de contraentrega",
+            "with": "también los de contraentrega"
+        },
+        "range": "Pon un tiempo entre {{min}} y {{max}}.",
+        "note": {
+            "title": "Ten en cuenta",
+            "flow": "«{{name}}» ya está activa y se ocupa de lo mismo.",
+            "open": "Verla"
+        },
+        "dropped": {
+            "title": "Esta copia mira todo",
+            "body": "Lo que habías elegido era de otro negocio: {{what}}. Elige lo tuyo en la frase o déjala mirando todo.",
+            "keep": "Dejarla así",
+            "before": "Venía de otro negocio y quedó mirando todo: {{what}}.",
+            "choose": "Elegir",
+            "what": {
+                "channels": "los canales",
+                "teams": "los equipos",
+                "services": "los servicios",
+                "stages": "las etapas",
+                "kinds": "los tipos de caso"
+            }
+        },
+        "mexico": {
+            "title": "En México son mínimo 5 días",
+            "body": "La ley pide avisarle a la persona al menos 5 días antes de renovar. Ponle 5 días o más."
+        },
+        "already": {
+            "title_one": "{{n}} ya está así",
+            "title_other": "{{n}} ya están así",
+            "see_one": "Ver quién es",
+            "see_other": "Ver quiénes son",
+            "inbox": "Abrir los que esperan respuesta en la bandeja",
+            "new": "Solo los que cumplan desde ahora",
+            "newHelp": "Con los que ya están así no pasa nada.",
+            "all_one": "También este",
+            "all_other": "También estos {{n}}",
+            "allHelp_one": "Entra de una vez.",
+            "allHelp_other": "Entran todos de una vez.",
+            "noContact": "Alguien que no puedes ver",
+            "none": "Ya no hay nadie así."
+        },
+        "run": {
+            "ended": "Ya no hacía falta: {{what}}",
+            "endedAt": "Ya no hacía falta: {{what}} a las {{time}}",
+            "endedOn": "Ya no hacía falta: {{what}} el {{date}}",
+            "undone": "No se hizo «{{step}}»: {{reason}}",
+            "undoneStep": "Un paso no se hizo: {{reason}}",
+            "taken": "{{name}} lo tomó mientras tanto"
+        },
+        "count": {
+            "times_one": "Una vez en los últimos 30 días",
+            "times_other": "{{n}} veces en los últimos 30 días",
+            "notNeeded_one": "en una ya no hacía falta",
+            "notNeeded_other": "en {{n}} ya no hacía falta",
+            "people_one": "Una persona este mes",
+            "people_other": "{{n}} personas este mes",
+            "label": "Ya no hacía falta",
+            "help": "Entraron, pero antes de seguir les respondieron, pagaron o confirmaron: la automatización terminó ahí y no les mandó nada más."
+        },
+        "chat": {
+            "outcome": "Cómo terminó",
+            "outcomeNone": "Sin decirlo",
+            "outcomePick": "Elige cómo terminó",
+            "outcomeHelp": "Los resultados se cambian en los ajustes de la bandeja.",
+            "outcomeGone": "Ya no existe",
+            "pendingMode": "Hasta cuándo",
+            "pendingFor": "Durante un tiempo",
+            "pendingTomorrow": "Hasta mañana a las 9:00",
+            "pendingTime": "Cuánto tiempo",
+            "pendingMax": "Hasta un día.",
+            "labelAdd": "Ponerle",
+            "labelRemove": "Quitarle",
+            "labelPlaceholder": "Escribe y presiona Enter",
+            "labelHelp": "Hasta {{max}} caracteres cada una.",
+            "note": "Nota",
+            "noteHelp": "Puedes usar {{variable}} para el nombre.",
+            "aiMode": "Qué hacer",
+            "aiOn": "Que la IA lo atienda",
+            "aiOff": "Pausar la IA",
+            "aiNone": "Tu agente con IA está apagado: este paso no haría nada.",
+            "aiGo": "Ir al agente",
+            "team": "Equipo",
+            "teamNone": "Todavía no tienes equipos en la bandeja.",
+            "teamGo": "Crear uno",
+            "teamHelp": "Lo toma quien esté disponible en ese equipo. Si no hay nadie, queda en su fila.",
+            "otherHelp": "Se lo pasa a otra persona que esté disponible. Si no hay nadie más, se queda donde está.",
+            "moves": "Un chat cambia de manos por reglas máximo 3 veces al día. Después se queda donde está y te avisamos."
+        },
+        "warn": {
+            "promoTitle": "Va a esperar",
+            "promo": "A quien está chateando no le mandamos promociones: este mensaje sale {{hours}} horas después de lo último que escribió el cliente.",
+            "promoFix": "Si es la respuesta a algo que pidió, cámbialo a «Utilidad».",
+            "windowTitle": "Este texto no alcanza a salir",
+            "window": "Para ese momento ya pasaron más de 24 horas desde que el cliente escribió, y ahí WhatsApp solo deja mandar una plantilla. Cambia este paso por «Enviar WhatsApp»."
+        }
+    }
+}
