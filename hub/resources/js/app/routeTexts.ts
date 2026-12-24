@@ -8,7 +8,7 @@
 export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     account: ['account'],
     agency: ['agency', 'platform', 'team'],
-    agenda: ['agenda', 'agenda-payment', 'agenda-rules', 'business', 'connections', 'contacts', 'guides', 'notices', 'packages', 'payments', 'sheets', 'strategy-steps'],
+    agenda: ['ad-visits', 'agenda', 'agenda-payment', 'agenda-rules', 'business', 'connections', 'contacts', 'guides', 'notices', 'packages', 'payments', 'sheets', 'strategy-steps'],
     agent: ['action-gallery', 'action-permission', 'agenda-payment', 'agent', 'agent-apps', 'agent-frictions', 'agent-reply', 'allow-visits', 'analytics', 'assistants', 'business', 'chat-verify', 'comments', 'contacts', 'guides', 'help-page', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'qualification', 'sheets', 'strategy-steps'],
     'ai-settings': ['ai-settings', 'contacts', 'guides', 'platform-settings'],
     analytics: ['allow-visits', 'analytics', 'contacts', 'home', 'insights', 'regions', 'sheets'],
@@ -44,7 +44,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     leads: ['agenda', 'agenda-payment', 'analytics', 'business', 'contacts', 'leads', 'leads-close', 'leads-import', 'notices', 'packages', 'payments', 'qualification', 'segments', 'sheets', 'strategy-steps', 'today'],
     'lostSales': ['contacts', 'lost-sales', 'qualification', 'segments', 'today'],
     loyalty: ['analytics', 'campaigns', 'contacts', 'loyalty', 'onsite-commerce', 'strategy-steps'],
-    measurement: ['analytics', 'audiences', 'connections', 'guides', 'measurement', 'strategy-steps'],
+    measurement: ['ad-visits', 'analytics', 'audiences', 'connections', 'guides', 'measurement', 'strategy-steps'],
     notices: ['notices'],
     onboarding: ['agent', 'analytics', 'business', 'channels', 'connect', 'connections', 'discount', 'guides', 'home', 'kits', 'onboarding', 'other-assistant', 'strategies', 'team'],
     onsite: ['analytics', 'business', 'chat-verify', 'contacts', 'onsite', 'onsite-launcher', 'sheets', 'strategy-steps', 'web-push'],
