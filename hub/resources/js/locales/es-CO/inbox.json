@@ -189,7 +189,8 @@
                 "qualified_owner": "el cliente ya está calificado",
                 "qualified_seller": "el cliente ya está calificado",
                 "review_timeout": "nadie aprobó a tiempo una respuesta en un tema delicado",
-                "action_failed": "una acción hacia tu sistema falló"
+                "action_failed": "una acción hacia tu sistema falló",
+                "manipulation": "el cliente intentó varias veces darle órdenes a la IA"
             }
         },
         "chat": {

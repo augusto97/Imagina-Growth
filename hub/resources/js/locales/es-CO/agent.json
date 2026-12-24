@@ -82,7 +82,8 @@
             "review_timeout": "nadie aprobó a tiempo una respuesta",
             "action_failed": "no se completó un cambio que el cliente confirmó",
             "unreadable": "no pudo ver u oír lo que envió",
-            "discount": "pidió un descuento"
+            "discount": "pidió un descuento",
+            "manipulation": "intentó varias veces darle órdenes a la IA"
         },
         "tools": {
             "search_products": "Buscar productos",
@@ -556,6 +557,8 @@
                 "options": "Opciones de {{title}}",
                 "synced_file": "leído {{when}}",
                 "synced_web": "leída {{when}}",
+                "hiddenOrder": "Trae un texto que intenta darle órdenes. Tu agente no le hace caso.",
+                "hiddenOrderReview": "Revisarlo",
                 "helpWords": "Busca aquí solo cuando le preguntan algo que no está en la ficha, por las mismas palabras. Las páginas web se vuelven a leer solas cada semana."
             },
             "dialog": {
@@ -1296,7 +1299,17 @@
                 "move": "En el lugar equivocado",
                 "clarify": "Poco claro",
                 "taught": "Enseñado en el chat",
-                "page": "Cambió en tu web"
+                "page": "Cambió en tu web",
+                "hidden_order": "Intenta darle órdenes"
+            },
+            "hiddenSays": "Esto es lo que dice:",
+            "hiddenSeen": "Listo, ya lo revisé",
+            "hiddenOpen": {
+                "page": "Abrir la página",
+                "file": "Ver el archivo",
+                "product": "Abrir el producto",
+                "review": "Ver las reseñas",
+                "system": "Ver la acción"
             },
             "important": "Importante",
             "found_one": "Lo que encontró ({{count}})",

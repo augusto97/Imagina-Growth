@@ -108,7 +108,7 @@ describe('agente de ventas', () => {
         const t = i18n.getFixedT('es-CO');
         const codes = [
             'team_first', 'superseded', 'follow_up_skipped', 'follow_up_unverified', 'follow_up_denied', 'agent_loop', 'review_timeout', 'action_failed', 'ai_failed',
-            'unreadable_media', 'unreadable_audio', 'unreadable_image', 'unreadable_document', 'agent:cobranza', 'intent:complaint', 'pide_humano', 'discount',
+            'unreadable_media', 'unreadable_audio', 'unreadable_image', 'unreadable_document', 'agent:cobranza', 'intent:complaint', 'pide_humano', 'discount', 'manipulation',
         ];
         for (const code of codes) {
             const text = reasonLabel(t, code);
