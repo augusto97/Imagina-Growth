@@ -74,7 +74,7 @@ La pantalla lo dice antes de empezar y cada función que no aplica no aparece, o
 
 ## 8. Quién construye qué
 
-El contrato común ya está en la rama, con sus pruebas (`tests/Feature/Sites/SiteCapabilitiesTest.php`): las columnas de `sites`, `SiteCapabilities` y la v28 del contrato de eventos (`source.platform` acepta `web`).
+El contrato común ya está en la rama, con sus pruebas (`tests/Feature/Sites/SiteCapabilitiesTest.php`): las columnas de `sites`, `products.page_key`, `SiteCapabilities` y la v28 del contrato de eventos (`source.platform` acepta `web`).
 
 - **Una sola regla.** `SiteCapabilities` dice qué puede una web: `widgets`, `visits`, `product_feed`, `orders`, `coupons`, `loyalty`, `product_page`, `push`, `restock`, `live_stock`, `own_forms` y `commands`. Con la línea, las tres primeras; con el
   plugin sin WooCommerce, además los formularios propios y los comandos; con el plugin y WooCommerce, todo menos el archivo de productos, porque ya manda su catálogo. Se pregunta con `$site->can(…)`, `Site::whereCan(…)` o
@@ -82,6 +82,8 @@ El contrato común ya está en la rama, con sus pruebas (`tests/Feature/Sites/Si
 - **Manda cómo se conectó, no con qué está hecha.** Un WooCommerce con la línea es una tienda (`sells`: se le habla de productos), pero no manda pedidos.
 - **La primera tienda** (`storeFirst`, `mainSite`) sigue siendo la que manda pedidos, aunque haya otra web más antigua con la línea.
 - **Lo que ya quedó cubierto:** `SendSiteCommand` y el cambio de clave se niegan con el nombre de la web, un carrito no arma un enlace que nadie puede abrir, y una firma no vale nada contra una web sin clave.
+- **Qué producto es una página.** `Commerce\Support\ProductPage`: `key($url)` da la huella de una dirección sin el dominio, el idioma, la colección, la variante ni las marcas de los anuncios, y `find($site, $url)` trae el producto. La parte C la escribe
+  en `products.page_key` al leer el archivo; la parte A la usa para decirle al agente qué está mirando la persona.
 - **De la línea al plugin.** Si alguien instala después el plugin en esa web, es la misma, con su historial, y desde ese momento puede todo.
 
 | Parte | Qué | Prefijo | Textos |
