@@ -35,6 +35,9 @@ trait CommentFixtures
     /** @var list<array{method: string, path: string, body: mixed}> */
     public array $graph = [];
 
+    /** Meta rechaza todo. */
+    public bool $graphError = false;
+
     private int $comments = 0;
 
     public function setUpComments(): void
@@ -53,6 +56,7 @@ trait CommentFixtures
             $this->graph[] = ['method' => $r->method(), 'path' => $path, 'body' => $r->method() === 'GET' ? null : $r->data()];
 
             return match (true) {
+                $this->graphError => Http::response(['error' => ['message' => 'Permissions error', 'code' => 200]], 400),
                 str_ends_with($path, '/messages') => Http::response(['recipient_id' => '7001', 'message_id' => 'm_PRIV'.count($this->graph)]),
                 str_ends_with($path, '/subscribed_apps') && $r->method() === 'GET' => Http::response(['data' => []]),
                 str_ends_with($path, '/comments'), str_ends_with($path, '/replies') => Http::response(['id' => 'R'.count($this->graph)]),

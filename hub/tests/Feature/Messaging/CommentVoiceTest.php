@@ -202,7 +202,8 @@ it('habla en redes como eligió el negocio, en LinkedIn más formal, y por priva
     $system = $ask('instagram');
     expect($system)->toContain('en Instagram')->toContain('Tono directo y concreto, sin rodeos ni relleno; tutea; hasta 4 frases cortas; puedes usar uno o dos emojis')
         ->toContain('Habla como en el chat del negocio: alegre, entusiasta y positivo, sin exagerar, en español neutro, tratando a la persona de usted (nunca la tutees). Sin emojis.')
-        ->toContain("Comentario: «¿Dónde quedan?»\nRespuesta: «¡En el centro! Te esperamos 💛 Hoy la silla está a \$99.000»")->toContain('no digas que eres una persona');
+        ->toContain("Comentario: «¿Dónde quedan?»\nRespuesta: «¡En el centro! Te esperamos 💛 Hoy la silla está a \$99.000»")->toContain('no digas que eres una persona')
+        ->not->toContain('datos tapados')->and($ask('instagram', ['examples' => [['comment' => 'Hola', 'reply' => 'Escríbenos al [teléfono]']]]))->toContain('[teléfono] son datos tapados: no los escribas');
     expect($ask('linkedin'))->toContain('Tono cordial y profesional; tutea')->toContain('por mensaje a la página')->toContain('Deja `privada` vacía')
         ->and($ask('linkedin', ['linkedin_formal' => false]))->toContain('Tono directo y concreto')
         ->and($ask('facebook', ['address' => 'auto', 'length' => 'short', 'emojis' => 'few', 'tone' => 'warm']))

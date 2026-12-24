@@ -14,9 +14,12 @@ use Illuminate\Http\JsonResponse;
  */
 final class CommentAiDown
 {
+    /** Falta encenderla o pagarla: esperar no lo arregla. */
+    private const OFF = ['disabled', 'own_key', 'own_models', 'own_error', 'plan'];
+
     public static function response(AiUnavailable $e): JsonResponse
     {
-        $message = $e->reason === 'disabled' ? __('La IA no está activa en este negocio. Escribe la respuesta a mano.') : CopilotController::unavailableMessage($e);
+        $message = in_array($e->reason, self::OFF, true) ? __('La IA no está activa en este negocio. Mientras tanto, responde tu equipo.') : CopilotController::unavailableMessage($e);
 
         return response()->json(['message' => $message, 'reason' => $e->reason], 503);
     }

@@ -180,12 +180,20 @@ final class CommentPrompt
         return "# Reglas\n- ".implode("\n- ", $rules);
     }
 
-    /** Los ejemplos enseñan el estilo: sus cifras pueden estar viejas y no respaldan nada. */
+    /**
+     * Los ejemplos enseñan el estilo: sus cifras pueden estar viejas y no respaldan nada. Los que salieron de una respuesta del
+     * equipo pueden traer un dato tapado (`PiiScrubber`).
+     */
     private static function examples(CommentCase $case): string
     {
         $pairs = array_map(fn (array $e): string => "Comentario: «{$e['comment']}»\nRespuesta: «{$e['reply']}»", $case->style['examples']);
+        if ($pairs === []) {
+            return '';
+        }
+        $text = implode("\n\n", $pairs);
 
-        return $pairs === [] ? '' : "# Así responde este negocio en público\nImita el estilo de estos ejemplos, no sus datos: sus precios, fechas y enlaces pueden estar viejos.\n".implode("\n\n", $pairs);
+        return "# Así responde este negocio en público\nImita el estilo de estos ejemplos, no sus datos: sus precios, fechas y enlaces pueden estar viejos."
+            .(preg_match('/\[(?:correo|teléfono)\]/u', $text) === 1 ? ' [correo] y [teléfono] son datos tapados: no los escribas.' : '')."\n".$text;
     }
 
     private static function knowledge(CommentFacts $facts): string

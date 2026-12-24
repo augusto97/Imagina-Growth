@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Messaging\Comments\CommentReplies;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -52,11 +53,11 @@ final class CommentProducts
     {
         $said = self::words($comment, self::COMMENT_WORDS);
         $words = array_values(array_unique([...$said, ...self::words($post, self::POST_WORDS)]));
-        $site = $words === [] ? null : Site::query()->where('workspace_id', $workspaceId)->mainSite()->first();
+        $site = $words === [] ? null : self::site($workspaceId);
         if ($site === null) {
             return [];
         }
-        $rows = Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->whereNull('parent_external_id')->where('status', 'publish')
+        $rows = self::catalog($site)
             ->where(function ($q) use ($words) {
                 foreach ($words as $word) {
                     $q->orWhere('name', 'like', '%'.self::stem($word).'%');
@@ -79,6 +80,25 @@ final class CommentProducts
 
         return array_values(array_map(fn (int $i): array => self::present($rows[$i], $currency),
             array_slice(array_keys(array_filter($scores, fn (float $s) => $s > 0 && $s >= self::CLOSE * $best)), 0, $limit)));
+    }
+
+    /** Cuántos productos publicados tiene la tienda. */
+    public function count(string $workspaceId): int
+    {
+        $site = self::site($workspaceId);
+
+        return $site !== null ? self::catalog($site)->count() : 0;
+    }
+
+    private static function site(string $workspaceId): ?Site
+    {
+        return Site::query()->where('workspace_id', $workspaceId)->mainSite()->first();
+    }
+
+    /** @return Builder<Product> los publicados, sin contar sus variaciones */
+    private static function catalog(Site $site): Builder
+    {
+        return Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->whereNull('parent_external_id')->where('status', 'publish');
     }
 
     /**
