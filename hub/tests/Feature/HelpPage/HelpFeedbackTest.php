@@ -132,6 +132,15 @@ it('se contesta desde la lista: el agente lo aprende, queda en la página y la b
     hlpSearch($this, 'garantía del difusor', 2)->assertOk()->assertSee('¿Qué garantía tiene el difusor?');
 });
 
+it('contestarla puede reemplazar lo que decía otra cosa, y queda en su lugar en la página', function () {
+    $address = hlpIn($this, fn () => $this->k->size->refresh()->public_slug);
+    hlpSearch($this, 'garantía del difusor', 1);
+    $id = hlpMissed($this)[0]['id'];
+    $source = $this->postJson("{$this->api}/searches/{$id}/answer", ['question' => '¿Qué garantía tiene el difusor?', 'answer' => 'Tiene seis meses.', 'help' => ['show' => true], 'replaces' => [$this->k->size->publicId()]])->assertCreated()->json('source');
+    expect(hlpIn($this, fn () => KnowledgeSource::query()->whereKey($this->k->size->id)->exists()))->toBeFalse()
+        ->and($address)->not->toBeNull()->and($source['help']['url'])->toEndWith('/'.$address);
+});
+
 it('descartar una la quita aunque la vuelvan a buscar', function () {
     hlpSearch($this, 'garantía del difusor', 1);
     $id = hlpMissed($this)[0]['id'];

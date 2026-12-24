@@ -15,6 +15,8 @@ use App\Domain\HelpPage\Support\HelpReport;
 use App\Domain\HelpPage\Support\HelpSettings;
 use App\Domain\HelpPage\Support\HelpTopics;
 use App\Domain\HelpPage\Support\SourceHelp;
+use App\Domain\Intelligence\Ai\Agent\Actions\RetireKnowledge;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Http\KnowledgeController;
@@ -144,13 +146,13 @@ final class HelpPageController
         return response()->json(['ok' => true]);
     }
 
-    /** POST agent/help-page/searches/{search}/answer {question, answer, help}: queda en lo que sabe el agente y, si se elige, en la página. */
-    public function answer(Request $request, string $search, SaveKnowledgeSource $save, KnowledgeLimits $limits): JsonResponse
+    /** POST agent/help-page/searches/{search}/answer {question, answer, help, replaces?}: queda en lo que sabe el agente y, si se elige, en la página. */
+    public function answer(Request $request, string $search, SaveKnowledgeSource $save, KnowledgeLimits $limits, RetireKnowledge $retire): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $workspace = $this->current->get();
         $query = HelpReport::query($search) ?? abort(404);
-        $data = $request->validate(['question' => ['required', 'string', 'max:500'], 'answer' => ['required', 'string', 'max:5000']]);
+        $data = $request->validate(['question' => ['required', 'string', 'max:500'], 'answer' => ['required', 'string', 'max:5000']] + AgentLessonController::replacesRules());
         $help = SourceHelp::read($request);
         if (! $limits->canAddSources($workspace)) {
             throw ValidationException::withMessages(['answer' => KnowledgeController::sourcesLimitMessage($limits->maxSources($workspace))]);
@@ -158,7 +160,8 @@ final class HelpPageController
         SourceHelp::check($workspace, $help, $data['question'], $data['answer']);
         $user = (string) $request->user()?->getAuthIdentifier();
         $source = $save->create($workspace, 'faq', ['question' => $data['question'], 'body' => $data['answer']], null, $user);
-        SourceHelp::apply($workspace, $help, $source, $user);
+        $retire->handle($workspace, array_values(array_map(strval(...), (array) ($data['replaces'] ?? []))), $user, [$source->publicId()]);
+        SourceHelp::apply($workspace, $help, $source->refresh(), $user);
         // La misma pregunta en «Lo que le falta saber» queda contestada.
         KnowledgeGap::query()->where('question_hash', RecordKnowledgeGap::hash($query))->where('status', 'open')->update(['status' => 'answered', 'source_id' => $source->id]);
         HelpReport::done($search);
