@@ -59,6 +59,9 @@ describe('el perfil en palabras', () => {
         expect(timelineGroupsFor(false, true)).not.toContain('carrito');
         expect(timelineGroupsFor(false, true)).toContain('servicios');
         expect(timelineGroupsFor(true, false)).not.toContain('servicios');
+        // Un caso puede ser de una tienda o de un servicio (0.91.0).
+        expect(timelineGroupsFor(true, false)).toContain('casos');
+        expect(timelineGroupsFor(false, true)).toContain('casos');
     });
 });
 

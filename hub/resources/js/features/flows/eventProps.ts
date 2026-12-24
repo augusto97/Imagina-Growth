@@ -23,6 +23,7 @@ const CHANNELS = ['whatsapp', 'email', 'sms', 'messenger', 'instagram'] as const
 const BY = { kind: 'choice', values: ['contact', 'staff', 'system'], labels: 'appointment_by' } as const;
 
 const PACKAGE: EventProp = { prop: 'package_name', kind: 'text' };
+const CASE_KIND: EventProp = { prop: 'kind', kind: 'choice', values: ['request', 'complaint', 'claim', 'return', 'warranty', 'suggestion'], labels: 'case_kind' };
 
 const ORDER: EventProp[] = [
     { prop: 'order.totals.total', kind: 'money' },
@@ -120,6 +121,13 @@ const PROPS: Record<string, EventProp[]> = {
     'package.expiring': [PACKAGE, { prop: 'days_left', kind: 'number' }, { prop: 'sessions_left', kind: 'number' }],
     'package.finished': [PACKAGE],
     'package.expired': [PACKAGE],
+    'case.opened': [CASE_KIND, { prop: 'via', kind: 'choice', values: ['chat', 'form', 'agent', 'team', 'api'], labels: 'case_via' }],
+    'case.updated': [
+        CASE_KIND,
+        { prop: 'change', kind: 'choice', values: ['edited', 'reviewing', 'waiting', 'added', 'step', 'extended', 'reopened', 'cancelled', 'rated'], labels: 'case_change' },
+        { prop: 'rating', kind: 'number' },
+    ],
+    'case.resolved': [CASE_KIND, { prop: 'on_time', kind: 'yesno' }, { prop: 'business_days', kind: 'number' }, { prop: 'reopened', kind: 'number' }],
     'appointment.confirmed': [{ prop: 'by', ...BY }],
     'appointment.cancelled': [{ prop: 'by', ...BY }],
     'appointment.rescheduled': [{ prop: 'by', ...BY }],

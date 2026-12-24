@@ -12,6 +12,7 @@ use App\Domain\Capture\Models\FormSubmission;
 use App\Domain\Capture\Models\LandingPage;
 use App\Domain\Capture\Models\LandingSubmission;
 use App\Domain\Capture\Models\LeadAdLead;
+use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Consent\Models\ConsentEvent;
 use App\Domain\Consent\Models\ContactConsent;
@@ -194,6 +195,8 @@ final class ExportContactData
                 })->orderBy('q.created_at')
                 ->get(['c.name as calculator', 'q.answers', 'q.estimate_min', 'q.estimate_max', 'q.currency', 'q.created_at'])
                 ->map(fn ($r) => ['answers' => json_decode((string) $r->answers, true)] + array_diff_key((array) $r, ['answers' => true]))->all(),
+            // Lo que pidió o reclamó, con lo que se le contestó (0.91.0).
+            'support_cases' => CasePrivacy::export($ids),
             'events' => array_map(function (array $e): array {
                 $e['properties'] = json_decode((string) $e['properties'], true);
 

@@ -304,7 +304,7 @@ it('v23: una cita que se reservó con un anticipo y el saldo que se pagó despu�
 it('v24: comprar un paquete de sesiones, usarlo, que esté por vencer, que se termine y que venza', function () {
     $registry = app(SchemaRegistry::class);
     $check = fn (string $event, array $props) => $registry->validateProperties($event, json_decode((string) json_encode($props)));
-    expect(SchemaRegistry::VERSION)->toBe(24);
+    expect(SchemaRegistry::VERSION)->toBeGreaterThanOrEqual(24);
     $package = ['purchase_id' => 'pku_1', 'package_id' => 'pkg_1', 'package_name' => '10 clases de yoga'];
     $all = [
         'purchased' => ['sessions' => 10, 'amount' => '450000.00', 'currency' => 'COP', 'source' => 'ai', 'manual' => false, 'expires_at' => null],
@@ -343,4 +343,27 @@ it('v22: una suscripción que se pausó, que pidió cancelar o que se reactivó'
         $example['schema_version'] = $version;
         expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
     }
+});
+
+it('v25: abrir un caso, que cambie y que se responda, sin nada de lo que contó la persona', function () {
+    $registry = app(SchemaRegistry::class);
+    $check = fn (string $event, array $props) => $registry->validateProperties($event, json_decode((string) json_encode($props)));
+    expect(SchemaRegistry::VERSION)->toBe(25);
+    $case = ['case_id' => 'case_01MB0000000000000000000000', 'number' => 1042, 'kind' => 'claim'];
+    $all = [
+        'opened' => ['via' => 'form', 'order_id' => '1234', 'appointment_id' => null, 'due_at' => '2027-01-27T04:59:59Z'],
+        'updated' => ['change' => 'extended', 'status' => 'reviewing', 'due_at' => '2027-02-11T04:59:59Z', 'rating' => null],
+        'resolved' => ['on_time' => true, 'business_days' => 0, 'reopened' => 1],
+    ];
+    foreach ($all as $name => $props) {
+        expect($check("case.{$name}", $case + $props))->toBeNull($name)
+            ->and($check("case.{$name}", $props))->not->toBeNull("{$name} sin el caso")
+            ->and($check("case.{$name}", ['kind' => 'otra'] + $case + $props))->not->toBeNull("{$name} de un tipo que no existe")
+            ->and($check("case.{$name}", $case + $props + ['subject' => 'Llegó roto']))->not->toBeNull("{$name} con lo que contó")
+            ->and($registry->isKnownEvent("case.{$name}"))->toBeTrue($name)
+            ->and($registry->isIngestible("case.{$name}"))->toBeFalse("{$name} solo lo genera el hub");
+    }
+    expect($check('case.updated', ['change' => 'note'] + $case + $all['updated']))->not->toBeNull('una nota no es un cambio');
+    $envelope = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.json')), true);
+    expect(max($envelope['properties']['schema_version']['enum']))->toBe(SchemaRegistry::VERSION);
 });

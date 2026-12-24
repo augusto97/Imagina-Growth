@@ -13,6 +13,7 @@ export const EVENT_GROUPS = {
     appointments: ['appointment.booked', 'appointment.confirmed', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'package.purchased', 'package.used', 'package.expiring', 'package.expired', 'package.finished'],
     leads: ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost', 'quote.requested', 'quote.sent', 'payment_link.paid', 'payment_link.expired', 'form.submitted'],
     messages: ['whatsapp.inbound', 'social.inbound', 'message.replied', 'message.clicked', 'message.read', 'message.opened', 'message.delivered', 'message.sent', 'message.failed', 'message.bounced', 'message.unsubscribed'],
+    cases: ['case.opened', 'case.updated', 'case.resolved'],
     loyalty: ['points.earned', 'points.redeemed', 'points.expired', 'tier.changed', 'wallet.credited', 'wallet.debited', 'referral.shared', 'referral.converted'],
     opinions: ['review.submitted', 'review.collected', 'review.requested', 'nps.answered', 'survey.answered'],
     site: ['widget.submitted', 'widget.shown', 'widget.closed', 'product.viewed', 'category.viewed', 'product_watch.created', 'product_watch.notified', 'search.performed', 'page.viewed', 'page.engaged', 'cta.clicked', 'recommendation.clicked', 'banner.clicked'],
@@ -24,8 +25,8 @@ export type EventGroup = keyof typeof EVENT_GROUPS;
 /** No se ofrecen: pasan por dentro (medición, copias) y ninguna persona hizo nada. */
 export const HIDDEN_EVENTS = ['banner.viewed', 'conversion.delivered', 'message.complained', 'message.queued', 'order.updated', 'page.vitals', 'recommendation.viewed', 'review.updated', 'shipment.updated'];
 
-const STORE_FIRST: EventGroup[] = ['orders', 'cart', 'subscriptions', 'messages', 'loyalty', 'opinions', 'site', 'leads', 'appointments', 'person'];
-const SERVICES_FIRST: EventGroup[] = ['appointments', 'leads', 'messages', 'opinions', 'site', 'loyalty', 'orders', 'cart', 'subscriptions', 'person'];
+const STORE_FIRST: EventGroup[] = ['orders', 'cart', 'subscriptions', 'messages', 'cases', 'loyalty', 'opinions', 'site', 'leads', 'appointments', 'person'];
+const SERVICES_FIRST: EventGroup[] = ['appointments', 'leads', 'messages', 'cases', 'opinions', 'site', 'loyalty', 'orders', 'cart', 'subscriptions', 'person'];
 
 /** Los grupos con lo que el espacio de trabajo puede usar; lo ya elegido sale siempre, aunque no se ofrezca. */
 export function groupedEvents(events: string[], kind: BusinessKind, chosen?: string): { group: EventGroup | null; events: string[] }[] {

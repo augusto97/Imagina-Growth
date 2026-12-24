@@ -7,7 +7,7 @@ namespace App\Domain\Flows\Support;
 use App\Domain\Flows\Models\FlowRun;
 
 /**
- * De qué es un recorrido (0.84.0): la cita, el pedido, el envío o la suscripción por la que empezó.
+ * De qué es un recorrido (0.84.0): la cita, el pedido, el envío, la suscripción o el caso por el que empezó.
  *
  * «Una persona nunca va dos veces a la vez por la misma automatización» también dejaba sin mensaje a lo que era distinto: la
  * segunda cita, el segundo pedido contraentrega, la segunda guía. Con uno de esos disparadores la regla es por la cosa y no
@@ -22,13 +22,15 @@ final readonly class RunSubject
         'shipment' => ['shipment_id'],
         'subscription' => ['subscription_id'],
         'order' => ['order.order_id', 'order_id'],
+        // Dos reclamos de la misma persona son dos cosas (0.91.0).
+        'case' => ['case_id'],
     ];
 
     /** Con estos avisos la cosa ya terminó: lo que venga después de ese tipo es de otra (volvió a agendar, volvió a comprar). */
-    private const ENDED = ['appointment.completed', 'appointment.no_show', 'appointment.cancelled', 'order.completed', 'order.cancelled', 'order.refunded'];
+    private const ENDED = ['appointment.completed', 'appointment.no_show', 'appointment.cancelled', 'order.completed', 'order.cancelled', 'order.refunded', 'case.resolved'];
 
     /** Avisos de una cosa nueva: puede ser lo que el recorrido esperaba («que vuelva a comprar») aunque no sea la suya. */
-    private const FRESH = ['appointment.booked', 'order.created', 'order.paid', 'order.completed', 'subscription.created'];
+    private const FRESH = ['appointment.booked', 'order.created', 'order.paid', 'order.completed', 'subscription.created', 'case.opened'];
 
     private function __construct(public string $type, public string $id, public ?string $site) {}
 

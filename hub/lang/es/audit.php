@@ -79,6 +79,8 @@ return [
         // Acciones dentro del chat (0.79.0).
         'chat_task.started' => 'Inició una acción en un chat',
         'chat_task.ended' => 'Terminó una acción en un chat',
+        // Casos (0.91.0).
+        'support_case.cancelled' => 'Anuló un caso',
         'question_set.created' => 'Creó un juego de preguntas para pedir datos',
         'question_set.updated' => 'Cambió un juego de preguntas para pedir datos',
         'question_set.deleted' => 'Borró un juego de preguntas para pedir datos',
