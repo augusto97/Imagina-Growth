@@ -23,7 +23,7 @@ const t = i18n.t.bind(i18n);
 const g = (key: string, values?: Record<string, unknown>): string => t(`actionGallery.${key}`, values ?? {});
 
 const workspaceWith = (abilities: string[]) =>
-    ({ id: 'ws_1', name: 'Ferretería El Roble', timezone: 'America/Bogota', currency: 'COP', locale: 'es-CO', settings: {}, status: 'active', role: 'owner', abilities, capabilities: { store: false, services: false } }) as unknown as Workspace;
+    ({ id: 'ws_1', name: 'Ferretería El Roble', timezone: 'America/Bogota', currency: 'COP', locale: 'es-CO', settings: {}, status: 'active', role: 'owner', abilities, capabilities: { store: false, services: false }, connections: { sheets: true } }) as unknown as Workspace;
 const admin = workspaceWith(['viewWorkspace', 'useInbox', 'manageInbox', 'manageWorkspace']);
 
 const settings = { skills: { actions: true } } as unknown as AgentSettings;
@@ -234,6 +234,16 @@ describe('Nueva acción', () => {
         await userEvent.click(within(box).getByRole('button', { name: g('groups.team') }));
         expect(within(box).getByRole('button', { name: 'Avisar en Slack' })).toBeTruthy();
         expect(within(box).queryByRole('button', { name: g('cards.sheet_append.name') })).toBeNull();
+    });
+
+    it('si la plataforma todavía no puede conectar Google, las de hojas no salen', async () => {
+        hub();
+        show(undefined, { workspace: { ...admin, connections: { ...admin.connections, sheets: false } } as Workspace });
+        await userEvent.click((await screen.findAllByRole('button', { name: t('agent.actions.new') }))[0] as HTMLElement);
+        const box = await screen.findByRole('dialog');
+        expect(await within(box).findByRole('button', { name: 'Avisar en Slack' })).toBeTruthy();
+        for (const card of ['sheet_lookup', 'sheet_append']) expect(within(box).queryByRole('button', { name: g(`cards.${card}.name`) })).toBeNull();
+        for (const card of ['mcp', 'own']) expect(within(box).getByRole('button', { name: g(`cards.${card}.name`) })).toBeTruthy();
     });
 
     it('las hojas se pueden usar aunque la lista de apps no cargue', async () => {

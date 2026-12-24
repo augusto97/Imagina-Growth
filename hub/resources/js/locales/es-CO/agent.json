@@ -2216,7 +2216,8 @@
                 "key": "Clave",
                 "user": "Usuario",
                 "password": "Contraseña",
-                "help": "Se guarda cifrado. Después solo verás los últimos 4 caracteres."
+                "help": "Se guarda cifrado. Después solo verás los últimos 4 caracteres.",
+                "moved": "Cambiaste la dirección a {{host}}: la clave guardada es del sitio de antes y no se envía a este."
             },
             "count": "{{count}} de {{max}}",
             "fieldN": "Dato {{n}}",
@@ -2289,6 +2290,7 @@
                 "bodyJson": "El cuerpo no es un JSON válido. Pon los datos entre comillas.",
                 "bodyTooLarge": "El cuerpo pasa de {{max}} KB.",
                 "secretRequired": "Escribe el secreto.",
+                "secretMoved": "La clave guardada es de otro sitio. Escribe la de {{host}}.",
                 "secretRemoved": "Para quitar el secreto, elige «Ninguna» en la autenticación o pon uno nuevo.",
                 "basicUser": "El usuario no puede llevar dos puntos (:).",
                 "unknownPlaceholder": "No existe: {{list}}. Usa los datos de la acción o las variables del chat.",

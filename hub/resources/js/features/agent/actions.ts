@@ -426,6 +426,19 @@ export function hasBody(method: HttpMethod): boolean {
     return method !== 'GET';
 }
 
+/** Lo de una acción guardada que dice a qué sitios se escribió su clave. */
+export type SecretHome = Pick<AgentAction, 'auth_configured' | 'request'>;
+
+/** El sitio nuevo al que iría la clave guardada, o null: una clave solo viaja al sitio para el que se escribió (el hub también lo revisa). */
+export function secretMovesTo(draft: Pick<ActionDraft, 'kind' | 'url' | 'test_url' | 'auth_type'>, saved: SecretHome | null | undefined): string | null {
+    if (!saved?.auth_configured || draft.auth_type === 'none') return null;
+    const place = (url: string) => urlAuthority(url).toLowerCase();
+    const known = [saved.request.url, saved.request.test_url ?? ''].map(place);
+    // Mientras se escribe la dirección todavía no se sabe a qué sitio va.
+    const now = [draft.url, draft.kind === 'write' ? draft.test_url : ''].filter((url) => urlProblem(url) === null).map(place);
+    return now.find((host) => !known.includes(host)) ?? null;
+}
+
 /** El secreto que se manda: nada si no cambia, null si se quita y «usuario:contraseña» con `basic`. */
 export function secretPayload(draft: Pick<ActionDraft, 'auth_type' | 'secret'>): { auth_secret?: string | null } {
     // Sin autenticación solo se manda algo si había un secreto guardado y se quita.
@@ -503,9 +516,9 @@ const draftSchema = z.object({
 
 /**
  * Lo que impide guardar el borrador, por ruta (`name`, `fields.0.key`, `request.url`…), con la clave del texto. Vacío:
- * se puede guardar. `variables`: las del chat que manda el hub.
+ * se puede guardar. `variables`: las del chat que manda el hub. `saved`: la acción como está guardada, si ya existe.
  */
-export function actionProblems(draft: ActionDraft, variables: readonly string[] = CHAT_VARIABLES): Record<string, ActionProblem> {
+export function actionProblems(draft: ActionDraft, variables: readonly string[] = CHAT_VARIABLES, saved: SecretHome | null = null): Record<string, ActionProblem> {
     const out: Record<string, ActionProblem> = {};
     const add = (path: string, key: string, values?: Record<string, string | number>) => {
         if (!(path in out)) out[path] = values ? { key, values } : { key };
@@ -559,6 +572,8 @@ export function actionProblems(draft: ActionDraft, variables: readonly string[] 
         if (name === '') add('auth_header', 'required');
         else if (!HEADER_NAME_RE.test(name) || name.toLowerCase() === 'cookie') add('auth_header', 'headerName');
     }
+    const moved = draft.secret.mode === 'keep' ? secretMovesTo(draft, saved) : null;
+    if (moved !== null) add('auth_secret', 'secretMoved', { host: moved });
     if (draft.auth_type !== 'none' && draft.secret.mode !== 'keep') {
         if (draft.secret.mode === 'remove') add('auth_secret', 'secretRemoved');
         else if (draft.auth_type === 'basic' ? draft.secret.user.trim() === '' || draft.secret.password === '' : draft.secret.value.trim() === '') add('auth_secret', 'secretRequired');

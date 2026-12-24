@@ -26,7 +26,8 @@ export function NewAction({ onPick }: { onPick: (key: string) => void }) {
     const gallery = useActionGallery(workspace.id);
     const [query, setQuery] = useState('');
     const [group, setGroup] = useState<Shown>('all');
-    const cards = galleryCards(gallery.data ?? [], (key) => ({ name: t(`actionGallery.cards.${key}.name`), does: t(`actionGallery.cards.${key}.does`), words: t(`actionGallery.cards.${key}.words`) }));
+    const text = (key: string) => ({ name: t(`actionGallery.cards.${key}.name`), does: t(`actionGallery.cards.${key}.does`), words: t(`actionGallery.cards.${key}.words`) });
+    const cards = galleryCards(gallery.data ?? [], text, workspace.connections?.sheets === true);
     const found = filterCards(cards, query, group).filter((c) => c.group !== 'more');
     const more = cards.filter((c) => c.group === 'more');
     const sections = GROUPS.map((g) => ({ group: g, cards: found.filter((c) => c.group === g) })).filter((s) => s.cards.length > 0);

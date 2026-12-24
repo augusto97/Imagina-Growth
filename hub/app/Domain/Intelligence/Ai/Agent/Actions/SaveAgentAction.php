@@ -88,11 +88,16 @@ final class SaveAgentAction
         // Sin un texto propio, el resumen que confirma el cliente se arma con sus datos (`AskedSummary`).
         $data = $this->validate($input, $app !== null || ($action !== null && ActionGallery::of($action)?->confirm !== null));
         $secret = $action?->auth_secret;
+        $moved = null;
         if (array_key_exists('auth_secret', $input)) {
             $secret = is_string($input['auth_secret']) && trim($input['auth_secret']) !== '' ? trim($input['auth_secret']) : null;
+        } elseif ($secret !== null && $action !== null) {
+            $moved = self::newPlace($action, $data['request']);
         }
         if ($data['auth_type'] === 'none') {
             $secret = null;
+        } elseif ($moved !== null) {
+            throw ValidationException::withMessages(['auth_secret' => __('La clave guardada es de otro sitio. Escribe la de :host.', ['host' => $moved])]);
         } elseif ($secret === null) {
             throw ValidationException::withMessages(['auth_secret' => __('Escribe la clave o el token para conectarte a tu sistema.')]);
         } elseif ($data['auth_type'] === 'basic' && (! str_contains($secret, ':') || str_starts_with($secret, ':'))) {
@@ -109,6 +114,27 @@ final class SaveAgentAction
         }
 
         return [$data + ['auth_secret' => $secret] + $from, $hash];
+    }
+
+    /**
+     * El sitio nuevo al que iría la clave guardada, o null. Una clave solo viaja al sitio para el que alguien la escribió: quien puede cambiar la
+     * dirección de una acción no tiene por qué conocer su clave, ni poder llevársela a otra parte.
+     *
+     * @param  array{url: string, test_url: string|null, ...}  $request
+     */
+    private static function newPlace(AgentAction $action, array $request): ?string
+    {
+        $before = $action->requestSpec();
+        $known = array_map(AgentAction::hostOnly(...), array_filter([$before['url'], $before['test_url']], is_string(...)));
+        foreach (array_filter([$request['url'], $request['test_url']], is_string(...)) as $url) {
+            if (! in_array(AgentAction::hostOnly($url), $known, true)) {
+                $parts = parse_url($url);
+
+                return (string) ($parts['host'] ?? '').(isset($parts['port']) ? ':'.$parts['port'] : '');
+            }
+        }
+
+        return null;
     }
 
     /**

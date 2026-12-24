@@ -62,12 +62,14 @@ export interface GalleryCard {
     app: GalleryApp | null;
 }
 
-/** Las hojas primero, las apps en su orden y, al final, las dos que sirven para lo que no está. */
-export function galleryCards(apps: readonly GalleryApp[], text: (key: OwnCard) => { name: string; does: string; words: string }): GalleryCard[] {
+/**
+ * Las hojas primero, las apps en su orden y, al final, las dos que sirven para lo que no está. `sheets`: la plataforma ya puede conectar cuentas
+ * de Google; sin eso, las dos de hojas llevarían a una pantalla donde no hay nada que hacer.
+ */
+export function galleryCards(apps: readonly GalleryApp[], text: (key: OwnCard) => { name: string; does: string; words: string }, sheets = true): GalleryCard[] {
     const own = (key: OwnCard, group: CardGroup): GalleryCard => ({ key, group, app: null, ...text(key) });
     return [
-        own('sheet_lookup', 'tables'),
-        own('sheet_append', 'tables'),
+        ...(sheets ? [own('sheet_lookup', 'tables'), own('sheet_append', 'tables')] : []),
         ...apps.map((a) => ({ key: a.key, group: a.group, name: a.name, does: a.does, words: [a.app, ...a.search].join(' '), app: a })),
         own('mcp', 'more'),
         own('own', 'more'),

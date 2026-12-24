@@ -387,6 +387,27 @@ describe('«Acciones» en «Cómo atiende»', () => {
         await waitFor(() => expect(del).toHaveBeenCalledWith('/api/w/ws_1/agent/actions/aga_1'));
     });
 
+    it('al cambiar la dirección a otro sitio pide la clave de ese sitio, y la de antes no se manda', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(actions([action()]));
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ action: action() });
+        const user = userEvent.setup();
+        render(wrap(<Part />));
+        await user.click(await screen.findByRole('button', { name: 'Editar' }));
+        const sheet = await screen.findByRole('dialog');
+        await user.click(within(within(sheet).getByRole('navigation', { name: 'Pasos de la acción' })).getByRole('button', { name: /La llamada/ }));
+        const url = within(sheet).getByLabelText(/Dirección/);
+        await user.clear(url);
+        await user.paste('https://otra.co/envios/1');
+        expect(within(sheet).getByText('Cambiaste la dirección a otra.co: la clave guardada es del sitio de antes y no se envía a este.')).toBeTruthy();
+        expect(within(sheet).queryByRole('button', { name: 'Dejar el que estaba' })).toBeNull();
+        await user.click(within(sheet).getByRole('button', { name: 'Guardar' }));
+        expect(within(sheet).getByText('La clave guardada es de otro sitio. Escribe la de otra.co.')).toBeTruthy();
+        expect(put).not.toHaveBeenCalled();
+        await user.type(within(sheet).getByLabelText('Token'), 'tok_otra');
+        await user.click(within(sheet).getByRole('button', { name: 'Guardar' }));
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/actions/aga_1', expect.objectContaining({ auth_secret: 'tok_otra' })));
+    });
+
     it('el historial: resultado en palabras, sin datos del cliente; el detalle solo para quien gestiona la bandeja', async () => {
         const get = vi.spyOn(api, 'get').mockImplementation((path: string) => {
             if (path.includes('/runs/aar_1')) return Promise.resolve({ run: { id: 'aar_1', status: 'succeeded', created_at: '2026-12-06T10:00:00Z', ms: 240, http_status: 200, error: null, conversation_id: 'cnv_1', is_test: false, input: { guia: '7012345678' }, output: { estado: 'En camino' } } });

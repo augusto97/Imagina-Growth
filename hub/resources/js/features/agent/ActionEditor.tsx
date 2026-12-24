@@ -49,6 +49,7 @@ import {
     outgoingData,
     parseOptions,
     sampleValues,
+    secretMovesTo,
     slugKey,
     stepOfPath,
     stepsWithProblems,
@@ -93,7 +94,7 @@ export function ActionEditor({
     const [confirmDelete, setConfirmDelete] = useState(false);
     const reasonId = useId();
     const vars: readonly string[] = variables.length > 0 ? variables : CHAT_VARIABLES;
-    const problems = useMemo(() => actionProblems(draft, vars), [draft, vars]);
+    const problems = useMemo(() => actionProblems(draft, vars, current), [draft, vars, current]);
     const baseline = useMemo(() => JSON.stringify(actionPayload(draftOf(current))), [current]);
     const dirty = current === null || JSON.stringify(actionPayload(draft)) !== baseline;
     const block = activationBlock(current, dirty);
@@ -637,6 +638,9 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
     const { t } = useTranslation();
     const configured = saved?.auth_configured === true;
     const secret = draft.secret;
+    // La guardada es de otro sitio: no se manda a este, se pide la suya.
+    const moved = secretMovesTo(draft, saved);
+    const asking = secret.mode === 'set' || (secret.mode === 'keep' && moved !== null);
     const setSecret = (patch: Partial<ActionDraft['secret']>) => set({ secret: { ...secret, ...patch } });
     const changeType = (auth_type: ActionDraft['auth_type']) =>
         set({
@@ -663,7 +667,7 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
                 </Field>
             ) : null}
             {draft.auth_type !== 'none' ? (
-                secret.mode === 'keep' ? (
+                secret.mode === 'keep' && !asking ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-support">
                         <KeyRound className="igr:size-4 igr:text-success-icon" aria-hidden />
                         <span className="igr:font-medium">{t('agent.actions.secret.configured', { hint: saved?.auth_hint ?? '····' })}</span>
@@ -689,20 +693,20 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
                         {draft.auth_type === 'basic' ? (
                             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                                 <Field id="act-secret-user" label={t('agent.actions.secret.user')}>
-                                    {(a) => <Input {...a} autoComplete="off" value={secret.user} onChange={(e) => setSecret({ user: e.target.value })} />}
+                                    {(a) => <Input {...a} autoComplete="off" value={secret.user} onChange={(e) => setSecret({ mode: 'set', user: e.target.value })} />}
                                 </Field>
                                 <Field id="act-secret-password" label={t('agent.actions.secret.password')}>
-                                    {(a) => <Input {...a} type="password" autoComplete="new-password" value={secret.password} onChange={(e) => setSecret({ password: e.target.value })} />}
+                                    {(a) => <Input {...a} type="password" autoComplete="new-password" value={secret.password} onChange={(e) => setSecret({ mode: 'set', password: e.target.value })} />}
                                 </Field>
                             </div>
                         ) : (
                             <Field id="act-secret" label={t(draft.auth_type === 'bearer' ? 'agent.actions.secret.token' : 'agent.actions.secret.key')}>
-                                {(a) => <Input {...a} type="password" autoComplete="new-password" className="igr:font-mono" value={secret.value} onChange={(e) => setSecret({ value: e.target.value })} />}
+                                {(a) => <Input {...a} type="password" autoComplete="new-password" className="igr:font-mono" value={secret.value} onChange={(e) => setSecret({ mode: 'set', value: e.target.value })} />}
                             </Field>
                         )}
                         <Problem id="act-secret-problem" message={problemAt('auth_secret')} />
-                        <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.secret.help')}</p>
-                        {configured ? (
+                        <p className="igr:text-caption igr:text-muted-foreground">{moved !== null ? t('agent.actions.secret.moved', { host: moved }) : t('agent.actions.secret.help')}</p>
+                        {configured && moved === null ? (
                             <Button type="button" size="sm" variant="ghost" onClick={() => setSecret({ mode: 'keep', value: '', user: '', password: '' })}>
                                 {t('agent.actions.secret.keep')}
                             </Button>

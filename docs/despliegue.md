@@ -103,7 +103,10 @@ generadas de los commits. Si el release ya existe no hace nada y, si `VERSION` e
 falla. También corre al publicar a mano un release con tag `vX.Y.Z` (falla si no coincide con `VERSION`). Arma el
 paquete con `infra/release/build.sh <versión>` mientras corre la CI completa (`ci.yml`), y no firma ni publica nada hasta que
 está en verde. Desde la 0.89.0, las pruebas van en partes que tardan lo mismo (`hub/tests/.pest/shards.json`, que se actualiza
-con `infra/ci/pest_timings.py`): una publicación toma unos 8 minutos, no 20. Sube estos assets:
+con `infra/ci/pest_timings.py`): una publicación toma unos 8 minutos, no 20. Si un commit cambia algo de `.github/workflows`, no lo
+subas mientras otra versión se publica: GitHub no deja crear la etiqueta en un commit cuyos workflows ya no son los de la rama («403,
+Resource not accessible by integration»), y esa versión se queda sin publicar (así la 0.88.0 salió dentro de la 0.89.0). Sube estos
+assets:
 
 | Asset | Contenido |
 |---|---|
