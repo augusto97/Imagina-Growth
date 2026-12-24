@@ -136,13 +136,15 @@ function Figures({ data }: { data: AdVisitsReport }) {
     const why = costWhy(totals);
     // Lo que falta para saber el costo se dice una vez, debajo de la primera de las dos.
     const reason = why === null ? null : t(`adVisits.why.${why}`, { n: number(data.min) });
+    // «$0» solo si de verdad no se gastó: sin la cuenta de anuncios conectada no se sabe.
+    const spendKnown = Number(totals.spend) > 0 || (data.platforms.length > 0 && why !== 'account' && why !== 'linkedin' && why !== 'filling');
     const leftOut = totals.left_out.length > 0 ? t('adVisits.figures.leftOut', { platforms: totals.left_out.map((p) => NETWORKS[p]).join(', ') }) : undefined;
     const times = returnTimes(totals.return, workspace.locale);
     const each = { size: 'lg', className: THIRD } as const;
     return (
         <Card className="igr:overflow-hidden">
             <FigureStrip bleed className="igr:border-t-0" label={t('adVisits.figures.label')}>
-                <FigureItem {...each} label={t('adVisits.figures.spend')} help={t('adVisits.figures.spendHelp')} value={Number(totals.spend) === 0 && data.platforms.length === 0 ? '—' : money(totals.spend)} />
+                <FigureItem {...each} label={t('adVisits.figures.spend')} help={t('adVisits.figures.spendHelp')} value={spendKnown ? money(totals.spend) : '—'} />
                 <FigureItem
                     {...each}
                     label={t('adVisits.figures.visits')}
@@ -183,12 +185,12 @@ function UnmarkedNotice({ counts }: { counts: VisitCounts }) {
             action={
                 canMark ? (
                     <Button asChild size="sm" variant="outline">
-                        <Link to={`/w/${workspace.id}/agenda?sin-marcar=1`}>{t('adVisits.unmarked.action')}</Link>
+                        <Link to={`/w/${workspace.id}/agenda?sin-marcar=1`}>{t('adVisits.unmarked.action', { count: now })}</Link>
                     </Button>
                 ) : undefined
             }
         >
-            <p>{t('adVisits.unmarked.body')}</p>
+            <p>{t('adVisits.unmarked.body', { count: now })}</p>
             {late > 0 ? <p className="igr:mt-1">{t('adVisits.unmarked.old', { count: late, days: 60 })}</p> : null}
         </Callout>
     );

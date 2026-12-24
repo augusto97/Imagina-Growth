@@ -49,7 +49,7 @@ export function UnmarkedNotice() {
                     title={t('unmarkedVisits.notice', { count: total })}
                     action={
                         <Button size="sm" variant="outline" onClick={() => show(true)}>
-                            {t('unmarkedVisits.mark')}
+                            {t('unmarkedVisits.mark', { count: total })}
                         </Button>
                     }
                     onDismiss={() => {
