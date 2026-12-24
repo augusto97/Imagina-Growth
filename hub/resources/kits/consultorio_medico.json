@@ -43,7 +43,7 @@
             "question": "¿Con cuánto tiempo hay que avisar para mover una cita?",
             "example": "Con un día. Si no llega ni avisa, la próxima consulta se paga al pedirla",
             "profile": "returns",
-            "chips": ["avise desde el día anterior", "si no avisa, la próxima consulta se paga al pedirla", "si llega tarde, depende de cómo vaya la agenda"]
+            "chips": ["avise desde el día anterior", "la próxima consulta se paga al pedirla si no avisa", "llegar tarde puede mover su cita"]
         },
         {
             "key": "direccion",

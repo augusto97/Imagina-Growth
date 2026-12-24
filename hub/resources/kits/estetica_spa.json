@@ -19,7 +19,7 @@
             "question": "¿Se paga algo para separar la cita? ¿Se descuenta después?",
             "example": "Se separa con un anticipo que se descuenta del servicio. Sin anticipo no guardamos el espacio",
             "profile": "other",
-            "chips": ["no pagas nada para separarla", "se separa con un anticipo", "lo que pagas antes se descuenta del servicio", "si no avisas, el anticipo no se devuelve"]
+            "chips": ["no pagas nada para separarla", "se separa con un anticipo", "lo que pagas antes se descuenta del servicio", "el anticipo no se devuelve si no avisas"]
         },
         {
             "key": "pagos",
@@ -35,7 +35,7 @@
             "question": "¿Qué pasa si alguien llega tarde, cambia la cita o no llega?",
             "example": "Esperamos unos minutos; después, la sesión es más corta. Los cambios se avisan el día antes",
             "profile": "returns",
-            "chips": ["te esperamos unos minutos", "si llegas tarde, la sesión es más corta", "para cambiarla, avísanos el día antes", "si no llegas, esa sesión del paquete se cuenta"]
+            "chips": ["te esperamos unos minutos", "la sesión es más corta si llegas tarde", "avísanos el día antes para cambiarla", "la sesión del paquete se cuenta si no llegas"]
         },
         {
             "key": "atiende",

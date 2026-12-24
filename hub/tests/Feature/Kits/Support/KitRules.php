@@ -223,6 +223,9 @@ final class KitRules
             if (mb_strtolower(mb_substr($chip, 0, 1)) !== mb_substr($chip, 0, 1) || preg_match('/[.,;]$/u', $chip) === 1) {
                 $out[] = "{$at}[{$i}]: empieza en minúscula y va sin punto final (entra en medio de una frase)";
             }
+            if (preg_match('/[,;:]\s/u', $chip) === 1) {
+                $out[] = "{$at}[{$i}]: «{$chip}» lleva una coma por dentro y las opciones se unen con comas; dilo de corrido";
+            }
             foreach ($chips as $j => $other) {
                 if ($i !== $j && str_contains(mb_strtolower($other), mb_strtolower($chip))) {
                     $out[] = "{$at}[{$i}]: «{$chip}» está dentro de «{$other}» y no se podrían elegir por separado";
@@ -563,7 +566,11 @@ final class KitRules
         foreach (KitCatalog::COUNTRIES as $country) {
             $code = strtolower($country);
             $words = (array) ($raw[$code]['words'] ?? []);
-            foreach (array_keys($words) as $word) {
+            foreach ($words as $word => $to) {
+                // Si empieza por «¿» no se sabe si la palabra iba con mayúscula: «¿lo puedo apartar…?».
+                if (preg_match('/^\p{L}/u', (string) $word) !== 1 || preg_match('/^\p{L}/u', (string) $to) !== 1) {
+                    $out[] = "{$key} · {$code}.words: «{$word}» tiene que empezar por una letra, y su cambio también";
+                }
                 $without = $raw;
                 unset($without[$code]['words'][$word]);
                 if (self::texts(KitCatalog::fromArray($key, $raw, $country)) === self::texts(KitCatalog::fromArray($key, $without, $country))) {

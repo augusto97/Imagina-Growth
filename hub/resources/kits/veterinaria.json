@@ -41,7 +41,7 @@
             "question": "¿Cómo se paga? ¿Se puede por partes en una cirugía o una hospitalización?",
             "example": "Efectivo, tarjeta y transferencia. En las cirugías se paga una parte antes y el resto al recogerla",
             "profile": "payment_methods",
-            "chips": ["efectivo", "tarjeta", "transferencia", "las cirugías, una parte antes y otra al recoger"]
+            "chips": ["efectivo", "tarjeta", "transferencia", "una parte antes de la cirugía y el resto al recoger"]
         },
         {
             "key": "direccion",

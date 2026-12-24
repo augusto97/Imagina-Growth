@@ -426,7 +426,7 @@
             "chazos": "taquetes",
             "lavamanos": "lavabo",
             "ducha": "regadera",
-            "¿lo puedo separar": "¿lo puedo apartar",
+            "lo puedo separar": "lo puedo apartar",
             "se lo separen": "se lo aparten",
             "si se separa": "si se aparta",
             "el barrio": "la colonia",
@@ -440,7 +440,7 @@
         "words": {
             "baldosa": "cerámica",
             "chazos": "ramplugs",
-            "¿lo puedo separar": "¿lo puedo apartar",
+            "lo puedo separar": "lo puedo apartar",
             "se lo separen": "se lo aparten",
             "si se separa": "si se aparta",
             "la estufa": "la cocina",

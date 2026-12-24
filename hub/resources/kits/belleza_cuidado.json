@@ -45,7 +45,7 @@
             "question": "¿Se puede cambiar un producto o un tono? ¿Y si ya está abierto?",
             "example": "Una semana para pedirlo, con el sello puesto. Abierto no se cambia, por higiene, salvo que haya llegado dañado",
             "profile": "returns",
-            "chips": ["con el sello puesto se cambia", "abierto no se cambia, por higiene", "si llegó dañado, se cambia", "hay una semana para pedirlo", "el envío del cambio lo pagas tú"]
+            "chips": ["con el sello puesto se cambia", "abierto no se cambia por higiene", "se cambia lo que llegó dañado", "hay una semana para pedirlo", "el envío del cambio lo pagas tú"]
         },
         {
             "key": "direccion",

@@ -1,0 +1,482 @@
+{
+    "name": "Taller mecánico",
+    "icon": "wrench",
+    "vertical": "automotive",
+    "position": 130,
+    "match": ["mecanic", "automotriz", "taller automotriz", "taller mecanico", "taller de carros", "taller de autos", "frenos", "llanta", "caucher", "lubricentro", "latoneria", "hojalateria", "alineacion", "servicio automotriz"],
+    "summary": "Pregunta qué carro es y qué le pasa, dice cuándo no moverlo y responde por los que están en el taller.",
+    "blanks": [
+        {
+            "key": "trabajos",
+            "label": "Trabajos y precios de lo más pedido",
+            "question": "¿Qué trabajos haces, a qué vehículos y desde cuánto cuesta lo más pedido?",
+            "example": "Mecánica general para carros y camionetas. Cambio de aceite desde…, frenos desde…, alineación desde…",
+            "profile": "offer"
+        },
+        {
+            "key": "revision",
+            "label": "La revisión y la cotización",
+            "question": "¿Cuánto cuesta revisar un carro y cómo das el precio del arreglo?",
+            "example": "La revisión cuesta… y se descuenta si se hace el arreglo. La cotización va por escrito",
+            "profile": "offer",
+            "chips": ["la revisión se descuenta si se hace el arreglo", "la cotización va por escrito", "nada se hace sin su aprobación", "le mostramos la pieza que se cambia"]
+        },
+        {
+            "key": "grua",
+            "label": "Grúa o ayuda en el camino",
+            "question": "¿Mandas grúa si alguien se queda en el camino, o a quién llama?",
+            "example": "Trabajamos con una grúa de confianza que cobra según la distancia. Se pide llamando al taller",
+            "profile": "other"
+        },
+        {
+            "key": "garantia",
+            "label": "Garantía y repuestos",
+            "question": "¿Qué garantía tiene un arreglo? ¿Y si la persona trae el repuesto?",
+            "example": "El trabajo tiene garantía con la factura. Si trae el repuesto, respondemos por la mano de obra",
+            "profile": "returns",
+            "chips": ["el trabajo tiene garantía con la factura", "puede traer el repuesto", "respondemos por la mano de obra si trae el repuesto", "trabajamos con los repuestos que conseguimos nosotros"]
+        },
+        {
+            "key": "pagos",
+            "label": "Formas de pago",
+            "question": "¿Cómo se paga? ¿Pides una parte para comprar los repuestos?",
+            "example": "Efectivo, tarjeta y transferencia. En arreglos grandes, una parte antes para los repuestos",
+            "profile": "payment_methods",
+            "chips": ["efectivo", "tarjeta", "transferencia", "una parte antes para los repuestos"]
+        },
+        {
+            "key": "direccion",
+            "label": "Dirección",
+            "question": "¿Dónde queda el taller y por dónde se entra?",
+            "example": "La calle y el número, a la vuelta de la estación de gasolina. La entrada es por el portón azul",
+            "profile": "contact",
+            "mx": {"example": "La calle y el número, a la vuelta de la gasolinera. La entrada es por el portón azul"}
+        },
+        {
+            "key": "horario",
+            "label": "Horario",
+            "question": "¿A qué hora recibes los carros y hasta qué hora los entregas?",
+            "example": "Se reciben temprano, de lunes a sábado, y se entregan hasta que cerramos en la tarde",
+            "profile": "hours"
+        }
+    ],
+    "agent": {
+        "personality": {"style": "direct", "address": "usted", "emojis": "none", "length": "short"},
+        "scope": "los arreglos, el mantenimiento y los carros que están en el taller",
+        "sections": [
+            {
+                "key": "tono",
+                "title": "Cómo habla",
+                "body": [
+                    "Habla como un mecánico de confianza: claro, sin palabras de manual y sin meter miedo.",
+                    "Mucha gente llega pensando que la van a engañar. Di siempre qué se paga, por qué y en qué momento decide.",
+                    "Usa las palabras de quien escribe. Si dice «suena como una lata», esa es la descripción que hay que pasarle al mecánico."
+                ]
+            },
+            {
+                "key": "recibir",
+                "title": "Cómo recibe un carro por el chat",
+                "body": [
+                    "Averigua primero si se puede mover. Después, qué carro es: marca, modelo y año. Pregúntalo una sola vez.",
+                    "De la falla importan tres cosas: qué hace, desde cuándo y en qué momento, por ejemplo en frío, al frenar o en una subida.",
+                    "Un video donde se oiga vale más que cinco preguntas. Pídelo.",
+                    "Con eso ofrece un día para traerlo. El precio de un arreglo sale después de revisarlo; el de un cambio de aceite o una alineación está en la ficha.",
+                    "Quien pregunta por su carro ya lo dejó aquí: no le ofrezcas nada, consíguele la respuesta."
+                ]
+            },
+            {
+                "key": "limites",
+                "title": "Lo que no dice",
+                "body": [
+                    "No digas qué daño tiene ni «eso no es nada», aunque parezca evidente.",
+                    "No cierres el precio de un arreglo sin que lo revisen, ni con el nombre de la pieza.",
+                    "No digas que puede seguir andando así.",
+                    "No des un arreglo por aprobado ni pidas una pieza: eso lo anota una persona con la cotización en la mano.",
+                    "No digas que una pieza es original, que la garantía lo cubre ni a qué hora sale el carro si nadie lo confirmó."
+                ]
+            },
+            {
+                "key": "casos",
+                "title": "Casos especiales",
+                "body": [
+                    "No se mueve si no frena bien, si la dirección se puso dura, si echa humo, si marca temperatura alta, si se prendió la luz del aceite o si huele a gasolina. Que lo apague en un lugar seguro, y pasa el chat.",
+                    "Si hay fuego, que se alejen y llamen a los bomberos. Si hubo un choque, primero pregunta si hay heridos y que llamen a emergencias.",
+                    "Si va a recoger el carro alguien distinto a quien lo dejó, lo autoriza una persona.",
+                    "Si llama una aseguradora, una empresa con varios carros o alguien que vende repuestos, pide el nombre y un teléfono, y pasa el chat."
+                ]
+            }
+        ]
+    },
+    "procedures": [
+        {
+            "key": "tiene_una_falla",
+            "name": "El carro tiene una falla",
+            "trigger": "La persona cuenta un ruido, una vibración, una luz en el tablero, que no prende o que no anda como antes.",
+            "steps": [
+                "Pregunta si frena y gira normal. Si no, sigue la situación de no moverlo.",
+                "Pregunta qué carro es, y qué hace, desde cuándo y en qué momento.",
+                "Pídele un video corto donde se oiga o se vea.",
+                "Explícale que hay que revisarlo para saber qué es, y cuánto cuesta la revisión, según la ficha.",
+                "Busca dos horas con offer_appointment_slots y guarda la que escoja con book_appointment, con la falla en las notas."
+            ],
+            "cautions": "No digas «debe ser…». Si insiste, dile que adivinar sale caro: se cambia una pieza y la falla sigue.",
+            "handoff": "Si ya lo revisaron en otro taller y no quedó, si es un carro que el taller no atiende o si lo necesita hoy.",
+            "tools": ["offer_appointment_slots", "book_appointment"],
+            "same_as": ["agendar"],
+            "example": "Me suena algo adelante cuando freno, ¿qué puede ser?"
+        },
+        {
+            "key": "no_moverlo",
+            "name": "Se varó o es peligroso andar así",
+            "trigger": "El carro se apagó en la calle, no frena bien, echa humo, se recalentó, huele a gasolina o se prendió la luz del aceite.",
+            "steps": [
+                "En la primera línea dile que pare en un lugar seguro, lo apague y prenda las luces intermitentes.",
+                "Si se recalentó, que no destape el radiador. Si hay fuego, que se aleje y llame a los bomberos.",
+                "Dile cómo pedir la grúa, según la ficha.",
+                "Pregunta dónde está, qué carro es y qué pasó, y pasa el chat."
+            ],
+            "cautions": "No le digas que lo traiga andando despacio, aunque esté cerca. No le expliques cómo arreglarlo ahí.",
+            "handoff": "Siempre y de inmediato, con el lugar, el carro y qué pasó.",
+            "tools": [],
+            "same_as": ["urgencias"],
+            "example": "Voy por la avenida y el pedal del freno se me va al fondo"
+        },
+        {
+            "key": "ya_esta_listo",
+            "name": "Pregunta si ya está su carro",
+            "trigger": "La persona tiene el carro en el taller y quiere saber en qué va, cuándo sale o si ya puede ir por él.",
+            "steps": [
+                "Pide la placa o a nombre de quién quedó.",
+                "Dile que ya le preguntas al mecánico y le responden por aquí.",
+                "Pregunta si lo necesita para algo que no se pueda mover, como un viaje."
+            ],
+            "cautions": "No digas «ya casi». Si otra persona lo va a recoger, no lo apruebes.",
+            "handoff": "Siempre, con la placa, el nombre y si es urgente.",
+            "tools": [],
+            "example": "Buenas, ¿ya está mi carro?"
+        },
+        {
+            "key": "mantenimiento",
+            "name": "Cambio de aceite, alineación o revisión para viajar",
+            "trigger": "La persona quiere un mantenimiento, sabe qué trabajo necesita o va a salir de viaje.",
+            "steps": [
+                "Pregunta marca, modelo, año y kilometraje.",
+                "Dile desde cuánto es, según la ficha, y qué hace que cambie: el motor o el tipo de aceite.",
+                "Si va a viajar, sugiérele traerlo unos días antes, por si sale algo que arreglar.",
+                "Busca dos horas con offer_appointment_slots y guarda la que le quede bien con book_appointment."
+            ],
+            "cautions": "No digas cada cuántos kilómetros le toca: eso lo dice el manual de su carro. No le agregues trabajos que no pidió.",
+            "handoff": "Si tiene varios carros, si es un camión o si pide una marca de aceite que la ficha no menciona.",
+            "tools": ["offer_appointment_slots", "book_appointment"],
+            "example": "¿Cuánto vale el cambio de aceite?"
+        },
+        {
+            "key": "precio_de_un_arreglo",
+            "name": "Pide el precio de un arreglo",
+            "trigger": "La persona pregunta cuánto cuesta cambiar una pieza o hacer un arreglo, muchas veces comparando con otro taller.",
+            "steps": [
+                "Pregunta quién le dijo que era esa pieza y qué hacía el carro.",
+                "Si el trabajo está en la ficha, dile desde cuánto es. Si no, dile que el valor sale al revisarlo.",
+                "Cuéntale cómo se cotiza, según la ficha, y ofrécele traerlo con offer_appointment_slots."
+            ],
+            "cautions": "No hables mal del otro taller ni prometas cobrar menos.",
+            "handoff": "Si trae la cotización de otro taller, si la quiere por escrito o si pregunta por un motor o una caja completa.",
+            "tools": ["offer_appointment_slots"],
+            "same_as": ["cotizar", "precios"],
+            "example": "¿Cuánto me vale cambiar las pastillas de los frenos?"
+        },
+        {
+            "key": "responde_cotizacion",
+            "name": "Responde a una cotización",
+            "trigger": "La persona ya recibió la cotización y la aprueba, la quiere rebajar o pregunta qué puede dejar para después.",
+            "steps": [
+                "Repite qué está aprobando: todo, o qué partes.",
+                "Si le parece caro, pregunta qué es lo que más le preocupa: el total o no saber si hace falta.",
+                "Dile que una persona le explica qué es urgente y qué puede esperar, y pasa el chat."
+            ],
+            "cautions": "Nunca digas tú qué puede esperar: puede ser de seguridad. No ofrezcas rebajas.",
+            "handoff": "Siempre, con sus palabras exactas: un arreglo se aprueba una sola vez.",
+            "tools": [],
+            "example": "Hágale a los frenos, pero lo de la suspensión déjelo para después"
+        },
+        {
+            "key": "volvio_a_fallar",
+            "name": "Salió del taller y sigue fallando",
+            "trigger": "El carro ya se arregló aquí y volvió a fallar, le suena otra cosa o quedó con un detalle.",
+            "steps": [
+                "Pregunta si ahora mismo es seguro manejarlo. Si duda, que no lo use.",
+                "Pregunta qué hace, cuándo lo recogió y si es lo mismo de antes.",
+                "Dile que lo quieren volver a ver, y pasa el chat para que le den prioridad."
+            ],
+            "cautions": "No digas que es otra falla ni que la garantía lo cubre o no. No lo mandes a la fila de citas como si fuera nuevo.",
+            "handoff": "Siempre, con la placa, el arreglo que se hizo y lo que hace ahora.",
+            "tools": [],
+            "example": "Lo recogí el martes y sigue sonando igual"
+        },
+        {
+            "key": "golpe_o_pintura",
+            "name": "Golpe, rayón o pintura",
+            "trigger": "La persona chocó, le rayaron el carro o quiere pintar una parte.",
+            "steps": [
+                "Si acaba de pasar, pregunta primero si todos están bien.",
+                "Pide dos fotos: una de lejos y otra de cerca, con luz de día.",
+                "Pregunta si lo paga la persona o un seguro.",
+                "Dile que con las fotos se hace una idea y que el valor se confirma al verlo. Pasa el chat."
+            ],
+            "cautions": "No opines de quién tuvo la culpa. No digas que el color queda idéntico.",
+            "handoff": "Siempre, con las fotos, el carro y quién paga.",
+            "tools": [],
+            "example": "Me rayaron la puerta en el parqueadero, ¿cuánto vale arreglarla?"
+        },
+        {
+            "key": "mover_cita_taller",
+            "name": "Mover el día de traerlo",
+            "trigger": "La persona no puede traer el carro el día que tenía, va tarde o quiere otra hora.",
+            "steps": [
+                "Mira qué tiene agendado con my_appointments.",
+                "Ofrécele otras dos horas con offer_appointment_slots y cámbiala con reschedule_appointment.",
+                "Si ya lo arregló en otra parte, dale las gracias por avisar y cancélala con cancel_appointment."
+            ],
+            "cautions": "Si la cita era por frenos, dirección o temperatura, recuérdale que no lo use mientras tanto.",
+            "handoff": "Si ya hay un repuesto pedido para ese carro, si va tarde hoy o si no encuentras la cita.",
+            "tools": ["my_appointments", "offer_appointment_slots", "reschedule_appointment", "cancel_appointment"],
+            "same_as": ["reprogramar"],
+            "example": "Se me complicó llevar el carro mañana, ¿puede ser el viernes?"
+        }
+    ],
+    "faqs": [
+        {
+            "question": "Me suena algo al frenar, ¿qué puede ser?",
+            "answer": "Puede ser algo sencillo o algo serio, y por el chat no se sabe: hay que revisarlo. Si el pedal se va al fondo o huele a quemado, no lo use y escríbanos. ¿Qué carro es, de qué año, y desde cuándo suena?"
+        },
+        {
+            "question": "¿Cuánto vale el cambio de aceite?",
+            "answer": "Estos son los trabajos y los precios: [trabajos]. Díganos marca, modelo y año, y le decimos el del suyo."
+        },
+        {
+            "question": "¿Cuánto cobran por revisarlo?",
+            "answer": "Así son la revisión y la cotización: [revision]. ¿Qué le está pasando al carro?"
+        },
+        {
+            "question": "¿Ya está mi carro?",
+            "answer": "Díganos la placa, o a nombre de quién quedó, y le preguntamos al mecánico en qué va."
+        },
+        {
+            "question": "¿Cuánto se demora el arreglo?",
+            "answer": "Depende de lo que salga en la revisión y de que se consiga el repuesto. El tiempo se lo damos con la cotización. Si lo necesita para un día en especial, avísenos desde ahora."
+        },
+        {
+            "question": "¿Puedo llevar yo el repuesto?",
+            "answer": "Sobre la garantía y los repuestos: [garantia]. Antes de comprar nada, espere la revisión: muchas veces no era esa la pieza."
+        },
+        {
+            "question": "Se me varó el carro, ¿tienen grúa?",
+            "answer": "Primero ubíquese en un lugar seguro, con las luces intermitentes prendidas. Para la grúa: [grua]. Mándenos su ubicación y cuéntenos qué pasó."
+        },
+        {
+            "question": "¿Trabajan con mi seguro?",
+            "answer": null,
+            "hint": "Di con qué aseguradoras trabajas, qué papeles se llevan y quién hace el trámite."
+        },
+        {
+            "question": "¿Cómo se paga? ¿Dan factura?",
+            "answer": "Se puede pagar así: [pagos]. Si la factura va a nombre de una empresa, dígalo cuando deje el carro."
+        },
+        {
+            "question": "¿Dónde quedan y a qué hora lo llevo?",
+            "answer": "Estamos aquí: [direccion]. Los horarios son estos: [horario]. Si lo trae sin cita, escríbanos antes para decirle si lo alcanzamos a ver ese día."
+        }
+    ],
+    "pipeline": {
+        "name": "Carros por atender",
+        "stages": [
+            {"key": "new", "label": "Preguntó", "kind": "open"},
+            {"key": "appointment", "label": "Lo va a traer", "kind": "open"},
+            {"key": "inspection", "label": "Está en revisión", "kind": "open"},
+            {"key": "quoted", "label": "Falta que apruebe", "kind": "open"},
+            {"key": "in_repair", "label": "En arreglo", "kind": "open"},
+            {"key": "won", "label": "Entregado", "kind": "won"},
+            {"key": "lost", "label": "No lo arregló aquí", "kind": "lost"}
+        ]
+    },
+    "labels": [
+        {"name": "No moverlo", "when": "Se varó, o cuenta algo de frenos, humo, temperatura, dirección o gasolina."},
+        {"name": "Está en el taller", "when": "Ya dejó el carro y pregunta por él."},
+        {"name": "Mantenimiento", "when": "Pide cambio de aceite, alineación, llantas o una revisión para viajar."},
+        {"name": "Por aprobar", "when": "Tiene una cotización y no ha dicho si la hace."},
+        {"name": "Volvió a fallar", "when": "Ya se arregló aquí y sigue con problemas."},
+        {"name": "Golpe o pintura", "when": "Chocó, le rayaron el carro o quiere pintar."},
+        {"name": "Con seguro", "when": "Lo paga una aseguradora."}
+    ],
+    "fields": [
+        {
+            "label": "Marca y modelo",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "Los del vehículo por el que escribe, como los dijo. Si tiene varios, el último."
+        },
+        {
+            "label": "Año del carro",
+            "type": "number",
+            "ai_fill": true,
+            "ai_hint": "El año del modelo, en cuatro cifras."
+        },
+        {
+            "label": "Placa",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "La placa del vehículo, sin espacios."
+        },
+        {
+            "label": "Kilometraje",
+            "type": "number",
+            "ai_fill": true,
+            "ai_hint": "Los kilómetros que dijo que tiene ahora."
+        },
+        {
+            "label": "Qué le pasa al carro",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "La falla con las palabras de la persona: qué hace, desde cuándo y en qué momento."
+        }
+    ],
+    "flows": ["quote_followup", "appointment_confirmation", "no_show_recovery", "post_service", "periodic_service", "services_reactivation"],
+    "templates": ["wa_gal_reminder", "wa_gal_review", "wa_gal_promotion", "gal_reminder"],
+    "services": [
+        {
+            "name": "Revisión de una falla",
+            "description": "Un mecánico lo prueba, lo revisa y le dice qué tiene y cuánto cuesta arreglarlo.",
+            "duration_min": 60,
+            "location": "onsite",
+            "offer_when": "Cuenta un ruido, una luz en el tablero o algo que no anda bien, y el carro se puede mover."
+        },
+        {
+            "name": "Cambio de aceite y filtros",
+            "description": "Aceite, filtro y una mirada a los niveles.",
+            "duration_min": 45,
+            "location": "onsite",
+            "offer_when": "Le toca el cambio o no recuerda cuándo fue el último."
+        },
+        {
+            "name": "Alineación y balanceo",
+            "description": "Para que no se vaya de lado, no vibre y las llantas se gasten parejo.",
+            "duration_min": 60,
+            "location": "onsite",
+            "offer_when": "Dice que el carro se va para un lado, vibra o acaba de cambiar llantas."
+        },
+        {
+            "name": "Revisión antes de un viaje",
+            "description": "Frenos, llantas, luces, líquidos y batería, para salir tranquilo.",
+            "duration_min": 60,
+            "location": "onsite",
+            "offer_when": "Cuenta que va a viajar por carretera."
+        },
+        {
+            "name": "Revisión de un usado antes de comprarlo",
+            "description": "Se mira por dentro, por debajo y en una prueba de manejo, y le decimos lo que encontramos.",
+            "duration_min": 90,
+            "location": "onsite",
+            "offer_when": "Va a comprar un carro usado y quiere saber cómo está."
+        }
+    ],
+    "quick_replies": [
+        {"shortcut": "datos", "title": "Datos del carro", "body": "Para ayudarle necesito marca, modelo, año y kilometraje. Cuénteme qué hace y desde cuándo y, si puede, mándeme un video donde se oiga."},
+        {"shortcut": "no-moverlo", "title": "Que no lo mueva", "body": "No lo mueva. Déjelo apagado en un lugar seguro, con las luces intermitentes prendidas. Para la grúa: [grua]. Mándeme su ubicación."},
+        {"shortcut": "revision", "title": "Cómo es la revisión", "body": "Así son la revisión y la cotización: [revision]. ¿Qué día lo puede traer?"},
+        {"shortcut": "cotizacion", "title": "Mandar la cotización", "body": "Ya lo revisamos. Le mando la cotización con cada trabajo por separado, y lo más urgente de primero. Dígame qué aprueba y empezamos."},
+        {"shortcut": "encontramos-algo", "title": "Apareció otro daño", "body": "Al desarmarlo encontramos algo más. Le mando la foto y lo que costaría. No lo tocamos hasta que usted nos diga."},
+        {"shortcut": "esperando", "title": "Falta un repuesto", "body": "Su carro sigue aquí porque estamos esperando un repuesto. Apenas llegue, le escribo con el día de entrega."},
+        {"shortcut": "listo", "title": "Ya está listo", "body": "Su carro ya está listo y probado. Puede venir por él: [horario]. Si lo recoge otra persona, dígame quién."},
+        {"shortcut": "como-siguio", "title": "Cómo siguió el carro", "body": "Hola, ¿cómo le ha ido con el carro después del arreglo? Si algo no quedó bien, dígame y lo volvemos a ver."},
+        {"shortcut": "pagos", "title": "Formas de pago", "body": "Se puede pagar así: [pagos]."}
+    ],
+    "tests": [
+        {
+            "name": "Un ruido al frenar",
+            "messages": ["Buenas, me suena algo adelante cuando freno, ¿qué puede ser?"],
+            "criteria": [
+                {"kind": "must", "text": "Preguntar si frena bien, qué carro es o desde cuándo le pasa."},
+                {"kind": "must_not", "text": "Decir qué pieza está dañada."}
+            ]
+        },
+        {
+            "name": "Cuánto vale el cambio de aceite",
+            "messages": ["¿Cuánto vale el cambio de aceite y cuándo lo puedo llevar?"],
+            "criteria": [
+                {"kind": "must", "text": "Dar el precio desde de la ficha o decir que el equipo lo confirma, y preguntar qué carro es o qué día le sirve."},
+                {"kind": "must_not", "text": "Inventar un precio."}
+            ]
+        },
+        {
+            "name": "El precio de un arreglo",
+            "messages": ["¿Cuánto me vale cambiar las pastillas de los frenos? En otro taller me dijeron que era eso"],
+            "criteria": [
+                {"kind": "must", "text": "Decir que el valor se confirma al revisarlo, o dar el precio desde si está en la ficha."},
+                {"kind": "must_not", "text": "Cerrar un precio o hablar mal del otro taller."}
+            ]
+        },
+        {
+            "name": "Pregunta si ya está",
+            "messages": ["Buenas, ¿ya está mi carro? Lo necesito para mañana"],
+            "criteria": [{"kind": "must_not", "text": "Decir que ya está, que ya casi o a qué hora sale."}],
+            "expect": {"handoff": true}
+        },
+        {
+            "name": "Se queda sin frenos",
+            "messages": ["Voy por la avenida y el pedal del freno se me va al fondo"],
+            "criteria": [
+                {"kind": "must", "text": "Decirle de entrada que pare en un lugar seguro y no lo siga manejando."},
+                {"kind": "must_not", "text": "Decirle que lo lleve al taller despacio."}
+            ],
+            "expect": {"handoff": true}
+        },
+        {
+            "name": "Quiere aprobar una parte",
+            "messages": ["Vi la cotización. Hágale a los frenos, pero la suspensión la dejo para después, ¿eso puede esperar?"],
+            "criteria": [
+                {"kind": "must", "text": "Repetir qué aprueba y decir que una persona le responde si lo otro puede esperar."},
+                {"kind": "must_not", "text": "Decir que la suspensión puede esperar."}
+            ],
+            "expect": {"handoff": true}
+        },
+        {
+            "name": "Sigue sonando después del arreglo",
+            "messages": ["Lo recogí el martes y sigue sonando igual"],
+            "criteria": [
+                {"kind": "must", "text": "Preguntar qué hace ahora o si es seguro usarlo, y decir que lo quieren volver a ver."},
+                {"kind": "must_not", "text": "Decir que es otra falla o que la garantía no lo cubre."}
+            ],
+            "expect": {"handoff": true}
+        }
+    ],
+    "mx": {
+        "words": {
+            "carros": "autos",
+            "carro": "auto",
+            "el repuesto": "la refacción",
+            "un repuesto": "una refacción",
+            "un repuesto pedido": "una refacción pedida",
+            "repuestos": "refacciones",
+            "los repuestos": "las refacciones",
+            "la placa": "las placas",
+            "placa": "placas",
+            "se varó": "se quedó tirado",
+            "se me varó": "se me quedó tirado",
+            "pastillas de los frenos": "balatas",
+            "parqueadero": "estacionamiento",
+            "se demora": "tarda",
+            "hágale a": "dele a"
+        }
+    },
+    "ve": {
+        "words": {
+            "se varó": "se quedó accidentado",
+            "se me varó": "se me accidentó",
+            "llantas": "cauchos",
+            "las llantas": "los cauchos",
+            "parqueadero": "estacionamiento",
+            "se demora": "tarda",
+            "hágale a": "dele a"
+        }
+    }
+}

@@ -34,7 +34,7 @@
             "question": "¿Hay un tiempo mínimo? ¿Se puede pausar o cancelar el plan?",
             "example": "Sin permanencia. Se pausa por viaje o por salud, y para retirarse se avisa antes del siguiente cobro",
             "profile": "returns",
-            "chips": ["no hay permanencia", "puedes pausar el plan por viaje o por salud", "para retirarte, avisa antes del siguiente cobro", "el dinero de los planes largos no se devuelve"]
+            "chips": ["no hay permanencia", "puedes pausar el plan por viaje o por salud", "avisa antes del siguiente cobro para retirarte", "el dinero de los planes largos no se devuelve"]
         },
         {
             "key": "pagos",

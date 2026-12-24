@@ -45,7 +45,7 @@
             "question": "¿Con cuánta anticipación se cambia o se cancela una cita?",
             "example": "Con un día de anticipación. Si no avisa, la siguiente cita se paga antes",
             "profile": "returns",
-            "chips": ["avísanos con un día de anticipación", "si no avisas, la siguiente cita se paga antes"]
+            "chips": ["avísanos con un día de anticipación", "la siguiente cita se paga antes si no avisas"]
         },
         {
             "key": "direccion",

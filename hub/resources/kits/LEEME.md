@@ -50,7 +50,7 @@ Lo que cambia de un negocio a otro va como `[clave]`, declarado en `blanks`. Se 
 - Piensa en la peor respuesta posible («no hacemos») y lee la frase con ella.
 - Van en `faqs`, `quick_replies` y `tests`. En las instrucciones y las situaciones se dice **«la ficha»** («di el precio desde que está en la ficha»): así vale aunque el dato cambie.
 - `profile` es la parte de la ficha donde se guarda. Dos datos pueden ir a la misma.
-- `chips` son respuestas de un toque («efectivo», «transferencia»). Solo donde con tocarlas la respuesta queda **completa**: nunca en precios, dirección ni horario. En minúscula, sin punto, con el trato del oficio, y ninguna dentro de otra.
+- `chips` son respuestas de un toque («efectivo», «transferencia»). Solo donde con tocarlas la respuesta queda **completa**: nunca en precios, dirección ni horario. En minúscula, sin punto ni comas por dentro (se unen con comas), con el trato del oficio, y ninguna dentro de otra.
 
 ## Cómo suena
 

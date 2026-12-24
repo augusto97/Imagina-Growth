@@ -21,8 +21,10 @@ function kitBusinesses(): array
         'belleza_cuidado' => 'Rubí Maquillaje y Skincare',
         'hogar_ferreteria' => 'Ferretería El Buen Martillo',
         'restaurante' => 'Parrilla Don Eusebio',
+        'hotel' => 'Hostal Brisa de Palma',
         'academia' => 'Instituto de Idiomas Horizonte',
         'inmobiliaria' => 'Puerta Roja Inmobiliaria',
+        'taller' => 'Taller Automotriz Hermanos Rueda',
     ];
 }
 
@@ -55,6 +57,8 @@ it('un nombre que engaña cae donde debe', function (string $name, string $key) 
     'un médico de animales no es un consultorio' => ['Centro Médico Veterinario San Roque', 'veterinaria'],
     'medicina veterinaria tampoco' => ['Medicina Veterinaria Los Andes', 'veterinaria'],
     'un spa de mascotas no es un spa' => ['Spa de Mascotas Pelusa', 'veterinaria'],
+    'un hotel de mascotas es de la veterinaria' => ['Hotel para Mascotas Patitas', 'veterinaria'],
+    'un hotel boutique no vende ropa' => ['Hotel Boutique Casa Azul', 'hotel'],
     'una escuela de belleza enseña' => ['Escuela de Belleza Rosales', 'academia'],
     'los productos de belleza se venden' => ['Productos de Belleza Lía', 'belleza_cuidado'],
 ]);
@@ -69,4 +73,6 @@ it('lo que no es de ninguno no sugiere nada', function (string $name) {
     'empieza como «spa»' => 'Spazio Interiores',
     'perros que no van a la veterinaria' => 'Perros Calientes El Paisa',
     'un hogar que no es una tienda' => 'Hogar Geriátrico La Esperanza',
+    'un hospital no es un hospedaje' => 'Hospital San Rafael',
+    'la mecánica dental no arregla carros' => 'Mecánica Dental Precisa',
 ]);
