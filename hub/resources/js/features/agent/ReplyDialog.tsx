@@ -24,6 +24,7 @@ import {
     costText,
     fixOf,
     type ReplyBasis,
+    testsToRun,
     useCorrection,
     useCorrectionActions,
     useReplyBasis,
@@ -451,7 +452,7 @@ function ReviewStep({
                             {t('agentReply.review.applyOnly')}
                         </Button>
                         <Button type="button" className="igr:max-sm:w-full" onClick={() => onApply(true)} loading={applying === 'check'} disabled={problem !== null || applying === 'only'}>
-                            {t('agentReply.review.applyCheck')}
+                            {t('agentReply.review.applyCheck', { count: tests !== null ? testsToRun(tests, save).total : 0 })}
                         </Button>
                     </>
                 )}

@@ -46,7 +46,7 @@ export function ReplyResult({
     const undone = c.status === 'undone';
     const outcome = c.check !== null && !undone ? checkOutcome(c.check) : null;
     const trouble = Object.values(problems).filter((p) => p !== '');
-    const canCheck = c.tests !== null && checkBlocked(c.tests, false) === null && (outcome === null || outcome === 'error');
+    const canCheck = c.status === 'applied' && c.tests !== null && checkBlocked(c.tests, false) === null && (outcome === null || outcome === 'error');
     // Si no respondió como se quería, lo que sigue es corregirla otra vez.
     const again = undone || outcome === 'own';
     return (

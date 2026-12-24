@@ -300,7 +300,7 @@ describe('«Corregir»', () => {
         expect(dialog.getByText('Comprobar corre 6 pruebas con la IA: la de esta respuesta y las 5 que ya tienes. «Solo aplicar» no gasta.')).toBeTruthy();
 
         now = running;
-        await user.click(dialog.getByRole('button', { name: 'Aplicar y comprobar' }));
+        await user.click(dialog.getByRole('button', { name: 'Aplicar y comprobar (6 pruebas)' }));
         expect(post).toHaveBeenLastCalledWith(`${url}/correction/atm_1/apply`, { save_test: true, check: true });
         expect(await dialog.findByText('Comprobando: 2 de 6')).toBeTruthy();
         // Mientras comprueba, la burbuja ya lo dice.
@@ -315,6 +315,8 @@ describe('«Corregir»', () => {
         expect(await dialog.findByText('Todo quedó como estaba')).toBeTruthy();
         expect(post).toHaveBeenLastCalledWith(`${url}/correction/atm_1/undo`);
         expect(dialog.queryByRole('button', { name: 'Deshacer' })).toBeNull();
+        // Deshecha no hay nada que comprobar, mande lo que mande el hub.
+        expect(dialog.queryByRole('button', { name: /^Comprobar/ })).toBeNull();
         await user.click(dialog.getByRole('button', { name: 'Listo' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(screen.getByRole('button', { name: 'Corregir' })).toBeTruthy();
@@ -328,6 +330,8 @@ describe('«Corregir»', () => {
         openChat();
         const dialog = within(await correct(user));
         await user.click(await dialog.findByRole('checkbox'));
+        // El botón también dice cuántas: en un celular la frase puede quedar abajo, sin verse.
+        expect(dialog.getByRole('button', { name: 'Aplicar y comprobar (5 pruebas)' })).toBeTruthy();
         await user.click(dialog.getByRole('button', { name: 'Solo aplicar' }));
         expect(post).toHaveBeenLastCalledWith(`${url}/correction/atm_1/apply`, { save_test: false, check: false });
         expect(await dialog.findByText('Listo: ya lo sabe')).toBeTruthy();
@@ -410,7 +414,7 @@ describe('«Corregir»', () => {
         expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Solo aplicar' }).disabled).toBe(true);
         await user.type(field, 'Enviamos a Cali por $12.000.');
         await user.click(dialog.getAllByRole('button', { name: 'Quitar' })[1] as HTMLElement);
-        await user.click(dialog.getByRole('button', { name: 'Aplicar y comprobar' }));
+        await user.click(dialog.getByRole('button', { name: 'Aplicar y comprobar (6 pruebas)' }));
         expect(post).toHaveBeenLastCalledWith(`${url}/correction/atm_1/apply`, { save_test: true, check: true, edits: { 0: { text: 'Enviamos a Cali por $12.000.' }, 1: { skip: true } } });
         // Se aplicó, pero no se pudo comprobar: lo dice.
         expect(await dialog.findByText('Se aplicó, pero falta algo')).toBeTruthy();

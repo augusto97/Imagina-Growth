@@ -1011,8 +1011,8 @@ de cada mensaje de la IA, también en el celular. Diseño: `docs/diseno/agente-p
    las instrucciones) con las piezas de «Entrenar» (§6.20). Sabe qué leyó para responder: si el error salió de un archivo, una página o un procedimiento,
    que desde aquí no se cambian, lo dice. Pregunta solo si le falta un dato, en la misma ventana.
 2. **«Así quedaría»:** el antes y el después, con lo que cambia resaltado. Cada cambio se puede editar o quitar.
-3. **Aplicar.** «Solo aplicar» no gasta. «Aplicar y comprobar» corre las pruebas con la IA del negocio y **dice antes cuántas son**. Nada corre sin que la
-   persona lo pida, y si no se puede (la IA apagada, el tope del día, ninguna prueba) dice por qué y la corrección se aplica igual.
+3. **Aplicar.** «Solo aplicar» no gasta. «Aplicar y comprobar (6 pruebas)» corre las pruebas con la IA del negocio y **dice antes cuántas son**, en el mismo
+   botón y con el detalle encima. Nada corre sin que la persona lo pida, y si no se puede (la IA apagada, el tope del día, ninguna prueba) dice por qué y la corrección se aplica igual.
 
 - **«Guardar como prueba»** viene marcado: ese chat hasta ese mensaje, sin el nombre ni los datos del cliente, con «Responder de acuerdo con esto: «…»». Con
   varios agentes, corre con el que atendió ese chat. Corregir otra vez la misma respuesta cambia su prueba, no crea otra.
