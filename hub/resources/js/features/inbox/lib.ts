@@ -1123,11 +1123,19 @@ export function addHistoryPage(prev: ChatHistory | null, chat: ChatWindow, page:
     };
 }
 
+/** Lo que sigue de un tramo hacia lo más nuevo (0.88.0): se suma al final, sin repetir. */
+export function joinPages(older: ChatHistory, newer: Pick<ChatHistoryPage, 'messages' | 'notes' | 'events'>): ChatHistory {
+    return { ...older, messages: unionById(older.messages, newer.messages), notes: unionById(older.notes, newer.notes), events: unionById(older.events, newer.events) };
+}
+
+/** Los mensajes, las notas y lo que pasó que se ven en el chat, y si hay más de antes. */
+export type ChatView = Pick<ChatHistory, 'messages' | 'notes' | 'events' | 'hasMore'>;
+
 /**
  * El chat con lo anterior ya cargado: cada mensaje, nota y evento una vez (lo del chat manda: es lo más nuevo, con sus
  * estados al día) y si queda más por cargar.
  */
-export function withHistory(chat: ChatWindow, history: ChatHistory | null): { messages: ChatMessage[]; notes: ConversationNote[]; events: ChatEvent[]; hasMore: boolean } {
+export function withHistory(chat: ChatWindow, history: ChatHistory | null): ChatView {
     if (history === null) return { messages: chat.messages, notes: chat.notes, events: chat.events ?? [], hasMore: chat.has_more };
     const ids = new Set(chat.messages.map((m) => m.id));
     return {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Inbox\Http\ChatSearchController;
 use App\Domain\Inbox\Http\EraseFileController;
 use App\Domain\Inbox\Http\HeldSendController;
 use App\Domain\Inbox\Http\InboxController;
@@ -113,3 +114,7 @@ Route::post('inbox/conversations/{conversation}/held/{client}/undo', [HeldSendCo
 $file = ['conversation' => $cnv, 'message' => 'msg_[0-9A-Z]{26}'];
 Route::get('inbox/conversations/{conversation}/messages/{message}/erase', [EraseFileController::class, 'show'])->where($file)->middleware('throttle:60,1,erase');
 Route::post('inbox/conversations/{conversation}/messages/{message}/erase', [EraseFileController::class, 'store'])->where($file)->middleware('throttle:30,1,erase-do');
+
+// «Buscar en este chat» (0.88.0, §8.3): qué mensajes y notas lo tienen (`ChatSearch`) y llegar de una vez a uno viejo (`ChatStretch`).
+Route::post('inbox/conversations/{conversation}/search', [ChatSearchController::class, 'search'])->where('conversation', $cnv)->middleware('throttle:60,1,chat-search');
+Route::get('inbox/conversations/{conversation}/stretch', [ChatSearchController::class, 'stretch'])->where('conversation', $cnv)->middleware('throttle:120,1,chat-stretch');

@@ -847,6 +847,23 @@ export interface ChatHistoryPage {
     next_before: string | null;
 }
 
+/** Un tramo viejo al que se llegó de un salto (0.88.0, `GET …/stretch`). */
+export interface ChatStretchPage extends ChatHistoryPage {
+    /** Llega hasta lo que ya se veía. */
+    joined: boolean;
+    /** Si no, desde dónde seguir hacia lo más nuevo. */
+    next_after: string | null;
+}
+
+/** Lo que se encontró en un chat (0.88.0, `POST …/search`). */
+export interface ChatSearchPage {
+    /** `msg_…` o `cnn_…`, de lo más nuevo a lo más viejo. */
+    hits: string[];
+    /** Si quedó algo más viejo sin leer: hasta qué fecha se buscó y desde dónde seguir. */
+    until: string | null;
+    next: string | null;
+}
+
 export interface AiSuggestion {
     id: string;
     text: string;

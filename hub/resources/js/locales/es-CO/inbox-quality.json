@@ -2,7 +2,8 @@
     "inbox": {
         "shortcuts": {
             "actions": {
-                "undoSend": "Deshacer el último envío"
+                "undoSend": "Deshacer el último envío",
+                "search": "Buscar en este chat"
             }
         }
     },
@@ -83,5 +84,21 @@
             "mistake": "llegó por error",
             "other": "otro motivo"
         }
+    },
+    "inboxSearch": {
+        "title": "Buscar en este chat",
+        "again": "Con la búsqueda del chat abierta, {{keys}} abre la de tu navegador.",
+        "position": "{{n}} de {{total}}",
+        "said": "Resultado {{n}} de {{total}}: {{text}}",
+        "older": "Resultado más antiguo",
+        "newer": "Resultado más reciente",
+        "close": "Cerrar la búsqueda",
+        "none": "No hay nada con «{{q}}» en este chat",
+        "noneUntil": "No hay nada con «{{q}}» hasta el {{date}}",
+        "until": "Se buscó hasta el {{date}}",
+        "more": "Buscar más atrás",
+        "failed": "No se pudo buscar",
+        "newerShow": "Ver mensajes más nuevos",
+        "newerLoading": "Cargando mensajes más nuevos…"
     }
 }

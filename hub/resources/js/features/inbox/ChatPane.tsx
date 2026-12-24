@@ -20,6 +20,7 @@ import {
     Palette,
     PanelRight,
     Pause,
+    Search,
     Settings2,
     Sparkles,
     Tag,
@@ -29,7 +30,7 @@ import {
     UserX,
     X,
 } from 'lucide-react';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useMe } from '@/api/queries';
@@ -74,6 +75,8 @@ import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, heldByOther, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
 import { OtherAssistantNotice } from './OtherAssistantNotice';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
+import { ChatSearchBar } from './search/ChatSearchBar';
+import { openSearch } from './search/store';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
 import { useUndoableActions } from './undo';
@@ -201,6 +204,7 @@ export const ChatPane = memo(function ChatPane({
             {c.hold ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
             <ChatRecapCard conversationId={c.id} />
             {c.ad ? <ChatAdCard key={c.ad.image ?? c.ad.at} ad={c.ad} /> : null}
+            <ChatSearchBar conversationId={c.id} />
             <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
                 <ChatMessages
                     c={c}
@@ -390,6 +394,8 @@ export function ChatMoreMenu({
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const drafting = () => toast.info(t('inbox.calm.drafting'));
     const { unread } = useConversationActions(workspace.id, c.id);
+    // Lo que pone el cursor en otro campo corre cuando el menú ya se cerró: mientras está abierto, el foco es suyo.
+    const after = useRef<(() => void) | null>(null);
     return (
         <>
             <DropdownMenu>
@@ -398,7 +404,17 @@ export function ChatMoreMenu({
                         <MoreHorizontal aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="igr:w-72">
+                <DropdownMenuContent
+                    align="end"
+                    className="igr:w-72"
+                    onCloseAutoFocus={(e) => {
+                        const run = after.current;
+                        if (run === null) return;
+                        after.current = null;
+                        e.preventDefault();
+                        run();
+                    }}
+                >
                     {onStatus ? (
                         <div className="igr:md:hidden">
                             {STATUS_ACTIONS.filter((a) => a.to !== c.status).map(({ to, key, Icon }) => (
@@ -417,6 +433,11 @@ export function ChatMoreMenu({
                             {t(tools.shown ? 'inbox.chat.toolsHide' : 'inbox.chat.toolsShow')}
                         </DropdownMenuItem>
                     ) : null}
+                    <DropdownMenuItem onSelect={() => (after.current = () => openSearch(c.id))}>
+                        <Search aria-hidden />
+                        {t('inboxSearch.title')}
+                        <MenuKbd keys={shortcutOf('search')} />
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={remind.open}>
                         <Bell aria-hidden />
                         {t('inbox.later.remind')}

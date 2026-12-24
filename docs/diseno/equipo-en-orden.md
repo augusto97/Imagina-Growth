@@ -150,7 +150,7 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 ## 8. Tres detalles del chat
 
 - **Buscar en este chat** (lupa en «Más» y Ctrl/⌘ F con el chat a la vista; la segunda vez abre la del navegador): mensajes, notas, nombres de archivos y lo que se entendió de audios y fotos, sin importar tildes ni mayúsculas. Salta al mensaje y resalta la
-  palabra, con «3 de 12» y las flechas. El hub lee ese chat (está cifrado) por tandas, hasta 5.000 mensajes; más atrás, lo dice.
+  palabra, con «3 de 12» y las flechas. El hub lee ese chat (está cifrado) por tandas, hasta 5.000 mensajes; más atrás, lo dice. Cómo quedó, en §8.3.
 - **Deshacer un envío:** durante 5 segundos el mensaje dice «Enviando… Deshacer»; al deshacer, el texto y el archivo vuelven al editor. **Lo guarda el hub**, no el navegador: la pantalla lo suelta a los 5
   segundos y, si se cerró la pestaña o se fue la señal, lo suelta el hub unos segundos después. Nunca se pierde ni sale dos veces. Los mensajes conservan su orden, la IA no contesta en ese rato y el tiempo de respuesta cuenta desde el clic. En «Preferencias»: no esperar, 5 o 10 segundos. No aplica a plantillas, cobros, cupones ni
   llamadas. `Ctrl/⌘ Z` lo deshace con el editor vacío. Cómo quedó, en §8.1.
@@ -189,6 +189,20 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
 - **Nadie lo baja después:** el enlace responde que ya no existe, y las fotos del cliente ya no se guardan un día en el navegador (se pregunta cada vez, sin volver a bajarlas si no cambiaron). Quien tenía el chat abierto deja de verlo, también si el mensaje es viejo.
 - **La constancia** queda en el mismo mensaje («Laura borró una foto: documento de identidad»), en la lista, al citarlo y en la API (`type: erased`). La nota de «Otro motivo» solo se ve en el chat: ni en Actividad ni en el aviso, por si alguien escribe ahí el dato.
 - **Datos y código:** sin tabla nueva: `messages.payload.erased`. `Inbox\Erase\EraseClientFile` (la acción), `FileTraces` (dónde buscar), `FileWords` (qué tachar), `ReceiptInReview` (los pagos). En el panel, `EraseFile.tsx` y `erase.ts`.
+
+### 8.3 Buscar en este chat: cómo quedó
+
+- **Dónde está:** «Buscar en este chat» en «Más», en ⌘K y con Ctrl/⌘ F, también mientras se escribe. Abre una barra arriba de los mensajes; Esc la cierra y el cursor vuelve a donde estaba. **Con la barra abierta, Ctrl/⌘ F es la del navegador**, para quien busca en toda la página (la hoja de atajos
+  lo dice). En Mac es solo ⌘F: Ctrl+F ahí mueve el cursor.
+- **Qué encuentra:** lo que se escribió, las notas del equipo, el nombre de los archivos, la transcripción de los audios, lo que «La IA ve» en una foto o un PDF, el banco, la referencia y el monto de un comprobante, las ubicaciones, los contactos y los artículos de un pedido del catálogo. Con varias
+  palabras tienen que estar todas, en cualquier orden. Los números se encuentran como se escriban: «45000» y «$ 45.000», «3001234567» y «300 123 4567». Una palabra de una o dos letras cuenta solo al comienzo de otra: «la» no sale en «hola».
+- **Va del más nuevo al más viejo**, que casi siempre es lo que se busca. Enter o la flecha de arriba van hacia atrás; Mayús + Enter o la de abajo, hacia adelante. En la última, sigue buscando más atrás. Si lo encontrado está en algo que no se ve (una transcripción plegada, el nombre de una foto), se muestra.
+- **Un mensaje de hace meses, de un salto:** se trae ese tramo y no los miles que hay en medio. Desde ahí se sigue con «Ver mensajes anteriores» o «Ver mensajes más nuevos» y, con el botón de siempre, se vuelve a lo último. Si alguien escribe mientras tanto, la pantalla no se mueve y el botón dice cuántos
+  hay. Tocar una cita usa el mismo salto: antes cargaba páginas hasta encontrarla.
+- **No se demora:** cada búsqueda lee hasta 5.000 mensajes o 3 segundos, lo que pase primero; en un chat de 6.400 tarda cerca de medio segundo. Si queda algo más viejo, dice hasta qué fecha buscó y ofrece «Buscar más atrás».
+- **No deja rastro:** lo que se busca va en el cuerpo de la petición y no en la dirección, así que no queda en los registros del servidor; el hub responde solo cuáles mensajes son, y ni el hub ni el navegador lo guardan. Busca quien puede ver ese chat.
+- **Datos y código:** sin tabla ni índice nuevos. `Inbox\Search\ChatSearch` (lee por tandas), `SearchTerm` (qué coincide; `search/fold.ts` resalta con la misma regla y los dos comparten los ejemplos de prueba) y `ChatStretch` (el tramo). `POST …/search` y `GET …/stretch` en `ChatSearchController`. En el
+  panel, `search/` y `chatHistory.ts`.
 
 ## 9. Lo que no entra
 

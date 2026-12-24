@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type LucideIcon, Bot, CheckCircle2, Clock, Hand, MessageSquareText, Sparkles, StickyNote, Undo2, UserCheck } from 'lucide-react';
+import { type LucideIcon, Bot, CheckCircle2, Clock, Hand, MessageSquareText, Search, Sparkles, StickyNote, Undo2, UserCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -22,6 +22,7 @@ import type { RowExtras } from './ListRowExtras';
 import { perfEnd, perfStart } from './perf';
 import { ShortcutSheet } from './Premium';
 import { prefetchConversation } from './premiumApi';
+import { openSearch, useSearching } from './search/store';
 import { useSending } from './sending';
 import { type InboxShortcut, type ShortcutHandlers, neighborOf, shortcutOf, useInboxShortcuts } from './shortcuts';
 import { useAnswerFromNotice } from './teamQuestionApi';
@@ -89,6 +90,7 @@ const COMMAND_ICONS: Partial<Record<InboxShortcut, LucideIcon>> = {
     reply: MessageSquareText,
     note: StickyNote,
     suggest: Sparkles,
+    search: Search,
     undoSend: Undo2,
     assignMe: UserCheck,
     take: Hand,
@@ -111,6 +113,8 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
     const state = aiChatState(c, agentOn);
     // Sin nada que se pueda deshacer, ⌘Z sigue siendo la del navegador (0.88.0).
     const canUndo = useHeld(c.id).some((h) => h.state === 'waiting');
+    // Con la barra de buscar abierta, Ctrl/⌘ F vuelve a ser la del navegador (0.88.0).
+    const searching = useSearching(c.id);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
     const run: ShortcutHandlers = {
@@ -123,6 +127,7 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         pending: c.status !== 'pending' ? () => undoable.setStatus('pending') : undefined,
         close: c.status !== 'closed' ? () => undoable.setStatus('closed') : undefined,
         undoSend: canUndo ? () => void sendToComposer(c.id, 'undoSend') : undefined,
+        search: searching ? undefined : () => openSearch(c.id),
     };
     useInboxShortcuts(run);
 

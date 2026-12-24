@@ -601,6 +601,17 @@ final class InboxQuery
     }
 
     /**
+     * Un tramo de un chat como sale en `history` (0.88.0, `ChatStretch`): esos mensajes con las notas y lo que pasó en ese rato.
+     *
+     * @param  Collection<int, Message>  $messages
+     * @return array{messages: list<array<string, mixed>>, notes: list<array<string, mixed>>, events: list<array<string, mixed>>}
+     */
+    public function stretch(Conversation $c, $messages, ?CarbonInterface $from, ?CarbonInterface $to): array
+    {
+        return ['messages' => $this->messageRows($c, $messages), 'notes' => $this->notes($c, $from, $to), 'events' => $this->events($c, $from, $to)];
+    }
+
+    /**
      * El turno del agente que escribió cada saliente de la página (0.38.0), en una consulta: el ID público del turno
      * por el ID del mensaje, y si esa respuesta se corrigió (0.87.0, `applied` o `sent`), en otra solo si alguna lo está. Solo los
      * turnos reales (no los de prueba) de esta conversación.

@@ -2,9 +2,9 @@ import { hashKey, keepPreviousData, type QueryClient, type QueryKey, useInfinite
 import { wsPath } from '@/api/queries';
 import { api, isApiError } from '@/lib/api';
 import { isRealtimeConnected, usePollInterval } from '@/lib/realtime';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { beingSaved } from './held';
-import { addHistoryPage, type ChatHistory, eventTouchesList, type ListPages, mergeListPages, withFirstPage } from './lib';
+import { eventTouchesList, type ListPages, mergeListPages, withFirstPage } from './lib';
 import type { StartChatBody } from './newChat';
 import { confirmSending, endSending, startSending } from './sending';
 import type { AutoReplyBody } from './autoReply';
@@ -14,7 +14,6 @@ import type {
     AiMode,
     AiMemory,
     ChatActions,
-    ChatHistoryPage,
     ChatQuestionSet,
     ContactPanelData,
     ConversationDetail,
@@ -240,34 +239,6 @@ export function useConversation(ws: string, id: string | undefined) {
         enabled: id !== undefined,
         refetchInterval: every,
     });
-}
-
-/**
- * «Ver mensajes anteriores» (E2, 0.26.1): cada página llega con `GET …/history?before=` desde el `next_before` del chat (o
- * de la página anterior) y se junta con lo que el chat tenía a la vista (`addHistoryPage`). Vive mientras el chat está
- * abierto (el chat se monta de nuevo al cambiar de conversación).
- */
-export function useChatHistory(ws: string, chat: ConversationDetail) {
-    const [history, setHistory] = useState<ChatHistory | null>(null);
-    const cursor = history ? history.next : (chat.next_before ?? null);
-    const load = useMutation({
-        // `shown`: el chat tal como estaba al pedir la página (si llega un mensaje mientras tanto, no queda un hueco).
-        mutationFn: ({ before }: { before: string; shown: ConversationDetail }) =>
-            api.get<ChatHistoryPage>(`${wsPath(ws)}/inbox/conversations/${chat.id}/history?before=${encodeURIComponent(before)}`),
-        onSuccess: (page, { shown }) => setHistory((prev) => addHistoryPage(prev, shown, page)),
-    });
-    return {
-        history,
-        /** Hay más por cargar y se sabe desde dónde. */
-        canLoad: (history ? history.hasMore : chat.has_more) && cursor !== null,
-        loading: load.isPending,
-        error: load.error,
-        /** Desde dónde se carga la página siguiente. */
-        cursor,
-        loadOlder: () => {
-            if (cursor !== null && !load.isPending) load.mutate({ before: cursor, shown: chat });
-        },
-    };
 }
 
 /**

@@ -459,6 +459,11 @@ La gente manda por el chat lo que no se le pidió: su cédula, una tarjeta, una 
 - **Un pago por revisar:** su comprobante no se borra hasta confirmar o cancelar ese pago, para no quedarse sin la prueba.
 - **No reemplaza una solicitud del titular:** si la persona pide borrar todos sus datos, va por §9.
 
+### 10.12 Buscar en un chat (0.88.0)
+
+Los mensajes están cifrados, así que para buscar en un chat el hub lo lee, compara y olvida: **no hay un índice con lo que dijo la gente**. Lo que se busca puede ser un nombre, un teléfono o una cédula, y por eso viaja en el cuerpo de la petición (no en la dirección, que queda en los registros del servidor), no se
+guarda en ninguna parte y la respuesta trae solo cuáles mensajes son. Solo busca en un chat quien puede verlo, y no hay una búsqueda de texto en todos los chats a la vez.
+
 ## 11. Documentos legales a preparar (con abogado)
 
 1. Términos y condiciones de Imagina Growth.

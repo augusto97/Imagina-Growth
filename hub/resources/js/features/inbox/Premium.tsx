@@ -17,7 +17,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useChatTypers, useChatViewers } from './chatPresence';
 import { IMPROVE_MODES, type ContactSuggestion, type ImproveMode, useChatRecap, useContactSuggestions, useImprove, useSuggestionActions } from './premiumApi';
 import { namesLine, type PresenceMember } from './presence';
-import { INBOX_SHORTCUTS } from './shortcuts';
+import { INBOX_SHORTCUTS, shortcutOf, shortcutText } from './shortcuts';
 
 /*
  * Bandeja premium (0.19.0, competencia-experiencia.md §3): «Mejorar» en el editor (#21), el resumen al abrir un chat
@@ -296,6 +296,7 @@ export function ShortcutSheet({ open, onOpenChange }: { open: boolean; onOpenCha
                         </div>
                     ))}
                 </dl>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('inboxSearch.again', { keys: shortcutText(shortcutOf('search'), mac) })}</p>
                 <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.shortcuts.gestures')}</p>
             </DialogContent>
         </Dialog>
