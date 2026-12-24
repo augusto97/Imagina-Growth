@@ -117,7 +117,7 @@ const POR_RELOJ = [
 
 /** Lo que corre por reloj y no mira personas ni leads. */
 const SIN_PERSONAS = [
-    'growth:updates:check', 'igr:ad-spend:import', 'igr:ads:chat-arrivals', 'igr:agency:alerts', 'igr:agency:charges', 'igr:agent:apps-check', 'igr:agent:questions', 'igr:ai:prices', 'igr:billing:subscriptions', 'igr:bookings:calendar-changes',
+    'growth:updates:check', 'igr:ad-spend:import', 'igr:ads:chat-arrivals', 'igr:agency:alerts', 'igr:agency:charges', 'igr:agency:rollouts', 'igr:agent:apps-check', 'igr:agent:questions', 'igr:ai:prices', 'igr:billing:subscriptions', 'igr:bookings:calendar-changes',
     'igr:calls:sync-hours', 'igr:carts:abandon', 'igr:cases:sweep-uploads', 'igr:channels:repair-splits', 'igr:connections:check', 'igr:connections:pending-alerts', 'igr:flows:health', 'igr:flows:suggest', 'igr:fx:update',
     'igr:imagina-whats:check', 'igr:inbox:queue-watch', 'igr:inbox:recover-media', 'igr:knowledge:embed', 'igr:knowledge:refresh-web', 'igr:lead-ads:linkedin', 'igr:lead-ads:recover', 'igr:linkedin:comments',
     'igr:mcp:prune-clients', 'igr:payments:check', 'igr:queue:sweep', 'igr:reco:build', 'igr:referrals:qualify', 'igr:retention:purge', 'igr:reviews:summaries', 'igr:ses:setup', 'igr:sessions:build',

@@ -20,7 +20,7 @@
             "costArrival": "Costo por persona que llegó",
             "costArrivalHelp": "Lo que gastaste, dividido entre las personas que llegaron. Va bajando a medida que llegan las que faltan.",
             "sales": "Ventas de esos chats",
-            "salesHelp": "Lo que compraron quienes escribieron desde un anuncio de Meta: las mismas ventas desde conversaciones del Inicio.",
+            "salesHelp": "Lo que compraron quienes escribieron desde un anuncio de Meta: es parte de las ventas por tus chats del Inicio.",
             "leftOut": "Sin contar {{platforms}}"
         },
         "count": {
