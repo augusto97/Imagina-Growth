@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Actions;
 
+use App\Domain\Services\Leads\Close\StageFill;
+use App\Domain\Services\Leads\Close\StageGate;
 use App\Domain\Services\Leads\Jobs\SendLeadConversion;
 use App\Domain\Services\Leads\Jobs\SendQualifiedLead;
 use App\Domain\Services\Leads\Models\Lead;
@@ -50,6 +52,9 @@ use Illuminate\Validation\ValidationException;
  *
  * Con `$into` (0.78.0) el lead abierto pasa a otro embudo, a una de sus etapas abiertas. La actividad guarda `funnel` con
  * los dos nombres, y desde ahí cuentan los indicadores del embudo nuevo.
+ *
+ * Los datos que pide cada etapa (0.92.0, `Close\StageGate`) solo frenan a las personas (`by: user`): si a la etapa le falta uno, sale
+ * `StageNeedsData` con lo que falta. `$fill` trae lo que la persona confirmó o que la mueve sin eso. Los demás la mueven igual.
  */
 final class ChangeLeadStage
 {
@@ -66,13 +71,14 @@ final class ChangeLeadStage
      * @param  array{id: string, number: string|null}|null  $order  el pedido pagado que lo gana (solo hacia una etapa ganada)
      * @param  string|null  $why  por qué lo movió la IA (en la actividad)
      * @param  bool|null  $sameOrder  si vuelve a ganado: ¿es la venta del pedido con el que ya se había ganado?
+     * @param  StageFill|null  $fill  lo que contestó la persona sobre los datos que pide la etapa
      */
-    public function handle(Workspace $workspace, Lead $lead, string $to, string $by = 'user', ?string $actor = null, ?string $value = null, ?string $lostReason = null, ?array $order = null, ?string $why = null, ?LeadPipeline $into = null, ?bool $sameOrder = null): Lead
+    public function handle(Workspace $workspace, Lead $lead, string $to, string $by = 'user', ?string $actor = null, ?string $value = null, ?string $lostReason = null, ?array $order = null, ?string $why = null, ?LeadPipeline $into = null, ?bool $sameOrder = null, ?StageFill $fill = null): Lead
     {
-        return DB::transaction(function () use ($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder): Lead {
+        return DB::transaction(function () use ($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder, $fill): Lead {
             self::reread($lead);
 
-            return $this->move($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder);
+            return $this->move($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder, $fill);
         });
     }
 
@@ -92,7 +98,7 @@ final class ChangeLeadStage
      * @param  'user'|'system'|'ai'|'api'  $by
      * @param  array{id: string, number: string|null}|null  $order
      */
-    private function move(Workspace $workspace, Lead $lead, string $to, string $by, ?string $actor, ?string $value, ?string $lostReason, ?array $order, ?string $why, ?LeadPipeline $into, ?bool $sameOrder): Lead
+    private function move(Workspace $workspace, Lead $lead, string $to, string $by, ?string $actor, ?string $value, ?string $lostReason, ?array $order, ?string $why, ?LeadPipeline $into, ?bool $sameOrder, ?StageFill $fill): Lead
     {
         $current = Pipelines::for($lead);
         $pipeline = $into ?? $current;
@@ -117,11 +123,19 @@ final class ChangeLeadStage
         if ($value !== null) {
             $lead->value_ws = $value;
         }
+        // Lo que pide la etapa: solo a las personas.
+        $asked = $by === 'user' ? StageGate::pass($workspace, $lead, $pipeline, $stage, $actor ?? $by, $moved, isset($back['order']), $fill) : null;
         if ($from === $to && ! $moved) {
             $lead->value_ws = $won ? self::worth($lead) : $lead->value_ws;
             $lead->save();
+            if (($asked['filled'] ?? []) !== []) {
+                LeadActivity::log($lead, 'filled', $actor ?? $by, ['fields' => $asked['filled']]);
+            }
 
             return $lead;
+        }
+        if (($asked['undo'] ?? []) !== []) {
+            $before['fill'] = encrypt($asked['undo']); // son datos de la persona: la historia no los guarda en claro
         }
         $now = now();
         $lead->pipeline_id = $moved ? $pipeline->id : $lead->pipeline_id;
@@ -167,6 +181,7 @@ final class ChangeLeadStage
         $seq = LeadActivity::query()->where('lead_id', $lead->id)->whereIn('kind', LeadActivity::MOVES)->count() + 1;
         LeadActivity::log($lead, 'stage', $actor ?? $by, array_filter(['from' => $from, 'to' => $to, 'reason' => $lead->lost_reason, 'value' => $won ? $lead->value_ws : null,
             'funnel' => $moved ? ['from' => $current->name, 'to' => $pipeline->name] : null,
+            'filled' => ($asked['filled'] ?? []) ?: null, 'without' => ($asked['without'] ?? []) ?: null,
             'order' => $order !== null ? ($order['number'] ?? '') : null, 'why' => $why !== null && trim($why) !== '' ? mb_substr(trim($why), 0, 200) : null,
             'before' => $by === 'user' ? $before : null], fn ($v) => $v !== null));
 

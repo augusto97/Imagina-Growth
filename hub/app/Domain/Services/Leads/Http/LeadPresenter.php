@@ -10,6 +10,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Close\CardExtras;
 use App\Domain\Services\Leads\Jobs\WinLeadFromOrder;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
@@ -22,6 +23,7 @@ use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
+use App\Support\Tenancy\CurrentWorkspace;
 
 /** Forma de un lead para la SPA. Cifras y textos salen del lead; nada se calcula en el navegador. */
 final class LeadPresenter
@@ -39,9 +41,11 @@ final class LeadPresenter
         $chats = app(ContactChats::class)->forViewer($list->pluck('contact_id')->map(fn ($id) => (string) $id)->unique()->values()->all(), 1);
         $orders = self::previousOrders($list->all());
         $paid = LeadMoney::paid($workspace->id, array_values($list->map(fn (Lead $l) => $l->id)->all()));
+        // 0.92.0: lo que le falta a su etapa y en qué va, para todas a la vez.
+        $extras = CardExtras::for($workspace, $list, $contacts);
 
         return array_values($list->map(fn (Lead $l) => self::row($workspace, $l, $contacts->get($l->contact_id), $l->owner_id !== null ? $users->get($l->owner_id) : null, $paid[$l->id] ?? null)
-            + ['previous_order' => $orders[$l->id] ?? null, 'chat' => $chats[(string) $l->contact_id] ?? null])->all());
+            + ['previous_order' => $orders[$l->id] ?? null, 'chat' => $chats[(string) $l->contact_id] ?? null] + ($extras[$l->id] ?? []))->all());
     }
 
     /**
@@ -119,8 +123,12 @@ final class LeadPresenter
         $pipeline = Pipelines::for($l);
         $stage = $pipeline->stage($l->stage);
         $owner = $l->owner_id !== null ? User::query()->find($l->owner_id, ['id', 'name']) : null;
+        $asks = CardExtras::asks(app(CurrentWorkspace::class)->get(), $l, null);
 
         return [
+            // 0.92.0: lo que le falta a su etapa, para completarlo desde el chat.
+            'asks' => $asks,
+            'missing' => array_column($asks['fields'] ?? [], 'label'),
             'id' => $l->publicId(),
             'stage' => $l->stage,
             'stage_label' => $stage['label'] ?? $l->stage,
@@ -151,8 +159,12 @@ final class LeadPresenter
         $activities = LeadActivity::query()->where('lead_id', $l->id)->orderByDesc('created_at')->orderByDesc('id')->limit(100)->get();
         $actors = User::query()->whereIn('id', $activities->pluck('actor')->filter(fn ($a) => ! in_array($a, ['system', 'ai', 'user', 'api'], true))->unique()->values()->all())->get(['id', 'name'])->keyBy('id');
         $source = (array) ($l->source ?? []);
+        $asks = CardExtras::asks($workspace, $l, $contact);
 
         return self::row($workspace, $l, $contact, $owner, PastSale::paidByLinks($l)) + [
+            // 0.92.0: lo que le falta a su etapa, para completarlo aquí.
+            'asks' => $asks,
+            'missing' => array_column($asks['fields'] ?? [], 'label'),
             'previous_order' => self::previousOrders([$l])[$l->id] ?? null,
             // K2 (0.27.0): «Abrir chat» y los últimos mensajes en el panel del lead (null sin la bandeja).
             'chat' => app(ContactChats::class)->forViewer([(string) $l->contact_id])[(string) $l->contact_id] ?? null,

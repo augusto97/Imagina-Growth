@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Billing\Http\RequirePlanModule;
+use App\Domain\Services\Leads\Http\LeadAsksController;
 use App\Domain\Services\Leads\Http\LeadBulkController;
 use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Http\LeadFunnelController;
@@ -55,6 +56,9 @@ Route::put('leads/pipelines/{pipeline}', [LeadSettingsController::class, 'update
 Route::delete('leads/pipelines/{pipeline}', [LeadSettingsController::class, 'destroyPipeline'])->where('pipeline', 'lpl_[0-9A-Z]{26}');
 // El agente por etapa (0.46.0): lo que hace la IA en una etapa, sus preguntas, cuándo pasa a ella y cuándo está quieto.
 Route::put('leads/pipelines/{pipeline}/stages/{stage}', [LeadStageRulesController::class, 'update'])->where('pipeline', 'lpl_[0-9A-Z]{26}')->where('stage', '[a-z][a-z0-9_]{0,31}');
+// Los datos que pide cada etapa a quien mueve un lead (0.92.0).
+Route::get('leads/asks', [LeadAsksController::class, 'index']);
+Route::put('leads/pipelines/{pipeline}/asks', [LeadAsksController::class, 'update'])->where('pipeline', 'lpl_[0-9A-Z]{26}');
 Route::get('leads/{lead}', [LeadController::class, 'show'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::patch('leads/{lead}', [LeadController::class, 'update'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/stage', [LeadController::class, 'stage'])->where('lead', 'ld_[0-9A-Z]{26}');

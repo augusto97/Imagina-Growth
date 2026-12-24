@@ -13,6 +13,7 @@ use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Actions\UndoLeadMove;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Close\StageFill;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
@@ -226,7 +227,8 @@ final class LeadController
     /**
      * POST leads/{lead}/stage. Sacar uno ganado pide `leave_won` (0.84.0): su venta deja de contar, y puede que lo haya ganado un pago
      * que acaba de entrar y que la pantalla todavía no muestra. `same_order`: vuelve a ganado por el pedido con el que ya se había
-     * ganado (`previous_order`) o por otra venta.
+     * ganado (`previous_order`) o por otra venta. Si a la etapa le falta un dato (0.92.0), responde 422 con `asks`: se repite el envío con
+     * lo que confirmó (`fill`) o con `anyway` para moverla sin eso.
      */
     public function stage(Request $request, string $lead, ChangeLeadStage $change): JsonResponse
     {
@@ -239,7 +241,7 @@ final class LeadController
             'pipeline' => ['nullable', 'string', 'max:40'],
             'leave_won' => ['nullable', 'boolean'],
             'same_order' => ['nullable', 'boolean'],
-        ]);
+        ] + StageFill::rules());
         $into = isset($data['pipeline']) ? $this->chosen((string) $data['pipeline']) : null;
         $l = DB::transaction(function () use ($request, $change, $l, $data, $into): Lead {
             ChangeLeadStage::reread($l);
@@ -250,7 +252,7 @@ final class LeadController
 
             return $change->handle(
                 $this->current->get(), $l, $data['stage'], 'user', (string) $request->user()?->getAuthIdentifier(),
-                isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null, into: $into, sameOrder: isset($data['same_order']) ? (bool) $data['same_order'] : null,
+                isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null, into: $into, sameOrder: isset($data['same_order']) ? (bool) $data['same_order'] : null, fill: StageFill::from($request, $data),
             );
         });
 

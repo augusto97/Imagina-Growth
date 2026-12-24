@@ -6,6 +6,8 @@ namespace App\Domain\Services\Leads\Http;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
+use App\Domain\Services\Leads\Close\StageBatch;
+use App\Domain\Services\Leads\Close\StageFill;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Support\LeadFacts;
@@ -80,6 +82,9 @@ final class LeadBulkController
     /**
      * POST leads/bulk {ids[] | all + filtros, owner_id? | to_stage?, lost_reason?} — `owner_id` null deja sin dueño. Los
      * ganados no se mueven de etapa (borraría la venta) y «Ganado» se marca uno por uno, porque pide el valor.
+     *
+     * Si a la etapa le falta un dato obligatorio (0.92.0), pasan los completos y la respuesta dice cuáles quedaron y qué les falta (`left`, los
+     * primeros `StageBatch::SHOWN`, y `left_count`); `anyway` los mueve sin eso.
      */
     public function update(Request $request, ChangeLeadStage $change, RecordAuditLog $audit): JsonResponse
     {
@@ -92,6 +97,7 @@ final class LeadBulkController
             // `to_stage`: `stage` es el filtro de la lista.
             'to_stage' => ['sometimes', 'string', 'max:32'],
             'lost_reason' => ['nullable', 'string', 'max:120'],
+            'anyway' => ['nullable', 'boolean'],
         ]);
         $changesOwner = array_key_exists('owner_id', $data);
         if (! $changesOwner && ! isset($data['to_stage'])) {
@@ -119,6 +125,9 @@ final class LeadBulkController
         $workspace = $this->current->get();
         $changed = 0;
         $won = 0;
+        $batch = $to !== null ? StageBatch::check($workspace, $leads, $pipeline, $to) : null;
+        $anyway = (bool) ($data['anyway'] ?? false);
+        $left = 0;
         foreach ($leads as $lead) {
             $done = false;
             if ($changesOwner && $owner?->id !== $lead->owner_id) {
@@ -128,8 +137,11 @@ final class LeadBulkController
             }
             if ($to !== null && $lead->won_at !== null) {
                 $won++;
+            } elseif ($to !== null && ! $anyway && $batch?->missing($lead) !== []) {
+                $left++;
             } elseif ($to !== null && $lead->stage !== $to['key']) {
-                DB::transaction(fn () => $change->handle($workspace, $lead, (string) $to['key'], 'user', $actor, null, $data['lost_reason'] ?? null));
+                $fill = new StageFill(anyway: $anyway, without: $batch?->missing($lead));
+                DB::transaction(fn () => $change->handle($workspace, $lead, (string) $to['key'], 'user', $actor, null, $data['lost_reason'] ?? null, fill: $fill));
                 $done = true;
             }
             $changed += $done ? 1 : 0;
@@ -138,6 +150,6 @@ final class LeadBulkController
             $audit->handle('leads.bulk_updated', null, array_filter(['count' => $changed, 'stage' => $to['label'] ?? null, 'owner' => $changesOwner ? ($owner->name ?? (string) __('Sin asignar')) : null], fn ($v) => $v !== null), $workspace->id);
         }
 
-        return response()->json(['changed' => $changed, 'selected' => $leads->count(), 'won' => $won]);
+        return response()->json(['changed' => $changed, 'selected' => $leads->count(), 'won' => $won, 'left' => $anyway ? [] : ($batch?->left() ?? []), 'left_count' => $left]);
     }
 }

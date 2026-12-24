@@ -278,6 +278,7 @@ return [
         'leads.bulk_updated' => 'Cambió varios leads a la vez',
         'lead.dismissed' => 'Sacó un lead del embudo',
         'lead.stage_rules_saved' => 'Cambió lo que hace la IA en una etapa del embudo',
+        'lead.stage_asks_saved' => 'Cambió los datos que piden las etapas del embudo',
         'leads.qualification_created' => 'Creó las preguntas para calificar leads',
         'leads.qualification_updated' => 'Cambió las preguntas para calificar leads',
         'appointment.created' => 'Agendó una cita',
