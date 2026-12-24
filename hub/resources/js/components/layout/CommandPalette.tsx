@@ -3,6 +3,7 @@ import { Command } from 'cmdk';
 import {
     CalendarPlus,
     CreditCard,
+    FileText,
     LifeBuoy,
     Loader2,
     Lock,
@@ -30,6 +31,7 @@ import { OVERLAY } from '@/components/ui/dialog-frame';
 import { Kbd } from '@/components/ui/kbd';
 import { useAssistant } from '@/features/assistant/model';
 import { type CreateKey, createOptions, useQuick } from '@/features/quick/model';
+import { useQuoteSheet } from '@/features/sales-quotes/open';
 import { useDebounced } from '@/hooks/useDebounced';
 import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
 import { useReturnFocus } from '@/hooks/useReturnFocus';
@@ -81,7 +83,7 @@ function Item({ onSelect, children, value, keywords = [] }: { onSelect: () => vo
 /** Los atajos con el teclado no se muestran en el celular. */
 const SHORTCUT = 'igr:ml-auto igr:text-caption igr:text-muted-foreground igr:pointer-coarse:hidden';
 
-const CREATE_ICONS: Record<CreateKey, LucideIcon> = { contact: UserPlus, booking: CalendarPlus, chat: MessageSquarePlus, charge: CreditCard, case: LifeBuoy, campaign: Megaphone };
+const CREATE_ICONS: Record<CreateKey, LucideIcon> = { contact: UserPlus, booking: CalendarPlus, chat: MessageSquarePlus, charge: CreditCard, quote: FileText, case: LifeBuoy, campaign: Megaphone };
 
 const groupClass =
     'igr:px-1 igr:py-1 igr:[&_[cmdk-group-heading]]:px-2 igr:[&_[cmdk-group-heading]]:py-1.5 igr:[&_[cmdk-group-heading]]:text-caption igr:[&_[cmdk-group-heading]]:font-medium igr:[&_[cmdk-group-heading]]:text-muted-foreground';
@@ -102,6 +104,7 @@ export function CommandPalette() {
     const askAi = useAssistant((st) => st.ask);
     const [query, setQuery] = useState('');
     const contacts = useContactSearch(workspace.id, query, commandOpen && canSearchContacts);
+    const quotes = useQuoteSheet();
     const base = `/w/${workspace.id}`;
 
     const close = (open: boolean) => {
@@ -120,6 +123,7 @@ export function CommandPalette() {
         if (key === 'booking') return go(`${base}/agenda?nueva=`);
         if (key === 'campaign') return go(`${base}/campanas/nueva`);
         close(false);
+        if (key === 'quote') return quotes.pick();
         useQuick.getState().start(key, pathname);
     };
     const creates = createOptions(nav);

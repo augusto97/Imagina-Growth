@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { createMemoryRouter, Link, Outlet, RouterProvider, useNavigate, useSearchParams } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useUnsaved } from '@/hooks/useUnsaved';
-import { dropUnsaved, leaveFor } from '@/lib/unsaved';
+import { dropUnsaved, hasUnsaved, leaveFor } from '@/lib/unsaved';
 import { UnsavedHost } from './UnsavedHost';
 
 /* Salir de una pantalla con algo escrito pregunta antes, con la misma pregunta en todas (0.84.0). */
@@ -209,6 +209,29 @@ describe('cambiar de cosa en la misma pantalla', () => {
 });
 
 describe('cerrar o recargar la pestaña del navegador', () => {
+    it('una hoja que se abre encima suelta solo lo suyo: lo escrito atrás se sigue cuidando (0.92.0)', () => {
+        let sheet: () => void = () => undefined;
+        function Both() {
+            useUnsaved(true);
+            sheet = useUnsaved(true);
+            return null;
+        }
+        const view = render(<Both />);
+        act(() => sheet());
+        expect(hasUnsaved()).toBe(true);
+        view.unmount();
+        expect(hasUnsaved()).toBe(false);
+        // Con una sola cosa escrita, soltarla deja salir.
+        function Only() {
+            sheet = useUnsaved(true);
+            return null;
+        }
+        render(<Only />);
+        expect(hasUnsaved()).toBe(true);
+        act(() => sheet());
+        expect(hasUnsaved()).toBe(false);
+    });
+
     it('avisa solo mientras hay cambios', async () => {
         open();
         const close = () => {

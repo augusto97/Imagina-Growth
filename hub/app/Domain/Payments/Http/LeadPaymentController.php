@@ -10,6 +10,9 @@ use App\Domain\Payments\Actions\RecordLeadPayment;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\Payments\Support\PaymentTexts;
+use App\Domain\SalesQuotes\Exceptions\QuoteRefused;
+use App\Domain\SalesQuotes\Panel\QuoteAccess;
+use App\Domain\SalesQuotes\QuoteCharge;
 use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -17,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * «Anotar un pago» en un lead y deshacerlo (0.85.0, `RecordLeadPayment`), también el que se anotó en una cotización (0.92.0): quien puede
@@ -26,8 +30,8 @@ final class LeadPaymentController
 {
     public function __construct(private readonly CurrentWorkspace $current, private readonly RecordLeadPayment $record) {}
 
-    /** POST leads/{lead}/payments {amount, method, note?, value?, client_id} */
-    public function store(Request $request, string $lead): JsonResponse
+    /** POST leads/{lead}/payments {amount, method, note?, value?, quote_id?, client_id} — con `quote_id`, es de esa cotización (0.92.0) */
+    public function store(Request $request, string $lead, QuoteCharge $quotes): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $userId = self::userId($request);
@@ -35,9 +39,31 @@ final class LeadPaymentController
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'gt:0', 'max:'.CreatePaymentLink::MAX_AMOUNT], 'method' => ['required', Rule::in(PaymentTexts::MANUAL_METHODS)],
             'note' => ['sometimes', 'nullable', 'string', 'max:255'], 'value' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:'.CreatePaymentLink::MAX_AMOUNT], 'client_id' => ['required', 'uuid'],
+            'quote_id' => ['sometimes', 'nullable', 'string', 'max:40'],
         ]);
+        if (isset($data['quote_id'])) {
+            return $this->ofQuote($quotes, $model, $data, $userId);
+        }
         $link = $this->record->handle($this->current->get(), $model, (string) $data['amount'], (string) $data['method'],
             isset($data['note']) ? (string) $data['note'] : null, $userId, (string) $data['client_id'], isset($data['value']) ? (string) $data['value'] : null);
+
+        return $this->answer($link, $link->wasRecentlyCreated ? 201 : 200);
+    }
+
+    /**
+     * Lo que pagó de una cotización: baja de lo que falta de ella y, si todavía no la había aceptado, pagar es aceptarla.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function ofQuote(QuoteCharge $quotes, Lead $lead, array $data, string $userId): JsonResponse
+    {
+        $quote = QuoteAccess::find((string) $data['quote_id']);
+        abort_unless($quote->contact_id === $lead->contact_id, 404);
+        try {
+            $link = $quotes->record($quote, (string) $data['amount'], (string) $data['method'], isset($data['note']) ? (string) $data['note'] : null, $userId, (string) $data['client_id']);
+        } catch (QuoteRefused $e) {
+            throw ValidationException::withMessages(['quote_id' => $e->getMessage()]);
+        }
 
         return $this->answer($link, $link->wasRecentlyCreated ? 201 : 200);
     }

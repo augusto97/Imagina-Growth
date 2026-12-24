@@ -1,4 +1,4 @@
-import { Banknote, CalendarPlus, CircleCheck, CircleX, CreditCard, Send, UserRound } from 'lucide-react';
+import { Banknote, CalendarPlus, CircleCheck, CircleX, CreditCard, FileText, Send, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -31,6 +31,8 @@ import { ChatPeek } from '@/features/inbox/ChatPeek';
 import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
 import { ChargesCard } from '@/features/payments/ChargesCard';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
+import { useQuoteSheet } from '@/features/sales-quotes/open';
+import { QuotesSection } from '@/features/sales-quotes/QuotesSection';
 import { useAddNote, useLead, useLeadReviewActions, useLeadSettings, useMoveLead, useTeam, useUpdateLead } from './api';
 import { useLeadNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
@@ -105,6 +107,7 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
     const stageMove = useStageMove(stages);
     const { ask, sheet } = useAskSheet();
     const [charging, setCharging] = useState(false);
+    const quotes = useQuoteSheet();
     const pipelines = useLeadSettings(workspace.id).data?.pipelines ?? [];
     const pipeline = pipelines.find((p) => p.id === lead.pipeline_id) ?? pipelines.find((p) => p.is_default);
     const [moving, setMoving] = useState(false);
@@ -114,6 +117,8 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
     const open = lead.won_at === null && lead.lost_at === null;
+    // De un lead cerrado se cotiza otra cosa a la misma persona (0.92.0): al mandarla se abre su lead nuevo.
+    const quoteFor = lead.contact === null ? null : open ? { lead: lead.id } : { contact: lead.contact.id };
     // Lo que pagó por fuera se anota aquí (0.85.0), salvo si lo ganó un pedido: esa venta y sus pagos están en la tienda.
     const pays = lead.won_order !== true && lead.charges !== null && lead.charges !== undefined;
     const won = stages.find((s) => s.kind === 'won');
@@ -180,6 +185,12 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                             <Button size="sm" variant="outline" onClick={() => setCharging(true)}>
                                 <CreditCard />
                                 {t('payments.card.charge')}
+                            </Button>
+                        ) : null}
+                        {quoteFor ? (
+                            <Button size="sm" variant="outline" onClick={() => quotes.start(quoteFor)}>
+                                <FileText />
+                                {t('quoteStrip.quote')}
                             </Button>
                         ) : null}
                         {bookings && lead.contact ? (
@@ -270,6 +281,9 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                 {lead.contact ? <ServicesBlock contactId={lead.contact.id} /> : null}
 
                 <TasksCard leadId={lead.id} tasks={lead.tasks} />
+
+                {/* Sus cotizaciones (0.92.0): en qué va cada una y lo que sigue; no sale si nunca se le ha cotizado. */}
+                {lead.contact && quoteFor ? <QuotesSection contact={lead.contact.id} target={quoteFor} /> : null}
 
                 <LeadFilesCard leadId={lead.id} />
 
@@ -374,7 +388,7 @@ function NoticesBlock({ leadId }: { leadId: string }) {
     );
 }
 
-/** Las citas y cotizaciones de la persona del lead (lo mismo que ve su perfil, sin pedir dos veces). */
+/** Las citas de la persona del lead y lo que calculó en el cotizador de la página (lo mismo que ve su perfil, sin pedir dos veces). */
 function ServicesBlock({ contactId }: { contactId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -382,7 +396,7 @@ function ServicesBlock({ contactId }: { contactId: string }) {
     const data = services.data;
     if (data === undefined || (data.appointments.length === 0 && data.quotes.length === 0)) return null;
     return (
-        <SideSection title={t('leads.drawer.appointments')}>
+        <SideSection title={t(data.quotes.length > 0 ? 'leads.drawer.appointmentsAndCalculator' : 'leads.drawer.appointments')}>
             <ul className="igr:divide-y">
                 {data.appointments.slice(0, 5).map((a) => (
                     <li key={a.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:py-2">

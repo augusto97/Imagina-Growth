@@ -41,12 +41,12 @@ const options = (over: Partial<Workspace> = {}) => createOptions(navContext(clin
 
 describe('qué se puede crear desde ⌘K', () => {
     it('todo, para quien administra un negocio con agenda y cobros', () => {
-        expect(options()).toEqual(['contact', 'booking', 'chat', 'charge', 'campaign']);
+        expect(options()).toEqual(['contact', 'booking', 'chat', 'charge', 'quote', 'campaign']);
     });
 
     it('lo que no aplica al negocio, no está en el plan o no está conectado no sale', () => {
         expect(options({ business_type: 'store', modules: ['inbox'], connections: { site: 'connected', channels: ['whatsapp'], payments: false } })).toEqual(['contact', 'chat', 'campaign']);
-        expect(options({ connections: { site: 'connected', channels: [], payments: true } as unknown as Workspace['connections'] })).toEqual(['contact', 'booking', 'campaign']);
+        expect(options({ connections: { site: 'connected', channels: [], payments: true } as unknown as Workspace['connections'] })).toEqual(['contact', 'booking', 'quote', 'campaign']);
     });
 
     it('«Abrir un caso» sale en un negocio que ya los usa (0.91.0)', () => {
@@ -59,6 +59,8 @@ describe('qué se puede crear desde ⌘K', () => {
     it('cada rol ve lo que puede hacer', () => {
         expect(options({ abilities: ['useInbox', 'viewAssignedContacts'] })).toEqual(['chat', 'charge']);
         expect(options({ abilities: ['viewWorkspace', 'viewDashboards'] })).toEqual([]);
+        // Cotizar (0.92.0) es de quien usa el embudo, también en una tienda.
+        expect(options({ abilities: ['useInbox', 'useLeads', 'viewAssignedContacts'], business_type: 'store' })).toContain('quote');
     });
 });
 
@@ -111,6 +113,8 @@ describe('⌘K crea', () => {
         ['nueva cita', '/w/ws_1/agenda?nueva='],
         ['agendar', '/w/ws_1/agenda?nueva='],
         ['nueva campaña', '/w/ws_1/campanas/nueva'],
+        ['nueva cotización', '/w/ws_1/hoy?cotizar=nueva'],
+        ['cotizar', '/w/ws_1/hoy?cotizar=nueva'],
     ])('«%s» y Enter lleva a hacerlo', async (text, path) => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         mount();
@@ -126,7 +130,7 @@ describe('⌘K crea', () => {
             const box = screen.getByRole('combobox', { name: 'Paleta de comandos' });
             await user.clear(box);
             await user.type(box, text);
-            for (const name of ['Nueva persona', 'Nueva cita', 'Nuevo chat', 'Cobrar', 'Nueva campaña']) expect(screen.getByRole('option', { name })).toBeVisible();
+            for (const name of ['Nueva persona', 'Nueva cita', 'Nuevo chat', 'Cobrar', 'Nueva cotización', 'Nueva campaña']) expect(screen.getByRole('option', { name })).toBeVisible();
         }
     });
 

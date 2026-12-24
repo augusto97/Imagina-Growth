@@ -288,7 +288,10 @@ final class QuotePage
             // «3 × $85.000» solo cuando ayuda: uno solo ya dice cuánto vale.
             'quantity' => $one ? null : QuoteTexts::quantity($l['quantity'], $l['unit']),
             'price' => $one || $free || $l['price'] === null ? null : QuoteTexts::price($l['price'], $currency),
-            'amount' => $free ? null : QuoteTexts::money((string) $l['amount'], $currency),
+            // Sin precio no se puede mandar: solo se ve así en la vista previa del equipo.
+            'amount' => match (true) {
+                $l['amount'] === null => __('Por definir'), $free => null, default => QuoteTexts::money($l['amount'], $currency),
+            },
             'before' => $saved ? QuoteTexts::money((string) BigDecimal::of((string) $l['amount'])->plus($l['saved']), $currency) : null,
             'saved' => $saved ? QuoteTexts::money($l['saved'], $currency) : null,
             'percent' => $saved && $l['discount_type'] === 'percent' && $l['discount'] !== null ? QuoteTexts::percent($l['discount']) : null,
@@ -337,7 +340,7 @@ final class QuotePage
             'drawn' => $q->signature_kind === 'drawn' && $q->signature !== null ? $q->signature : null,
             'typed' => $q->signature_kind === 'typed',
             // Por dónde comprobó el código, si se le pidió: `whatsapp` o `email`.
-            'verified' => $q->verify && $q->accepted_by === 'contact' ? (SalesQuoteEvent::query()->where('quote_id', $q->id)->where('kind', 'accepted')->orderByDesc('id')->first()?->data['verified'] ?? null) : null,
+            'verified' => $q->verifiedBy(),
             'mark' => $q->accepted_hash !== null ? strtoupper(implode(' ', str_split(substr($q->accepted_hash, 0, 16), 4))) : null,
         ];
     }

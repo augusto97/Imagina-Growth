@@ -21,30 +21,47 @@ final class CatalogOrder
     public static function named(string $workspaceId, array $order): array
     {
         $items = is_array($order['items'] ?? null) ? $order['items'] : [];
-        $wanted = [];
-        foreach ($items as $item) {
-            $id = (string) $item['id'];
-            array_push($wanted, $id, self::postId($id));
-        }
-        $wanted = array_values(array_unique(array_filter($wanted, fn (?string $v) => $v !== null && $v !== '')));
-        if ($wanted === []) {
-            return $order;
-        }
-        $products = Product::query()->where('workspace_id', $workspaceId)->whereNull('deleted_at')
-            ->where(fn ($q) => $q->whereIn('external_id', $wanted)->orWhereIn('sku', $wanted))
-            ->limit(500)->get(['id', 'external_id', 'sku', 'name', 'image_url']);
+        $products = self::products($workspaceId, array_map(fn (array $item): string => (string) $item['id'], $items));
         foreach ($items as $k => $item) {
-            $id = (string) $item['id'];
-            $found = $products->filter(fn (Product $p): bool => self::is($p, $id))->values();
-            if ($found->count() !== 1) {
+            $found = $products[(string) $item['id']] ?? null;
+            if ($found === null) {
                 continue;
             }
-            $name = trim((string) $found[0]?->getAttribute('name'));
-            $image = (string) $found[0]?->getAttribute('image_url');
+            $name = trim((string) $found->getAttribute('name'));
+            $image = (string) $found->getAttribute('image_url');
             $items[$k] = $item + ($name !== '' ? ['name' => mb_substr($name, 0, 200)] : []) + (str_starts_with($image, 'https://') ? ['image' => $image] : []);
         }
 
         return ['items' => $items] + $order;
+    }
+
+    /**
+     * El producto de cada ID de Meta. Los que no calzan con uno solo no salen.
+     *
+     * @param  array<array-key, string>  $ids
+     * @return array<string, Product>
+     */
+    public static function products(string $workspaceId, array $ids): array
+    {
+        $wanted = [];
+        foreach ($ids as $id) {
+            array_push($wanted, $id, self::postId($id));
+        }
+        $wanted = array_values(array_unique(array_filter($wanted, fn (?string $v) => $v !== null && $v !== '')));
+        if ($wanted === []) {
+            return [];
+        }
+        $products = Product::query()->where('workspace_id', $workspaceId)->whereNull('deleted_at')
+            ->where(fn ($q) => $q->whereIn('external_id', $wanted)->orWhereIn('sku', $wanted))->limit(500)->get();
+        $out = [];
+        foreach (array_unique($ids) as $id) {
+            $found = $products->filter(fn (Product $p): bool => self::is($p, $id))->values();
+            if ($found->count() === 1) {
+                $out[$id] = $found->sole();
+            }
+        }
+
+        return $out;
     }
 
     private static function is(Product $product, string $id): bool
