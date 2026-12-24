@@ -10,7 +10,7 @@
     "blanks": [
         {
             "key": "servicios",
-            "label": "Servicios y precios desde",
+            "label": "Servicios y precios",
             "question": "¿Qué servicios haces y desde qué precio?",
             "example": "Corte desde…, tinte desde…, uñas desde…, limpieza facial desde…, masaje desde…",
             "profile": "offer"
@@ -139,7 +139,7 @@
             "steps": [
                 "Pregunta qué quiere hacerse y cómo tiene el cabello hoy: el largo, y si ya tiene tinte, decoloración o alisado.",
                 "Si es color o alisado, pide dos fotos: su cabello de hoy, con luz de día, y el resultado que le gusta.",
-                "Dale el precio desde que está en la ficha y dile qué lo cambia: el largo, la cantidad y el color que trae.",
+                "Dale el precio «desde» que está en la ficha y dile qué lo cambia: el largo, la cantidad y el color que trae.",
                 "Pregunta quién la atiende siempre y busca dos espacios con offer_appointment_slots.",
                 "Cuando escoja, guárdala con book_appointment y deja en las notas cómo tiene el cabello y qué quiere."
             ],
@@ -169,7 +169,7 @@
             "trigger": "La persona pregunta por depilación, con cera o con láser, para una o varias zonas.",
             "steps": [
                 "Pregunta qué zonas quiere y si ya se ha depilado así antes.",
-                "Dale el precio desde que está en la ficha y dile si se toma por sesión o por paquete.",
+                "Dale el precio «desde» que está en la ficha y dile si se toma por sesión o por paquete.",
                 "Si pregunta cuántas sesiones son, explica que depende del vello, de la piel y de la zona, y que se lo dicen al verla.",
                 "Pregunta si está bronceada, si toma algo para el acné o si tiene tatuajes en la zona.",
                 "Si no hay nada que revisar, busca dos espacios con offer_appointment_slots y cuéntale cómo preparar la piel."

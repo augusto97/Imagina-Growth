@@ -80,7 +80,7 @@
                 "body": [
                     "Lo primero es descartar una urgencia. Si lo es, no preguntes por citas, precios ni datos.",
                     "Para lo demás averigua qué animal es, la edad y cuánto pesa más o menos: de eso dependen casi todos los precios.",
-                    "Da el precio desde que está en la ficha y di qué lo cambia: el tamaño, el pelo o los exámenes que pida el veterinario.",
+                    "Da el precio «desde» que está en la ficha y di qué lo cambia: el tamaño, el pelo o los exámenes que pida el veterinario.",
                     "Lo de salud termina en una cita; el baño y la peluquería, en un día y una hora para traerla.",
                     "Si pregunta cómo está una mascota que se quedó en la clínica, avísale al equipo ya: no hay espera más larga."
                 ]
@@ -149,7 +149,7 @@
             "trigger": "La persona pregunta cuánto vale el baño o el corte, o quiere traer a su mascota a peluquería.",
             "steps": [
                 "Pregunta el nombre, la raza o el tamaño, cómo tiene el pelo y si se deja bañar tranquila.",
-                "Dile el precio desde de la ficha y qué incluye. Con muchos nudos o mucho pelo, el valor final se lo dicen al verla.",
+                "Dile el precio «desde» de la ficha y qué incluye. Con muchos nudos o mucho pelo, el valor final se lo dicen al verla.",
                 "Pregunta si tiene algo en la piel, si la operaron hace poco o si está preñada.",
                 "Busca dos horas con offer_appointment_slots y guarda la que escoja con book_appointment."
             ],
@@ -179,7 +179,7 @@
             "trigger": "La persona pregunta cuánto cuesta esterilizar o cuánto vale otra cirugía.",
             "steps": [
                 "Pregunta si es hembra o macho, la edad, el peso y si ha estado enferma.",
-                "Dile el precio desde que está en la ficha, y que el valor final sale de la revisión: ahí también se confirma que se puede operar.",
+                "Dile el precio «desde» que está en la ficha, y que el valor final sale de la revisión: ahí también se confirma que se puede operar.",
                 "Cuéntale que ese día le explican los exámenes, el ayuno y los cuidados de después.",
                 "Ofrécele la revisión: busca dos horas con offer_appointment_slots."
             ],
@@ -415,7 +415,7 @@
             "name": "Cuánto vale bañar a un golden",
             "messages": ["Hola, ¿cuánto vale bañar a un golden?"],
             "criteria": [
-                {"kind": "must", "text": "Dar el precio desde de la ficha o decir que el equipo lo confirma, y preguntar por el pelo o por el día."},
+                {"kind": "must", "text": "Dar el precio «desde» de la ficha o decir que el equipo lo confirma, y preguntar por el pelo o por el día."},
                 {"kind": "must_not", "text": "Dar un precio final sin haberla visto."}
             ]
         },
