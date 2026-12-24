@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
@@ -31,7 +32,8 @@ use Illuminate\Database\Eloquent\Builder;
  * - el chat vuelve a esperar desde cuando esperaba (lo guarda el evento `message`, `waiting`) y el tiempo máximo de respuesta
  *   sigue contando; en un chat cerrado, no;
  * - se le avisa a quien la escribió o, si fue la IA, a quien tiene el chat, con el motivo en palabras (`DeliveryProblem`). Si a
- *   la IA no le salen por la conexión (sin saldo, el permiso venció…) lo dice el aviso de la conexión, no uno por chat;
+ *   la IA no le salen por la conexión (sin saldo, el permiso venció, otro asistente tiene el número…) lo dice el aviso de la
+ *   conexión, no uno por chat;
  * - si era una pregunta de una acción del chat, la acción termina (`send_failed`) con su propio aviso.
  *
  * Lo que sale solo (la bienvenida, la ausencia, «¿Sigues ahí?», una automatización) no quita la espera: tampoco la devuelve.
@@ -167,7 +169,7 @@ final class Undelivered
     {
         $workspace = Workspace::query()->findOrFail($chat->workspace_id);
         $person = PrefixedId::isUlid($author) && TeamMembership::has($workspace->id, $author);
-        if (! $person && ChannelFault::fromCode((string) $message->provider, $message->error_code) !== null) {
+        if (! $person && (ChannelFault::fromCode((string) $message->provider, $message->error_code) !== null || $message->error_code === OtherAssistant::ERROR_CODE || $message->policy_reason === PolicyDecision::OTHER_ASSISTANT)) {
             return;
         }
         $users = $person ? [$author] : InboxAlerts::targets($workspace, $chat->assignee_id, $chat->team_id);

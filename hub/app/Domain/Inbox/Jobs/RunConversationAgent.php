@@ -19,6 +19,7 @@ use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
@@ -145,7 +146,7 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
             $latest = $conversation !== null ? $this->latest($conversation) : null;
             // Con un mensaje más nuevo, lo atiende el trabajo de ese mensaje. Un chat ya pasado no se avisa dos veces.
             if ($conversation === null || $latest === null || $latest->id !== $this->messageId || $conversation->ai_mode !== 'auto' || $conversation->ai_hold === 'handoff'
-                || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || $this->attended($latest)) {
+                || OtherAssistant::holds($conversation) || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || $this->attended($latest)) {
                 return;
             }
             app(UpdateConversation::class)->handoff($conversation, self::GAVE_UP, 'ai', keepAi: true);
@@ -156,8 +157,9 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     private function run(ConversationAgent $agent): ?self
     {
         $conversation = Conversation::query()->find($this->conversationId);
-        // Si alguien apagó la IA, bloqueó el chat (0.80.0) o lo cerró (0.84.0) mientras esperaba en la cola, no responde.
-        if ($conversation === null || $conversation->ai_mode === 'off' || $conversation->status === 'closed' || $conversation->isBlocked()) {
+        // Si alguien apagó la IA, bloqueó el chat (0.80.0) o lo cerró (0.84.0) mientras esperaba en la cola, no responde. Tampoco si
+        // lo tiene otro asistente conectado al número (0.87.0): serían dos contestándole a la misma persona.
+        if ($conversation === null || $conversation->ai_mode === 'off' || $conversation->status === 'closed' || $conversation->isBlocked() || OtherAssistant::holds($conversation)) {
             return null;
         }
         // Familia, amigos, equipo o proveedor (lote 0.4.2), un tipo propio sin la IA (0.11.0) o el mensaje ya se leyó, con

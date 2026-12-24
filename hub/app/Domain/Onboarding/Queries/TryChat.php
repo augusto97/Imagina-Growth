@@ -11,6 +11,7 @@ use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 
@@ -70,6 +71,7 @@ final class TryChat
                 'author' => match (true) {
                     $m->direction === 'in' => 'customer',
                     $actor === 'ai' => 'ai',
+                    $m->source_type === OtherAssistant::SOURCE => 'other', // otra herramienta conectada al número (0.87.0)
                     $actor === BusinessAppMessages::ACTOR || in_array($m->source_type, BusinessAppMessages::SOURCES, true) => 'phone',
                     default => 'team',
                 },

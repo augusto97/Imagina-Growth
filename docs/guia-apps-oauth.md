@@ -195,7 +195,8 @@ abre otros negocios ni la plataforma, nunca vale para quien administra la plataf
    `message_template_quality_update` (Meta cambió la categoría o la calidad de una plantilla; desde la 0.69.9),
    `phone_number_quality_update`,
    `account_update`, `user_preferences` (la persona detuvo o reanudó las promociones desde WhatsApp; desde la
-   0.45.0), `history`, `smb_app_state_sync` y `smb_message_echoes` (los tres últimos son de la coexistencia). **Este paso es de la app y se hace una sola vez en el panel de Meta** (App Dashboard → WhatsApp →
+   0.45.0), `history`, `smb_app_state_sync` y `smb_message_echoes` (los tres últimos son de la coexistencia), y `standby` y
+   `messaging_handovers` (los chats que atiende otro asistente conectado al número; desde la 0.87.0, ver abajo). **Este paso es de la app y se hace una sola vez en el panel de Meta** (App Dashboard → WhatsApp →
    Configuración): Meta no deja suscribir esos campos al conectar cada cliente; al conectar, la plataforma solo
    suscribe la app a la cuenta de WhatsApp del cliente (`POST /{waba}/subscribed_apps`) y pide la copia de contactos
    e historial (`POST /{número}/smb_app_data`, una vez y dentro de 24 h). Sin estos campos, lo que el negocio escribe
@@ -204,6 +205,17 @@ abre otros negocios ni la plataforma, nunca vale para quien administra la plataf
    Fuentes: [coexistencia](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users),
    [`smb_message_echoes`](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/smb_message_echoes),
    [`account_update`](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update).
+
+   **`standby` y `messaging_handovers` (0.87.0).** Un negocio puede conectar varias herramientas al mismo número y Meta reparte
+   los chats entre ellas (*Conversation Routing*); al encender el agente de IA de Meta en Meta Business Suite, el agente puede quedar
+   con todos. Con estos dos campos, lo que escriben los clientes de esos chats y lo que les contestó el otro asistente se ve en la
+   bandeja, sin que respondan nuestra IA ni las automatizaciones, y Canales dice qué pasa y cómo recuperarlos. **Marcarlos en la app no
+   basta:** en el enrutamiento de conversaciones de su cuenta de WhatsApp, cada negocio decide si las herramientas en espera ven esos
+   chats (viene apagado). **Sin los campos no se rompe nada:** nos enteramos cuando Meta rechaza un mensaje porque otra app tiene el chat
+   (error 131070). El reparto se cambia solo en Meta Business Suite; Meta no tiene una API para hacerlo ni para preguntar quién tiene un
+   chat. Fuentes (leídas el 24 de diciembre de 2026):
+   [reparto de conversaciones](https://developers.facebook.com/documentation/business-messaging/whatsapp/conversation-routing/overview),
+   [`standby`](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/standby).
 3. En **Messenger** (objeto `page`) e **Instagram** (objeto `instagram`), la misma URL y el mismo token, con los
    campos `messages`, `messaging_postbacks`, `message_deliveries`, `message_reads`, `messaging_referrals` y
    `message_reactions` (las reacciones del cliente a tus mensajes, 0.10.2; en Instagram, `messaging_seen` y
@@ -430,6 +442,7 @@ disponible». Prueba primero con tus propias cuentas.
 | Las conexiones de Google se caen cada semana | La app de Google sigue en «Prueba»: pásala a «En producción» (2.2). |
 | WhatsApp conectado pero no llegan los mensajes a la bandeja | Webhook de 1.7 sin suscribir o la clave secreta de Ajustes → Meta distinta a la de la app. |
 | En coexistencia no aparece lo que el negocio escribe desde el celular ni el historial | Faltan `smb_message_echoes`, `history` o `smb_app_state_sync` en 1.7. La copia del historial y de los contactos se pide una sola vez: si pasaron más de 24 h, el cliente tiene que desconectar y volver a conectar. Si Conexiones dice que no se compartió el historial, el cliente lo apagó en la app. |
+| En un número contesta otro asistente (por ejemplo, el agente de IA de Meta) y esos chats no se ven en la bandeja | Faltan `standby` o `messaging_handovers` en 1.7, o el negocio no dejó que las herramientas en espera vean esos chats (Meta Business Suite → Configuración → Cuentas de WhatsApp → Más → Enrutamiento de conversaciones). |
 | Lo que el equipo responde desde Messenger o Meta Business Suite no aparece en el chat y la IA sigue contestando | Falta `message_echoes` en el objeto `page` del webhook de la app (1.7). Las páginas ya conectadas se suscriben solas cada hora (`igr:messenger:echoes`), pero Meta solo avisa si la app también tiene el campo. En Instagram basta `messages`. |
 | Llegan correos de «vence el…» o «Vuelve a conectar» | El acceso tiene fecha de vencimiento (por ejemplo, la configuración de 1.5 con token de 60 días) o el proveedor lo invalidó: el cliente usa «Reconectar» en el Inicio o en Conexiones. |
 | «Meta no terminó la conexión» al volver de la ventana de WhatsApp | Hasta la 0.69.1 pasaba siempre con la ventana v5 (la cuenta llega en `messaging_account_ids`, no en `waba_id`): actualiza a la 0.69.2 o más nueva. Si se repite, el Registro de actividad del negocio muestra `connection.whatsapp_failed` con el motivo. |

@@ -31,6 +31,7 @@ use App\Domain\Messaging\Jobs\FetchSocialProfile;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantSignals;
 use App\Domain\Messaging\Sending\UnsubscribeService;
 use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\CatalogOrder;
@@ -78,6 +79,9 @@ use Throwable;
  * enlace m.me o ig.me) se guarda para su próximo mensaje (`pendingReferral`); un mensaje en `standby` (el chat lo
  * controla otra app, como la bandeja de Meta) entra a la bandeja sin IA, sin respuesta automática y sin flujos; y a
  * quien sigue sin nombre (llegó por un comentario) se le vuelve a pedir el perfil cuando escribe.
+ *
+ * WhatsApp en `standby` (0.87.0, `OtherAssistant`): otro asistente tiene el chat en Meta. Se guarda y se ve igual, no contesta
+ * nadie de aquí y no empieza automatizaciones; las que esperaban a la persona sí siguen, y BAJA se cumple sin confirmarla.
  */
 final class InboundHandler
 {
@@ -92,6 +96,7 @@ final class InboundHandler
         private readonly HubEvents $hubEvents,
         private readonly MessageEvents $events,
         private readonly UnsubscribeService $unsubscribe,
+        private readonly OtherAssistantSignals $otherAssistant,
     ) {}
 
     /** @param  bool  $old  llegó mucho después de que lo escribieron (0.77.0, `RecoverMissedInbound`): entra callado */
@@ -167,7 +172,7 @@ final class InboundHandler
         if (! $quiet) {
             return $this->finish($workspace, $account, $contact, $message, $in, again: true);
         }
-        if ($account->channel !== Channel::Web && ! $in->standby && OptOutWords::clear($in->text) !== null) {
+        if (self::optOutWord($account, $in) !== null) {
             $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
         }
         UnfinishedInbound::attach($message);
@@ -220,11 +225,13 @@ final class InboundHandler
      * como si fuera la primera vez.
      *
      * @param  array<string, mixed>  $attributes
+     * @param  string|null  $signal  lo que el mensaje dice de quién contesta el número (0.87.0, `OtherAssistantSignals`)
      */
-    private function store(ChannelAccount $account, Contact $contact, InboundMessage $in, array $attributes): Message
+    private function store(ChannelAccount $account, Contact $contact, InboundMessage $in, array $attributes, ?string &$signal = null): Message
     {
-        return DB::transaction(function () use ($account, $contact, $in, $attributes): Message {
+        return DB::transaction(function () use ($account, $contact, $in, $attributes, &$signal): Message {
             $conversation = $account->channel->isConversational() ? OpenChat::for($account, $contact->id) : null;
+            $signal = $conversation !== null ? OtherAssistantSignals::message($account, $conversation, $in) : null;
             $conversation?->fill(['status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
 
             return Message::query()->create([...$attributes, 'conversation_id' => $conversation?->id]);
@@ -292,7 +299,7 @@ final class InboundHandler
      */
     private function storeBlocked(Workspace $workspace, ChannelAccount $account, Contact $contact, Conversation $chat, InboundMessage $in): Message
     {
-        if ($account->channel !== Channel::Web && ! $in->standby && OptOutWords::clear($in->text) !== null) {
+        if (self::optOutWord($account, $in) !== null) {
             $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
         }
         $message = new Message([
@@ -303,10 +310,12 @@ final class InboundHandler
                 'location' => $in->location, 'contacts' => $in->contacts, 'order' => $in->order, 'no_ai' => true, 'quiet' => true], fn ($v) => $v !== null),
         ]);
         $message->save();
+        OtherAssistantSignals::message($account, $chat, $in); // quién tiene el chat en Meta, por si lo desbloquean
         // La ventana de 24 horas sí se abre: al desbloquearla se le puede responder.
         if ($chat->last_inbound_at === null || $chat->last_inbound_at->lessThan($in->at)) {
-            $chat->fill(['last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
+            $chat->fill(['last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()]);
         }
+        $chat->save();
         if (in_array($chat->blocked_scope, [ChatBlock::WINDOW, ChatBlock::FAILED], true)
             && Cache::add(RedisKey::for($workspace->id, 'block:retry:'.$chat->id), 1, now()->addHours(6))) {
             BlockAtProvider::dispatch($workspace->id, $chat->id)->afterCommit();
@@ -411,7 +420,8 @@ final class InboundHandler
                     'standby' => $in->standby ? true : null, 'no_ai' => $in->standby ? true : null,
                     'optout_doubt' => $doubt ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
-            ]);
+            ], $signal);
+            $this->otherAssistant->after($account, $signal !== null ? Conversation::query()->find($message->conversation_id) : null, $signal, visible: $in->standby);
             if ($account->channel->isSocial() && $in->referralSourceType !== null) {
                 Cache::forget(self::referralKey($workspace, $account, $in->from)); // ya quedó en el mensaje: se usa una sola vez
             }
@@ -449,8 +459,8 @@ final class InboundHandler
         // Del anuncio al chat y a la venta (0.29.0, R4): el chat que llegó de un anuncio queda contado.
         AdChatOrigin::record($message);
 
-        // En `standby` no se toman palabras de baja (la confirmación no saldría) ni se despiertan flujos.
-        $keyword = $in->standby ? null : OptOutWords::clear($in->text);
+        // En `standby` no empieza ninguna automatización y la baja se cumple sin confirmarla: Meta no dejaría salir el mensaje.
+        $keyword = self::optOutWord($account, $in);
         $this->markReplied($workspace, $account, $contact, $message, $in, $keyword);
         $waRef = self::waRef($in->text);
         if ($waRef !== null) {
@@ -461,7 +471,7 @@ final class InboundHandler
             $last = Message::query()->where('contact_id', $contact->id)->where('direction', 'out')->where('channel', $channel)
                 ->where('kind', MessageKind::Marketing->value)->latest('created_at')->first();
             $revoked = $this->unsubscribe->unsubscribe($workspace, $contact->id, $channel, 'channel', 'keyword', $last);
-            if ($revoked !== []) {
+            if ($revoked !== [] && ! $in->standby) {
                 $this->confirm($workspace, $account, $contact, $message);
             }
         }
@@ -721,7 +731,7 @@ final class InboundHandler
         $this->events->emit($workspace, $original, 'message.replied', [
             'button_payload' => $in->buttonPayload !== null ? mb_substr($in->buttonPayload, 0, 200) : null,
             'keyword' => $keyword,
-        ], $in->at, self::eventId($message, 'replied'));
+        ], $in->at, self::eventId($message, 'replied'), startsFlows: ! $in->standby);
     }
 
     /** El ID de cada evento sale del mensaje que lo causó (0.84.0): terminar un aviso cortado no lo cuenta dos veces. */
@@ -824,10 +834,20 @@ final class InboundHandler
                 'referral_source_type' => $in->referralSourceType !== null ? mb_substr($in->referralSourceType, 0, 20) : null,
                 'referral_source_id' => $in->referralSourceId !== null ? mb_substr($in->referralSourceId, 0, 60) : null,
                 'provider' => $account->provider,
-            ], fn ($v) => $v !== null), $contact->id, null, $in->at, self::eventId($message, 'inbound'));
+            ], fn ($v) => $v !== null), $contact->id, null, $in->at, self::eventId($message, 'inbound'), startsFlows: ! $in->standby);
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /**
+     * La palabra de baja que trae, si la trae. En `standby` de Messenger e Instagram no se toma (0.69.9): la persona le habla a otra
+     * app y por ahí no salen promociones. En WhatsApp sí (0.87.0): quien escribe BAJA le habla al número del negocio, conteste
+     * quien conteste. El chat de la web no tiene bajas.
+     */
+    private static function optOutWord(ChannelAccount $account, InboundMessage $in): ?string
+    {
+        return $account->channel === Channel::Web || ($in->standby && $account->channel !== Channel::WhatsApp) ? null : OptOutWords::clear($in->text);
     }
 
     /**

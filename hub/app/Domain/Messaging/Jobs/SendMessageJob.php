@@ -23,6 +23,7 @@ use App\Domain\Messaging\Channels\UsesOwnMessageId;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantSignals;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Messaging\Sending\HoldMessage;
 use App\Domain\Messaging\Sending\StopQueuedMessage;
@@ -471,6 +472,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
     private function fail(Message $message, SendPolicy $policy, PolicyRequest $request, MessageEvents $events, string $reason, ?string $code, bool $releaseQuota = true): void
     {
         $message->forceFill(['status' => 'failed', 'failed_reason' => mb_substr($reason, 0, 500), 'error_code' => $code])->save();
+        // Otra herramienta tiene el chat en Meta (0.87.0): se anota antes, para que el chat ya lo diga.
+        app(OtherAssistantSignals::class)->rejected($message, $code);
         ChatPulse::delivery($message);
         if ($releaseQuota) {
             $policy->release($request, $message->quotaAt());

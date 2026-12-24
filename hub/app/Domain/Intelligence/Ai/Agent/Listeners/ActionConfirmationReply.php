@@ -17,6 +17,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -25,7 +26,7 @@ use Illuminate\Support\Facades\Cache;
 /**
  * El cliente confirma o rechaza una acción que cambia algo (0.22.0, docs/diseno/acciones-revisor.md §3.2): un toque
  * `act1:y|n:<ejecución>` de la **misma** conversación, o un texto corto («sí», «dale», «no», «cancelar»…) cuando hay una
- * sola acción esperando en ese chat. Con el candado de la ejecución:
+ * sola acción esperando en ese chat (si el chat lo tiene otro asistente, solo el toque: 0.87.0). Con el candado de la ejecución:
  *
  * - vencida → «Esa confirmación venció; si quieres, lo intentamos de nuevo» (el agente atiende lo que siga);
  * - «No» → `declined` y «Listo, no hice ningún cambio»;
@@ -66,7 +67,7 @@ final class ActionConfirmationReply implements ShouldQueue
             return true;
         }
 
-        return is_string($payload['text'] ?? null) && ActionConfirmationIds::shortAnswer($payload['text']) !== null
+        return is_string($payload['text'] ?? null) && ! OtherAssistant::waiting($inbound) && ActionConfirmationIds::shortAnswer($payload['text']) !== null
             && (clone $base)->where('status', 'awaiting_confirmation')->count() === 1;
     }
 
@@ -102,7 +103,7 @@ final class ActionConfirmationReply implements ShouldQueue
                 }
                 $confirm = $choice['confirm'];
             } else {
-                $answer = is_string($payload['text'] ?? null) ? ActionConfirmationIds::shortAnswer($payload['text']) : null;
+                $answer = is_string($payload['text'] ?? null) && ! OtherAssistant::waiting($message) ? ActionConfirmationIds::shortAnswer($payload['text']) : null;
                 $pending = $answer === null ? collect() : AgentActionRun::query()->where('workspace_id', $workspace->id)
                     ->where('conversation_id', $conversation->id)->where('status', 'awaiting_confirmation')->limit(2)->get();
                 if ($answer === null || $pending->count() !== 1) {

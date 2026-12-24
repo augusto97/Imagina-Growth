@@ -23,6 +23,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
@@ -71,7 +72,8 @@ final class StartChatTask
 
     /**
      * Si ahora se le puede escribir sin plantilla: el número envía y el cliente escribió en las últimas 24 horas. También en
-     * los canales sin ventana (Imagina Whats, la web): a quien dejó de escribir hace días no se le retoma solo.
+     * los canales sin ventana (Imagina Whats, la web): a quien dejó de escribir hace días no se le retoma solo. Y que el chat no lo
+     * tenga otro asistente en Meta (0.87.0).
      */
     public static function channelBlock(Conversation $conversation, ?ChannelAccount $account): ?string
     {
@@ -83,7 +85,11 @@ final class StartChatTask
             return 'human_agent';
         }
 
-        return $state !== ConversationWindow::OPEN || $conversation->last_inbound_at === null || $conversation->last_inbound_at->lessThan(now()->subDay()) ? 'window_closed' : null;
+        if ($state !== ConversationWindow::OPEN || $conversation->last_inbound_at === null || $conversation->last_inbound_at->lessThan(now()->subDay())) {
+            return 'window_closed';
+        }
+
+        return OtherAssistant::holds($conversation) ? 'other_assistant' : null;
     }
 
     /**

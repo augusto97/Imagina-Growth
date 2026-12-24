@@ -410,6 +410,7 @@ return [
         'channel.created' => 'Conectó un canal de mensajes',
         'channel.updated' => 'Cambió un canal de mensajes',
         'channel.token_changed' => 'Cambió el token de Meta de un canal conectado a mano',
+        'channel.other_assistant_alerts' => 'Cambió los avisos de otro asistente en un número de WhatsApp',
         'channel.joined' => 'Se unió el historial de un canal que había quedado en dos cuentas al volver a conectarlo',
         'channel.webhook_token_rotated' => 'Cambió la URL del aviso de una cuenta de SMS (la anterior dejó de servir)',
         'channel.disconnected' => 'Desconectó un canal de mensajes',

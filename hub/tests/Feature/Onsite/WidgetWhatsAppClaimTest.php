@@ -109,14 +109,14 @@ function claimTap(object $test, string $widgetId, array $body, ?string $key = nu
         json_encode($body + ['anonymous_id' => 'anon-claim-1', 'variant' => 'a', 'page_url' => 'https://tienda.co/producto/pintura?utm_source=ig&utm_campaign=navidad']));
 }
 
-/** Un mensaje que llega por el webhook de la Cloud API. */
-function claimWebhook(object $test, array $message, string $from): void
+/** Un mensaje que llega por el webhook de la Cloud API; con `$standby`, en espera: el chat lo tiene otro asistente (0.87.0). */
+function claimWebhook(object $test, array $message, string $from, bool $standby = false): void
 {
-    $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['id' => '2222', 'changes' => [['field' => 'messages', 'value' => [
-        'messaging_product' => 'whatsapp', 'metadata' => ['phone_number_id' => '1111'],
-        'contacts' => [['wa_id' => $from, 'profile' => ['name' => 'Luisa']]],
-        'messages' => [['from' => $from, 'id' => 'wamid.IN'.Str::random(10), 'timestamp' => (string) now()->getTimestamp()] + $message],
-    ]]]]]]);
+    $sent = ['contacts' => [['wa_id' => $from, 'profile' => ['name' => 'Luisa']]],
+        'messages' => [['from' => $from, 'id' => 'wamid.IN'.Str::random(10), 'timestamp' => (string) now()->getTimestamp()] + $message]];
+    $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['id' => '2222', 'changes' => [['field' => $standby ? 'standby' : 'messages', 'value' => [
+        'messaging_product' => 'whatsapp', 'metadata' => ['phone_number_id' => '1111']] + ($standby ? ['standby' => $sent] : $sent),
+    ]]]]]);
     $test->call('POST', '/webhooks/meta', [], [], [], [
         'CONTENT_TYPE' => 'application/json',
         'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', (string) $body, 'meta-app-secret'),
@@ -260,6 +260,18 @@ it('«No, gracias» no da consentimiento, el toque de otra persona no vale y esc
         ->and(claimIn($this, fn () => WidgetCapture::query()->count()))->toBe(1)
         ->and(collect($this->sent->dispatched)->last()->context['text'])->toContain('Ya tenías el cupón de esta promoción: *BIENVENIDA-WA1*')
         ->and(claimIn($this, fn () => WidgetWaClaim::query()->sole()->status))->toBe('delivered');
+});
+
+it('con otro asistente en el chat el cupón no se gasta: se entrega cuando la persona vuelve a escribir aquí', function () {
+    $popup = claimWidget($this, 'popup');
+    claimTap($this, $popup, ['code' => 'WACDEF34']);
+    claimWebhook($this, ['type' => 'text', 'text' => ['body' => 'Hola, quiero mi cupón (ref: WACDEF34)']], '573009998877', standby: true);
+    expect($this->issued)->toHaveCount(0)->and($this->sent->dispatched)->toBe([])
+        ->and(claimIn($this, fn () => WidgetWaClaim::query()->sole()->status))->toBe('pending');
+
+    claimSays($this, 'Hola, quiero mi cupón (ref: WACDEF34)');
+    expect($this->issued)->toHaveCount(1)->and(claimIn($this, fn () => WidgetWaClaim::query()->sole()->status))->toBe('delivered')
+        ->and(collect($this->sent->dispatched)->last()->context['text'])->toContain('BIENVENIDA-WA1');
 });
 
 it('a quien ya aceptó novedades le entrega el cupón sin preguntar; la ruleta gira en el chat', function () {

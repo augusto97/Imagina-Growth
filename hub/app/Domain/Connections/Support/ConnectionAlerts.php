@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Messaging\Channels\Sms\SmsBalance;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Notices\Data\TeamNotice;
@@ -47,6 +48,8 @@ use Throwable;
  * - **Una página de Facebook o una cuenta de LinkedIn que dejó de traer leads** (0.80.0, LeadSourceHealth): el motivo y el
  *   botón a Leads de anuncios.
  * - **Queda poco saldo en la cuenta de SMS** (0.80.0, SmsBalance): menos de lo que se gasta en una semana.
+ * - **Otro asistente contesta un número de WhatsApp** (0.87.0, OtherAssistant): el agente de IA de Meta, por ejemplo, se quedó
+ *   con los chats; y otra vez cuando vuelven a llegar. El número funciona: no es una falla y no toca `alert_state`.
  *
  * El correo va a dueños y administradores del espacio de trabajo **una vez por cambio de estado**
  * (`alert_state`): `expires_7d` → `expires_1d` → `expired`, y se limpia cuando vuelve a estar bien. El Inicio y
@@ -84,6 +87,11 @@ class ConnectionAlerts
 
     /** En la cuenta de SMS queda menos de lo que se gasta en una semana. */
     public const LOW_BALANCE = 'low_balance';
+
+    /** Otro asistente contesta los chats del número en Meta. */
+    public const OTHER_ASSISTANT = 'other_assistant';
+
+    public const OTHER_ASSISTANT_OK = 'other_assistant_ok';
 
     /** Días que una cuenta de canal desconectada por Meta sigue en el aviso si nadie la reconecta. */
     public const CHANNEL_NOTICE_DAYS = 30;
@@ -224,6 +232,13 @@ class ConnectionAlerts
         $this->notifyChannel($account, self::LOW_BALANCE, SmsBalance::message($account));
     }
 
+    /** Otro asistente se quedó con los chats del número, o ya vuelven a llegar aquí (0.87.0): lo decide `OtherAssistantSignals`. */
+    public function channelOtherAssistant(ChannelAccount $account, string $state): void
+    {
+        $this->notifyChannel($account, $state, $state === self::OTHER_ASSISTANT ? OtherAssistant::message($account)
+            : __('Ya llegan chats nuevos a tu bandeja. Los que tenía el otro asistente siguen con él hasta que pasen 24 horas sin que el cliente escriba.'));
+    }
+
     private function notifyChannel(ChannelAccount $account, string $state, ?string $detail): void
     {
         $workspace = Workspace::query()->find($account->workspace_id);
@@ -283,7 +298,7 @@ class ConnectionAlerts
      */
     public function problems(): array
     {
-        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::PROBLEM => 1, self::RESTRICTED => 1, self::AI_KEY => 1, self::LEADS => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::LOW_BALANCE => 3, self::EXPIRES_7D => 4];
+        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::PROBLEM => 1, self::RESTRICTED => 1, self::AI_KEY => 1, self::LEADS => 1, self::OTHER_ASSISTANT => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::LOW_BALANCE => 3, self::EXPIRES_7D => 4];
         $out = [];
         foreach (OAuthConnection::query()->whereIn('status', [OAuthConnection::ACTIVE, OAuthConnection::EXPIRED, OAuthConnection::ERROR])->orderBy('created_at')->get() as $c) {
             $state = self::stateOf($c);
@@ -340,6 +355,25 @@ class ConnectionAlerts
                 'expires_at' => null,
                 'message' => $restricted ? WhatsAppRestriction::message($a, $timezone) : ChannelFault::message($a, (string) $a->problem),
                 'action' => $restricted ? 'check' : ChannelFault::action($a, (string) $a->problem),
+            ];
+        }
+        // Los números que contesta otro asistente (0.87.0). Si solo se queda con unos chats, o el negocio pidió no avisar, lo dice la
+        // tarjeta del número y no el Inicio.
+        foreach (ChannelAccount::query()->where('status', '!=', 'disconnected')->whereNull('problem')->whereNotNull('other_assistant')->orderBy('created_at')->get() as $a) {
+            $other = OtherAssistant::present($a);
+            if ($other === null || $other['level'] !== OtherAssistant::ALL || $other['quiet']) {
+                continue;
+            }
+            $out[] = [
+                'kind' => 'channel',
+                'id' => $a->publicId(),
+                'provider' => 'meta_whatsapp',
+                'subject' => $a->channel->value,
+                'state' => self::OTHER_ASSISTANT,
+                'name' => $a->identity ?? $a->display_name,
+                'expires_at' => null,
+                'message' => OtherAssistant::message($a),
+                'action' => 'check',
             ];
         }
         foreach (AiProviderKey::query()->where('status', 'error')->whereNotNull('alert_state')->orderBy('provider')->get() as $key) {
@@ -416,6 +450,8 @@ class ConnectionAlerts
                 self::AI_KEY_OK => __('Tu clave de IA de :provider ya funciona otra vez', $vars),
                 self::LEADS => __('Dejaron de llegar los leads de tus anuncios de :provider (:account)', $vars),
                 self::LOW_BALANCE => __('Te queda poco saldo de :provider', $vars),
+                self::OTHER_ASSISTANT => __('Otro asistente está contestando en tu :provider :account', $vars),
+                self::OTHER_ASSISTANT_OK => __('Los chats de tu :provider :account vuelven a llegar aquí', $vars),
                 default => __('Vuelve a conectar :provider', $vars),
             },
             body: $detail !== null ? mb_substr($detail, 0, 300) : null,
