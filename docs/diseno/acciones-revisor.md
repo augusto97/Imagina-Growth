@@ -236,8 +236,8 @@ el agente seguía llamándolo en cada chat y nadie se enteraba.
   como está (405, 406, 415, 426). Un 400, 404, 409, 422 u otro 4xx suele ser del dato que dio el cliente: no cuenta, corta la
   cuenta (el sistema contestó) y al agente se le dice que ese dato no se encontró o no se aceptó, no que el sistema falló.
 - **Solo el uso real:** la consulta del agente y lo que el cliente confirmó. «Pruébalo», las simulaciones y las pruebas que
-  fallan en el estudio no cuentan. Varias fallas en la misma respuesta cuentan una vez y una de hace más de 7 días ya no es
-  «seguida».
+  fallan en el estudio no cuentan. Varias fallas en la misma respuesta cuentan una vez; si el agente lo intenta de nuevo ahí
+  mismo y contesta, la cuenta empieza de cero: el cliente tuvo su dato. Una falla de hace más de 7 días ya no es «seguida».
 - **Con tres seguidas se pausa sola:** el agente deja de ofrecerla 30 minutos (`down_until`) y a dueños y administradores
   les llega un aviso con qué revisar según el error («Mis avisos» → Conexiones, `agent.action_down`), que abre esa acción
   en la prueba. `status` no cambia: es lo que decidió una persona. En el chat, el agente sabe qué no puede hacer ahora

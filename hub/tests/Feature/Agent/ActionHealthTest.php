@@ -43,6 +43,7 @@ beforeEach(function () {
     $this->calls = [];
     // Lo que contesta el sistema del negocio: un código (503) o null si funciona.
     $this->broken = null;
+    $this->flaky = false; // contesta a la segunda llamada
     Http::fake([
         'graph.test/*' => function (HttpRequest $request) {
             $this->sent[] = json_decode($request->body(), true);
@@ -51,8 +52,9 @@ beforeEach(function () {
         },
         'erp.test/*' => function (HttpRequest $request) {
             $this->calls[] = $request->url();
+            $code = $this->flaky && count($this->calls) % 2 === 0 ? null : $this->broken;
 
-            return $this->broken !== null ? Http::response('Error', $this->broken) : Http::response(['estado' => 'En camino', 'ticket' => 'G-77']);
+            return $code !== null ? Http::response('Error', $code) : Http::response(['estado' => 'En camino', 'ticket' => 'G-77']);
         },
         // La dirección de prueba de la acción siempre funciona.
         'pruebas.test/*' => Http::response(['estado' => 'En camino', 'ticket' => 'PRUEBA-1']),
@@ -178,6 +180,16 @@ it('lo que falla varias veces en la misma respuesta cuenta una sola vez', functi
     expect($this->calls)->toHaveCount(3)
         ->and(freshAction($this, $action)->fail_streak)->toBe(1)
         ->and(freshAction($this, $action)->down_since)->toBeNull();
+});
+
+it('si falla y al intentarlo otra vez en la misma respuesta funciona, la cuenta empieza de nuevo', function () {
+    $action = shippingAction($this);
+    [$this->broken, $this->flaky] = [503, true];
+    foreach (range(1, 4) as $_) {
+        asksForShipping($this, times: 2);
+    }
+    expect($this->calls)->toHaveCount(8)->and(freshAction($this, $action)->fail_streak)->toBe(0)->and(freshAction($this, $action)->down_since)->toBeNull()
+        ->and(actionNotices($this))->toBe([]);
 });
 
 it('a la media hora la vuelve a ofrecer y, si funciona, se quita solo y avisa que volvió', function () {

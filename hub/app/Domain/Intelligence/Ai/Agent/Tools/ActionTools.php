@@ -108,8 +108,9 @@ final class ActionTools
         $this->record($run, $action, $outcome->ok ? 'succeeded' : 'failed', $values, [
             'output' => AgentActionRun::clip($outcome->values), 'http_status' => $outcome->httpStatus, 'ms' => $outcome->ms, 'error' => $outcome->error, 'executed_at' => now(),
         ]);
-        // Varias fallas en la misma respuesta son una sola para la salud de la acción; las pruebas no cuentan (0.87.0).
-        if (! $run->isTest && ! isset($run->failedActions[$action->id])) {
+        // Varias fallas en la misma respuesta son una sola para la salud de la acción; si al intentarlo otra vez contesta, eso sí se
+        // anota. Las pruebas no cuentan (0.87.0).
+        if (! $run->isTest && (ActionHealth::fault($outcome) === null || ! isset($run->failedActions[$action->id]))) {
             $this->health->record($action, $outcome);
         }
         if (! $outcome->ok) {
