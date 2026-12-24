@@ -118,8 +118,9 @@ final class PaymentAccountController
         $wasDefault = $model->is_default;
         DB::transaction(function () use ($model): void {
             CloseAccountLinks::for($model);
-            ExportEvents::many($model->workspace_id, 'charge', PaymentLink::query()->where('payment_account_id', $model->id)->where('status', 'pending')->pluck('id')->all());
+            $pending = array_values(array_map('strval', PaymentLink::query()->where('payment_account_id', $model->id)->where('status', 'pending')->pluck('id')->all()));
             PaymentLink::query()->where('payment_account_id', $model->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
+            ExportEvents::many($model->workspace_id, 'charge', $pending);
             $model->delete();
         });
         if ($wasDefault) {
