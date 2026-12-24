@@ -61,6 +61,6 @@ final class WriteSheet implements ShouldBeUnique, ShouldQueue, WorkspaceAware
         if ($this->sweep) {
             $sweep->handle($link);
         }
-        $writer->handle($link);
+        $writer->handle($link, check: $this->sweep);
     }
 }

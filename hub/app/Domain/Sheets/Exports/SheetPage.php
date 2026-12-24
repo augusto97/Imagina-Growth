@@ -174,7 +174,9 @@ final class SheetPage
      */
     public function missing(): array
     {
-        return SheetLayout::read($this->glance(null)->head, self::titles($this->link))->missing;
+        $layout = SheetLayout::read($this->glance(null)->head, self::titles($this->link));
+
+        return ($layout->missing === [] ? $layout : $this->renamed($layout))->missing;
     }
 
     /**
@@ -184,7 +186,7 @@ final class SheetPage
     private function renamed(SheetLayout $layout): SheetLayout
     {
         $names = array_filter(array_map(fn (array $p): string => $p[1], $this->placed($layout)), fn (string $name): bool => $name !== '');
-        if (count($names) !== count($layout->missing)) {
+        if ($names === []) {
             return $layout;
         }
         $this->remember(['renamed' => $names + (array) ($this->link->layout['renamed'] ?? [])]);

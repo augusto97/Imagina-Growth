@@ -39,6 +39,16 @@ final class SheetsError extends RuntimeException
         return in_array($this->reason, self::NEEDS_SOMEONE, true);
     }
 
+    /** Lo mismo para quien está mirando la pantalla y puede tocar el botón otra vez: aquí nada se intenta solo. */
+    public function forPerson(): string
+    {
+        return match ($this->reason) {
+            'busy' => __('Google está recibiendo muchas consultas en este momento. Espera un minuto y vuelve a intentarlo.'),
+            'connection' => __('Google no contestó. Vuelve a intentarlo.'),
+            default => $this->getMessage(),
+        };
+    }
+
     public static function text(string $reason): string
     {
         return match ($reason) {
@@ -46,7 +56,8 @@ final class SheetsError extends RuntimeException
             'gone' => __('No encontramos esa hoja: se borró, o ya no tenemos permiso de abrirla. Elige otra o vuelve a elegirla.'),
             'tab' => __('Esa pestaña ya no está en la hoja. Elige otra.'),
             'forbidden' => __('Google no nos deja usar esa hoja con la cuenta conectada. Elígela otra vez desde aquí, o dale permiso de editarla a esa cuenta.'),
-            'setup' => __('Falta activar la API de Google Sheets. Quien administra la plataforma la activa en Google Cloud (Plataforma → Ajustes → Google).'),
+            // Lo arregla quien administra la plataforma, que ya tiene el aviso (`SheetsSetup`): al negocio no se le pide nada.
+            'setup' => __('Las hojas de Google no están disponibles por algo de nuestro lado. Ya lo sabemos: intenta más tarde.'),
             'busy' => __('Google está recibiendo muchas consultas en este momento. Se intenta otra vez solo.'),
             'rejected' => __('Google no aceptó el cambio en la hoja. Vuelve a intentarlo.'),
             default => __('Google no contestó. Se intenta otra vez solo.'),

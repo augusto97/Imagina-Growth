@@ -127,6 +127,13 @@ return [
         'full' => 'Ya tiene :max filas y se pondría muy lenta.',
         'setup' => 'Las hojas de Google no están disponibles por algo de nuestro lado. Ya lo sabemos: no tienes que hacer nada y no se pierde nada.',
     ],
+    'form_number' => 'Formulario :number',
+    'too_many' => 'Ya guardas :max cosas en hojas, que es el máximo. Deja de guardar una para agregar otra.',
+    'creating' => 'Ya estamos creando una hoja. Espera unos segundos.',
+    'pick_columns' => 'Elige al menos una columna.',
+    'pipeline_gone' => 'Ese embudo ya no existe. Elige otro.',
+    'form_gone' => 'Ese formulario ya no existe. Elige otro.',
+    'writing' => 'Estamos escribiendo en esa hoja en este momento. Intenta otra vez en unos segundos.',
     'waiting' => 'Google está tardando en responder. Seguimos intentando y no se pierde nada.',
     'no_room' => 'En esa pestaña no caben más columnas.',
     'erased' => [

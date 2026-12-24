@@ -152,6 +152,11 @@ final class FakeSheets implements SheetsApi
         $this->files[$fileId]['tabs'][$this->tabId($fileId, $from)]['name'] = $to;
     }
 
+    public function renameFile(string $fileId, string $to): void
+    {
+        $this->files[$fileId]['name'] = $to;
+    }
+
     public function removeTab(string $fileId, string $name): void
     {
         unset($this->files[$fileId]['tabs'][$this->tabId($fileId, $name)]);

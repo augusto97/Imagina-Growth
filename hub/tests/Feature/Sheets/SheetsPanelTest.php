@@ -64,7 +64,7 @@ it('crea una hoja con sus títulos', function () {
 
 it('una falla de Google se dice con su motivo y qué hacer', function () {
     $id = $this->sheets->file('Precios', ['Lista' => [['Producto']]]);
-    foreach (['gone' => 'Elige otra', 'forbidden' => 'permiso de editarla', 'busy' => 'otra vez solo'] as $reason => $words) {
+    foreach (['gone' => 'Elige otra', 'forbidden' => 'permiso de editarla', 'busy' => 'vuelve a intentarlo'] as $reason => $words) {
         $this->sheets->fail($reason);
         $res = $this->actingAs($this->owner)->getJson("{$this->api}/files/{$id}")->assertStatus(422)->assertJsonPath('reason', $reason)->assertJsonPath('code', 'sheets_'.$reason);
         expect($res->json('message'))->toContain($words);

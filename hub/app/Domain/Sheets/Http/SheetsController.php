@@ -13,6 +13,7 @@ use App\Domain\Sheets\Data\SheetTab;
 use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Sheets\Support\SheetsError;
+use App\Domain\Sheets\Support\SheetsPicker;
 use App\Support\Tenancy\CurrentWorkspace;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +42,7 @@ final class SheetsController
         Gate::authorize('ws.manageWorkspace');
         $workspace = $this->current->get();
         $connection = SheetsConnection::of($workspace->id);
+        $uses = SheetLink::query()->whereIn('status', ['on', 'broken'])->selectRaw('`use`, COUNT(*) AS n')->groupBy('use')->pluck('n', 'use')->map(fn (mixed $n): int => (int) $n);
         $files = SheetLink::query()->orderByDesc('updated_at')->orderByDesc('id')->get(['file_id', 'file_name'])->unique('file_id')->take(50);
 
         return response()->json([
@@ -51,7 +53,10 @@ final class SheetsController
                 default => 'expired',
             },
             'configured' => $providers->for(ConnectionProvider::Google)->missing() === [],
+            'picker' => SheetsPicker::ready(),
             'account' => $connection?->account_name,
+            // Lo que deja de funcionar al desconectar: las hojas que se están llenando y las acciones del agente que usan una.
+            'uses' => ['exports' => $uses['export'] ?? 0, 'actions' => ($uses['lookup'] ?? 0) + ($uses['append'] ?? 0)],
             'files' => $files->map(fn (SheetLink $l): array => ['id' => $l->file_id, 'name' => $l->file_name])->values(),
         ]);
     }
@@ -98,7 +103,7 @@ final class SheetsController
         try {
             return response()->json($do($this->current->get()->id), $status);
         } catch (SheetsError $e) {
-            return response()->json(['message' => $e->getMessage(), 'code' => 'sheets_'.$e->reason, 'reason' => $e->reason], 422);
+            return response()->json(['message' => $e->forPerson(), 'code' => 'sheets_'.$e->reason, 'reason' => $e->reason], 422);
         }
     }
 

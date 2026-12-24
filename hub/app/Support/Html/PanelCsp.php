@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Html;
 
+use App\Domain\Sheets\Support\SheetsPicker;
 use App\Http\Middleware\FrameGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
@@ -13,7 +14,8 @@ use Laravel\Horizon\Horizon;
  * La Content-Security-Policy del panel (0.67.0, seguridad F24 y E1): lo de FrameGuard más un `script-src` sin
  * `'unsafe-inline'` ni `'unsafe-eval'`. Corren los archivos del propio hub (el build de Vite y sus trozos, el service
  * worker, el guion y los paquetes de la vista previa de widgets), los guiones del HTML con el nonce de la petición
- * (app.blade.php) y el SDK de Meta del registro de WhatsApp (embeddedSignup.ts). Un `<script>` o un `onerror` que llegue
+ * (app.blade.php), el SDK de Meta del registro de WhatsApp (embeddedSignup.ts) y, si la plataforma puso su clave, el guion de
+ * Google para elegir una hoja (0.90.0, SheetsPicker). Un `<script>` o un `onerror` que llegue
  * en una plantilla, un nombre o un mensaje no corre. Los iframes `srcdoc` (vista previa de widgets) y el lienzo de
  * GrapesJS heredan esta política: lo que corre en ellos también tiene que ser un archivo del hub.
  *
@@ -27,7 +29,7 @@ final class PanelCsp
 
     public static function header(Request $request, string $nonce): string
     {
-        $sources = ["'self'", $request->getSchemeAndHttpHost(), "'nonce-{$nonce}'", ...self::SCRIPT_HOSTS, ...self::configuredHosts(), ...self::viteDevServer()];
+        $sources = ["'self'", $request->getSchemeAndHttpHost(), "'nonce-{$nonce}'", ...self::SCRIPT_HOSTS, ...(SheetsPicker::ready() ? [SheetsPicker::SCRIPT_HOST] : []), ...self::configuredHosts(), ...self::viteDevServer()];
         if (self::isHorizon($request)) {
             $sources[] = "'unsafe-eval'";
         }

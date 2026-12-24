@@ -39,7 +39,7 @@ final class ExportQueue
                 continue;
             }
             $at = $dates[$link['subject']] ?? null;
-            if ($at !== null && ! $link['closed'] && $at->greaterThanOrEqualTo(CarbonImmutable::parse($link['since']))) {
+            if ($at !== null && ! $link['closed'] && $at->greaterThanOrEqualTo(CarbonImmutable::parse($link['since'])) && ! self::inOlder($workspaceId, $link['after'], $id)) {
                 $new[] = ['workspace_id' => $workspaceId, 'link_id' => $link['id'], 'record' => $record, 'record_id' => $id, 'contact_id' => $contactId, 'created_at' => now()];
             } else {
                 $known[] = $link['id'];
@@ -140,8 +140,22 @@ final class ExportQueue
             $added += DB::table('sheet_rows')->insertOrIgnore(array_map(fn (array $r): array => ['workspace_id' => $link->workspace_id, 'link_id' => $link->id, 'record' => $r['record'],
                 'record_id' => $r['id'], 'contact_id' => $r['contact_id'], 'old' => 1, 'created_at' => now()], $some));
         }
+        if (($after = array_values((array) ($link->options['after'] ?? []))) !== []) {
+            $added -= DB::table('sheet_rows as r')->join('sheet_rows as older', 'older.record_id', '=', 'r.record_id')->where('r.workspace_id', $link->workspace_id)->where('r.link_id', $link->id)
+                ->where('r.state', 'new')->whereIn('older.link_id', $after)->delete();
+        }
 
         return $added;
+    }
+
+    /**
+     * ¿Ya está en la hoja que se llenó antes de esta? Se sigue corrigiendo allá: una cita de la semana que viene no puede quedar en las dos.
+     *
+     * @param  list<string>  $links
+     */
+    private static function inOlder(string $workspaceId, array $links, string $id): bool
+    {
+        return $links !== [] && DB::table('sheet_rows')->where('workspace_id', $workspaceId)->whereIn('link_id', $links)->where('record_id', $id)->exists();
     }
 
     /** @param list<string> $contactIds */

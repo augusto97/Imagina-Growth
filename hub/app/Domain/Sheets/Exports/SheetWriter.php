@@ -11,10 +11,8 @@ use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Sheets\Models\SheetRow;
 use App\Domain\Sheets\Support\SheetsError;
 use App\Support\Tenancy\CurrentWorkspace;
-use App\Support\Tenancy\RedisKey;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -66,23 +64,48 @@ final class SheetWriter
 
     public function __construct(private readonly SheetsApi $sheets, private readonly CurrentWorkspace $current, private readonly ExportAlerts $alerts) {}
 
-    /** Una vuelta. Con otra en marcha para la misma hoja, no hace nada. */
-    public function handle(SheetLink $link): void
+    /** Una vuelta. Con otra en marcha para la misma hoja, no hace nada. Con `$check`, además mira si el archivo sigue ahí. */
+    public function handle(SheetLink $link, bool $check = false): void
     {
-        $lock = Cache::lock(RedisKey::for($link->workspace_id, 'sheets:write:'.$link->id), 150);
+        $lock = ExportLock::of($link);
         if (! $lock->get()) {
             return;
         }
-        [$this->link, $this->until, $this->blank, $this->full] = [$link->refresh(), microtime(true) + self::BUDGET, [], false];
-        $this->scope = ExportScope::of($link, $this->current->get());
-        $this->page = new SheetPage($this->sheets, $link, $this->scope);
         try {
-            $this->pass();
-        } catch (SheetsError|SheetProblem $e) {
-            $this->stopped($e);
+            $this->run($link->refresh(), $check);
         } finally {
             $lock->release();
         }
+    }
+
+    /** La vuelta, para quien ya tiene el candado de la hoja (`ExportLock`). */
+    public function run(SheetLink $link, bool $check = false): void
+    {
+        [$this->link, $this->until, $this->blank, $this->full] = [$link, microtime(true) + self::BUDGET, [], false];
+        $this->scope = ExportScope::of($link, $this->current->get());
+        $this->page = new SheetPage($this->sheets, $link, $this->scope);
+        try {
+            $check && $link->isOn() ? $this->check() : null;
+            $this->pass();
+        } catch (SheetsError|SheetProblem $e) {
+            $this->stopped($e);
+        }
+    }
+
+    /** Una vez al día: cómo se llaman ahora el archivo y la pestaña, y si siguen ahí aunque no haya nada que escribir. */
+    private function check(): void
+    {
+        try {
+            $file = $this->sheets->open($this->link->workspace_id, $this->link->file_id);
+        } catch (SheetsError $e) {
+            if ($e->needsSomeone()) {
+                throw $e;
+            }
+
+            return;   // Google está ocupado: mañana se vuelve a mirar
+        }
+        $tab = $file->tab($this->link->tab_id) ?? throw new SheetsError('tab');
+        $this->link->forceFill(['file_name' => mb_substr($file->name, 0, 200), 'tab_name' => mb_substr($tab->name, 0, 100)])->save();
     }
 
     private function pass(): void
@@ -112,9 +135,10 @@ final class SheetWriter
         }
         // Lo que no se alcanzó a dejar bien se corrige en la vuelta siguiente, aunque el registro no haya cambiado.
         SheetRow::query()->whereIn('id', self::ids($todo))->update(['pending' => true, 'hash' => null]);
-        if ($this->link->status !== 'off') {
-            $this->link->works();
+        if ($this->paused()) {
+            return;
         }
+        $this->link->works();
         if ($this->full) {
             throw new SheetProblem('full');
         }
@@ -447,7 +471,7 @@ final class SheetWriter
     private function stopped(SheetsError|SheetProblem $e): void
     {
         $link = $this->link;
-        if ($link->status === 'off') {
+        if ($this->paused()) {
             // En pausa solo se vacían las filas de quien pidió que borraran sus datos: se insiste, sin avisar.
             $link->forceFill(['next_at' => now()->addHour()])->save();
 
@@ -465,6 +489,12 @@ final class SheetWriter
         if ($first) {
             $this->alerts->broke($link);
         }
+    }
+
+    /** ¿Está en pausa, o la pausaron (o desconectaron Google) mientras se escribía? Lo que hizo la persona manda. */
+    private function paused(): bool
+    {
+        return $this->link->status === 'off' || SheetLink::query()->whereKey($this->link->id)->value('status') === 'off';
     }
 
     /**

@@ -54,10 +54,22 @@ final class ExportProblems
             ? (string) __('sheets.waiting') : null;
     }
 
+    /** Lo mismo cuando pasa mientras la persona cambia algo. */
+    public static function say(SheetProblem $problem): string
+    {
+        return self::words($problem->reason, ['column' => (string) $problem->detail]);
+    }
+
     private static function text(SheetLink $link, string $reason): string
     {
+        return self::words($reason, ['file' => $link->file_name, 'tab' => $link->tab_name, 'column' => (string) $link->problem_detail, 'account' => (string) self::from($link)]);
+    }
+
+    /** @param array<string, string> $with */
+    private static function words(string $reason, array $with): string
+    {
         $key = 'sheets.problems.'.$reason;
-        $text = __($key, ['file' => $link->file_name, 'tab' => $link->tab_name, 'column' => (string) $link->problem_detail, 'max' => number_format(SheetWriter::TAB_ROWS, 0, ',', '.'), 'account' => (string) self::from($link)]);
+        $text = __($key, ['max' => number_format(SheetWriter::TAB_ROWS, 0, ',', '.')] + $with);
 
         return is_string($text) && $text !== $key ? $text : (string) __('sheets.problems.rejected');
     }

@@ -17,6 +17,7 @@ use App\Domain\Sheets\Models\SheetLink;
 use App\Domain\Sheets\Support\SheetsError;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Empieza a guardar algo en una hoja (0.90.0): en un archivo nuevo o en uno de la persona, siempre en una pestaña que hace la app. En una
@@ -32,11 +33,15 @@ final class SaveToSheet
     /**
      * @param  list<string>  $keys  las columnas, en orden; ninguna: las de fábrica
      * @param  string|null  $fileId  null: un archivo nuevo
+     * @param  bool  $extra  la que sigue a una que se llenó: no cuenta para el tope
      *
-     * @throws SheetsError
+     * @throws SheetsError|ValidationException
      */
-    public function handle(ExportScope $scope, array $keys, ?string $fileId, ?User $by): SheetLink
+    public function handle(ExportScope $scope, array $keys, ?string $fileId, ?User $by, bool $extra = false): SheetLink
     {
+        if (! $extra && SheetLink::query()->where('use', 'export')->count() >= self::MAX) {
+            throw ValidationException::withMessages(['subject' => __('sheets.too_many', ['max' => self::MAX])]);
+        }
         $columns = self::columns($scope, $keys);
         [$titles, $name] = [array_map(fn (ExportColumn $c) => ExportColumn::sheet($c->toArray()), $columns), ExportNames::of($scope)];
         if ($fileId === null) {

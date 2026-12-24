@@ -17,7 +17,8 @@ use Illuminate\Support\Carbon;
  * de Google o una caída no la rompen: solo lo que no se arregla solo (`SheetsError::NEEDS_SOMEONE`).
  *
  * En `export`, `layout`, `next_at`, `tries`, `swept_at` y `filled_at` son del proceso que guarda (`Exports\SheetWriter`) y `columns` y
- * `options`, de la persona (y dos marcas: `account`, con qué cuenta de Google se hizo, y `paused_by`, si la detuvo desconectarla).
+ * `options`, de la persona, más unas marcas: `account` (con qué cuenta de Google se hizo), `paused_by` (la detuvo desconectarla), `dropped` (las
+ * columnas que se quitaron), `restyle` (cambió la moneda), `closed` (se llenó) y `after` (las llenas a las que sigue).
  *
  * @property string $id
  * @property string $workspace_id

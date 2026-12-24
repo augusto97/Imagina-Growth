@@ -47,7 +47,7 @@ final class ExportNames
             'site' => ($form = SiteForm::query()->find($scope->formId)) !== null ? ($form->name ?? $form->form_id) : null,
             'landing' => LandingPage::query()->find($scope->formId)?->name,
             'widget' => OnsiteWidget::query()->find($scope->formId)?->name,
-            'ad' => LeadAdSource::query()->find($scope->formId)?->form((string) $scope->formKey)['name'] ?? null,
+            'ad' => ($source = LeadAdSource::query()->find($scope->formId)) !== null ? ExportForms::ad($source, (string) $scope->formKey) : null,
             default => null,
         };
     }

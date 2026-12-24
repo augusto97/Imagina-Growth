@@ -66,6 +66,10 @@ return [
             // Google Sheets (0.90.0): el mismo alcance, con la cuenta de cada negocio. Solo las hojas que crea la app o que la persona elige.
             'sheets' => ['https://www.googleapis.com/auth/drive.file'],
         ],
+        // «Elegir una de tu Google» (0.90.0): la ventana de Google Picker. La clave de API se limita en Google Cloud a la dirección del panel;
+        // el número del proyecto, si falta, sale del ID de cliente. https://developers.google.com/workspace/drive/picker/guides/web-picker
+        'picker_key' => env('IGR_GOOGLE_PICKER_KEY'),
+        'project_number' => env('IGR_GOOGLE_PROJECT_NUMBER'),
         // https://developers.google.com/workspace/sheets/api/reference/rest
         'sheets_url' => env('IGR_GOOGLE_SHEETS_URL', 'https://sheets.googleapis.com/v4/spreadsheets'),
     ],

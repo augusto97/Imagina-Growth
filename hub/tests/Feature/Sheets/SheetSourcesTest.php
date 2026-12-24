@@ -221,7 +221,7 @@ it('si cambia el nombre de una etapa, todas las filas lo dicen', function () {
     expect($this->lines($link)[0]['Etapa'])->toBe('Por atender');
 });
 
-it('el repaso de la noche encuentra lo que cambió sin avisar, y si todo coincide no llama a Google', function () {
+it('el repaso de la noche encuentra lo que cambió sin avisar, y si todo coincide solo mira si el archivo sigue ahí', function () {
     [$ana, $luis] = [$this->lead(['owner_id' => $this->owner->id]), $this->lead(contact: $this->person('Luis', null, 'luis@example.com'))];
     $link = $this->write($this->keep(columns: ['name', 'stage', 'owner'], days: 30));
     $sweep = function () use ($link): void {
@@ -231,7 +231,7 @@ it('el repaso de la noche encuentra lo que cambió sin avisar, y si todo coincid
     };
     $this->sheets->calls = [];
     $this->in($sweep);
-    expect($this->sheets->calls)->toBe([])->and($link->refresh()->swept_at)->not->toBeNull();
+    expect($this->sheets->calls)->toBe([['open', $link->file_id]])->and($link->refresh()->swept_at)->not->toBeNull();
 
     // Por fuera de los eventos: cambió el nombre de alguien del equipo, borraron un registro y entró otro.
     $this->owner->forceFill(['name' => 'Laura Restrepo'])->save();
@@ -241,6 +241,25 @@ it('el repaso de la noche encuentra lo que cambió sin avisar, y si todo coincid
     $this->in($sweep);
     $lines = collect($this->lines($link))->keyBy('Código');
     expect($lines[$ana->publicId()]['Responsable'])->toBe('Laura Restrepo')->and($lines[$luis->publicId()]['Nombre'])->toBe('Se borró en la app')->and($lines['ld_'.$id]['Nombre'])->toBe('Zoe')->and($lines)->toHaveCount(3);
+});
+
+it('una vez al día se sabe si la hoja cambió de nombre o ya no está, aunque no haya nada que escribir', function () {
+    $this->lead();
+    $link = $this->write($this->keep(days: 30));
+    $sweep = fn () => $this->in(fn () => app()->call([new WriteSheet($link->id, $this->ws->id, true), 'handle']));
+    $this->sheets->renameFile($link->file_id, 'Clientes de 2027');
+    $this->sheets->renameTab($link->file_id, 'Clientes interesados', 'Febrero');
+    $sweep();
+    expect($link->refresh())->toMatchArray(['file_name' => 'Clientes de 2027', 'tab_name' => 'Febrero', 'status' => 'on']);
+
+    // Google no contesta: no es un problema de la hoja, mañana se vuelve a mirar.
+    $this->sheets->fail('busy');
+    $sweep();
+    expect($link->refresh())->toMatchArray(['status' => 'on', 'problem' => null]);
+
+    $this->sheets->removeTab($link->file_id, 'Febrero');
+    $sweep();
+    expect($link->refresh())->toMatchArray(['status' => 'broken', 'problem' => 'tab']);
 });
 
 it('cada minuto reparte por turnos: un negocio con muchas hojas pendientes no deja a los demás sin cupo', function () {

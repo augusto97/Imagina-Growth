@@ -8,6 +8,7 @@ use App\Domain\Sheets\Contracts\SheetsApi;
 use App\Domain\Sheets\Exports\ExportAccounts;
 use App\Domain\Sheets\Exports\ExportColumn;
 use App\Domain\Sheets\Exports\ExportIndex;
+use App\Domain\Sheets\Exports\ExportLock;
 use App\Domain\Sheets\Exports\ExportNames;
 use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sheets\Exports\ExportScope;
@@ -31,6 +32,8 @@ use Illuminate\Support\Facades\DB;
  * - `tab`: una pestaña nueva en el mismo archivo, con todo.
  * - `new` y `file`: un archivo nuevo, u otro de la persona, con todo.
  * - `continue`: la que se llenó se queda corrigiendo lo suyo y lo nuevo va a otro archivo.
+ *
+ * Una que ya está bien se queda como está: tocar el botón dos veces no hace dos hojas.
  */
 final class FixExport
 {
@@ -44,6 +47,15 @@ final class FixExport
      * @throws SheetsError|SheetProblem
      */
     public function handle(SheetLink $link, string $fix, ?string $fileId, ?User $by): array
+    {
+        $fixed = ExportLock::wait($link, fn (): array => $link->status === 'broken' ? $this->fix($link, $fix, $fileId, $by) : ['link' => $link, 'done' => 'retry']);
+        WriteSheet::dispatch($fixed['link']->id, $link->workspace_id)->afterCommit();
+
+        return $fixed;
+    }
+
+    /** @return array{link: SheetLink, done: string} */
+    private function fix(SheetLink $link, string $fix, ?string $fileId, ?User $by): array
     {
         $scope = ExportScope::of($link, $this->current->get());
         $page = new SheetPage($this->sheets, $link, $scope);
@@ -64,7 +76,6 @@ final class FixExport
         $link->resume();
         ExportIndex::forget($link->workspace_id);
         $this->audit->handle('sheets.export_fixed', $link, ['what' => ExportNames::of($scope), 'file' => $link->file_name], $link->workspace_id);
-        WriteSheet::dispatch($link->id, $link->workspace_id)->afterCommit();
 
         return ['link' => $link, 'done' => $done];
     }
@@ -118,10 +129,11 @@ final class FixExport
     private function another(SheetLink $full, ExportScope $scope, ?User $by): SheetLink
     {
         $keys = array_values(array_diff(array_column((array) $full->columns, 'key'), [ExportColumn::CODE]));
-        $next = $this->save->handle($scope->from(now()->toImmutable()), $keys, null, $by);
+        $next = $this->save->handle($scope->from(now()->toImmutable()), $keys, null, $by, extra: true);
         DB::transaction(function () use ($full, $next): void {
             $full->resume();
             $full->forceFill(['options' => ['closed' => true] + (array) $full->options])->save();
+            $next->forceFill(['options' => ['after' => [...(array) ($full->options['after'] ?? []), $full->id]] + (array) $next->options])->save();
             DB::table('sheet_rows')->where('workspace_id', $full->workspace_id)->where('link_id', $full->id)->where('state', 'new')->update(['link_id' => $next->id]);
         });
 

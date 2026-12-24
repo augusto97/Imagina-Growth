@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Cache;
  *
  * Una que se llenó (`closed`) sigue corrigiendo lo que ya tiene y no recibe nada nuevo.
  *
- * @phpstan-type Entry array{id: string, subject: string, subject_id: string|null, form: string|null, form_key: string|null, since: string, closed: bool}
+ * @phpstan-type Entry array{id: string, subject: string, subject_id: string|null, form: string|null, form_key: string|null, since: string, closed: bool, after: list<string>}
  */
 final class ExportIndex
 {
@@ -25,7 +25,7 @@ final class ExportIndex
         return Cache::remember(self::key($workspaceId), 300, fn (): array => SheetLink::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('use', 'export')
             ->whereIn('status', ['on', 'broken'])->orderBy('id')->get()->map(fn (SheetLink $l): array => [
                 'id' => $l->id, 'subject' => (string) $l->subject, 'subject_id' => $l->subject_id, 'form' => $l->options['form'] ?? null, 'form_key' => $l->options['form_key'] ?? null,
-                'since' => ($l->since ?? $l->created_at ?? now())->toIso8601String(), 'closed' => $l->closed(),
+                'since' => ($l->since ?? $l->created_at ?? now())->toIso8601String(), 'closed' => $l->closed(), 'after' => array_values((array) ($l->options['after'] ?? [])),
             ])->values()->all());
     }
 

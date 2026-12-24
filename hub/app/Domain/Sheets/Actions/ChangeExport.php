@@ -8,6 +8,7 @@ use App\Domain\Sheets\Contracts\SheetsApi;
 use App\Domain\Sheets\Exports\ExportAccounts;
 use App\Domain\Sheets\Exports\ExportColumn;
 use App\Domain\Sheets\Exports\ExportIndex;
+use App\Domain\Sheets\Exports\ExportLock;
 use App\Domain\Sheets\Exports\ExportNames;
 use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sheets\Exports\ExportScope;
@@ -38,6 +39,15 @@ final class ChangeExport
      */
     public function columns(SheetLink $link, array $keys): SheetLink
     {
+        ExportLock::wait($link, fn () => $this->change($link, $keys));
+        WriteSheet::dispatch($link->id, $link->workspace_id)->afterCommit();
+
+        return $link;
+    }
+
+    /** @param list<string> $keys */
+    private function change(SheetLink $link, array $keys): void
+    {
         $scope = ExportScope::of($link, $this->current->get());
         $now = array_column((array) $link->columns, null, 'key');
         $dropped = (array) ($link->options['dropped'] ?? []);
@@ -63,11 +73,8 @@ final class ChangeExport
         $link->forceFill(['columns' => array_values($kept), 'options' => array_filter(['dropped' => array_diff_key($gone + $dropped, array_column($kept, null, 'key'))]) + array_diff_key((array) $link->options, ['dropped' => true])])->save();
         if ($new !== []) {
             ExportQueue::refresh($link);
-            WriteSheet::dispatch($link->id, $link->workspace_id)->afterCommit();
         }
         $this->audit->handle('sheets.export_changed', $link, ['what' => ExportNames::of($scope), 'file' => $link->file_name], $link->workspace_id);
-
-        return $link;
     }
 
     public function pause(SheetLink $link): SheetLink

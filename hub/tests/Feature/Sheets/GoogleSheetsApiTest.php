@@ -10,6 +10,7 @@ use App\Domain\Sheets\Data\SheetDate;
 use App\Domain\Sheets\Google\GoogleSheetsApi;
 use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Sheets\Support\SheetsError;
+use App\Domain\Sheets\Support\SheetsSetup;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
@@ -226,6 +227,19 @@ it('dice por qué no se pudo y si hace falta que alguien haga algo', function (i
     'no le gustó' => [400, 'INVALID_ARGUMENT', '', 'rejected', false],
     'se cayó' => [503, 'UNAVAILABLE', '', 'connection', false],
 ]);
+
+it('recuerda que falta activar la API para decírselo a la plataforma, y lo olvida con la primera llamada que sale bien', function () {
+    $this->answers = ['GET /'.SHEET => fn () => ($this->google)(403, 'PERMISSION_DENIED', 'SERVICE_DISABLED')];
+    ($this->fails)(fn () => $this->api->open($this->ws->id, SHEET));
+    expect(SheetsSetup::isMissing())->toBeTrue();
+    // Otra falla no dice nada de la API.
+    $this->answers = ['GET /'.SHEET => fn () => ($this->google)(404, 'NOT_FOUND')];
+    ($this->fails)(fn () => $this->api->open($this->ws->id, SHEET));
+    expect(SheetsSetup::isMissing())->toBeTrue();
+    $this->answers = ['GET /'.SHEET => fn () => ($this->book)()];
+    $this->api->open($this->ws->id, SHEET);
+    expect(SheetsSetup::isMissing())->toBeFalse();
+});
 
 it('cada motivo tiene su texto', function () {
     $texts = array_map(SheetsError::text(...), SheetsError::REASONS);
