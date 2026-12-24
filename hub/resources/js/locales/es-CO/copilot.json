@@ -155,6 +155,7 @@
             },
             "date": "Por fecha: {{attribute}}",
             "says": "Cuando un cliente dice «{{phrase}}»",
+            "saysTold": "Cuando un cliente {{phrase}}",
             "other": "Empieza con: {{type}}"
         },
         "page": {

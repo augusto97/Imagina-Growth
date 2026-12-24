@@ -78,14 +78,16 @@
             "saysHelp": "Vale para lo que escriban desde que la prendas. Cada persona entra una vez al día por esto."
         },
         "triggerText": {
-            "says": "Un cliente dice «{{phrase}}»"
+            "says": "Un cliente dice «{{phrase}}»",
+            "saysTold": "Un cliente {{phrase}}"
         },
         "config": {
             "saysMode": "Lo que dice el cliente (lo reconoce la IA)",
             "saysHelp": "Mira lo que escribió cuando empezó la automatización; si ya pasó tiempo, lo último que escribió. Si no lo dijo o la IA no está, sigue por «No»."
         },
         "summary": {
-            "saysCondition": "¿El cliente dice «{{phrase}}»?"
+            "saysCondition": "¿El cliente dice «{{phrase}}»?",
+            "saysConditionTold": "¿El cliente {{phrase}}?"
         }
     },
     "inbox": {
@@ -100,7 +102,9 @@
         },
         "timeline": {
             "saidTo": "Asignado a {{name}}: el cliente dijo «{{phrase}}»",
-            "saidToTeam": "El chat llegó a {{team}}: el cliente dijo «{{phrase}}»"
+            "saidToTold": "Asignado a {{name}}: el cliente {{phrase}}",
+            "saidToTeam": "El chat llegó a {{team}}: el cliente dijo «{{phrase}}»",
+            "saidToTeamTold": "El chat llegó a {{team}}: el cliente {{phrase}}"
         }
     }
 }

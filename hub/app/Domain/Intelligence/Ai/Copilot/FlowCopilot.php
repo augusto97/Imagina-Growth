@@ -270,7 +270,7 @@ final class FlowCopilot
                 NodeTypes::TRIGGER => __('Entra a la automatización'),
                 NodeTypes::WAIT => __('Espera :n :unit', ['n' => $c['duration']['value'] ?? '?', 'unit' => self::unit((string) ($c['duration']['unit'] ?? 'days'), (int) ($c['duration']['value'] ?? 0))]),
                 NodeTypes::WAIT_EVENT => __('Espera el evento :event', ['event' => (string) ($c['event'] ?? '')]),
-                NodeTypes::CONDITION => ($c['mode'] ?? null) === FlowPhrases::TYPE ? __('Mira si el cliente dice «:phrase»', ['phrase' => (string) ($c['phrase'] ?? '')]) : __('Condición'),
+                NodeTypes::CONDITION => ($c['mode'] ?? null) === FlowPhrases::TYPE ? __('Mira lo que dice el cliente: «:phrase»', ['phrase' => (string) ($c['phrase'] ?? '')]) : __('Condición'),
                 NodeTypes::CHANNEL_SPLIT => __('Elige canal en este orden: :list', ['list' => implode(', ', array_map(fn ($ch) => CampaignCopilot::channelLabel((string) $ch), (array) ($c['channels'] ?? [])))]),
                 NodeTypes::AB_SPLIT => __('Prueba A/B'),
                 NodeTypes::SEND_WHATSAPP => __('Envía WhatsApp (:t)', ['t' => (string) ($c['template_key'] ?? $c['template_id'] ?? '?')]),

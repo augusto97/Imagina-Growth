@@ -127,8 +127,9 @@ describe('la historia del chat dice por qué le llegó', () => {
         expect(line({ data: { user: 'Dueña' } })).toBe('Asignado a Dueña');
         expect(line({ kind: 'team', data: { team: 'Soporte' } })).toBe('El chat llegó a Soporte');
         // «Si el cliente dice…» (0.93.0): con la idea del negocio, nunca con lo que escribió la persona.
-        expect(line({ data: { user: 'Dueña', via: 'rule', says: 'pide una cotización' } })).toBe('Asignado a Dueña: el cliente dijo «pide una cotización»');
-        expect(line({ kind: 'team', data: { team: 'Soporte', says: 'pide una cotización' } })).toBe('El chat llegó a Soporte: el cliente dijo «pide una cotización»');
+        expect(line({ data: { user: 'Dueña', via: 'rule', says: 'pide una cotización' } })).toBe('Asignado a Dueña: el cliente pide una cotización');
+        expect(line({ kind: 'team', data: { team: 'Soporte', says: 'pide una cotización' } })).toBe('El chat llegó a Soporte: el cliente pide una cotización');
+        expect(line({ kind: 'team', data: { team: 'Soporte', says: 'garantía' } })).toBe('El chat llegó a Soporte: el cliente dijo «garantía»');
         expect(line({ kind: 'team', actor: { kind: 'user', name: 'Camilo' }, data: { team: 'Soporte' } })).toBe('Camilo pasó el chat a Soporte');
         expect(line({ kind: 'team', actor: { kind: 'user', name: 'Camilo' }, data: {} })).toBe('El chat salió del equipo');
     });

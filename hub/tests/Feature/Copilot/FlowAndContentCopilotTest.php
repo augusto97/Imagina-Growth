@@ -81,7 +81,7 @@ it('«cuando pidan que les devuelvan el dinero…» empieza con lo que dice el c
     $res = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/flows", ['prompt' => 'Cuando un cliente pida que le devuelvan el dinero, etiquétalo'])->assertCreated();
 
     expect($res->json('proposal.trigger'))->toMatchArray(['type' => 'says', 'phrase' => 'pide que le devuelvan el dinero'])
-        ->and(array_column($res->json('proposal.steps'), 'label'))->toContain('Mira si el cliente dice «dice que el producto llegó roto»')
+        ->and(array_column($res->json('proposal.steps'), 'label'))->toContain('Mira lo que dice el cliente: «dice que el producto llegó roto»')
         ->and($ai->requests[0]['request']->system)->toContain('{"type":"says","phrase":');
 });
 

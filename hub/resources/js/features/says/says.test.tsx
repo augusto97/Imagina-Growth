@@ -14,6 +14,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import type { SaysOverview, Trial } from './api';
+import { phraseText } from './phrase';
 import { SaysField } from './SaysField';
 
 vi.mock('@/lib/api', async (original) => ({ ...(await original<typeof import('@/lib/api')>()), api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
@@ -74,6 +75,21 @@ function Harness({ start = '', path = 'flujos/flw_9', readOnly = false }: { star
     );
 }
 const written = () => screen.getByText((_, el) => el?.tagName === 'OUTPUT').textContent;
+
+describe('cómo se lee una idea dentro de una frase', () => {
+    it('la que ya cuenta qué hace el cliente va de corrido', () => {
+        for (const phrase of ['pide que le devuelvan el dinero', 'dice que el producto llegó roto', 'no puede pagar', 'ya pagó y no le llegó', 'se queja de la demora', 'está molesto', 'cuenta que se muda']) {
+            expect(phraseText('x.says', phrase)).toEqual(['x.saysTold', { phrase }]);
+        }
+        expect(phraseText('x.says', '  Pregunta por ventas al por mayor. ')).toEqual(['x.saysTold', { phrase: 'pregunta por ventas al por mayor' }]);
+    });
+
+    it('la que no, entre comillas: tampoco las palabras que además son cosas', () => {
+        for (const phrase of ['devolución', 'compra cancelada', 'cuenta bloqueada', 'reserva para dos', 'queja por demora', 'le llegó roto', 'pedido perdido']) {
+            expect(phraseText('x.says', phrase)).toEqual(['x.says', { phrase }]);
+        }
+    });
+});
 
 describe('la idea', () => {
     it('dice cuánto gasta con los mensajes del negocio, y ofrece las que ya usa', async () => {
@@ -207,11 +223,12 @@ describe('en una automatización', () => {
 
     it('se dice con palabras en la lista y en el lienzo, y sin la idea le falta algo', () => {
         const t = i18n.t.bind(i18n);
-        expect(triggerText(t, { type: 'says', phrase: 'pide una cotización' })).toBe('Un cliente dice «pide una cotización»');
+        expect(triggerText(t, { type: 'says', phrase: 'Pide una cotización.' })).toBe('Un cliente pide una cotización');
+        expect(triggerText(t, { type: 'says', phrase: 'devolución del dinero' })).toBe('Un cliente dice «devolución del dinero»');
         expect(triggerText(t, { type: 'says', phrase: ' ' })).toBe('Elige cuándo empieza');
         expect(triggerData({ type: 'says', phrase: 'x y z' }, options)).toEqual([]);
         const node = (config: Record<string, unknown>): GraphNode => ({ id: 'n', type: 'condition', config });
-        expect(describeNode(t, node({ mode: 'says', phrase: 'pide una cotización', exit_if_no: true }), { options })).toMatchObject({ summary: '¿El cliente dice «pide una cotización»?', incomplete: false });
+        expect(describeNode(t, node({ mode: 'says', phrase: 'pide una cotización', exit_if_no: true }), { options })).toMatchObject({ summary: '¿El cliente pide una cotización?', incomplete: false });
         expect(describeNode(t, node({ mode: 'says', phrase: '' }), { options })).toMatchObject({ incomplete: true });
     });
 

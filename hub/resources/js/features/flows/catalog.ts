@@ -30,6 +30,7 @@ import {
 import type { TFunction } from 'i18next';
 import { formatNumber } from '@/lib/format';
 import { PUSH_NODE_DEFAULTS } from '@/features/onsite/push/push';
+import { phraseText } from '@/features/says/phrase';
 import { messageExcerpt } from './builder/messagePreview';
 import { AI_REACTIVATE_DEFAULTS, aiReactivateSummary } from './builder/nodes/AiReactivateConfig';
 import type { FlowOptions, GraphNode, Trigger } from './types';
@@ -174,7 +175,7 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
                 return t('flows.summary.contextCondition', { path: s(c.path), value: s(c.value) });
             }
             if (c.mode === 'says') {
-                return s(c.phrase) === '' ? t('flows.canvas.summary.pickCondition') : t('flows.summary.saysCondition', { phrase: s(c.phrase) });
+                return s(c.phrase) === '' ? t('flows.canvas.summary.pickCondition') : t(...phraseText('flows.summary.saysCondition', s(c.phrase)));
             }
             return t('flows.summary.segmentCondition', { count: Array.isArray((c.definition as { conditions?: unknown[] } | undefined)?.conditions) ? (c.definition as { conditions: unknown[] }).conditions.length : 0 });
         case 'ab_split':
@@ -301,7 +302,7 @@ export function triggerText(t: TFunction, trigger: Trigger, options?: FlowOption
         case 'watch':
             return trigger.moment ? t(`flows.watch.${trigger.moment}.text`, { time: durationText(t, trigger.for) }) : t('flows.triggerText.pick');
         case 'says':
-            return trigger.phrase.trim() !== '' ? t('flows.triggerText.says', { phrase: trigger.phrase.trim() }) : t('flows.triggerText.pick');
+            return trigger.phrase.trim() !== '' ? t(...phraseText('flows.triggerText.says', trigger.phrase)) : t('flows.triggerText.pick');
         case 'manual':
             return t('flows.triggerText.manual');
         case 'webhook':
