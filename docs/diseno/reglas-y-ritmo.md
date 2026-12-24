@@ -137,6 +137,8 @@ Código: `app/Domain/Intelligence/Ai/Agent/Moments`. Pantalla: `resources/js/fea
 - El horario legal, el consentimiento, el límite de frecuencia y la prueba A/B siguen igual. Si se acaba el tiempo (la oferta vence), no sale el resto y se dice cuántos faltaron.
 - También **por tandas fijas**, sin mirar los chats, para un correo o un aviso.
 
+**Cómo quedó** (`docs/modulos.md` M10): esperar a que el equipo alcance no pone la campaña en pausa, solo deja de tomar gente; así se ve junto a cualquier otra pausa y resolver una no salta la otra. La hora de terminar es una sola cuenta del servidor, que también usa la revisión para no prometer a quienes no alcanzan. No hay página pública de una campaña: la cuenta va en «¿Cuándo?», la revisión, la página de la campaña y la lista. Las campañas salen por WhatsApp, correo o SMS; el aviso web solo existe en las automatizaciones, así que por ahora no lleva tandas.
+
 ## 6. El cupón, solo para quien lo necesita
 
 - En una campaña con descuento, la revisión lo dice con cifras: **«640 de estas 1.200 personas compran sin descuento. Con el cupón solo para las otras 560 dejas de regalar hasta $4.800.000»**, y un botón: **Mandarles el mensaje sin cupón**.

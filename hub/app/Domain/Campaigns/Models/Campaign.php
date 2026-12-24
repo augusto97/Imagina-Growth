@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Model;
  * `coupon` (0.34.0): {kind, amount, expires_in_days, minimum_amount, prefix} del cupón único de cada persona
  * (`CampaignCoupon`); null = sin cupón. `stats.coupon`: {failures, paused_until, paused_at} si la tienda no lo crea.
  * `stats.prepare` (0.84.0): {id, tries} de quien está armando la lista (`CampaignSender::materialize`).
+ * `pace` (0.93.0): el ritmo por tandas que eligió la persona (`Pace\Pace`); null = sale de una vez, como siempre. `pace_state`: en qué va
+ * (`Pace\CampaignPace`), aparte de `stats` porque varios procesos lo escriben entero.
  *
  * @property string $id
  * @property string $workspace_id
@@ -40,6 +42,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $send_mode
  * @property CarbonInterface|null $send_until «No enviar después de…» (0.78.0); null = sin límite
  * @property int|null $daily_cap a cuántas personas por día (0.78.0); null = a todas de una vez
+ * @property array<string, mixed>|null $pace
+ * @property array<string, mixed>|null $pace_state
  * @property array<string, mixed>|null $cost_estimate
  * @property array<string, mixed>|null $compliance_check
  * @property array<string, mixed>|null $meta_wait
@@ -80,7 +84,7 @@ class Campaign extends Model
 
     protected $fillable = [
         'workspace_id', 'name', 'channel', 'channel_account_id', 'status', 'audience', 'template_id', 'variants', 'ab_config', 'winner_variant',
-        'holdout_pct', 'coupon', 'send_at', 'send_mode', 'send_until', 'daily_cap', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
+        'holdout_pct', 'coupon', 'send_at', 'send_mode', 'send_until', 'daily_cap', 'pace', 'pace_state', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
     ];
 
     protected $attributes = ['status' => self::DRAFT, 'send_mode' => 'now', 'holdout_pct' => 0, 'audience' => '{}'];
@@ -100,6 +104,8 @@ class Campaign extends Model
             'send_at' => 'datetime',
             'send_until' => 'datetime',
             'daily_cap' => 'integer',
+            'pace' => 'array',
+            'pace_state' => 'array',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
             'archived_at' => 'datetime',

@@ -15,12 +15,16 @@ import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useCampaignActions, useSendWindow } from './api';
 import { CouponIssues } from './CampaignCoupon';
 import { couponSummary } from './coupon';
 import { CHANNEL_ICON } from './labels';
 import { messageSummaryName, variantFromParam, variantsOf } from './message';
+import { usePace } from './pace/api';
+import { paceSummary } from './pace/pace';
+import { Outcome } from './pace/PaceField';
 import { MetaLimitNotice } from './SendLimits';
 import { approvedToast, describeWindow } from './sendWindow';
 import { MessageIssues, TemplateIssues } from './TemplateIssues';
@@ -44,6 +48,10 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
     const window_ = useSendWindow(workspace.id, campaign.send_mode, campaign.send_mode === 'now' ? null : campaign.send_at);
     const sentence = window_.data ? describeWindow(t, window_.data, workspace.locale, campaign.send_mode) : null;
     const previewId = messageTemplateId(campaign);
+    // Por tandas (0.93.0): cuándo termina, la misma cuenta de «¿Cuándo?» con las personas que contó la revisión.
+    const pace = campaign.pace ?? null;
+    const paceView = usePace(workspace.id, campaign.id, { enabled: pace !== null && ran });
+    const forecast = paceView.data?.status?.forecast ?? null;
 
     useEffect(() => {
         if (!ran && canManage && !actions.review.isPending && !actions.review.isError) actions.review.mutate();
@@ -121,7 +129,18 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                             <MessageIssues issues={messageIssues} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
                             <CouponIssues issues={couponIssues} workspaceId={workspace.id} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
                             <Reach compliance={compliance} cost={cost} />
-                            {compliance.meta_limit ? (
+                            {pace && !nobody ? (
+                                <Outcome
+                                    pace={pace}
+                                    forecast={forecast}
+                                    counting={paceView.isFetching}
+                                    waiting={!blockedByError(paceView)}
+                                    locale={workspace.locale}
+                                    timezone={workspace.timezone}
+                                    onSize={canManage ? (size) => actions.update.mutate({ pace: { ...pace, size } }) : undefined}
+                                />
+                            ) : null}
+                            {compliance.meta_limit && !pace ? (
                                 <MetaLimitNotice
                                     limit={compliance.meta_limit}
                                     locale={workspace.locale}
@@ -129,7 +148,7 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                                     onChange={canManage ? (cap) => actions.update.mutate({ daily_cap: cap }) : undefined}
                                 />
                             ) : null}
-                            {compliance.warmup ? (
+                            {compliance.warmup && !pace ? (
                                 <Callout tone="info" title={t('campaigns.review.warmupTitle', { count: compliance.warmup.days })}>
                                     {t('campaigns.review.warmupHelp', {
                                         first: formatNumber(compliance.warmup.first_day, workspace.locale),
@@ -164,8 +183,19 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                                 </SummaryRow>
                             ) : null}
                             <SummaryRow label={t('campaigns.wizard.step.schedule')} onEdit={canManage ? () => onEdit('schedule') : undefined}>
-                                {sentence ? t(sentence.titleKey, sentence.titleVars) : t(`campaigns.schedule.mode.${campaign.send_mode}`)}
-                                {sentence && sentence.because.length > 0 ? <Hint>{t('campaigns.window.because', { reasons: sentence.because.join(' ') })}</Hint> : null}
+                                {pace ? (
+                                    <>
+                                        {paceSummary(t, pace, workspace.locale)}
+                                        {pace.pause_at !== null ? (
+                                            <Hint>{t('campaignPace.review.chats', { pause: formatNumber(pace.pause_at, workspace.locale), resume: formatNumber(pace.resume_at ?? 0, workspace.locale) })}</Hint>
+                                        ) : null}
+                                    </>
+                                ) : (
+                                    <>
+                                        {sentence ? t(sentence.titleKey, sentence.titleVars) : t(`campaigns.schedule.mode.${campaign.send_mode}`)}
+                                        {sentence && sentence.because.length > 0 ? <Hint>{t('campaigns.window.because', { reasons: sentence.because.join(' ') })}</Hint> : null}
+                                    </>
+                                )}
                                 {campaign.send_until ? <Hint>{t('campaigns.limits.untilSummary', { at: formatDateTime(campaign.send_until, workspace.locale, workspace.timezone) })}</Hint> : null}
                             </SummaryRow>
                         </dl>

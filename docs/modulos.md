@@ -1033,6 +1033,42 @@ crecía sin fin. Ahora el mensaje es **de la campaña** y Plantillas guarda solo
   «… · IA», «… · correo») y que usa una sola campaña y ningún otro módulo (automatizaciones, ajustes, widgets,
   estrategias…). Lo demás se queda en Plantillas, sin cambios.
 
+**Al ritmo de tu equipo (0.93.0, `Campaigns\Pace`, `docs/diseno/reglas-y-ritmo.md` §5):** mandarle a 1.200 personas en diez minutos
+llena los chats y nadie responde a tiempo. En «¿Cuándo?» hay una opción más, y una campaña que no la usa sale exactamente igual que siempre.
+- **Qué se elige** (`campaigns.pace`): cuántas personas por tanda (de 5 a 5.000), cada cuánto (de 5 minutos a un día), en qué horario
+  (todo el permitido, el del equipo o una franja propia) y con cuántos chats sin responder se detiene y con cuántos sigue. Empieza al aprobar o en
+  una fecha. Por correo y SMS se proponen **tandas fijas**, sin mirar los chats. Toma el lugar de `daily_cap`: hay un solo tope.
+- **Lo propuesto sale de cifras del negocio y las dice** (`PaceProposal`): cuánta gente respondió las campañas de WhatsApp de los últimos
+  180 días (con 100 recibidas o más), en cuántos chats distintos escribió el equipo en una hora buena del último mes (percentil 75, con 10
+  horas o más) y, si la IA atiende sola, qué parte le toca a una persona. Las tandas ocupan a lo sumo la mitad de lo que el equipo puede atender.
+  Sin historia parte de 50 cada 10 minutos y también lo dice.
+- **Una sola cuenta dice cuándo termina** (`PaceForecast`, la misma en «¿Cuándo?», la revisión y la página de la campaña): el horario legal
+  del país de cada persona, los festivos, el horario elegido, lo que el número deja por día (`DailyRoom`), el dominio de correo nuevo y la espera
+  de la prueba A/B. Dice cuántas salen cada día, qué día no sale nadie y, con «No enviar después de…», a cuántas no les alcanza y con cuántas
+  por tanda sí. Con gente de varios países sale primero a quienes se les cierra antes la hora permitida. Un ritmo con el que tardaría más de cuatro
+  meses no se puede aprobar.
+- **Se detiene y sigue sola** (`CampaignPace::room`): antes de cada tanda cuenta los chats que esperan a una persona, con la cuenta de siempre
+  (`WaitingChats`, la del menú). Con más de los elegidos espera; sigue cuando bajan hasta el otro número (dos de cada tres, y siempre menos), para no
+  prender y apagar cada minuto. «Seguir ya» la hace seguir aunque haya chats, hasta que alguien toque «Volver a cuidar los chats». El equipo
+  recibe como mucho un aviso por esto cada 20 horas.
+- **Cada pausa dice la suya.** Esperar a los chats no pone la campaña en `paused`: sigue enviándose y solo no toma a nadie. Si además la detuvo el
+  canal, el plan o una persona, la página dice las dos cosas, y resolver una no salta la otra.
+- **La primera tanda es una prueba** (`FirstBatch`): antes de abrir otra tanda se mira lo que ya salió. Si a una de cada cinco personas no le
+  llegó, el 5 % se dio de baja o bloqueó las promociones, o la marcaron como correo no deseado (los umbrales de «Hallazgos»), se detiene, avisa y espera
+  a que alguien decida; quien dice que siga no vuelve a ver la pregunta. Con menos de 20 personas o de 3 casos no concluye nada, y el tope de
+  promociones que Meta le pone a cada persona no cuenta. Usa el mismo freno de la 0.77.0 (`HoldCampaign`, motivo `first_batch`).
+- **Si el tiempo se acaba** no sale el resto (`too_late`): la revisión ya descontó a quienes no alcanzaban y, al llegar la hora, se avisa a cuántas les
+  faltó.
+- **Nadie recibe dos veces ni se queda sin recibir.** Lo que salió de una tanda no se anota aparte: se cuentan los mensajes de la campaña
+  desde que se abrió, y abrir la siguiente se decide con la campaña bloqueada. Un trabajo que se corta, dos a la vez o cambiar el ritmo a la
+  mitad no repiten ni saltan a nadie. A quien no se le puede escribir no gasta el lugar de otra persona. Las tandas usan la cola de las campañas.
+- **Lo que vendió de más** se mide hasta los días de atribución después de la última tanda, no de la primera: a quien le llegó el quinto día
+  también se le dan sus días para comprar.
+- **Desde la página** se cambia el ritmo de una que ya va saliendo, o se quita y sale lo que falta. El ritmo va con la campaña al
+  duplicarla, reprogramarla o copiarla a otro negocio de la agencia.
+- `GET campaigns/{id}/pace` (la propuesta, la cuenta y en qué va), `PATCH …/pace`, `POST …/pace/preview` y `POST …/pace/chats` («Seguir ya»).
+  Auditoría: `campaign.pace_changed`, `campaign.pace_ignored_chats` y `campaign.pace_watched_chats`.
+
 ---
 
 ## M11 — Bandeja de conversaciones y agente de IA · Fase 4
