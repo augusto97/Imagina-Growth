@@ -41,6 +41,10 @@
                     "title": "Casos",
                     "help": "Cuando te pasan uno, cuando el cliente agrega algo y cuando se va a vencer. Con «De todo el negocio», también los que entran, los que se vencen y los que no quedaron resueltos, los tenga quien los tenga."
                 },
+                "campaigns": {
+                    "title": "Campañas por aprobar",
+                    "help": "Cuando te piden aprobar una, y cuando la persona a la que se la pediste la aprueba, pide un cambio o no alcanza a responder."
+                },
                 "connections": {
                     "title": "Conexiones",
                     "help": "Cuando una conexión vence o se desconecta (WhatsApp, Meta, Google…)."

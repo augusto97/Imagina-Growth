@@ -53,7 +53,7 @@ final class RequestApproval
             throw ValidationException::withMessages(['to' => __('No te la puedes pedir a ti. Elige a otra persona o prográmala.')]);
         }
         if (! ApprovalRule::accepts($workspace, $to)) {
-            throw ValidationException::withMessages(['to' => __('En este negocio aprueba :names. Pídesela a esa persona, o cambia quién aprueba en Consentimiento → Reglas de envío.', ['names' => implode(' '.__('o').' ', array_slice(ApprovalRule::names($workspace), 0, 3))])]);
+            throw ValidationException::withMessages(['to' => __('En este negocio aprueba :names. Pídesela a esa persona, o cambia quién aprueba en Privacidad y consentimiento → Reglas de envío.', ['names' => implode(' '.__('o').' ', array_slice(ApprovalRule::names($workspace), 0, 3))])]);
         }
         $this->askable($workspace, $campaigns);
         foreach ($campaigns as $campaign) {

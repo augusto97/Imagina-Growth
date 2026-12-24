@@ -147,6 +147,8 @@ final class ApprovalPresenter
             'versions' => SeenWords::messages($seen),
             'changes' => $previous === null ? [] : SeenWords::changes($previous->seen, $seen),
             'fingerprint' => $open ? $item->fingerprint : null,
+            // Sin fecha empieza a salir apenas la aprueben.
+            'dated' => $seen['when']['mode'] !== 'now',
         ] + self::answer($item);
     }
 

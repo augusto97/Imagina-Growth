@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { HelpTip } from '@/components/ui/help-tip';
+import { ApprovalCard } from '@/features/approvals/ApprovalCard';
 import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -66,6 +67,7 @@ export function ReportSide({ campaign }: { campaign: CampaignDetail }) {
                 </div>
             </Card>
             {own ? <SaveAsTemplateDialog open={saveAs} onOpenChange={setSaveAs} templateId={own.id} defaultName={campaign.name} /> : null}
+            <ApprovalCard campaign={campaign} />
             <Card className="igr:overflow-hidden">
                 <CardHeading title={t('campaigns.report.side.details')} />
                 <dl className={CARD_ROWS}>

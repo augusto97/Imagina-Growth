@@ -31,7 +31,7 @@ it('si la cambian mientras la aprueba, no se aprueba ni sale una mezcla: ve qué
 
     $res = apqReply($this, $this->pedro, $seen)->assertOk();
     expect($res->json('results.'.$this->item->publicId()))->toBe(AnswerApproval::CHANGED)
-        ->and($res->json('items.0.status'))->toBe('outdated')
+        ->and($res->json('items.0.status'))->toBe('outdated')->and($res->json('items.0.dated'))->toBeTrue()
         ->and($res->json('items.0.changed'))->toBe('el asunto')
         ->and($this->campaign->refresh()->status)->toBe(Campaign::DRAFT);
 });
