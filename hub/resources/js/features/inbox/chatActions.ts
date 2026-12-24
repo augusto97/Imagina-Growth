@@ -9,7 +9,7 @@ import type { ChatAction, ChatActionBlock, ChatActionKey, ChatActions, ChatQuest
  * la hora apartada y de los juegos de preguntas. Si se puede o no, y qué paga cada persona, lo decide el hub.
  */
 
-export const CHAT_ACTIONS: readonly ChatActionKey[] = ['booking', 'questions', 'charge', 'package', 'access_link', 'form', 'identity'];
+export const CHAT_ACTIONS: readonly ChatActionKey[] = ['booking', 'questions', 'charge', 'package', 'access_link', 'form', 'identity', 'case'];
 
 /** El comando de cada acción (sin `/`). */
 export const ACTION_COMMAND: Record<ChatActionKey, string> = {
@@ -20,6 +20,7 @@ export const ACTION_COMMAND: Record<ChatActionKey, string> = {
     access_link: 'enlace-agenda',
     form: 'formulario',
     identity: 'comprobar',
+    case: 'caso',
 };
 
 /** Una fila del menú: la acción o, con `set`, un juego de preguntas por su propio atajo. */

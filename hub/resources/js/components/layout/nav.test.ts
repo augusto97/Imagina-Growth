@@ -105,6 +105,16 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         const withCharges = (charges: boolean) => visibleSections({ abilities: ALL, connections: { site: 'none', channels: ['whatsapp'], charges } }).find((s) => s.key === 'conversations')?.items.map((i) => i.key) ?? [];
         expect(withCharges(true)).toContain('charges');
         expect(withCharges(false)).not.toContain('charges');
+        // «Casos» (0.91.0) igual: desde el primero, con la página para recibirlos o si lo pidieron en sus ajustes, que son parte de él.
+        const withCases = (cases: boolean) => {
+            const ctx: NavContext = { abilities: ALL, connections: { site: 'none', channels: [], cases } };
+            const visible = visibleSections(ctx);
+            const at = (path: string) => locatePage(visible, ctx, `${base}${path}`, base);
+            return { shown: visible.some((s) => s.items.some((i) => i.key === 'cases')), at: [at('/casos'), at('/casos/ajustes')].map((loc) => `${loc?.section.key}/${loc?.item?.key}${loc?.isDetail ? '+' : ''}`) };
+        };
+        // Quien llega desde el buscador antes del primero sabe igual en qué sección está.
+        expect(withCases(true)).toEqual({ shown: true, at: ['conversations/cases', 'conversations/cases+'] });
+        expect(withCases(false)).toEqual({ shown: false, at: ['conversations/cases', 'conversations/cases+'] });
         // Las herramientas de Mensajes y En tu web viven en Estrategias, con sus URL de siempre.
         expect(where('/flujos/fl_1')).toBe('strategies/flows+');
         expect(where('/campanas/calendario')).toBe('strategies/calendar');

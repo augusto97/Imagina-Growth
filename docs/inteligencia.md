@@ -690,6 +690,16 @@ gestos, plegado, precarga y medición) es de la SPA y no usa IA.
   correos ni teléfonos) y elige **uno de la lista del negocio** o ninguno: la salida es un `enum` con esa lista, y un
   nombre que no esté no vale. Abrir el menú nunca la llama; la pregunta va aparte y nadie la espera. Una vez por último
   mensaje y por lista (7 días; si falló, no se repite en 10 minutos). No pregunta si el cliente no ha escrito en ese ciclo.
+- **Casos (0.91.0, `Cases\Support\CaseWriter`, `docs/diseno/casos-pqr-ayuda.md` §2):** dos propuestas, solo cuando alguien abre esa
+  ventana y **siempre para que una persona las revise**. Al abrir uno desde un chat (función `case_intake`, `POST cases/new/ai`): de
+  qué es (un `enum` con los tipos que usa el negocio), un título, qué pasó en 1 a 3 frases y de cuál de **sus** pedidos habla; se lee
+  una vez por último mensaje. Al responderlo (`case_answer`, `POST cases/{id}/answer`): la respuesta, con la historia del caso y la
+  política del negocio; una vez por paso de la historia. Toda cifra está en lo que se habló y un monto de la respuesta, en lo que
+  escribió el equipo (`NarrativeWriter` exacto). **La respuesta no decide nada:** si nadie del equipo escribió qué se decidió, queda
+  vacía, y si ofrece una devolución del dinero, un cambio, un descuento, algo gratis o una compensación que el equipo no escribió, se
+  descarta (`promises()`): lo que pidió el cliente no cuenta. Va sin correos, teléfonos ni el nombre del cliente. Lo que salió queda
+  7 días (si falló, no se repite en 10 minutos). Sin IA, «Qué pasó» trae los mensajes seguidos del cliente, sin el saludo, y la
+  respuesta, una frase para empezar que no se puede mandar sola.
 - **Datos propuestos** (`ContactFieldSuggestions`, función `contact_fields`, `GET|POST …/contact-suggestions`,
   `POST …/contact-suggestions/dismiss {field, value}`): nombre, correo, ciudad, cumpleaños y empresa (atributo
   `empresa`), **solo los que faltan** en el perfil. El correo sale con una expresión regular; los demás, con la IA y solo
