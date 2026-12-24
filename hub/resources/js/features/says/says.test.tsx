@@ -100,6 +100,14 @@ describe('la idea', () => {
         expect(await screen.findByText(/Lo que gasta depende del modelo de tu cuenta de IA\./)).toBeTruthy();
     });
 
+    it('un gasto de centavos se dice como «menos de», sin dos aproximaciones seguidas', async () => {
+        says = { ...overview, cost: { ...overview.cost, messages: 39, monthly: 0.2 }, trial: { ...overview.trial, cost: 0.01 } };
+        render(wrap(<Harness start="pide que le devuelvan el dinero" />));
+        expect(await screen.findByText(/Tus clientes escriben unos 39 mensajes al mes: menos de \$1 de tu IA\./)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Pruébala con tus chats' }));
+        expect(await screen.findByText('Tarda unos 30 segundos y gasta menos de $1 de tu IA. Te quedan 9 pruebas hoy.')).toBeTruthy();
+    });
+
     it('con la IA apagada dice qué pasa y dónde se arregla, y no deja probar', async () => {
         says = { ...overview, ai: { reason: 'own_key', stops: true, message: 'Falta la clave de tu cuenta de IA.', action: { label: 'Conectar la IA', path: 'ia' } } };
         render(wrap(<Harness start="pide una cotización" />));

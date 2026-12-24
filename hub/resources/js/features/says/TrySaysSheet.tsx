@@ -10,9 +10,9 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
-import { formatDateTime, formatMoney, formatNumber } from '@/lib/format';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import { samePhrase, type Trial, type TrialRow, useSays, useStartTrial, useTrial } from './api';
-import { PHRASE_MAX } from './SaysField';
+import { aboutMoney, PHRASE_MAX } from './SaysField';
 
 /**
  * «Pruébala con tus chats» (0.93.0): en qué mensajes de las últimas dos semanas habría dicho que sí, con la frase marcada, y unos en los que no.
@@ -79,7 +79,7 @@ export function TrySaysSheet({ open, phrase, onOpenChange, onUse }: { open: bool
                             </Button>
                             {info ? (
                                 <span className="igr:min-w-0 igr:flex-1 igr:basis-52 igr:text-caption igr:text-muted-foreground">
-                                    {trial === undefined ? `${t(info.cost !== null ? 'says.try.spend' : 'says.try.time', { seconds: info.seconds, money: formatMoney(Math.max(info.cost ?? 0, 1), says.data?.cost.currency ?? workspace.currency, locale) })} ` : null}
+                                    {trial === undefined ? `${t(info.cost !== null ? 'says.try.spend' : 'says.try.time', { seconds: info.seconds, money: aboutMoney(info.cost ?? 0, says.data?.cost.currency ?? workspace.currency, locale, t) })} ` : null}
                                     {left !== undefined ? t('says.try.left', { count: left }) : null}
                                 </span>
                             ) : null}

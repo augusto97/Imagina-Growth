@@ -94,6 +94,11 @@ export function SaysField({
     );
 }
 
+/** «cerca de $3.100», o «menos de $1» si son centavos: es un cálculo con lo que han escrito. */
+export function aboutMoney(amount: number, currency: string, locale: string, t: TFunction): string {
+    return amount < 1 ? t('says.cost.less', { money: formatMoney(1, currency, locale) }) : t('says.cost.about', { money: formatMoney(amount, currency, locale) });
+}
+
 function placeText(use: SaysUse, t: TFunction): string {
     return use.kind === 'routing' ? t('says.use.routing') : (use.name ?? t('says.use.flow'));
 }
@@ -103,7 +108,7 @@ export function SaysSpend({ data, className }: { data: SaysOverview; className?:
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { cost } = data;
-    const money = (amount: number) => (amount > 0 && amount < 1 ? t('says.cost.less', { money: formatMoney(1, cost.currency, workspace.locale) }) : formatMoney(amount, cost.currency, workspace.locale));
+    const money = (amount: number) => aboutMoney(amount, cost.currency, workspace.locale, t);
     const spend =
         cost.monthly !== null
             ? t(cost.own_key ? 'says.cost.monthOwn' : 'says.cost.month', { count: cost.messages, n: formatNumber(cost.messages, workspace.locale), money: money(cost.monthly) })
