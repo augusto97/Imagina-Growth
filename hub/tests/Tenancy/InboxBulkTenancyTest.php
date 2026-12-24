@@ -8,6 +8,8 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /*
  * Varios chats a la vez (0.88.0, hub/CLAUDE.md §4): los de otro negocio no se ven ni se tocan aunque lleguen mezclados con los propios, no se
@@ -59,4 +61,38 @@ it('lo que se hizo en un negocio no se deshace desde otro, ni por la misma perso
     $this->postJson("{$this->b->api}/bulk/undo", ['token' => $token])->assertStatus(409);
     expect(app(CurrentWorkspace::class)->run($this->a->ws, fn () => $this->a->chat->fresh()->status))->toBe('closed');
     $this->postJson("{$this->a->api}/bulk/undo", ['token' => $token])->assertOk()->assertJson(['undone' => 1]);
+});
+
+it('una respuesta rápida no llega ni cambia los chats de otro negocio, y su envío no se ve desde otro', function () {
+    Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.X']]])]);
+    [$a, $b] = [$this->a, $this->b];
+    $reply = fn ($side, array $with) => $this->actingAs($side->owner)->postJson("{$side->api}/quick-replies", $with + ['shortcut' => 'r'.Str::lower(Str::random(6)), 'title' => 'R'])->assertCreated()->json('id');
+    $text = $reply($a, ['body' => 'Hola.']);
+    $close = $reply($a, ['body' => '', 'steps' => [['type' => 'close']]]);
+    $textB = $reply($b, ['body' => 'Hola.']);
+    $closeB = $reply($b, ['body' => '', 'steps' => [['type' => 'close']]]);
+    $both = [$a->chat->publicId(), $b->chat->publicId()];
+    $status = fn () => app(CurrentWorkspace::class)->run($a->ws, fn () => $a->chat->fresh()->only(['status', 'last_outbound_at']));
+
+    // Los pasos sin mensaje, en un chat y en varios.
+    $this->postJson("{$b->api}/conversations/{$a->chat->publicId()}/quick-replies/{$closeB}/run", ['client_id' => (string) Str::uuid()])->assertNotFound();
+    $this->postJson("{$b->api}/conversations/{$b->chat->publicId()}/quick-replies/{$close}/run", ['client_id' => (string) Str::uuid()])->assertNotFound();
+    $this->postJson("{$b->api}/bulk", ['action' => 'quick_reply', 'quick_reply_id' => $close, 'conversations' => $both])->assertUnprocessable();
+    $this->postJson("{$b->api}/bulk", ['action' => 'quick_reply', 'quick_reply_id' => $closeB, 'conversations' => [$a->chat->publicId()]])->assertOk()->assertJsonPath('done', 0)->assertJsonPath('skipped.0.reason', 'gone');
+
+    // El mensaje a varios.
+    $this->postJson("{$b->api}/bulk-sends/preview", ['quick_reply_id' => $text, 'conversations' => $both])->assertUnprocessable();
+    $preview = $this->postJson("{$b->api}/bulk-sends/preview", ['quick_reply_id' => $textB, 'conversations' => $both])->assertOk();
+    expect($preview->json('total'))->toBe(2)->and(collect($preview->json('skipped'))->firstWhere('reason', 'gone'))->toMatchArray(['count' => 1, 'people' => []]);
+    $this->postJson("{$b->api}/bulk-sends", ['quick_reply_id' => $textB, 'conversations' => [$a->chat->publicId()], 'key' => (string) Str::uuid()])->assertUnprocessable();
+    expect($status())->toBe(['status' => 'open', 'last_outbound_at' => null]);
+
+    // El envío de uno no se ve ni se para desde el otro, aunque sea la misma persona.
+    app(CurrentWorkspace::class)->run($a->ws, fn () => $a->chat->forceFill(['window_expires_at' => now()->addHours(20)])->save());
+    $id = $this->actingAs($a->owner)->postJson("{$a->api}/bulk-sends", ['quick_reply_id' => $text, 'conversations' => [$a->chat->publicId()], 'key' => (string) Str::uuid()])->assertCreated()->json('send.id');
+    $b->ws->users()->attach($a->owner->id, ['role' => 'owner']);
+    expect($this->getJson("{$b->api}/bulk-sends")->assertOk()->json('send'))->toBeNull();
+    $this->getJson("{$b->api}/bulk-sends/{$id}")->assertNotFound();
+    $this->postJson("{$b->api}/bulk-sends/{$id}/stop")->assertNotFound();
+    $this->getJson("{$a->api}/bulk-sends/{$id}")->assertOk();
 });

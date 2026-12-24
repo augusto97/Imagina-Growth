@@ -75,6 +75,7 @@ return [
         'inbox.chats_transferred' => 'Pasó o repartió varios chats entre el equipo',
         'inbox.chats_returned' => 'Deshizo un cambio de chats entre el equipo',
         'inbox.chats_bulk' => 'Cambió varios chats a la vez',
+        'inbox.chats_message' => 'Envió una respuesta rápida a varios chats',
         'inbox.message_scheduled' => 'Programó un mensaje para enviar más tarde',
         'inbox.message_rescheduled' => 'Cambió un mensaje programado',
         'inbox.message_unscheduled' => 'Canceló un mensaje programado',
