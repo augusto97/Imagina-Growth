@@ -311,7 +311,8 @@ final class AiSettingsController
             'mcp' => [
                 'in_plan' => $entitlements->allows($workspace, 'mcp'),
                 'url' => rtrim((string) config('app.url'), '/').'/api/mcp',
-                'can_connect' => Gate::allows('ws.manageApi'),
+                // Cada persona conecta el suyo (0.90.0): los pasos están en el estudio del agente, que abre quien usa la bandeja.
+                'can_connect' => Gate::allows('ws.useInbox'),
             ],
         ];
     }

@@ -387,7 +387,7 @@
                         "Se conecta con un clic: entras a tu cuenta de Meta y eliges el número.",
                         "Sirve aunque sigas usando la app de WhatsApp Business en el celular.",
                         "Mensajes automáticos, campañas y la bandeja con el agente con IA.",
-                        "Tú le pagas a Meta los mensajes desde tu cuenta; los de atención dentro de 24 horas son gratis."
+                        "Tú le pagas a Meta los mensajes desde tu cuenta. Responder a quien te escribió en las últimas 24 horas es gratis hasta 1.000 mensajes al mes."
                     ]
                 },
                 "messenger": {
@@ -591,7 +591,7 @@
                     "coexistenceTitle": "¿Ya usas la app de WhatsApp Business?",
                     "coexistence": "Puedes seguir usándola en tu celular: en la ventana de Meta elige «Ingresar un nuevo número», escribe ese número y confirma en la app (versión 2.24.17 o más nueva). Lo que respondas desde el celular también aparece en la bandeja.",
                     "manual": "Conectar a mano u otras opciones",
-                    "cost": "Meta le cobra los mensajes a tu cuenta según su tarifa. Los que respondes dentro de las 24 horas de un mensaje del cliente son gratis.",
+                    "cost": "Meta le cobra los mensajes a tu cuenta según su tarifa. Los que respondes dentro de las 24 horas de un mensaje del cliente son gratis hasta 1.000 al mes por número.",
                     "imaginaWhatsTitle": "¿Usas Imagina Whats?",
                     "imaginaWhats": "Conecta el número que ya tienes vinculado en Imagina Whats con tu clave de API. Es WhatsApp Web, no oficial: sirve para responder y para confirmaciones y recordatorios, sin marketing.",
                     "imaginaWhatsAction": "Conectar con Imagina Whats"

@@ -25,7 +25,7 @@ const off: CaseFormValues = { on: false, title: null, intro: null, index: false,
 const page = (over: Partial<CaseFormInfo> = {}): CaseFormInfo => ({
     settings: off, default_title: 'Peticiones, quejas y reclamos', limits: { title: 80, intro: 500 }, kinds: [{ value: 'claim', label: 'Reclamo', help: '' }], url: 'https://go.test/p/pk_1/pqr',
     lost_url: 'https://go.test/p/pk_1/pqr/mi-caso', qr: 'data:image/svg+xml;base64,AA==', authority: { name: 'Superintendencia de Industria y Comercio', url: 'https://www.sic.gov.co/' },
-    chat: { live: true, plugin: '0.1.31', old_sites: [] }, news: news(), ...over,
+    chat: { live: true, plugin: '0.1.32', old_sites: [] }, news: news(), ...over,
 });
 
 let info: CaseFormInfo;
@@ -144,13 +144,13 @@ describe('La página para recibir casos', () => {
     });
 
     it('dice qué falta para que el enlace salga en el chat de la web, y recuerda el de la autoridad solo donde aplica', async () => {
-        info = page({ settings: { ...off, on: true, chat: true }, chat: { live: true, plugin: '0.1.31', old_sites: ['Mi tienda'] } });
+        info = page({ settings: { ...off, on: true, chat: true }, chat: { live: true, plugin: '0.1.32', old_sites: ['Mi tienda'] } });
         show();
-        expect(await screen.findByText('Para que salga, actualiza el plugin a la 0.1.31 en Mi tienda.')).toBeTruthy();
+        expect(await screen.findByText('Para que salga, actualiza el plugin a la 0.1.32 en Mi tienda.')).toBeTruthy();
         expect(screen.getByText(/enlace a la Superintendencia de Industria y Comercio/)).toBeTruthy();
         cleanup();
 
-        info = page({ settings: { ...off, chat: true }, chat: { live: false, plugin: '0.1.31', old_sites: [] }, authority: null });
+        info = page({ settings: { ...off, chat: true }, chat: { live: false, plugin: '0.1.32', old_sites: [] }, authority: null });
         show();
         expect((await screen.findByRole('link', { name: 'Prender el chat' })).getAttribute('href')).toBe('/w/ws_1/en-el-sitio');
         expect(screen.queryByText(/Superintendencia/)).toBeNull();

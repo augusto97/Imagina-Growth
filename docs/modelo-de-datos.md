@@ -1245,6 +1245,13 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 
 - `2027_11_21_900001`: en `ai_agent_actions`, `type` (`http` de fábrica, `sheet_lookup`, `sheet_append`, `mcp`: quién la hace) y `permission` (`alone`, `customer` de fábrica, `team`: qué hace antes de usarla). Las que consultan y ya existían quedan
   `alone`; las que cambian algo, `customer`: como funcionaban. «Apagada» es `status = paused`.
+- `2027_11_21_900401`: pedir permiso es otra forma de preguntarle al equipo. En `ai_team_questions`, `kind` (`question` de fábrica: un dato que no sabe; `approval`: algo que quiere hacer), `proposal` (**cifrado**: qué quiere hacer, con sus datos tal como se
+  ven en la tarjeta; «Hacerlo» usa esto y no lo que la IA vuelva a escribir) y `run_id` (la ejecución, desde que alguien la autoriza). En una petición, `outcome` suma `doing` (se está haciendo) y `answer` guarda el motivo del «No». En `ai_agent_action_runs`,
+  `decided_by` (quién del equipo la autorizó o dijo que no) y `action_id` puede ir vacío: lo que el agente ya sabía hacer no es una acción del negocio y se reconoce por `action_key` (`own:coupon`, `own:charge`,
+  `own:package`, `own:cancel_appointment`, `own:reschedule_appointment`). Evento nuevo del chat: `team_question_withdrawn`. Entra en la exportación, la unión y el borrado de una persona como las preguntas al equipo.
+- `2027_11_21_900402`: `ai_agent_settings.permissions` (JSON: `{coupon, charge, cancel_appointment, reschedule_appointment}` con `alone`, `customer`, `team` y, solo en las citas, `off`; y `coupon_from`, los agentes que daban el cupón cuando se apagó; null: como funcionaban). Se cambia al instante, fuera del borrador. El cupón y los
+  cobros se apagan con el interruptor que ya tenían (`discount_rules.enabled`, `charges.enabled`), y ese cambio deja una versión con `source = switch` en `ai_agent_versions`, que no se puede deshacer. `onboarding_user_states.alone_understood_at`: cuándo leyó esa
+  persona qué significa «La usa sola» en algo que cambia algo; se explica una vez.
 - `2027_11_21_900002`: `sheet_links` (prefijo `shl`): una hoja de Google en uso. `use` (`export`: guardar en ella; `lookup`: el agente busca; `append`: el agente anota), `subject` y `subject_id` (qué se guarda), `file_id` y `file_name`, `tab_id` (el número de la
   pestaña: no cambia si le cambian el nombre) y `tab_name`, `columns` (JSON: el título de cada columna y qué va en ella), `options` (JSON: filtros), `status` (`on`, `off`: la apagó una persona, `broken`: espera a que alguien la arregle), `problem`
   (`auth`, `gone`, `tab`, `forbidden`, `setup` o `column_missing`; en las de guardar, también `column_twice`, `rejected` y `full`, y `busy` o `connection` mientras espera a Google sin dejar de estar prendida) con `problem_detail` y `problem_at`, `used_at` y
@@ -1264,6 +1271,10 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
   que volver a entrar, `down`: no contesta), `problem` y `problem_at`, `failures` (revisiones seguidas que fallaron), `expires_at`, `checked_at` y `next_check_at`, y `created_by`. No guarda datos de contactos.
 - La misma migración agrega `agent_app_id` a `ai_agent_actions`: de qué app es una acción `mcp`. Solo tienen fila las que alguien prendió alguna vez; `request` lleva lo que aprobó (`{app, tool, seen, labels, fill, change}`), `fields` va vacío y «apagada» es
   `paused`. Una apagada no cuenta para el tope de 20 acciones ni para el de 15 prendidas entre todas las apps.
+- `2027_11_21_900500`: `web_chat_checks` (prefijo `wcc`): comprobar quién es en el chat de la web (`docs/diseno/chat-web.md` §10). Una fila por cada vez que se le pide, que pasa a ser el primer código, y otra por cada código que pida después. `site_id`, `conversation_id`, `contact_id` (la persona a la que se le mandó, o null si ese dato no
+  es de nadie: solo lo sabe el hub), `asked_by` (`agent`, `team`, `visitor`: su comprobación venció y la hace otra vez) con `asked_user_id`, `message_id` (lo que había preguntado), `channel` (`email`, `whatsapp` o null: todavía no escribe su dato), `to_bidx` (índice ciego) y `to_mask`
+  (`a•••@correo.co`), `code_hash` (HMAC: el código no se guarda), `attempts`, `send_error` (por qué no salió), `sent_at`, `expires_at`, `verified_at`, `valid_until` (24 horas), `from_message_id` (desde qué mensaje ve el chat ese navegador) y `ended_at` (la cerró, entró con otro código
+  o salió). Las escriben solo `ChatChecks` y `SendCheckCode`. Las que nadie terminó se borran a los 31 días; las comprobadas duran lo que los mensajes, porque dicen de quién es ese chat (`igr:retention:purge`). Entran en la unión, la exportación (`identity_checks`) y el borrado de una persona.
 
 ### Casos y reclamos (0.91.0)
 

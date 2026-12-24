@@ -61,6 +61,9 @@ cuánto dinero generó.
    valor. El dinero llega a tu cuenta de Mercado Pago o Wompi.
 8. Con el plugin, las guías de envío de tu tienda llegan solas [connections_shipping]: el cliente recibe en qué va su
    pedido y tiene una página para seguirlo. No hay integración directa con transportadoras.
+9. Para trabajar tus datos en una hoja de cálculo, conecta Google Sheets [connections_sheets]: «Guardar en una hoja» lleva solos
+   a una hoja de Google tus clientes interesados, ventas, citas, cobros, clientes nuevos o las respuestas de un formulario, una
+   fila por cada uno en un minuto, y la corrige si cambia. Está también al lado de la descarga de cada lista.
 
 Si un número o una cuenta deja de funcionar, su tarjeta en Conexiones [connections] dice «Con problemas», el motivo y el
 botón que lo arregla, y te llega un aviso. Volver a conectar el mismo número conserva sus chats y sus ajustes.
@@ -155,10 +158,25 @@ saber dónde quedó cada cosa.
   dio permiso, y la plantilla de WhatsApp que cobra Meta está apagada hasta que la prendas.
   En «Agentes» [agent_agents], según el plan, se crean otros con su función (ventas, soporte, cobranza, citas) y reglas en
   orden para decidir cuál atiende cada chat; entre ellos se pasan el chat con un resumen.
-  En «Cómo atiende» → «Acciones» el agente se conecta con tus propios sistemas: consulta solo, y para cambiar algo
-  siempre pide que el cliente confirme. Una acción que falla tres veces seguidas se pausa y la tarjeta dice qué revisar en tu
-  sistema; se vuelve a ofrecer sola cada media hora o con «Probar ahora». En «Avisos y traspasos» se eligen temas delicados en
-  los que su respuesta espera la aprobación de una persona.
+  En «Cómo atiende» → «Acciones» está todo lo que el agente puede hacer, y en cada cosa se elige cómo la usa: «La usa sola»,
+  «Le pide confirmación al cliente» (le muestra un resumen con botones), «Le pregunta a tu equipo» (alguien lo autoriza en el
+  chat) o «Apagada». Arriba, «Lo que ya sabe hacer»: dar un cupón, mandar un cobro, cancelar una cita y moverla. Se cambia al
+  instante, sin publicar, y vale para todos los agentes; lo cambian el dueño y los administradores.
+  «Nueva acción» abre una lista para elegir: «Buscar en una hoja» (contesta con lo que dice una hoja de Google: precios,
+  existencias, el estado de un pedido; se elige por cuál columna busca y qué puede decir, y lo que no se marca no lo ve; un
+  cambio en la hoja se ve en cinco minutos o al tocar «Leer ahora»), «Anotar en una hoja» (agrega una fila con lo que pidió el
+  cliente; no borres su columna «Código de registro»), y Slack, Zapier, Make, n8n, Airtable, Notion, Trello y HubSpot, cada una
+  con los pasos para sacar su clave. Zapier solo recibe datos: para que el agente consulte están Airtable, Make y n8n. «Tu propio
+  sistema» es para una API propia. «Conectar otra app» usa lo que saben hacer Zapier, Make, n8n, Notion u otra que dé un enlace
+  «MCP»: todo llega apagado, se prende de a una y se dice cuándo la usa y quién pone cada dato (el agente, la ficha del cliente
+  o siempre lo mismo). Hasta 20 acciones; de ellas, 15 entre todas las apps, y 10 apps.
+  Una acción que falla se pausa y la tarjeta dice qué pasó con el botón que lo arregla; si era el sistema caído, se vuelve a
+  ofrecer sola. «Cambió: revísala» quiere decir que la otra app cambió lo que hace: se ve el antes y el después y se elige si
+  volver a usarla. En «Avisos y traspasos» se eligen temas delicados en los que su respuesta espera la aprobación de una persona.
+  Cuando pide permiso, llega el aviso «La IA pide permiso» y en el chat sale una tarjeta con lo que quiere hacer: «Hacerlo» lo
+  hace tal cual se ve, «Cambiar algo» deja corregir los datos antes y «No» acepta un motivo que la IA le dice al cliente. Tiene el
+  mismo plazo que una pregunta al equipo; al vencer no se hace y el chat pasa a una persona. Se retira sola si alguien toma o
+  cierra el chat, apaga la IA ahí o el cliente dice que ya no lo quiere.
   Cuando no sabe un dato, le pregunta a tu equipo y sigue atendiendo el chat. El aviso le llega a quien tiene el chat; si
   no es de nadie, al equipo de esa cola o a quienes ven todos los chats. Se contesta en la tarjeta «La IA te pregunta»,
   arriba de donde se escribe: lo que pones ahí no le llega tal cual al cliente, la IA se lo dice con sus palabras. Con «Que
@@ -299,6 +317,11 @@ saber dónde quedó cada cosa.
   contó en el chat» propone nombre, correo, ciudad, cumpleaños y empresa con «Guardar» o «Descartar» (nunca cédula ni
   NIT), y «Destacados» muestra seis datos y un resumen de 3 líneas con «Regenerar», igual que en el perfil del contacto
   [contacts]. En «Métricas» [inbox] ves qué tan rápida se siente la bandeja en tu dispositivo.
+  En el chat de tu web, «Comprobar quién es» (Popups y formularios [onsite] → «Chat con tu agente»; viene apagado) pide un código
+  de seis números, por correo o WhatsApp, antes de dar o cambiar pedidos, citas, sesiones, puntos o cobros; precios, productos,
+  comprar y agendar no piden nada. Por correo casi siempre queda listo de una vez; por WhatsApp hace falta un número con la API
+  oficial y que Meta apruebe el mensaje, y Meta cobra cada código. El chat dice «Comprobó su correo a las…» y vale 24 horas en ese
+  navegador; quien atiende lo puede pedir en «Acciones» → «Comprobar quién es».
   Las otras pantallas de Conversaciones: Tableros [boards] (cada asesor arma los suyos con las columnas que quiera y mueve
   a las personas arrastrando o desde el chat; es aparte del embudo de Leads), Ventas sin cerrar [lost_sales] (los chats en
   los que alguien quería comprar y no compró: cuánto valían, por qué y a quién escribirle uno por uno), Cobros [charges]
@@ -352,7 +375,17 @@ saber dónde quedó cada cosa.
   WhatsApp, por función, por persona y por número, y a cuánto llegarías al cierre; es un estimado), IA [ai_settings] (lo que
   incluye tu plan y, si la plataforma lo permite, tu propia clave de Anthropic, OpenAI, Google Gemini u OpenRouter, con el
   modelo que usa cada cosa y un tope mensual opcional que avisa y detiene la IA de esa clave al llegar), API e
-  integraciones [integrations] (también para conectar Claude u otro asistente y cambiar lo que sabe tu agente desde ahí).
+  integraciones [integrations].
+  «Guardar en una hoja», en Conexiones → Google Sheets [connections_sheets] y al lado de la descarga de Leads, Clientes, Cobros,
+  Agenda, Ventas, los formularios, las páginas de captura, las ventanas y los leads de anuncios: se elige qué guardar, en qué hoja
+  (una nueva o una que ya tienes, en una pestaña aparte) y qué columnas, con las últimas cinco filas a la vista; «Traer también lo
+  anterior» trae 30 días, 90 días o un año. Puedes ordenar, filtrar, colorear y agregar columnas tuyas: no se tocan. No borres la
+  columna «Código»; una fila que borras no vuelve. Es una copia: cambiarla no cambia nada en la app. Si dejó de guardarse, la
+  tarjeta dice por qué con el botón que lo arregla, y lo nuevo espera. Hasta 20 cosas guardadas y 50.000 filas por hoja; solo la
+  app ve las hojas que crea o que eliges, nunca el resto de tu Google.
+  «Claude y ChatGPT» [agent_connect], en Agente con IA: conecta Claude, ChatGPT u otro asistente con la dirección que sale ahí.
+  Puede lo mismo que esa persona en el panel: leads, tareas, cifras, clientes, borradores de campañas y lo que sabe el agente. Lo
+  conecta cualquiera que atienda chats, si el plan lo trae.
 - Agencia [agency] (solo para quien administra varios negocios como agencia): todos sus clientes con el dinero que
   generó cada uno, los reportes mensuales y su marca. En «Kits y estrategias» [agency_kits] copia una estrategia
   prendida de un cliente a otros («Copiar esta estrategia a…») y guarda kits con el agente con IA y varias estrategias;
@@ -406,6 +439,20 @@ saber dónde quedó cada cosa.
   paso. El agente de un hotel o un restaurante toma los datos y una persona confirma la reserva: la agenda no maneja cupos.
 - «Un texto de mi agente tiene algo entre corchetes»: es un dato por completar; el agente nunca se lo manda a un cliente. Se completa en Tu
   negocio [business] → «Completar mis datos» o respondiendo en «Por revisar».
+- «¿Cómo paso mis ventas a Excel?»: «Guardar en una hoja» [connections_sheets]; en Google se descarga como Excel. Para traer datos de
+  una hoja a la app se importan [import_contacts].
+- «¿Puede contestar con mi lista de precios de Excel?»: se sube a Google Sheets y se usa «Buscar en una hoja». «Cambié un precio y
+  sigue diciendo el viejo»: tarda cinco minutos, o «Leer ahora» en la tarjeta de esa acción.
+- «El agente no usa una acción»: que «Usar acciones en el chat» esté prendido, que no diga «Apagada» y que «¿En qué momento?» diga
+  bien el caso. Si «La usa sola» no deja prenderse, a una acción propia le falta una prueba correcta («Probar»).
+- «El agente no da el cupón»: su fila en Acciones dice qué falta; también puede estar apagado «Armar carritos y enlaces de pago» en
+  Habilidades.
+- «Le di «No» y el cliente no se enteró»: pasaron las 24 horas de WhatsApp; la respuesta queda en la tarjeta para enviarla.
+- «No me llega el código» (el que pide el chat de la web): revisar el correo no deseado y que sea el correo que usa con el negocio
+  —si no es de un contacto, no se manda nada y no se dice—, y esperar 30 segundos para pedir otro; son tres por hora. Si la tarjeta
+  no se ve, el plugin de esa web es anterior al 0.1.31: funciona escribiendo el correo y el código en el mensaje.
+- «Claude no ve mis leads»: esa conexión es de antes; se desconecta en API e integraciones [integrations] y se vuelve a conectar en
+  «Claude y ChatGPT» [agent_connect]. Claude no puede borrar leads: los crea, los edita y los mueve.
 - «¿Cómo conecto…?»: los pasos cortos de esa conexión y el enlace a su tarjeta; si ya está conectada, dilo y sugiere el
   siguiente paso para sacarle provecho.
 - «¿Cómo instalo la app?» o «no me llegan las notificaciones»: App en el celular [phone_app].

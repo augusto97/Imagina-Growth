@@ -59,10 +59,13 @@ final class SheetProblem extends RuntimeException
     /** Qué revisar en una acción de hojas que falló (`ActionRunner::check`). */
     public static function check(AgentAction $action, ?SheetLink $link): string
     {
+        if ($link === null) {
+            return self::text('gone');
+        }
         $reason = (string) ($link->problem ?? $action->fail_hint ?? '');
         $reason = $reason !== '' ? $reason : (array_search($action->fail_error, self::ERRORS, true) ?: 'connection');
 
-        return self::text($reason, $link !== null && $link->problem === $reason ? (string) $link->problem_detail : '', $link->file_name ?? '', $link->tab_name ?? '');
+        return self::text($reason, $link->problem === $reason ? (string) $link->problem_detail : '', $link->file_name, $link->tab_name);
     }
 
     /**

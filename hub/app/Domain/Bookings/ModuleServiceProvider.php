@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Bookings;
 
 use App\Domain\Bookings\Balance\ApplyBalancePayment;
+use App\Domain\Bookings\Chat\CancelAppointmentRunner;
 use App\Domain\Bookings\Chat\ChatBookingReply;
 use App\Domain\Bookings\Chat\HoldChatMessages;
+use App\Domain\Bookings\Chat\MoveAppointmentRunner;
+use App\Domain\Bookings\Chat\PackageLinkRunner;
 use App\Domain\Bookings\Console\BookingHoldsCommand;
 use App\Domain\Bookings\Console\BookingPackagesCommand;
 use App\Domain\Bookings\Console\BookingTickCommand;
@@ -17,6 +20,7 @@ use App\Domain\Bookings\Holds\RefundPaidBooking;
 use App\Domain\Bookings\Listeners\AppointmentReply;
 use App\Domain\Bookings\Packages\ApplyPackagePayment;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Payments\Events\PaymentLinkReversed;
 use App\Domain\Payments\Events\PaymentLinkSettled;
 use Illuminate\Console\Scheduling\Schedule;
@@ -35,6 +39,8 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         // Los mensajes de una hora apartada (0.79.0): los llama quien cobra y los manda el chat.
         $this->app->bindIf(BookingChatMessages::class, HoldChatMessages::class);
+        // Lo que el agente hace con la agenda cuando lo autoriza el equipo o lo hace sin preguntar (0.90.0, `OwnThings`).
+        $this->app->tag([CancelAppointmentRunner::class, MoveAppointmentRunner::class, PackageLinkRunner::class], ActionRunner::TAG);
     }
 
     public function boot(): void

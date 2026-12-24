@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * @property string $id
  * @property string $workspace_id
+ * @property CarbonInterface|null $first_seen_at
  * @property CarbonInterface|null $last_seen_at
  * @property string $contact_id
  * @property string $type

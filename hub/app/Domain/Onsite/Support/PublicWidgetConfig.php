@@ -378,7 +378,7 @@ final class PublicWidgetConfig
     }
 
     /**
-     * El enlace a las peticiones, quejas y reclamos al pie del chat (0.91.0, plugin 0.1.31), si el negocio prendió el formulario y el enlace.
+     * El enlace a las peticiones, quejas y reclamos al pie del chat (0.91.0, plugin 0.1.32), si el negocio prendió el formulario y el enlace.
      *
      * @return array{cases_url: string, cases_label: string}|array{}
      */
@@ -503,6 +503,7 @@ final class PublicWidgetConfig
         if ($widget->kind === 'web_chat') {
             // Un chat guardado antes de la 0.26.0 se ve con lo nuevo de fábrica (chat-web.md §7).
             $content += WidgetSchema::webChatExtras()['content'];
+            unset($content['verify'], $content['verify_actions']); // lo decide el hub en cada mensaje (0.90.0, `Verify\ChatIdentity`)
         }
         unset($content['wa'], $content['step2']);
 

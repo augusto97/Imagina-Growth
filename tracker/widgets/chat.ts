@@ -14,12 +14,23 @@
  * animación, contador), la ventana (ancho, alto, esquinas, fuente, cabecera y burbujas), el estado según el horario, los
  * textos de las tarjetas, cuándo aparece o se abre solo y el lado y la separación en el celular. Todo llega del hub como
  * variables CSS o llaves que solo se aplican (lib/launcher.ts); sin ellas se ve como antes.
+ *
+ * Comprobar quién es (0.90.0, plugin 0.1.31, chat-web.md §10): la tarjeta va en `igr-w-verify.js` y solo baja con el chat
+ * abierto y algo que comprobar. Aquí queda lo que toca la conversación: el código nuevo del chat, las otras pestañas y el
+ * chat bloqueado cuando lo comprobado vence.
  */
 import { h, loc, money, overlayHost, register, safeUrl, uid } from './lib/dom';
 import { appear, cssVars, nudge, NUDGE_CSS, when } from './lib/launcher';
-import type { ChatCfg, ConsentText } from './lib/types';
+import type { ChatCfg, ChatCheck, CheckAnswer, ConsentText, Res } from './lib/types';
 import { waGreeting, waLink } from './lib/wa';
 
+interface Saved {
+    token: string | null;
+    cursor: string | null;
+    unread: number;
+    mute?: boolean;
+    k?: number;
+}
 interface Card {
     kind: string;
     url: string;
@@ -56,11 +67,14 @@ interface Poll {
     known?: boolean;
     /** 0.72.0: la dirección de la conexión abierta (`v=4`), o null si no aplica. */
     live?: string | null;
+    /** 0.90.0 (`v=5`): lo que hay que comprobar ahora, o null. Un hub de antes no lo manda. */
+    check?: ChatCheck | null;
 }
 interface Sent {
     chat_token?: string;
-    message?: { id?: string };
+    message?: { id?: string; text?: string };
     cursor?: string;
+    check?: ChatCheck | null;
     /** 0.84.0: muchas personas en la misma red; este sello vuelve en `human` cuando la persona lo confirma con un toque. */
     verify?: string | null;
 }
@@ -125,7 +139,7 @@ const CSS =
     '.cd.kt{display:grid;grid-template-columns:auto 1fr;align-items:center;width:270px;padding-top:12px}.kt b{margin:0 12px 0 10px}.kt .pr{margin:0 12px 0 10px;font-size:13px;color:var(--mt)}.kt .go{grid-column:1/-1;margin-top:12px}' +
     '.ki{grid-row:span 2;display:flex;align-items:center;justify-content:center;width:42px;height:42px;margin-left:12px;border-radius:12px;background:var(--in);font-size:22px}' +
     // Tarjetas de contacto, WhatsApp y calificación.
-    '.kc{margin:8px 0;padding:14px;border:1px solid var(--bd);border-radius:16px;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.06)}.kc>b{display:block;font-size:15px}.kc>p{margin:2px 0 6px;font-size:13.5px;color:var(--mt)}' +
+    '.kc{margin:8px 0;padding:14px;border:1px solid var(--bd);border-radius:16px;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.06)}.kc>b{display:block;font-size:15px}.kc>p:not(.e){margin:2px 0 6px;font-size:13.5px;color:var(--mt)}' +
     '.kc input:not([type=checkbox]){display:block;width:100%;margin-top:8px;padding:9px 12px;border:1px solid var(--ib);border-radius:10px;background:var(--bg);color:var(--tx)}' +
     '.ck{display:flex;gap:8px;margin:8px 0 2px;font-size:12.5px}.ck input{flex:none;margin:2px 0 0;accent-color:var(--c)}' +
     '.bt{display:block;width:100%;margin-top:10px;padding:10px;border-radius:10px;background:var(--c);color:var(--f);font-weight:600;text-align:center;text-decoration:none}.bt:disabled{opacity:.6}.wg{background:#075e54;color:#fff}' +
@@ -241,12 +255,14 @@ register({
         const photo = typeof d.avatar === 'string' && /^https:\/\//i.test(d.avatar) ? d.avatar : null;
         const off = (v: unknown): number => Math.min(160, Math.max(8, Number(v) || 20));
         const key = 'igr_chat:' + (W.igrConfig?.siteId || x.base);
-        let S: { token: string | null; cursor: string | null; unread: number; mute?: boolean; k?: number } = { token: null, cursor: null, unread: 0 };
-        try {
-            S = { ...S, ...(JSON.parse(localStorage.getItem(key) || '{}') as typeof S) };
-        } catch {
-            /* sin almacenamiento: vive mientras la página esté abierta */
-        }
+        const read = (): Partial<Saved> => {
+            try {
+                return JSON.parse(localStorage.getItem(key) || '{}') as Saved;
+            } catch {
+                return {}; // sin almacenamiento: vive mientras la página esté abierta
+            }
+        };
+        let S: Saved = { token: null, cursor: null, unread: 0, ...read() };
         // Solo con conversación: abrir el chat o mirar el inicio no deja nada guardado.
         const save = (): void => {
             try {
@@ -355,7 +371,11 @@ register({
         /** Los mensajes salen de a uno y en orden: dos a la vez, sin el código del chat, abrían dos conversaciones (0.84.0). */
         let line: Promise<void> = Promise.resolve();
         let ac: AudioContext | undefined;
-        const seen: Record<string, 1> = {};
+        let seen: Record<string, 1> = {};
+        /** Lo que se está comprobando (0.90.0): el paso a la vista. */
+        let step: string | undefined;
+        /** Peticiones en camino que pueden traer otro código del chat: mientras tanto, un `401` de la consulta no lo cierra. */
+        let hold = 0;
         const visible = (): boolean => !document.hidden;
         const small = (): boolean => !!window.matchMedia?.('(max-width:600px)').matches;
         const down = (): void => void (list.scrollTop = list.scrollHeight);
@@ -510,13 +530,18 @@ register({
             if (!v && m.options?.length) list.append((opts = chips(m.options.map((o) => o.title))));
             return el;
         };
-        /** El saludo y, antes de la primera pregunta, las sugeridas y WhatsApp. */
-        const greet = (): void => {
+        const wipe = (): void => {
             list.replaceChildren();
             lastKey = lastDay = '';
             opts = kf = rf = null;
-            if (c.greeting) add({ id: '', from: 'agent', text: c.greeting });
             extras = [];
+            seen = {};
+            loaded = false;
+        };
+        /** El saludo y, antes de la primera pregunta, las sugeridas y WhatsApp. */
+        const greet = (): void => {
+            wipe();
+            if (c.greeting) add({ id: '', from: 'agent', text: c.greeting });
             if (S.token || talked) return;
             const sg = (Array.isArray(c.suggestions) ? c.suggestions : []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 4);
             if (sg.length) extras.push(chips(sg));
@@ -532,11 +557,61 @@ register({
         const reset = (): void => {
             hang();
             S = { token: null, cursor: null, unread: 0, mute: S.mute };
-            loaded = known = replied = false;
+            known = replied = false;
             clearTimeout(timer);
             greet();
             save();
             paint();
+            check(null);
+        };
+        /** El chat sigue con otro código: el que llega al comprobar quién es o el que guardó otra pestaña (`clean`: se pinta de nuevo). */
+        const enter = (o: Partial<Saved>, clean?: boolean): void => {
+            hang();
+            S = { ...S, ...o };
+            if (clean) greet();
+            save();
+            paint();
+            poll();
+        };
+        /** ¿Otra pestaña lo comprobó o escribió? Entonces esta sigue con el código que dejó guardado. */
+        const pull = (): boolean => {
+            const o = read();
+            if (!o.token || o.token === S.token) return false;
+            enter(o, true);
+            return true;
+        };
+        const lost = (): void => {
+            if (!pull()) reset();
+        };
+        /**
+         * Lo que hay que comprobar ahora (0.90.0). La tarjeta va en otro paquete, que baja con el chat abierto. Si lo que comprobó ya
+         * venció, lo conversado sale de la vista y no se escribe hasta comprobarlo otra vez.
+         */
+        const check = (k?: ChatCheck | null): void => {
+            if (k === undefined) return;
+            const shut = !!k?.locked;
+            if (shut && !form.hidden) wipe();
+            form.hidden = shut;
+            if (k ? !open : !step) return;
+            // Con lo comprobado puede ser otra conversación: la conexión abierta era de la de antes.
+            if (k?.step === 'done' && step !== 'done') hang();
+            step = k?.step;
+            void x.need('chat_check').then((fn) => fn?.(host, live, x, { k, list, mu, ta, ask, restart, paint, down, uuid }));
+        };
+        const ask = (path: string, body: Record<string, unknown>): Promise<Res<CheckAnswer>> => {
+            hold++;
+            return x.post<CheckAnswer & Sent>('chat/check' + path, { ...body, chat_token: S.token, aid: x.aid() }).then((r) => {
+                hold--;
+                if (r.status === 401) lost();
+                else if (r.data.chat_token) enter({ token: r.data.chat_token });
+                return r;
+            });
+        };
+        const restart = (): void => {
+            talked = false;
+            menu(false);
+            reset();
+            ta.focus();
         };
 
         /** La vista previa sobre la burbuja: la apertura cuando duda o lo último que respondieron con el chat cerrado. */
@@ -575,7 +650,7 @@ register({
                 last = m;
                 if (!(open && visible())) S.unread++;
             }
-            loaded = true;
+            loaded = !r.check?.locked;
             S.cursor = r.cursor || S.cursor;
             typing.hidden = !r.typing;
             const ag = r.agent ?? null;
@@ -587,8 +662,10 @@ register({
             }
             // «Déjanos tu WhatsApp o correo» en la conversación, según lo que eligió el negocio (y una sola vez).
             const mode = c.contact || 'handoff';
-            if (!known && !S.k && (mode === 'early' ? replied : mode === 'handoff' && (!ag || ag.kind === 'person'))) contact(true);
+            if (!known && !S.k && !r.check && (mode === 'early' ? replied : mode === 'handoff' && (!ag || ag.kind === 'person'))) contact(true);
             rating(r);
+            // La tarjeta sale debajo de lo que el agente está escribiendo, no antes.
+            if (!r.typing || step) check(r.check);
             if (ms.length || r.typing) down();
             save();
             paint();
@@ -618,9 +695,11 @@ register({
             if (!S.token || !visible() || inflight) return;
             inflight = true;
             const first = !loaded;
-            void x.get<Poll>('chat/messages', { t: S.token, v: 4, after: first ? null : S.cursor, seen: open ? 1 : null, live: up ? 1 : null, page_url: x.pageUrl().slice(0, 2048), page_title: pageTitle() }).then((r) => {
+            const t = S.token;
+            void x.get<Poll>('chat/messages', { t, v: 5, after: first ? null : S.cursor, seen: open ? 1 : null, live: up ? 1 : null, page_url: x.pageUrl().slice(0, 2048), page_title: pageTitle() }).then((r) => {
                 inflight = false;
-                if (r.status === 401) return reset();
+                if (t !== S.token) return poll(); // cambió mientras tanto: esta respuesta es del código de antes
+                if (r.status === 401) return hold ? schedule(3000) : lost();
                 if (r.status === 200) {
                     apply(r.data, first);
                     listen(r.data.live);
@@ -641,25 +720,41 @@ register({
             const pg = W.igrPage ?? {};
             const product = pg.product?.id ?? (pg.objectType === 'product' ? pg.objectId : null);
             const page = { url: x.pageUrl().slice(0, 2048), title: pageTitle(), type: x.pageType, product_id: product != null ? String(product) : null };
-            const go = (): Promise<void> =>
-                x.post<Sent>('chat/messages', { aid: x.aid(), widget_id: live.id, chat_token: S.token, user_token: x.token() ?? null, client_id: cid, text, page, human }).then((r) => {
+            const go = (): Promise<void> => {
+                const t = S.token;
+                hold++;
+                return x.post<Sent>('chat/messages', { aid: x.aid(), widget_id: live.id, chat_token: t, user_token: x.token() ?? null, client_id: cid, text, page, human, v: 5 }).then((r) => {
+                    hold--;
                     const d2 = r.data;
-                    if (r.status === 401 && S.token) {
-                        // Token vencido, de otro sitio o de una conversación borrada: empieza un chat nuevo con este mensaje.
-                        reset();
+                    if (r.status === 401 && t) {
+                        if (d2.check) {
+                            // Lo que comprobó venció: su mensaje vuelve a la caja.
+                            node.remove();
+                            ta.value = text;
+                            grow();
+                            return check(d2.check);
+                        }
+                        // Token vencido, de otro sitio o de una conversación borrada: empieza un chat nuevo con este mensaje (o
+                        // sigue con el código nuevo, si mientras tanto comprobó quién es).
+                        if (t === S.token) lost();
                         list.append(node);
                         return go();
                     }
                     if (r.status === 200 || r.status === 201) {
-                        if (d2.message?.id) seen[d2.message.id] = 1;
+                        const m = d2.message ?? {};
+                        // Si una consulta ya lo pintó, sobra este. Y un código escrito en el mensaje vuelve tapado.
+                        if (m.id && seen[m.id] && node.hasAttribute('data-t')) node.remove();
+                        if (m.text && m.text !== text) node.querySelector('.tx')?.replaceChildren(...rich(m.text));
+                        if (m.id) seen[m.id] = 1;
                         node.removeAttribute('data-t');
-                        if (!S.token) {
+                        if (!t) {
                             S.cursor = d2.cursor || null;
                             loaded = true;
                         }
-                        S.token = d2.chat_token || S.token;
+                        if (t === S.token) S.token = d2.chat_token || t;
                         save();
                         paint();
+                        check(d2.check);
                         return schedule(1000);
                     }
                     // Sin red o con un límite: el mismo mensaje se reintenta con el mismo client_id (no se duplica).
@@ -676,6 +771,7 @@ register({
                     alt?.remove();
                     if (!S.token && (alt = waA('bt wg'))) retry.after(alt);
                 });
+            };
             line = line.then(go, go);
         };
         const say = (text: string): void => {
@@ -853,7 +949,7 @@ register({
             const e = ev as KeyboardEvent;
             if (e.key === 'Tab' && open && small()) {
                 // A pantalla completa la página no se ve: el cursor da la vuelta dentro del chat (0.84.0).
-                const els = panel.querySelectorAll<HTMLElement>('a,button:not([disabled]):not([hidden]),textarea');
+                const els = Array.from(panel.querySelectorAll<HTMLElement>('a,button:not([disabled]),textarea')).filter((el) => !el.closest('[hidden]'));
                 const ends = [els[0], els[els.length - 1]];
                 if (e.shiftKey) ends.reverse();
                 if (root.activeElement === ends[1]) {
@@ -886,10 +982,11 @@ register({
         ta.addEventListener('keydown', (e) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && submit(e));
         form.addEventListener('submit', submit);
         document.addEventListener('visibilitychange', () => {
-            if (visible()) return poll();
+            if (visible()) return void (pull() || poll());
             clearTimeout(timer);
             hang();
         });
+        window.addEventListener('storage', (e) => e.key === key && pull());
 
         // Apertura cuando el comprador duda: una vez por sesión, en los tipos de página elegidos y nunca en el checkout.
         const pr = c.proactive ?? {};

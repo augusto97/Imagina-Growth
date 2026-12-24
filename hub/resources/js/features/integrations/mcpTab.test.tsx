@@ -9,7 +9,7 @@ import '@/lib/i18n';
 import type { IntegrationsOverview } from './api';
 import { McpTab } from './McpTab';
 
-/* Conectar Claude (0.84.0): los pasos con la dirección a la vista, un solo enlace y los borradores solo si los hay. */
+/* Conectar Claude o ChatGPT (0.84.0): los pasos con la dirección a la vista, un solo enlace y los borradores solo si los hay. */
 
 const overview = { plan: { api: true, mcp: true }, mcp_url: 'https://hub.test/api/mcp' } as unknown as IntegrationsOverview;
 
@@ -32,10 +32,10 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('conectar Claude', () => {
+describe('conectar Claude o ChatGPT', () => {
     it('trae la dirección, los pasos y un solo enlace; sin borradores no sale su tarjeta', async () => {
         const { onCreateToken } = show([]);
-        expect(screen.getByLabelText('Dirección para Claude')).toHaveValue('https://hub.test/api/mcp');
+        expect(screen.getByLabelText('Dirección para conectarlo')).toHaveValue('https://hub.test/api/mcp');
         expect(screen.getByText(/Pégala, pulsa «Continue»/)).toBeInTheDocument();
         expect(screen.getAllByRole('link')).toHaveLength(1);
         expect(screen.queryByText('Borradores propuestos por agentes')).toBeNull();

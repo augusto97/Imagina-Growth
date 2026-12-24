@@ -100,16 +100,24 @@ final class ExpireTeamQuestion
     /** @param Collection<int, TeamQuestion> $rows */
     private function giveTo(Conversation $c, Collection $rows, string $key): void
     {
+        $wants = $rows->filter(fn (TeamQuestion $q): bool => $q->isApproval());
+        $asks = $rows->reject(fn (TeamQuestion $q): bool => $q->isApproval());
         if (SalesAgent::windowOpen($c)) {
-            $this->messages->send($c, __('Todavía no tengo la respuesta. Le pasé tu conversación a una persona del equipo para que te conteste.'), $key);
+            // Lo que pidió permiso para hacer (0.90.0) no es una pregunta: el cliente espera que le confirmen.
+            $this->messages->send($c, $asks->isEmpty() ? __('Todavía no me lo confirman. Le pasé tu conversación a una persona del equipo para que lo revise contigo.')
+                : __('Todavía no tengo la respuesta. Le pasé tu conversación a una persona del equipo para que te conteste.'), $key);
         }
         foreach ($rows as $q) {
             TeamQuestions::record($q, 'team_question_expired', 'ai');
         }
-        $asked = $rows->map(fn (TeamQuestion $q): string => trim('«'.$q->question.'» '.$q->context))->implode("\n");
+        $asked = $asks->map(fn (TeamQuestion $q): string => trim('«'.$q->question.'» '.$q->context))->implode("\n");
+        $summary = implode("\n", array_filter([
+            $asked !== '' ? (string) __('Falta contestarle: :questions', ['questions' => $asked]) : '',
+            $wants->isNotEmpty() ? (string) __('No se hizo y falta decidirlo: :actions', ['actions' => $wants->map(fn (TeamQuestion $q): string => '«'.$q->question.'»')->implode(', ')]) : '',
+        ], fn (string $line) => $line !== ''));
         // Entre las personas del agente que atendía (0.23.0), si las tiene.
         $agent = $c->ai_agent_id !== null ? AgentProfile::query()->find($c->ai_agent_id) : null;
-        $this->update->handoff($c, 'no_team_answer', 'ai', __('Falta contestarle: :questions', ['questions' => $asked]),
+        $this->update->handoff($c, 'no_team_answer', 'ai', $summary,
             array_values(array_map('strval', (array) ($agent->handoff_assignees ?? []))), $agent?->key, since: $rows->first()?->created_at);
     }
 }

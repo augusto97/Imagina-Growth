@@ -43,6 +43,7 @@ export const CHUNKS: Record<string, string> = {
     thankyou: 'survey',
     quote: 'quote',
     web_chat: 'chat',
+    chat_check: 'verify', // la tarjeta para comprobar quién es (0.90.0): la pide el chat, y solo cuando hace falta
     // Conversión en la tienda (0.55.0, plugin 0.1.18).
     store_bar: 'store',
     sticky_buy: 'store',
@@ -232,6 +233,7 @@ export function makeCtx(base: string): Ctx {
         },
         get: <T>(path: string, q?: Record<string, unknown>) => ask<T>(path + qs(q), 6e3),
         post: <T>(path: string, body: Record<string, unknown>) => ask<T>(path, 2e4, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=UTF-8' } }),
+        need,
         stack,
         // Sin claves de pedido, tokens ni correos en la consulta, igual que el tracker (0.67.0, G7).
         pageUrl: () => (consented() ? cleanUrl(location.href).href : location.origin + location.pathname),

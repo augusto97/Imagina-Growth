@@ -12,6 +12,9 @@ export const actionsLink = (workspace: string): string => `/w/${workspace}/bande
 
 export const chargesLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=atiende&parte=cobros`;
 
+/** Lo que sabe hacer el agente: carritos, agenda, el cupón con el que cierra una venta (0.90.0). */
+export const skillsLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=atiende&parte=habilidades`;
+
 export const proceduresLink = (workspace: string): string => `/w/${workspace}/bandeja/agente?seccion=conocimiento&parte=procedimientos`;
 
 /** Lo que espera la aprobación de quien administra el agente. */

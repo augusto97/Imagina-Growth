@@ -104,7 +104,7 @@ una campaña dice cuántas personas quedan por fuera por esto.
 
 **Como quedó hecho (0.91.0):**
 
-- **Nace apagado** y lo prenden el dueño o un administrador en una sola pantalla: el enlace con su QR, el título y la bienvenida, cómo se entera el cliente y qué falta, el enlace al pie del chat de la web (plugin 0.1.31) y si sale en Google. La vista previa muestra lo que
+- **Nace apagado** y lo prenden el dueño o un administrador en una sola pantalla: el enlace con su QR, el título y la bienvenida, cómo se entera el cliente y qué falta, el enlace al pie del chat de la web (plugin 0.1.32) y si sale en Google. La vista previa muestra lo que
   está sin guardar, y un caso de ejemplo. Los tipos y los días son los de los ajustes de los casos.
 - **Dos toques, «Atrás» o una red que se cae son el mismo caso.** Y lo mismo que ya está abierto, enviado otra vez en 24 horas, también: si trae fotos nuevas, se suman.
 - **Con mala señal no se pierde nada:** lo escrito queda en el navegador, cada foto sube sola y se reintenta al volver la red. Sin JavaScript se envía todo junto, hasta 20 MB entre todos los archivos, y si falta un dato los que ya subieron no se vuelven a escoger.

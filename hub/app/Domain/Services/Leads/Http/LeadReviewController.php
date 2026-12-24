@@ -234,7 +234,7 @@ final class LeadReviewController
     {
         $out = [];
         foreach ($conversationIds as $id) {
-            $m = Message::query()->where('conversation_id', $id)->where('direction', 'in')->latest('created_at')->first(['payload']);
+            $m = Message::query()->where('conversation_id', $id)->asked()->latest('created_at')->first(['payload']);
             $text = is_array($m?->payload) ? trim((string) ($m->payload['text'] ?? '')) : '';
             if ($text !== '') {
                 $out[$id] = mb_substr($text, 0, 120);

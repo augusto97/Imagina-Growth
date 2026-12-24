@@ -29,7 +29,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $written_at
  * @property Carbon|null $created_at
  */
-final class SheetRow extends Model
+class SheetRow extends Model
 {
     use BelongsToWorkspace;
 

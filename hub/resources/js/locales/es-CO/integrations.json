@@ -1,7 +1,7 @@
 {
     "integrations": {
         "title": "API e integraciones",
-        "description": "Conecta los productos de Imagina, Claude y tus otros sistemas.",
+        "description": "Conecta los productos de Imagina, Claude, ChatGPT y tus otros sistemas.",
         "docs": "Documentación",
         "baseUrl": "Dirección de la API",
         "planMissing": "Tu plan no incluye la API pública. Los tokens que crees no funcionarán hasta que la actives en Facturación.",
@@ -18,7 +18,7 @@
         "done": "Listo, ya lo copié",
         "tabs": {
             "ecosystem": "Productos de Imagina",
-            "mcp": "Claude y otras IA",
+            "mcp": "Claude y ChatGPT",
             "webhooks": "Webhooks",
             "tokens": "Tokens"
         },
@@ -31,7 +31,7 @@
             "createMcp": "Crear token MCP",
             "createAction": "Crear token",
             "createHint": "Cada token pertenece a este espacio de trabajo y solo puede lo que marques. Dale a cada integración el suyo.",
-            "mcpHint": "Un token para que Claude u otro agente consulte tus datos. Las escrituras solo crean borradores que tú apruebas.",
+            "mcpHint": "Para un programa que no puede entrar con tu cuenta. No es de una persona: ve y cambia lo que marques aquí, de todo el negocio.",
             "name": "Nombre",
             "scopes": "Permisos",
             "revoke": "Revocar",
@@ -63,8 +63,8 @@
             "orders_read": "Ver pedidos",
             "segments_read": "Ver los grupos de clientes y quién está en cada uno",
             "campaigns_write": "Crear borradores de campañas",
-            "leads_read": "Ver leads",
-            "leads_write": "Crear leads y cambiar su etapa",
+            "leads_read": "Ver los leads, sus notas y sus tareas",
+            "leads_write": "Crear leads, cambiarlos de etapa y anotarles notas y tareas",
             "conversations_read": "Leer los chats y sus mensajes",
             "conversations_write": "Responder chats (con las mismas reglas de la bandeja)",
             "appointments_read": "Ver los servicios, los horarios libres, las citas y los paquetes de sesiones",
@@ -187,11 +187,8 @@
             "more": "Más opciones de {{name}}"
         },
         "mcp": {
-            "title": "Conecta Claude con tu negocio",
-            "description": "Pregúntale por tus ventas, tus clientes y qué hacer, con tus datos reales.",
-            "url": "Dirección para Claude",
             "claudeCode": "Comando para Claude Code",
-            "tools": "Herramientas: get_kpis, run_metric_query, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, draft_campaign y draft_segment (solo crean borradores), y get_agent_knowledge y update_agent_knowledge para revisar y enseñarle a tu agente con IA (si no administras la bandeja, los cambios van a revisión).",
+            "tools": "Herramientas para ver: get_kpis, run_metric_query, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, get_agent_knowledge, list_leads, get_lead y list_tasks. Para cambiar: create_lead, update_lead, add_lead_note, create_task, complete_task, update_agent_knowledge (con un token, va a revisión) y draft_campaign y draft_segment, que solo crean borradores.",
             "drafts": "Borradores propuestos por agentes",
             "draftsHint": "Los grupos de clientes que propone un agente no existen hasta que alguien los aprueba aquí. Las campañas borrador se revisan en Campañas.",
             "approve": "Aprobar",
@@ -203,13 +200,6 @@
                 "discarded": "Descartado"
             },
             "tokenAlt": "Crea un token para él y pégalo donde te pida la clave.",
-            "askTitle": "Prueba a preguntarle",
-            "askHint": "Ve lo mismo que permite tu rol.",
-            "asks": [
-                "¿Cómo fueron las ventas de este mes frente al anterior?",
-                "¿A qué clientes conviene escribirles hoy?",
-                "¿Qué me falta por configurar?"
-            ],
             "other": "Claude Code u otro programa",
             "otherHint": "Con un token, si no puede entrar con tu cuenta."
         },

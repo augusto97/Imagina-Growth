@@ -140,7 +140,7 @@ final class StartChatTask
                 'workspace_id' => $workspace->id, 'conversation_id' => $conversation->id, 'contact_id' => $contact->id, 'active_conversation_id' => $conversation->id,
                 'kind' => $kind, 'status' => 'running', 'step' => 'start', 'data' => [], 'after' => $after, 'started_by' => $user->id,
                 'prior' => ['ai_mode' => (string) ($conversation->ai_mode ?: 'off'), 'ai_hold' => $conversation->ai_hold, 'ai_resume_at' => $conversation->ai_resume_at?->toIso8601String()],
-                'last_inbound_id' => Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->value('id'),
+                'last_inbound_id' => Message::query()->where('conversation_id', $conversation->id)->asked()->orderByDesc('id')->value('id'),
                 'expires_at' => now()->addMinutes((int) config('igr-inbox.tasks.no_answer_minutes', 120)),
             ]);
         } catch (UniqueConstraintViolationException) {

@@ -743,6 +743,10 @@
                     "label": "Tus propios términos (opcional)",
                     "help": "Igual que la política: si ya los tienes publicados, pon su dirección.",
                     "placeholder": "https://tu-dominio.com/terminos"
+                },
+                "openai_challenge": {
+                    "label": "Comprobación del dominio para ChatGPT (opcional)",
+                    "help": "Solo para presentar el conector en el directorio de ChatGPT: pega aquí el texto que te da OpenAI, guarda y vuelve a su pantalla para comprobarlo."
                 }
             },
             "monitor": {
@@ -1340,7 +1344,7 @@
                 "terms": "Ver los términos",
                 "deletion": "Ver la página de borrado"
             },
-            "noEmail": "Falta un correo de contacto: las páginas necesitan uno para que las personas pidan sus datos o su borrado. Escríbelo arriba en «Correo para temas de privacidad».",
+            "noEmail": "Falta un correo de contacto: las páginas necesitan uno para que las personas pidan sus datos o su borrado. Escríbelo abajo, en «Correo para temas de privacidad».",
             "lawyer": "Los textos son una base escrita para Colombia, México y Venezuela. Pídele a tu abogado que los revise antes de publicar la app."
         },
         "payments": {

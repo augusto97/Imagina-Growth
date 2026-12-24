@@ -28,8 +28,8 @@ export function alertText(t: TFunction, kind: AlertCard['kind'], peek: InboxPeek
         if (kind === 'question') return { title: t('inbox.alerts.questionAny'), body: t('inbox.alerts.questionAnyBody') };
         return kind === 'handoff' ? { title: t('inbox.alerts.handoffAny'), body: t('inbox.alerts.handoffAnyBody') } : { title: t('inbox.alerts.newMessage'), body: t('inbox.alerts.openInbox') };
     }
-    // Lo que pregunta la IA (0.87.0). Si ya la contestaron, `question` viene vacía.
-    if (kind === 'question') return { title: t('inbox.alerts.questionTitle', { name: peek.name }), body: peek.question ?? t('inbox.alerts.questionAnyBody') };
+    // Lo que pregunta la IA (0.87.0) o lo que pide permiso para hacer (0.90.0). Si ya lo resolvieron, `question` viene vacía.
+    if (kind === 'question') return { title: t(peek.question_kind === 'approval' ? 'inbox.alerts.approvalTitle' : 'inbox.alerts.questionTitle', { name: peek.name }), body: peek.question ?? t('inbox.alerts.questionAnyBody') };
     const file = peek.type && peek.type !== 'text' ? t(`inbox.attachment.${peek.type}`, { defaultValue: '' }) : '';
     return { title: kind === 'handoff' ? t('inbox.alerts.handoffTitle', { name: peek.name }) : peek.name, body: peek.preview ?? (file || t('inbox.alerts.newMessage')) };
 }

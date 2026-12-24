@@ -56,6 +56,9 @@ final class ReplyGuard
      */
     private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'pay_appointment_balance', 'reschedule_appointment', 'calculate_quote', 'send_charge', 'my_packages', 'list_packages', 'send_package_link', 'team_answer'];
 
+    /** El pedido de la persona (0.90.0): respalda lo que cuesta ese pedido, pero no dice cuánto queda de un producto. */
+    private const ORDER_LOOKUPS = ['get_order_status'];
+
     private const STOCK_WORDS = '/\b(agotad[oa]s?|existencias|sin stock|en stock|hay stock|quedan(?!'.self::FIT.')|inventario)\b|\d+\s+unidades?\b/iu';
 
     /** «Quedan grandes» o «quedan muy bien» hablan de cómo sienta, no de cuántas hay (0.87.0, las reseñas). */
@@ -95,13 +98,14 @@ final class ReplyGuard
         $knowledge = array_values(array_filter(array_map(fn (array $c) => in_array($c['name'], ['search_knowledge', 'open_procedure'], true) && $c['error'] === null
             && ($c['output']['found'] ?? false) === true ? $c['output'] : null, $toolCalls)));
         // Tampoco lo que dicen las reseñas (0.87.0): «vale la pena, 4,7 de 5» no es un precio. Y lo que quedó de confirmar con el equipo
-        // (`ask_team`) no es un dato: «te confirmo si quedan» no dice que queden.
-        $asks = array_values(array_filter(array_map(fn (array $c) => $c['name'] === 'ask_team' && ($c['output']['asked'] ?? false) === true ? $c['output'] : null, $toolCalls)));
+        // (`ask_team`) no es un dato: «te confirmo si quedan» no dice que queden. Lo mismo con lo que pidió permiso para hacer (0.90.0).
+        $asks = array_values(array_filter(array_map(fn (array $c) => ($c['name'] === 'ask_team' || ($c['output']['approval'] ?? false) === true) && ($c['output']['asked'] ?? false) === true ? $c['output'] : null, $toolCalls)));
         [$claimed, $figuresClaimed] = $asks !== [] ? [TeamPromises::asserted($reply), TeamPromises::asserted($reviews->text)] : [$reply, $reviews->text];
         $onlyKnownNumbers = $this->numbers->exact($figuresClaimed, [$policies, ['said' => $said], ...$knowledge, ...$reviews->read, ...$asks])->ok();
         $claimsPrice = ! $onlyKnownNumbers && (preg_match(self::MONEY, $claimed) === 1 || preg_match(self::PRICE_WORDS, $claimed) === 1);
         $claimsStock = preg_match(self::STOCK_WORDS, $claimed) === 1;
-        $needsLookup = ($claimsPrice || $claimsStock) && ! $lookedUp;
+        $sawOrder = collect($toolCalls)->contains(fn (array $c) => in_array($c['name'], self::ORDER_LOOKUPS, true) && $c['error'] === null && ($c['output']['found'] ?? false) === true);
+        $needsLookup = ! $lookedUp && ($claimsStock || ($claimsPrice && ! $sawOrder));
 
         // Los enlaces (0.67.0, E3): lo que se lee en los comprobantes del cliente no respalda un enlace.
         $links = $ownHosts === null ? [] : LinkGuard::unknown($reply, [

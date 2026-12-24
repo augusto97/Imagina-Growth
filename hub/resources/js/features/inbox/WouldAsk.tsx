@@ -1,14 +1,25 @@
-import { MessageCircleQuestion } from 'lucide-react';
+import { type LucideIcon, MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-/** Lo que la IA no sabe y, si atendiera sola, le preguntaría al equipo (0.87.0): en una sugerencia y en el resultado de una prueba. */
-export function WouldAsk({ asks }: { asks: string[] | undefined }) {
+/**
+ * Lo que la IA haría con el equipo si atendiera sola: lo que no sabe y le preguntaría (0.87.0) y lo que le pediría permiso para hacer
+ * (0.90.0). Sale en una sugerencia y en el resultado de una prueba.
+ */
+export function WouldAsk({ asks, wants }: { asks: string[] | undefined; wants?: string[] }) {
     const { t } = useTranslation();
-    if (!asks || asks.length === 0) return null;
+    return (
+        <>
+            {asks && asks.length > 0 ? <Line icon={MessageCircleQuestion}>{t('inbox.question.wouldAsk', { questions: asks.join(' ') })}</Line> : null}
+            {wants && wants.length > 0 ? <Line icon={ShieldQuestion}>{t('inbox.approval.wouldAsk', { what: wants.join(' ') })}</Line> : null}
+        </>
+    );
+}
+
+function Line({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
     return (
         <p className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-foreground">
-            <MessageCircleQuestion className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
-            <span className="igr:min-w-0 igr:break-words">{t('inbox.question.wouldAsk', { questions: asks.join(' ') })}</span>
+            <Icon className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
+            <span className="igr:min-w-0 igr:break-words">{children}</span>
         </p>
     );
 }

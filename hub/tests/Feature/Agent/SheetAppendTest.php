@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSheetRow;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
@@ -170,6 +171,28 @@ it('lo mismo de la misma persona no se anota dos veces, y ni siquiera se le preg
     expect(($this->in)(fn () => AgentActionRun::query()->orderByDesc('id')->first()->input))->toBe(['producto' => 'Cemento gris', 'cantidad' => 2, 'otro_igual' => true]);
     sapConfirms($this);
     expect(array_column(sapRows($this), 3))->toBe(['Cemento gris', 'Arena', 'Cemento gris'])->and(count(array_unique(array_column(sapRows($this), 6))))->toBe(3);
+});
+
+it('si la autoriza el equipo, ve los datos y que pide otro igual al que ya estaba; se anota como la dejó', function () {
+    sapAction($this);
+    FakeAiGateway::install()->callTool('action_pedido', ['producto' => 'Arena', 'cantidad' => 2, 'otro_igual' => false])->reply('¿Lo confirmas?');
+    sapSays($this, 'Quiero 2 arenas');
+    sapConfirms($this);
+    ($this->in)(fn () => AgentAction::query()->sole()->update(['permission' => 'team']));
+    // Lo mismo, sin decir que quiere otro: ya está, y no se le pregunta a nadie.
+    FakeAiGateway::install()->callTool('action_pedido', ['producto' => 'Arena', 'cantidad' => 2, 'otro_igual' => false])->reply('Eso ya quedó anotado.');
+    sapSays($this, '¿me anotas 2 arenas?');
+    expect(($this->in)(fn () => TeamQuestion::query()->count()))->toBe(0);
+
+    FakeAiGateway::install()->callTool('action_pedido', ['producto' => 'Arena', 'cantidad' => 2, 'otro_igual' => true])->reply('Lo confirmo con el equipo y te cuento.');
+    sapSays($this, 'otras 2 arenas además de esas');
+    [$q, $chat] = ($this->in)(fn () => [TeamQuestion::query()->sole(), Conversation::query()->sole()]);
+    expect(sapRows($this))->toHaveCount(1)->and($q->question)->toBe('Anotar un pedido. Producto: Arena, Cantidad: 2, Otro igual: Sí, ya había uno anotado')
+        ->and(array_map(fn (array $f): array => [$f['key'], $f['editable']], $q->proposal['fields']))->toBe([['producto', true], ['cantidad', true], ['otro_igual', false]]);
+
+    FakeAiGateway::install()->reply('Quedó anotado.');
+    $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$chat->publicId()}/ai-question/{$q->publicId()}/allow", ['changes' => ['cantidad' => 3]])->assertOk();
+    expect(array_map(fn (array $row): array => [$row[3], (string) $row[4]], sapRows($this)))->toBe([['Arena', '2'], ['Arena', '3']]);
 });
 
 it('la misma cosa pedida por otra persona, o un día después, es otra', function () {

@@ -23,6 +23,7 @@ use App\Domain\Intelligence\Ai\Agent\Sheets\ForgetSheetRows;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Suppression;
+use App\Domain\Messaging\WebChat\Verify\CheckRecords;
 use App\Domain\Payments\Actions\CancelLinksAtGateway;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Jobs\EraseActivity;
@@ -189,6 +190,8 @@ final class DeleteContactData
             }
             // Lo que el agente anotó de la persona en las hojas del negocio (0.90.0): aquí se olvida y allá se vacía por su código.
             $sheetRows = ForgetSheetRows::codes($workspace->id, $ids, array_map(strval(...), array_values($conversationIds)));
+            // Con qué comprobó quién es en el chat de la web (0.90.0): desde ya, su navegador no abre nada.
+            $counts['web_chat_checks'] = CheckRecords::erase($workspace->id, $ids);
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
             // Las notas de sus chats (también la del comprobante y las instrucciones para la IA, 0.16.0), su historia y los
