@@ -25,6 +25,10 @@ use App\Domain\Messaging\Models\ChannelAccount;
  *
  * En la página de LinkedIn (0.66.0) solo se responde en público: LinkedIn no deja escribirle por privado a quien comentó
  * ni ocultar un comentario ajeno, así `private` queda `off` y `hide_spam` apagado.
+ *
+ * Aquí va **qué hace** en cada cuenta; **cómo** responde, igual en todas, es `CommentStyle` (0.86.0).
+ *
+ * @phpstan-type Settings array{enabled: bool, public: string, private: string, private_scope: string, private_intents: list<string>, private_keywords: list<string>, hide_spam: bool, instructions: string}
  */
 final class CommentAi
 {
@@ -43,7 +47,7 @@ final class CommentAi
 
     public const KEYWORDS_MAX = 10;
 
-    public const INSTRUCTIONS_MAX = 500;
+    public const INSTRUCTIONS_MAX = 1000;
 
     /** Cuánto espera después de llegar el comentario: las reglas de la palabra clave van primero. */
     public const DELAY_SECONDS = 30;
@@ -57,7 +61,7 @@ final class CommentAi
     /**
      * Los ajustes de la cuenta, normalizados; todo apagado si nunca se configuró.
      *
-     * @return array{enabled: bool, public: string, private: string, private_scope: string, private_intents: list<string>, private_keywords: list<string>, hide_spam: bool, instructions: string}
+     * @return Settings
      */
     public static function of(ChannelAccount $account): array
     {
@@ -72,7 +76,7 @@ final class CommentAi
      * ocultar (LinkedIn) esas partes quedan apagadas.
      *
      * @param  array<mixed>  $input
-     * @return array{enabled: bool, public: string, private: string, private_scope: string, private_intents: list<string>, private_keywords: list<string>, hide_spam: bool, instructions: string}
+     * @return Settings
      */
     public static function normalize(array $input, string $network = 'facebook'): array
     {

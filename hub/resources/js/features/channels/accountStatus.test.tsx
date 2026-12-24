@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -22,14 +23,16 @@ const number = (status: ChannelAccount['status']) =>
         capabilities: { official: true, marketing: true, templates: true, free_text: true, media: true, buttons: true, rate_per_second: 80 }, webhook_url: null, created_at: null,
     }) as unknown as ChannelAccount;
 
-function show(status: ChannelAccount['status']) {
+function show(status: ChannelAccount['status'], over: Partial<ChannelAccount> = {}) {
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-            <TooltipProvider>
-                <WorkspaceContext.Provider value={{ workspace, me }}>
-                    <AccountCard account={number(status)} onTest={vi.fn()} onDns={vi.fn()} />
-                </WorkspaceContext.Provider>
-            </TooltipProvider>
+            <MemoryRouter>
+                <TooltipProvider>
+                    <WorkspaceContext.Provider value={{ workspace, me }}>
+                        <AccountCard account={{ ...number(status), ...over }} onTest={vi.fn()} onDns={vi.fn()} />
+                    </WorkspaceContext.Provider>
+                </TooltipProvider>
+            </MemoryRouter>
         </QueryClientProvider>,
     );
 }
@@ -64,5 +67,13 @@ describe('El estado del número en su tarjeta', () => {
     it('activo no lleva ningún aviso', () => {
         show('active');
         expect(screen.queryByText(/recibes los mensajes/)).toBeNull();
+    });
+});
+
+describe('El menú de una página de Facebook', () => {
+    it('lleva a cómo responde la IA los comentarios de esa cuenta (0.86.0)', async () => {
+        show('active', { channel: 'messenger', provider: 'meta_messenger', display_name: 'Moda Andina' });
+        await userEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+        expect(await screen.findByRole('menuitem', { name: 'La IA en los comentarios' })).toHaveAttribute('href', '/w/ws_1/comentarios/ia?cuenta=cha_1');
     });
 });

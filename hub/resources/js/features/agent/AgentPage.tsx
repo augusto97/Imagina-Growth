@@ -112,6 +112,7 @@ const KnowledgeTab = lazy(() => import('./KnowledgeTab').then((m) => ({ default:
 const TrainingSection = lazy(() => import('./Training').then((m) => ({ default: m.TrainingSection })));
 const AgentsSection = lazy(() => import('./Agents').then((m) => ({ default: m.AgentsSection })));
 const HistorySection = lazy(() => import('./History').then((m) => ({ default: m.HistorySection })));
+const AiCards = lazy(() => import('@/features/comments/AiCards').then((m) => ({ default: m.AiCards })));
 
 /** Mientras se baja una sección del estudio. */
 function SectionLoading() {
@@ -133,7 +134,7 @@ function Deferred({ children }: { children: ReactNode }) {
  * arriba su identidad, si está atendiendo y «Lo de hoy» (la primera vez, qué hace); a la izquierda siete secciones: el
  * resumen (con su desempeño), «Por revisar» (todo lo que espera tu respuesta y la revisión de sus respuestas con
  * «Corregir y enseñar»), «Lo que sabe» (ficha y biblioteca, reglas, instrucciones), «Cómo atiende» (personalidad,
- * horario, avisos y traspasos, habilidades, seguimiento), los agentes, «Cómo aprende» y la prueba en vivo (con los casos
+ * comentarios en redes, horario, avisos y traspasos, habilidades, seguimiento), los agentes, «Cómo aprende» y la prueba en vivo (con los casos
  * y el historial). Los cambios de los ajustes se guardan juntos con la barra de abajo, en cualquier sección. Quien no
  * administra la bandeja ve lo de hoy, el resumen y la revisión de las respuestas.
  */
@@ -440,6 +441,13 @@ function SettingsStudio({
                                 <AgentPart editor={editor} part={attendPart} ctx={agentCtx} />
                             ) : null}
                             {attendPart === 'personalidad' && !forAgent ? <PersonalitySection s={s} set={set} /> : null}
+                            {attendPart === 'comentarios' ? (
+                                <Deferred>
+                                    <div className="igr:max-w-3xl">
+                                        <AiCards inAgent />
+                                    </div>
+                                </Deferred>
+                            ) : null}
                             {attendPart === 'horario' ? (
                                 <div className="igr:space-y-5">
                         <StudioCard title={t('agent.attention.title')} description={t('agent.attention.description')}>

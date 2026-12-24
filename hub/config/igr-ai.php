@@ -387,21 +387,21 @@ $config['features'] += [
 ];
 
 /*
- * «Comentarios» (0.53.0, modulos.md M11): el borrador de la respuesta a un comentario de Instagram o Facebook, en público
- * o por privado (`comment_reply`, económica; solo cuando alguien lo pide; cifras y enlaces solo los del comentario y la
- * publicación).
+ * «Comentarios» (0.53.0, modulos.md M11): el borrador de la respuesta a un comentario de Instagram, Facebook o LinkedIn, en
+ * público o por privado (`comment_reply`, económica; solo cuando alguien lo pide). Desde la 0.86.0, con la voz de las redes y
+ * lo mismo que sabe el agente: cifras y enlaces, solo los del negocio; los del comentario no.
  */
 $config['features'] += [
-    'comment_reply' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 400],
+    'comment_reply' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],
 ];
 
 /*
- * La IA responde los comentarios (0.65.0, modulos.md M11): con los ajustes de la cuenta, entiende qué quiere quien comentó
- * y escribe la respuesta pública y el mensaje privado en una sola llamada (`comment_auto`, económica, salida estructurada;
- * cifras y enlaces solo los del comentario, la publicación y las indicaciones del dueño).
+ * La IA responde los comentarios (0.65.0, modulos.md M11): entiende qué quiere quien comentó y escribe la respuesta pública y
+ * el mensaje privado en una sola llamada (`comment_auto`, económica, salida estructurada). Desde la 0.86.0, con la voz de las
+ * redes y lo mismo que sabe el agente (docs/diseno/comentarios-ia.md); también es la de «Pruébala».
  */
 $config['features'] += [
-    'comment_auto' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],
+    'comment_auto' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 1400],
 ];
 
 /*

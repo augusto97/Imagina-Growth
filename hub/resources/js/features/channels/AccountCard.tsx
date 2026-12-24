@@ -1,6 +1,7 @@
 import { Camera, CheckCircle2, Globe, Mail, MessageCircle, MessagesSquare, MoreHorizontal, Phone, ShieldAlert } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -31,8 +32,6 @@ const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: Mes
 const WhatsAppProfileDialog = lazy(() => import('./dialogs/WhatsAppProfileDialog'));
 // Comentarios de Instagram y Facebook al chat (0.32.0, C12): también se descarga al abrirse.
 const CommentRepliesDialog = lazy(() => import('./dialogs/CommentRepliesDialog'));
-// La IA en los comentarios (0.65.0): el mismo diálogo de Comentarios, se descarga al abrirse.
-const CommentAiDialog = lazy(() => import('@/features/comments/CommentAiDialog'));
 // Preguntas sugeridas de Messenger e Instagram (0.53.0): se descarga al abrirse.
 const IceBreakersDialog = lazy(() => import('./dialogs/IceBreakersDialog'));
 // Llamadas de WhatsApp (0.35.0): se descarga al abrirlo.
@@ -73,7 +72,6 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
     const zenderMissing = canManage && zenderWebhookMissing(account);
     const [zenderForm, setZenderForm] = useState(false);
     const [comments, setComments] = useState(false);
-    const [commentAi, setCommentAi] = useState(false);
     const [breakers, setBreakers] = useState(false);
     const [calling, setCalling] = useState(false);
     // 0.58.0: Infobip, BulkGate y, desde la 0.69.9, Twilio (la URL que se pega en su panel) y el correo por API (si falta el webhook).
@@ -152,7 +150,9 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                                 <DropdownMenuItem onSelect={() => setComments(true)}>{t('channels.actions.comments')}</DropdownMenuItem>
                             )}
                             {(account.provider === 'meta_messenger' || account.provider === 'meta_instagram') && canManage && (
-                                <DropdownMenuItem onSelect={() => setCommentAi(true)}>{t('channels.actions.commentAi')}</DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <Link to={`/w/${workspace.id}/comentarios/ia?cuenta=${account.id}`}>{t('channels.actions.commentAi')}</Link>
+                                </DropdownMenuItem>
                             )}
                             {(account.provider === 'meta_messenger' || account.provider === 'meta_instagram') && canManage && account.status === 'active' && (
                                 <DropdownMenuItem onSelect={() => setBreakers(true)}>{t('channels.actions.iceBreakers')}</DropdownMenuItem>
@@ -319,14 +319,6 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
             {comments ? (
                 <Suspense fallback={null}>
                     <CommentRepliesDialog account={account} onClose={() => setComments(false)} />
-                </Suspense>
-            ) : null}
-            {commentAi ? (
-                <Suspense fallback={null}>
-                    <CommentAiDialog
-                        account={{ id: account.id, name: account.display_name, network: account.provider === 'meta_instagram' ? 'instagram' : 'facebook' }}
-                        onClose={() => setCommentAi(false)}
-                    />
                 </Suspense>
             ) : null}
             {breakers ? (

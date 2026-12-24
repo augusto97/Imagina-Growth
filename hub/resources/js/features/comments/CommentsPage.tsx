@@ -50,7 +50,8 @@ import { NetworkIcon } from './NetworkIcon';
  * tarjetas solo ofrecen responder en público y marcar listo; el filtro de redes muestra solo las conectadas.
  *
  * Desde la 0.84.0: los filtros van en una sola fila; la cuenta se elige solo si una red tiene varias; y en el celular, donde
- * los ajustes de la IA y de las palabras clave quedan debajo de la lista, «Automatizar» lleva hasta ellos.
+ * los ajustes de la IA y de las palabras clave quedan debajo de la lista, «Automatizar» lleva hasta ellos. Desde la 0.86.0, lo de la IA
+ * se cambia en su propia página (`CommentAiPage`).
  */
 export function CommentsPage() {
     const { t } = useTranslation();
@@ -188,7 +189,7 @@ export function CommentsPage() {
                         ) : null}
                     </div>
                     <aside className="igr:space-y-4 igr:xl:sticky igr:xl:top-4 igr:xl:max-h-[calc(100dvh-50px)] igr:xl:overflow-y-auto igr:xl:pb-1">
-                        <AiCards accounts={accounts} />
+                        <AiCards />
                         <AutoReplies accounts={accounts} />
                     </aside>
                 </div>

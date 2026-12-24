@@ -40,6 +40,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $ai_status answered | review | team | hidden | skipped | dismissed | working (0.65.0)
  * @property string|null $ai_reason
  * @property string|null $ai_intent
+ * @property string|null $ai_topic el tema que el negocio no trata en público (0.86.0)
  * @property string|null $ai_public_draft
  * @property string|null $ai_private_draft
  * @property CarbonInterface|null $ai_at
@@ -70,7 +71,7 @@ class SocialComment extends Model
 
     protected $fillable = ['workspace_id', 'channel_account_id', 'network', 'external_id', 'post_id', 'parent_external_id', 'author_id', 'author_name',
         'body', 'status', 'hidden', 'keyword', 'private_replied_at', 'private_replied_by', 'contact_id', 'conversation_id', 'reply_body',
-        'reply_external_id', 'replied_by', 'replied_at', 'post', 'commented_at', 'ai_status', 'ai_reason', 'ai_intent', 'ai_public_draft',
+        'reply_external_id', 'replied_by', 'replied_at', 'post', 'commented_at', 'ai_status', 'ai_reason', 'ai_intent', 'ai_topic', 'ai_public_draft',
         'ai_private_draft', 'ai_at', 'reply_by_ai', 'private_by_ai'];
 
     protected $hidden = ['author_name', 'body', 'reply_body', 'ai_public_draft', 'ai_private_draft'];
@@ -80,7 +81,7 @@ class SocialComment extends Model
         return [
             'author_name' => 'encrypted', 'body' => 'encrypted', 'reply_body' => 'encrypted', 'hidden' => 'boolean', 'post' => 'array',
             'private_replied_at' => 'datetime', 'replied_at' => 'datetime', 'commented_at' => 'datetime',
-            'ai_public_draft' => 'encrypted', 'ai_private_draft' => 'encrypted', 'ai_at' => 'datetime', 'reply_by_ai' => 'boolean', 'private_by_ai' => 'boolean',
+            'ai_topic' => 'encrypted', 'ai_public_draft' => 'encrypted', 'ai_private_draft' => 'encrypted', 'ai_at' => 'datetime', 'reply_by_ai' => 'boolean', 'private_by_ai' => 'boolean',
         ];
     }
 

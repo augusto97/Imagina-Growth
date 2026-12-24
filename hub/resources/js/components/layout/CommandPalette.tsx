@@ -290,6 +290,13 @@ export function CommandPalette() {
                                         {t('command.connectCharges')}
                                     </Item>
                                 ) : null}
+                                {/* Una pantalla dentro de «Comentarios» que no sale en el menú (0.86.0). */}
+                                {sections.some((section) => section.items.some((item) => item.key === 'comments')) ? (
+                                    <Item value="accion:comentarios-ia" keywords={[t('command.commentsAi'), t('command.commentsAiKeywords')]} onSelect={() => go(`${base}/comentarios/ia`)}>
+                                        <Sparkles />
+                                        {t('command.commentsAi')}
+                                    </Item>
+                                ) : null}
                                 {workspace.abilities.includes('manageMembers') ? (
                                     <Item value="accion:invitar" keywords={[t('command.invite')]} onSelect={() => go(`${base}/equipo?invitar=1`)}>
                                         <UserPlus />

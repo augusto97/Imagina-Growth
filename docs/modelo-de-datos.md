@@ -731,7 +731,9 @@ duplica y la misma página en dos espacios de trabajo deja una fila en cada uno.
 `commented_at`), (`workspace_id`, `contact_id`) y (`channel_account_id`, `post_id`). Exportar, borrar y unir contactos
 los incluyen (los ligados a la persona y los del mismo `author_id` en esas cuentas); se purgan a los 730 días, como los
 mensajes. En `channel_accounts.config`: `comments.subscribed_at` (desde cuándo llegan) y nada de las preguntas
-sugeridas, que viven en Meta.
+sugeridas, que viven en Meta. Lo de la IA (0.65.0): `ai_status`, `ai_reason`, `ai_intent`, `ai_public_draft` y
+`ai_private_draft` (**cifrados**), `ai_at`, `reply_by_ai` y `private_by_ai`; qué hace en cada cuenta, en
+`channel_accounts.config.comment_ai`; y desde la 0.86.0, cómo responde en todas, en `comment_ai_styles` (abajo).
 
 ### Avisos del navegador a compradores (0.57.0)
 
@@ -1053,3 +1055,10 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 - `2027_11_09_840702`: `site_held_batches`: los lotes que esperan la respuesta, cifrados. Se borran al responder o a los 30 días (`igr:sites:purge-held`).
 - `2027_11_09_840703`: `site_connect_codes.replaces_site_id` (es esa misma tienda, con otra dirección) y `new_site` (la persona dijo que es otra).
 - `2027_11_09_840704`: `sites.sales_excluded` (`repeated` o `all`: las ventas de una tienda eliminada que ya no cuentan; null = todas cuentan) con `sales_excluded_at`; `sites.alerts` (JSON: lo que ya se le avisó al dueño) y, en cada pedido excluido, `orders.excluded_status` y `excluded_paid`: cómo estaba, para volver a contarlo.
+
+### La IA en los comentarios (0.86.0)
+
+`docs/diseno/comentarios-ia.md` §4. Sin filas, la IA responde como antes; actualizar no enciende ninguna cuenta.
+
+- `2027_11_17_860101`: `comment_ai_styles` (prefijo `cas`, única por `workspace_id`): cómo responde la IA en los comentarios de las redes. `settings` (JSON **cifrado**: los ejemplos los escribe la gente) y `updated_by`. La forma, los topes y los valores de fábrica los dice `Messaging\Comments\CommentStyle`: `{tone, linkedin_formal, address, length, emojis, signature, actions: {price, buy, info, availability, praise, other}, topics, topic_action, banned, examples: [{id, comment, reply}], use_knowledge}`. Lo que comentan en un ejemplo se guarda sin correos ni teléfonos.
+- `2027_11_17_860102`: `social_comments.ai_topic` (**cifrado**, null): el tema que el negocio no trata en público y que tocaba ese comentario, con el nombre que él le puso. `ai_reason` suma `topic`, `chosen`, `words` y `long`.

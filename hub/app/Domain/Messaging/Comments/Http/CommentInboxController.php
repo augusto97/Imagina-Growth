@@ -113,10 +113,10 @@ final class CommentInboxController
         try {
             $text = $writer->write($found, (string) $data['mode']);
         } catch (AiUnavailable $e) {
-            return response()->json(['message' => $e->getMessage() !== '' ? $e->getMessage() : __('La IA no está disponible ahora.')], 503);
+            return CommentAiDown::response($e);
         }
         if ($text === null) {
-            return response()->json(['message' => __('La IA no pudo escribir una respuesta sin inventar datos. Escríbela a mano.')], 422);
+            return response()->json(['message' => __('La IA no encontró cómo responder sin inventar datos ni salirse de lo que elegiste. Escríbela a mano.')], 422);
         }
 
         return response()->json(['text' => $text, 'mode' => $data['mode']]);

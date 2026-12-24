@@ -85,7 +85,8 @@
             "show": "Mostrar",
             "hide": "Ocultar",
             "done": "Listo",
-            "reopen": "Volver a abrir"
+            "reopen": "Volver a abrir",
+            "example": "Usar como ejemplo para la IA"
         },
         "shown": "El comentario se ve otra vez",
         "hiddenDone": "Comentario oculto: los demás ya no lo ven",
@@ -128,12 +129,15 @@
         "ai": {
             "title": "La IA en los comentarios",
             "description": "Responde sola los comentarios nuevos o te deja la respuesta para aprobar.",
-            "askAdmin": "La IA en los comentarios la configura el dueño o un administrador.",
+            "readOnly": "Así responde la IA en tus redes. Lo cambia el dueño o un administrador.",
             "on": "Encendida",
             "off": "Apagada",
-            "loadFailed": "No pudimos cargar los ajustes de la IA de esta cuenta.",
+            "loadFailed": "No pudimos cargar cómo responde la IA.",
             "configure": "Configurar",
             "configureOf": "Configurar la IA de {{name}}",
+            "view": "Ver",
+            "viewOf": "Ver qué hace la IA en {{name}}",
+            "how": "Cómo responde",
             "summary": {
                 "public": {
                     "auto": "Responde sola en público",
@@ -163,28 +167,51 @@
                 "own_budget": "Tu clave de IA llegó a su tope del mes: súbelo en Ajustes → IA. Mientras tanto, los comentarios esperan al equipo.",
                 "own_error": "Tu clave de IA dejó de funcionar: revísala en Ajustes → IA. Mientras tanto, los comentarios esperan al equipo."
             },
-            "dialog": {
-                "title": "La IA en los comentarios · {{name}}",
-                "description": {
-                    "facebook": "Para los comentarios nuevos en las publicaciones de esta página de Facebook.",
-                    "instagram": "Para los comentarios nuevos en las publicaciones de esta cuenta de Instagram.",
-                    "linkedin": "Para los comentarios nuevos en las publicaciones de esta página de LinkedIn. Llegan cada 5 minutos."
+            "line": {
+                "address": {
+                    "tu": "de tú",
+                    "usted": "de usted"
                 },
-                "enabled": "Que la IA atienda los comentarios nuevos",
-                "enabledHelp": "Solo los que lleguen desde ahora y no las respuestas entre personas. Si una palabra clave ya le escribió por privado, la IA no repite.",
+                "length": {
+                    "one": "una frase",
+                    "short": "una o dos frases",
+                    "long": "hasta cuatro frases"
+                },
+                "emojis": {
+                    "none": "sin emojis",
+                    "few": "un emoji como mucho",
+                    "some": "varios emojis"
+                }
+            },
+            "page": {
+                "description": "Elige en qué cuentas responde, cómo habla en público y qué prefieres que no toque.",
+                "fix": "Falta corregir algo.",
+                "saved": "Guardado. Así responde desde el próximo comentario.",
+                "savedOff": "Guardado. La IA está apagada en tus cuentas.",
+                "savedAlone": "Guardado. Responderá así cuando conectes tus redes.",
+                "subscriptionFailed": "Guardado, pero Facebook no dejó recibir los comentarios de {{name}}",
+                "noAccountsTitle": "Conecta tus redes",
+                "noAccounts": "Con una página de Facebook, una cuenta de Instagram o una página de LinkedIn conectada, la IA responde sus comentarios. Mientras tanto, deja lista su forma de hablar.",
+                "connect": "Ir a Conexiones"
+            },
+            "account": {
+                "title": "Tus cuentas",
+                "description": "Dónde atiende los comentarios nuevos y qué hace en cada una.",
+                "enable": "Atender los comentarios de {{name}}",
+                "off": "Apagada: responde tu equipo.",
+                "what": "Qué hace aquí",
                 "publicTitle": "Responder en público",
-                "publicHelp": "Una respuesta corta debajo del comentario.",
+                "publicHelp": "Una respuesta debajo del comentario, a la vista de todos.",
                 "privateTitle": "Escribir por privado",
-                "privateHelp": "Un mensaje a quien comentó; la conversación sigue en la bandeja con el agente. Meta deja uno solo y hasta {{days}} días después.",
+                "privateHelp": "Un solo mensaje, hasta {{days}} días después. Si contesta, sigue el chat con el agente.",
                 "modes": {
                     "off": "No",
                     "auto": "Sola",
                     "review": "Para aprobar"
                 },
                 "modeHelp": {
-                    "off": "",
                     "auto": "Sale sin que nadie la revise.",
-                    "review": "Queda en «Para revisar» y sale cuando alguien la envía."
+                    "review": "Espera en «Para revisar» hasta que alguien la envíe."
                 },
                 "scopeLabel": "¿A quién le escribe?",
                 "scope": {
@@ -197,35 +224,293 @@
                         "description": "Marca los casos o escribe las palabras."
                     }
                 },
-                "intents": {
-                    "price": "Pregunta el precio",
-                    "buy": "Quiere comprar, pedir o reservar",
-                    "info": "Pide información o detalles",
-                    "availability": "Pregunta si hay, por envíos u horario"
-                },
                 "intentsLabel": "Casos",
                 "keywords": "O si escribe alguna de estas palabras",
                 "keywordsHelp": "Separadas por comas, hasta {{max}}.",
                 "keywordsExample": "precio, info, catálogo",
                 "spam": "Ocultar el spam y los insultos",
-                "spamHelp": "Publicidad ajena, enlaces sospechosos u ofensas. Se ocultan en {{network}}, no se borran.",
-                "publicOnly": "{{network}} no deja escribirle por privado a quien comentó ni ocultar comentarios: la IA responde en público.",
-                "instructions": "Indicaciones para la IA",
-                "instructionsHelp": "Cómo quieres que responda. Los datos que escribas aquí (precios, envíos, horarios) la IA los puede repetir; nada más.",
-                "instructionsExample": "Tutea. Invita a escribir por WhatsApp. El envío es gratis en Manizales.",
-                "always": "Siempre: las quejas pasan al equipo con la respuesta propuesta, la IA no inventa precios ni datos y atiende hasta {{perHour}} comentarios por hora en esta cuenta.",
-                "save": "Guardar",
-                "saved": "Listo: la IA atiende los comentarios nuevos de esta cuenta.",
-                "savedOff": "La IA ya no atiende los comentarios de esta cuenta.",
-                "subscriptionFailed": "Guardado, pero Facebook no dejó activar los comentarios de la página",
+                "spamHelp": "Se ocultan en {{network}}, no se borran.",
+                "publicOnly": "{{network}} no deja escribirle por privado a quien comentó ni ocultar comentarios: aquí responde en público.",
+                "instructions": "Algo especial de esta cuenta",
+                "instructionsHelp": "Lo que debe saber solo aquí. Los datos que escribas los puede repetir en público.",
+                "instructionsExample": "Ej.: esta semana hay envío gratis. Para pedir, que escriban por WhatsApp.",
+                "perHour": "Atiende hasta {{perHour}} comentarios por hora en cada cuenta; los demás esperan a tu equipo.",
+                "willArrive": "Al guardar, también activamos sus comentarios.",
+                "notArriving": "Sus comentarios todavía no llegan.",
+                "notArrivingGo": "Activarlos en Comentarios",
+                "broken": "La conexión de esta cuenta falla.",
+                "brokenGo": "Revisarla en Conexiones",
                 "problem": {
                     "nothing": "Elige qué hace la IA: responder en público, escribir por privado u ocultar el spam.",
                     "nothingPublic": "Elige cómo responde la IA en público: sola o para que una persona apruebe.",
                     "noCases": "Marca al menos un caso o escribe una palabra.",
                     "tooManyKeywords": "Hasta {{max}} palabras.",
                     "keywordTooLong": "Cada palabra, de hasta {{chars}} letras.",
-                    "instructionsTooLong": "Las indicaciones, de hasta {{max}} letras."
+                    "instructionsTooLong": "Hasta {{max}} letras."
                 }
+            },
+            "voice": {
+                "title": "Cómo habla en redes",
+                "description": "En público. Por privado habla como en el chat.",
+                "chat": "Ver cómo habla en el chat",
+                "tone": "Tono",
+                "tones": {
+                    "warm": "Cercano",
+                    "professional": "Profesional",
+                    "cheerful": "Alegre",
+                    "direct": "Directo"
+                },
+                "tonesHelp": {
+                    "warm": "Amable y sencillo, como alguien de confianza.",
+                    "professional": "Formal y con cuidado en cada palabra.",
+                    "cheerful": "Con entusiasmo y buena energía.",
+                    "direct": "Al grano, sin rodeos."
+                },
+                "linkedinFormal": "En LinkedIn, más profesional",
+                "linkedinFormalHelp": "En esa red responde cordial y formal.",
+                "address": "Trato",
+                "addresses": {
+                    "auto": "Como escriba la persona",
+                    "tu": "De tú",
+                    "usted": "De usted"
+                },
+                "length": "Largo",
+                "lengths": {
+                    "one": "Una frase",
+                    "short": "Una o dos",
+                    "long": "Hasta cuatro"
+                },
+                "emojis": "Emojis",
+                "emojiLevels": {
+                    "none": "Ninguno",
+                    "few": "Uno como mucho",
+                    "some": "Varios"
+                },
+                "signature": "Firma",
+                "signatureHelp": "Va al final de cada respuesta pública de la IA.",
+                "signatureExample": "Ej.: — Atención al cliente"
+            },
+            "sample": {
+                "title": "Así suena",
+                "ask": "¿Atienden los sábados?",
+                "warm": {
+                    "tu": {
+                        "one": "¡Hola! Sí, los sábados también atendemos.",
+                        "two": "Ven cuando quieras, con gusto te ayudamos.",
+                        "three": "Si prefieres, escríbenos por privado y te contamos los horarios."
+                    },
+                    "usted": {
+                        "one": "¡Hola! Sí, los sábados también atendemos.",
+                        "two": "Venga cuando quiera, con gusto le ayudamos.",
+                        "three": "Si prefiere, escríbanos por privado y le contamos los horarios."
+                    }
+                },
+                "professional": {
+                    "tu": {
+                        "one": "Hola. Sí, atendemos los sábados.",
+                        "two": "Puedes visitarnos o escribirnos por mensaje privado.",
+                        "three": "Con gusto te confirmamos el horario y resolvemos tus dudas."
+                    },
+                    "usted": {
+                        "one": "Buen día. Sí, atendemos los sábados.",
+                        "two": "Puede visitarnos o escribirnos por mensaje privado.",
+                        "three": "Con gusto le confirmamos el horario y resolvemos sus dudas."
+                    }
+                },
+                "cheerful": {
+                    "tu": {
+                        "one": "¡Hola! ¡Claro que sí, los sábados también!",
+                        "two": "¡Te esperamos con la mejor energía!",
+                        "three": "Escríbenos por privado y te contamos los horarios."
+                    },
+                    "usted": {
+                        "one": "¡Hola! ¡Claro que sí, los sábados también!",
+                        "two": "¡Le esperamos con la mejor energía!",
+                        "three": "Escríbanos por privado y le contamos los horarios."
+                    }
+                },
+                "direct": {
+                    "tu": {
+                        "one": "Sí, los sábados también.",
+                        "two": "Escríbenos por privado y te damos el horario.",
+                        "three": "Cualquier duda, pregúntanos."
+                    },
+                    "usted": {
+                        "one": "Sí, los sábados también.",
+                        "two": "Escríbanos por privado y le damos el horario.",
+                        "three": "Cualquier duda, pregúntenos."
+                    }
+                }
+            },
+            "actions": {
+                "title": "Qué responde en público",
+                "description": "Según lo que diga el comentario. Si no tiene el dato, invita a escribir: nunca lo inventa.",
+                "intents": {
+                    "price": "Pregunta el precio",
+                    "buy": "Quiere comprar, pedir o reservar",
+                    "info": "Pide información o detalles",
+                    "availability": "Pregunta si hay, por envíos, horario o dónde queda",
+                    "praise": "Felicita o agradece",
+                    "other": "Otra cosa",
+                    "complaint": "Se queja",
+                    "spam": "Spam o insulto"
+                },
+                "examples": {
+                    "price": "«¿Cuánto cuesta?»",
+                    "buy": "«Quiero uno» o «¿cómo reservo?»",
+                    "info": "«Info, por favor»",
+                    "availability": "«¿Hay para hoy?»",
+                    "praise": "«¡Me encantó!»",
+                    "other": "Un saludo o una opinión"
+                },
+                "choices": {
+                    "answer": "Da el dato",
+                    "praise": "Agradece",
+                    "other": "Responde",
+                    "invite": "Invita a escribir por privado",
+                    "team": "Se lo deja a tu equipo",
+                    "none": "No responde"
+                },
+                "complaint": "Siempre pasa a tu equipo, con una respuesta propuesta"
+            },
+            "avoid": {
+                "title": "Lo que evita en público",
+                "description": "Lo que prefieres hablar en privado y las palabras que no van con tu marca.",
+                "topics": "Temas que no toca",
+                "topicsExample": "Escribe un tema",
+                "suggested": "Sugerencias",
+                "suggestions": {
+                    "politics": "Política o religión",
+                    "rivals": "La competencia",
+                    "advice": "Consejos médicos o legales",
+                    "orders": "El pedido o los datos de una persona"
+                },
+                "topicAction": "Si un comentario toca uno",
+                "topicActions": {
+                    "team": "Se lo deja a tu equipo",
+                    "invite": "Invita a escribir por privado"
+                },
+                "banned": "Palabras que nunca usa",
+                "bannedExample": "Escribe una palabra",
+                "bannedHelp": "Se revisan antes de publicar: con una de ellas, la respuesta no sale.",
+                "add": "Agregar",
+                "remove": "Quitar «{{word}}»",
+                "full": "Ya tienes {{max}}, que son los que caben."
+            },
+            "examples": {
+                "title": "Ejemplos de cómo responder",
+                "description": "La IA copia el estilo. Los precios y los datos los toma de lo que sabe, no de aquí.",
+                "empty": "Escribe uno como lo responderías tú.",
+                "starters": {
+                    "praise": "¡Me encantó!",
+                    "where": "¿Dónde quedan?",
+                    "price": "¿Precio?"
+                },
+                "comment": "Si comentan…",
+                "reply": "Respondemos…",
+                "add": "Agregar ejemplo",
+                "edit": "Cambiar el ejemplo «{{comment}}»",
+                "remove": "Quitar el ejemplo «{{comment}}»",
+                "done": "Listo",
+                "discard": "Quitar",
+                "missing": {
+                    "comment": "Escribe lo que comentan.",
+                    "reply": "Escribe lo que responden."
+                },
+                "full": "Ya tienes {{max}}, que son los que caben. Quita uno para agregar otro.",
+                "unknown": "La IA no sabe de dónde sale {{figures}}, así que no lo va a repetir.",
+                "unknownGo": "Agregarlo a lo que sabe",
+                "added": "Listo: la IA aprende de esta respuesta.",
+                "already": "La IA ya tenía ese ejemplo.",
+                "see": "Ver ejemplos",
+                "other": "Otro comentario"
+            },
+            "knows": {
+                "title": "Lo que sabe del negocio",
+                "use": "Usar lo que ya sabe el agente",
+                "on": "Responde con tu ficha, tus preguntas frecuentes, tus documentos y tus productos.",
+                "off": "Solo usa el texto de la publicación y lo que escribas en cada cuenta.",
+                "profile": "Ficha al {{percent}} %",
+                "faqs_one": "{{total}} pregunta frecuente",
+                "faqs_other": "{{total}} preguntas frecuentes",
+                "documents_one": "{{total}} documento",
+                "documents_other": "{{total}} documentos",
+                "products_one": "{{total}} producto",
+                "products_other": "{{total}} productos",
+                "complete": "Completar"
+            },
+            "try": {
+                "title": "Pruébala",
+                "description": "Usa lo que ves aquí, aunque no lo hayas guardado. No publica ni le escribe a nadie.",
+                "open": "Probar",
+                "where": "Dónde comentan",
+                "comment": "Comentario",
+                "commentExample": "Escribe lo que diría una persona",
+                "samplesLabel": "Comentarios para probar",
+                "samples": {
+                    "price": "¿Precio?",
+                    "where": "¿Dónde quedan?",
+                    "praise": "¡Me encantó!",
+                    "complaint": "Nadie me responde"
+                },
+                "real": "Usar uno real",
+                "realEmpty": "Todavía no hay comentarios.",
+                "realFailed": "No pudimos traerlos. Vuelve a abrir.",
+                "post": "Texto de la publicación",
+                "postHelp": "Si solo dicen «¿precio?», aquí mira de qué hablan.",
+                "run": "Ver qué responde",
+                "again": "Volver a probar",
+                "stale": "Cambiaste algo después de esta prueba.",
+                "assumed": "La IA está apagada en esta cuenta: así sería si la enciendes.",
+                "understood": "Entendió: {{intent}}.",
+                "topic": "Toca el tema «{{topic}}».",
+                "public": "En público",
+                "private": "Por privado",
+                "sources": "El dato salió de {{list}}.",
+                "source": {
+                    "post": "la publicación",
+                    "instructions": "lo especial de esta cuenta",
+                    "profile": "tu ficha ({{name}})",
+                    "library": "«{{name}}»",
+                    "product": "tu producto «{{name}}»"
+                },
+                "verdict": {
+                    "answered": {
+                        "public": "Sale sola en público",
+                        "private": "Le escribe sola por privado",
+                        "both": "Sale sola, en público y por privado"
+                    },
+                    "review": {
+                        "all": "Queda para que la apruebes",
+                        "public": "Le escribe sola por privado; la pública queda para aprobar"
+                    },
+                    "team": {
+                        "complaint": "Pasa a tu equipo: es una queja",
+                        "topic": "Pasa a tu equipo: toca un tema que evitas",
+                        "chosen": "Pasa a tu equipo, como elegiste",
+                        "numbers": "Pasa a tu equipo: le falta el dato y no lo inventa",
+                        "words": "Pasa a tu equipo: no lo pudo decir sin una palabra que evitas",
+                        "long": "Pasa a tu equipo: le quedó muy larga",
+                        "refused": "Pasa a tu equipo: prefirió no responder",
+                        "other": "Pasa a tu equipo"
+                    },
+                    "hidden": "Oculta el comentario: parece spam o un insulto",
+                    "skipped": {
+                        "spam": "No responde: parece spam o un insulto",
+                        "nothing": "No responde"
+                    }
+                },
+                "differ": "¿La responderías distinto?",
+                "differEmpty": "¿Qué responderías tú?",
+                "yours": "Tu respuesta",
+                "keep": "Guardar como ejemplo",
+                "kept": "Quedó en tus ejemplos. Guarda los cambios para que la IA lo use.",
+                "result": "Lo que haría la IA"
+            },
+            "agent": {
+                "title": "En los comentarios habla distinto",
+                "description": "Es público: responde más corto y con más cuidado que en el chat. Se enciende aparte, en cada cuenta.",
+                "connect": "Con una página de Facebook, una cuenta de Instagram o una página de LinkedIn conectada, la IA responde sus comentarios."
             },
             "badge": {
                 "answered": "Respondió la IA",
@@ -243,7 +528,11 @@
                     "numbers": "No respondió para no inventar datos que no tiene. Respóndelo tú.",
                     "unfinished": "No alcanzó a terminar. Mira en la publicación si ya salió una respuesta y, si no, respóndelo tú.",
                     "refused": "Prefirió no responder este comentario. Respóndelo tú.",
-                    "meta": "{{network}} no dejó enviar la respuesta. Revísala y envíala otra vez."
+                    "meta": "{{network}} no dejó enviar la respuesta. Revísala y envíala otra vez.",
+                    "topic": "Toca un tema que prefieres no tratar en público: {{topic}}.",
+                    "chosen": "Elegiste que este tipo de comentario lo responda tu equipo.",
+                    "words": "No encontró cómo decirlo sin una palabra que evitas. Respóndelo tú.",
+                    "long": "La respuesta le quedó muy larga. Respóndelo tú."
                 },
                 "public": "En público",
                 "private": "Por privado",
