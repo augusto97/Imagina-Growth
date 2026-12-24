@@ -165,7 +165,7 @@ export function QuoteWork({ target, start, quote: opened, memo, guard, onRisk, o
             <SheetHeader>
                 <SheetTitle>{title}</SheetTitle>
                 <SheetDescription>
-                    <SaveLine state={draft.state} dirty={draft.dirty} explicit={explicit} touched={draft.touched} />
+                    <SaveLine state={draft.state} dirty={draft.dirty} explicit={explicit} touched={draft.touched} conflict={draft.conflict !== null} />
                 </SheetDescription>
             </SheetHeader>
             <SheetBody ref={body}>

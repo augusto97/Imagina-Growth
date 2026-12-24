@@ -154,7 +154,8 @@
             "saved": "Guardada",
             "blocked": "Corrige lo que está en rojo para guardarla",
             "offline": "Sin conexión: lo que escribes no se pierde y se guarda cuando vuelva",
-            "unsaved": "Tienes cambios sin guardar"
+            "unsaved": "Tienes cambios sin guardar",
+            "conflict": "Otra persona la cambió"
         },
         "edit": {
             "new": "Nueva cotización",

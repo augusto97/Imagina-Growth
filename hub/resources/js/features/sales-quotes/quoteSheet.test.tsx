@@ -282,6 +282,7 @@ describe('la que el cliente ya tiene', () => {
         await user.clear(lineAt(1, 'Precio'));
         await user.type(lineAt(1, 'Precio'), '110000');
         const ask = within(await screen.findByRole('alertdialog', { name: 'Otra persona la cambió mientras escribías' }));
+        expect(screen.queryByText(/Corrige lo que está en rojo/)).toBeNull(); // no hay nada mal escrito
         expect(ask.getByText('«Instalación»: $110.000 en vez de $300.000')).toBeInTheDocument();
         await user.click(ask.getByRole('button', { name: 'Ver la otra' }));
         await waitFor(() => expect(lineAt(1, 'Precio')).toHaveValue('300.000'));

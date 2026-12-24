@@ -4,11 +4,12 @@ import { cn } from '@/lib/cn';
 import type { SaveState } from './useQuoteDraft';
 
 /** Cómo va lo que se escribe: se guarda solo, y si no se puede se dice por qué. Nadie tiene que adivinar si quedó. */
-export function SaveLine({ state, dirty, explicit, touched }: { state: SaveState; dirty: boolean; explicit: boolean; touched: boolean }) {
+export function SaveLine({ state, dirty, explicit, touched, conflict }: { state: SaveState; dirty: boolean; explicit: boolean; touched: boolean; conflict: boolean }) {
     const { t } = useTranslation();
     const key =
         state.kind === 'offline' ? 'offline'
         : state.kind === 'failed' ? 'failed'
+        : conflict ? 'conflict'
         : state.kind === 'blocked' && dirty ? 'blocked'
         : explicit ? (dirty ? 'unsaved' : null)
         : state.kind === 'saving' ? 'saving'
@@ -16,7 +17,7 @@ export function SaveLine({ state, dirty, explicit, touched }: { state: SaveState
         : state.kind === 'saved' ? 'saved'
         : touched ? null
         : 'auto';
-    const bad = key === 'offline' || key === 'failed' || key === 'blocked';
+    const bad = key === 'offline' || key === 'failed' || key === 'blocked' || key === 'conflict';
     const Icon = key === 'offline' ? CloudOff : bad ? CircleAlert : key === 'saving' ? LoaderCircle : key === 'saved' ? CircleCheck : null;
     return (
         <span role="status" className={cn('igr:flex igr:min-h-5 igr:items-center igr:gap-1.5', bad && 'igr:font-medium igr:text-warning')}>
