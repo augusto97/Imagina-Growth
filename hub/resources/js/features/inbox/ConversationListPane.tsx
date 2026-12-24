@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronDown, CircleAlert, CircleDashed, Contact, EyeOff, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, MessageSquare, Mic, Pause, Repeat2, Search, ShoppingBag, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
+import { Bot, Check, ChevronDown, CircleAlert, CircleDashed, Contact, EyeOff, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, MessageSquare, Mic, Pause, Repeat2, Search, ShoppingBag, Smile, Sparkles, Trash2, UserRoundCheck, Users, Video, X } from 'lucide-react';
 import { type Dispatch, memo, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -919,6 +919,7 @@ const PREVIEW_ICON = {
     story_mention: CircleDashed,
     ephemeral: EyeOff,
     order: ShoppingBag,
+    erased: Trash2,
     other: MessageSquare,
 } as const;
 
@@ -932,7 +933,7 @@ function PreviewText({ preview }: { preview: ConversationSummary['preview'] }) {
     return (
         <span className="igr:inline-flex igr:items-center igr:gap-1 igr:align-bottom">
             <Icon className="igr:size-3.5 igr:shrink-0" aria-hidden />
-            {(kind === 'document' ? preview?.file : null) ?? t(`inbox.attachment.${kind}`)}
+            {kind === 'erased' ? t(`inboxFile.done.${preview?.erased ?? 'file'}`) : ((kind === 'document' ? preview?.file : null) ?? t(`inbox.attachment.${kind}`))}
         </span>
     );
 }

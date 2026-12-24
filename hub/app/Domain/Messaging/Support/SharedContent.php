@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Support;
 
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Support\Money\Decimal;
@@ -187,7 +188,7 @@ final class SharedContent
      * El texto del mensaje para el agente, el clasificador y la memoria: el texto si lo hay (con lo que la IA vio en la
      * foto que acompaña); si no, lo que se entendió de la nota de voz, la foto o el PDF (0.16.0, `MediaUnderstanding`);
      * si no, qué compartió. De un archivo que mandó el negocio, cuál fue (0.87.0): así los resúmenes y la calificación del
-     * chat no creen que «aquí va la lista» quedó en el aire.
+     * chat no creen que «aquí va la lista» quedó en el aire. De uno que el equipo borró (0.88.0), que lo mandó y ya no se ve.
      *
      * @param  array<string, mixed>  $payload
      */
@@ -200,6 +201,10 @@ final class SharedContent
         $text = trim((string) (is_string($payload['text'] ?? null) ? $payload['text'] : ''));
         if (is_array($payload['order'] ?? null)) {
             return ltrim($text."\n[Hizo un pedido desde el catálogo de WhatsApp: ".self::orderLine($payload['order']).']');
+        }
+        $erased = ErasedFile::line($payload);
+        if ($erased !== null) {
+            return ltrim($text."\n".$erased);
         }
         $understood = self::understood($payload);
         if ($text !== '') {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Support;
 
 use App\Domain\Inbox\Actions\BulkChats;
+use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\QuickReply;
@@ -25,6 +26,8 @@ use Carbon\CarbonImmutable;
  * o la IA lo pasó a una persona o le preguntó algo al equipo y nadie ha contestado, aunque ella le haya dicho algo después. Las 24 horas valen
  * para todos los canales con ventana y también para un WhatsApp no oficial, que no la tiene pero cierra los números que escriben mucho a quien
  * no está hablando. Para lo demás están las plantillas (una por una) y Campañas.
+ *
+ * Si alguien del equipo le acaba de escribir y todavía lo puede deshacer (`HeldSends`), cuenta como que ya le escribieron.
  */
 final class BulkRecipients
 {
@@ -51,10 +54,11 @@ final class BulkRecipients
         $gone = array_values(array_filter($ids, fn (?string $id): bool => $id !== null && ! isset($chats[$id])));
         $taken = $gone === [] || $seesAll ? [] : Conversation::query()->whereIn('id', $gone)->whereIn('team_id', InboxTeam::idsOf($userId))->whereNotNull('assignee_id')->pluck('id')->all();
         $asks = WaitingChats::askingAmong(WaitingChats::asking([$reply->workspace_id]), array_map(strval(...), array_keys($chats)));
+        $writing = HeldSends::pendingAmong(array_map(strval(...), array_keys($chats)));
         $why = [];
         foreach ($ids as $publicId => $id) {
             $c = $id !== null ? $chats[$id] ?? null : null;
-            $why[$publicId] = $c === null ? (in_array($id, $taken, true) ? 'taken' : 'gone') : $this->why($c, $accounts[$c->channel_account_id] ?? null, $reply, $seen, $userId, in_array($c->id, $asks, true));
+            $why[$publicId] = $c === null ? (in_array($id, $taken, true) ? 'taken' : 'gone') : $this->why($c, $accounts[$c->channel_account_id] ?? null, $reply, $seen, $userId, in_array($c->id, $asks, true), in_array($c->id, $writing, true));
         }
 
         return ['chats' => $chats, 'why' => $why, 'accounts' => $accounts];
@@ -65,15 +69,16 @@ final class BulkRecipients
      *
      * @param  array<string, string|null>  $seen
      * @param  bool  $asks  la IA le preguntó algo al equipo sobre este chat y nadie ha contestado
+     * @param  bool  $writing  alguien del equipo le acaba de escribir y sale en unos segundos
      */
-    private function why(Conversation $c, ?ChannelAccount $account, QuickReply $reply, array $seen, string $userId, bool $asks): ?string
+    private function why(Conversation $c, ?ChannelAccount $account, QuickReply $reply, array $seen, string $userId, bool $asks, bool $writing): ?string
     {
         return match (true) {
             $c->status === 'closed' => 'closed',
             $c->isBlocked() => 'blocked',
             $c->ai_hold === 'review' => 'review',
             BulkChats::takenBySomeone($c, $seen, $userId) => 'taken',
-            ! $asks && ! self::waits($c) => 'answered',
+            $writing || (! $asks && ! self::waits($c)) => 'answered',
             ! self::open($c, $account) => 'window',
             $account === null || ! $account->acceptsSends() => 'channel',
             $reply->attachment !== null && ! $this->drivers->capabilitiesOf($account)->sends((string) ($reply->attachment['kind'] ?? '')) => 'file',

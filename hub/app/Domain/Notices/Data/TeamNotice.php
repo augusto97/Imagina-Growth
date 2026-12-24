@@ -11,7 +11,7 @@ namespace App\Domain\Notices\Data;
 final class TeamNotice
 {
     /**
-     * @param  string  $kind  appointment.booked | appointment.rescheduled | appointment.cancelled | appointment.confirmed | appointment.reassigned (0.78.0) | lead.new | lead.hot | lead.qualified | lead.ai_stage (0.46.0) | conversation.assigned | conversation.handoff | connection.alert | agent.questions | agent.knowledge | agent.notify | inbox.payment_receipt | conversation.no_reply | agent.review | agent.review_expired (0.22.0) | conversation.reminder | conversation.scheduled_failed (0.32.0) | conversation.team_queue (0.39.0) | order.action_failed (0.48.0) | payment.received (0.51.0) | payment.refunded (0.69.9) | ai.budget (0.77.0) | campaign.held | campaign.ready (0.77.0) | comment.waiting (0.78.0) | conversation.task_ended | appointment.unplaced | payment.duplicate (0.79.0) | payment.short (0.81.0) | lead.recovered (0.80.0) | appointment.calendar_moved | appointment.calendar_deleted (0.80.0) | package.review (0.83.0) | payment.links_open (0.84.0) | flow.template_down | flow.webhook_down (0.84.0) | flow.stopped (0.89.0) | conversation.undelivered (0.84.0) | agent.question (0.87.0: la IA le pregunta algo al equipo) | agent.order_news (0.87.0: un pedido del que la IA quedó de avisar y ella no puede) | agent.action_down | agent.action_back (0.87.0) | conversation.status_changed | conversation.marked_absent | conversation.assigned_many | conversation.passed_on | conversation.queue_waiting | conversation.bulk_interrupted (0.88.0) | conversation.mentioned (0.88.0: lo nombraron con «@» en una nota) | brief.requested (0.89.0) | agent.app_login | agent.app_down | agent.app_back | agent.app_changed (0.90.0: otra app conectada al agente)
+     * @param  string  $kind  appointment.booked | appointment.rescheduled | appointment.cancelled | appointment.confirmed | appointment.reassigned (0.78.0) | lead.new | lead.hot | lead.qualified | lead.ai_stage (0.46.0) | conversation.assigned | conversation.handoff | connection.alert | agent.questions | agent.knowledge | agent.notify | inbox.payment_receipt | conversation.no_reply | agent.review | agent.review_expired (0.22.0) | conversation.reminder | conversation.scheduled_failed (0.32.0) | conversation.team_queue (0.39.0) | order.action_failed (0.48.0) | payment.received (0.51.0) | payment.refunded (0.69.9) | ai.budget (0.77.0) | campaign.held | campaign.ready (0.77.0) | comment.waiting (0.78.0) | conversation.task_ended | appointment.unplaced | payment.duplicate (0.79.0) | payment.short (0.81.0) | lead.recovered (0.80.0) | appointment.calendar_moved | appointment.calendar_deleted (0.80.0) | package.review (0.83.0) | payment.links_open (0.84.0) | flow.template_down | flow.webhook_down (0.84.0) | flow.stopped (0.89.0) | conversation.undelivered (0.84.0) | agent.question (0.87.0: la IA le pregunta algo al equipo) | agent.order_news (0.87.0: un pedido del que la IA quedó de avisar y ella no puede) | agent.action_down | agent.action_back (0.87.0) | conversation.status_changed | conversation.marked_absent | conversation.assigned_many | conversation.passed_on | conversation.queue_waiting | conversation.bulk_interrupted (0.88.0) | conversation.mentioned (0.88.0: lo nombraron con «@» en una nota) | brief.requested (0.89.0) | agent.app_login | agent.app_down | agent.app_back | agent.app_changed (0.90.0: otra app conectada al agente) | conversation.held_failed | conversation.file_erased | conversation.quality_comment | conversation.quality_reply | conversation.quality_recheck | conversation.quality_rechecked (0.88.0)
      * @param  string  $group  appointments | leads | conversations | connections (NoticePreferences::GROUPS)
      * @param  string|null  $path  ruta dentro del espacio de trabajo (sin `/w/ws_…/`), p. ej. `agenda?fecha=2026-11-27&cita=ap_…`
      * @param  string  $dedupe  clave única del aviso: una persona lo recibe una sola vez aunque el trabajo se repita
@@ -23,6 +23,7 @@ final class TeamNotice
      *                                  cliente (0.77.0). Se lee al entregarlo: ni se guarda en la campana ni va en el correo
      * @param  bool  $privateBody  el cuerpo repite algo que dijo o mandó el cliente: no sale en el celular de quien apagó
      *                             «Mostrar el mensaje en el aviso»
+     * @param  bool  $always  queda en la campana aunque la persona haya apagado ese grupo (0.88.0): le habla a ella y no se puede perder
      */
     public function __construct(
         public readonly string $kind,
@@ -41,6 +42,7 @@ final class TeamNotice
         public readonly array $pushActions = [],
         public readonly ?string $quoteChat = null,
         public readonly bool $privateBody = false,
+        public readonly bool $always = false,
     ) {}
 
     /** @return array<string, mixed> */
@@ -70,6 +72,7 @@ final class TeamNotice
             ))),
             quoteChat: isset($a['quoteChat']) ? (string) $a['quoteChat'] : null,
             privateBody: ($a['privateBody'] ?? false) === true,
+            always: ($a['always'] ?? false) === true,
         );
     }
 }

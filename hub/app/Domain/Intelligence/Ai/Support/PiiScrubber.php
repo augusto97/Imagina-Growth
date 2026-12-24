@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Support;
 
+use App\Domain\Contacts\Models\Contact;
+
 /**
  * Mínimo de datos personales (inteligencia.md §6.1): antes de mandar hechos de
  * análisis al modelo se borran correos, teléfonos y números de documento que se
@@ -32,5 +34,19 @@ final class PiiScrubber
         }
 
         return $value;
+    }
+
+    /** Un mensaje de un chat sin datos personales y sin el nombre del cliente (los de menos de tres letras se confunden con otra palabra). */
+    public static function chat(string $text, ?Contact $contact): string
+    {
+        $text = (string) self::scrub($text);
+        foreach ([$contact?->first_name, $contact?->last_name] as $name) {
+            $name = trim((string) $name);
+            if (mb_strlen($name) >= 3) {
+                $text = (string) preg_replace('/\b'.preg_quote($name, '/').'\b/iu', '[cliente]', $text);
+            }
+        }
+
+        return $text;
     }
 }

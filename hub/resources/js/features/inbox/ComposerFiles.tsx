@@ -69,6 +69,8 @@ export function useComposerFiles({
         return () => {
             mounted.current = false;
             latest.current.forEach((f) => (f.preview ? URL.revokeObjectURL(f.preview) : undefined));
+            // Un envío que todavía espera una subida sigue sin ella (0.88.0): ya no hay qué mostrar.
+            latest.current = latest.current.map((f) => ({ ...f, preview: null }));
         };
     }, []);
 
@@ -167,6 +169,13 @@ export function useComposerFiles({
         },
         remove: (key: string) => drop((f) => f.key !== key),
         clear: () => drop(() => false),
+        /** Salen juntos y se van de la caja con su vista previa, que se sigue viendo en el chat (0.88.0, `held.ts`). */
+        take: (keys: readonly string[]) => change(latest.current.filter((f) => !keys.includes(f.key))),
+        /** Vuelven al deshacer el envío, antes de los que ya se estén adjuntando. */
+        putBack: (back: readonly ComposerFile[]) => {
+            const here = latest.current;
+            change([...back.filter((f) => !here.some((x) => x.key === f.key || (f.library !== undefined && x.library === f.library))), ...here]);
+        },
     };
 }
 

@@ -2,6 +2,9 @@
 
 use App\Domain\Inbox\Http\ChatMentionController;
 use App\Domain\Inbox\Http\ChatOutcomeController;
+use App\Domain\Inbox\Http\ChatSearchController;
+use App\Domain\Inbox\Http\EraseFileController;
+use App\Domain\Inbox\Http\HeldSendController;
 use App\Domain\Inbox\Http\InboxBulkController;
 use App\Domain\Inbox\Http\InboxBulkSendController;
 use App\Domain\Inbox\Http\InboxController;
@@ -12,6 +15,7 @@ use App\Domain\Inbox\Http\InboxStatusController;
 use App\Domain\Inbox\Http\InboxTeamController;
 use App\Domain\Inbox\Http\LibraryFileController;
 use App\Domain\Inbox\Http\QuickReplyController;
+use App\Domain\Inbox\Http\TeamQualityController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -127,3 +131,35 @@ Route::post('inbox/conversations/{conversation}/outcome/ai', [ChatOutcomeControl
 Route::get('inbox/outcomes', [ChatOutcomeController::class, 'settings']);
 Route::put('inbox/outcomes', [ChatOutcomeController::class, 'save'])->middleware('throttle:30,1');
 Route::get('inbox/outcomes/stats', [ChatOutcomeController::class, 'stats'])->middleware('throttle:60,1');
+
+// «Deshacer un envío» (0.88.0, docs/diseno/equipo-en-orden.md §8): lo escrito en el editor espera unos segundos en el hub (`HeldSends`).
+$held = ['conversation' => $cnv, 'client' => '[0-9a-fA-F-]{36}'];
+Route::post('inbox/conversations/{conversation}/held', [HeldSendController::class, 'store'])->where('conversation', $cnv)->middleware('throttle:120,1,held');
+Route::post('inbox/conversations/{conversation}/held/{client}/release', [HeldSendController::class, 'release'])->where($held)->middleware('throttle:240,1,held-out');
+Route::post('inbox/conversations/{conversation}/held/{client}/undo', [HeldSendController::class, 'undo'])->where($held)->middleware('throttle:240,1,held-out');
+
+// «Borrar este archivo» (0.88.0, §8.2): una foto o un documento del cliente, con el motivo (`EraseClientFile`).
+$file = ['conversation' => $cnv, 'message' => 'msg_[0-9A-Z]{26}'];
+Route::get('inbox/conversations/{conversation}/messages/{message}/erase', [EraseFileController::class, 'show'])->where($file)->middleware('throttle:60,1,erase');
+Route::post('inbox/conversations/{conversation}/messages/{message}/erase', [EraseFileController::class, 'store'])->where($file)->middleware('throttle:30,1,erase-do');
+
+// «Buscar en este chat» (0.88.0, §8.3): qué mensajes y notas lo tienen (`ChatSearch`) y llegar de una vez a uno viejo (`ChatStretch`).
+Route::post('inbox/conversations/{conversation}/search', [ChatSearchController::class, 'search'])->where('conversation', $cnv)->middleware('throttle:60,1,chat-search');
+Route::get('inbox/conversations/{conversation}/stretch', [ChatSearchController::class, 'stretch'])->where('conversation', $cnv)->middleware('throttle:120,1,chat-stretch');
+
+// «Métricas → Calidad» (0.88.0, §7): cómo atiende cada persona, los comentarios, «Esta nota no cuenta» y las revisiones.
+Route::prefix('inbox/quality')->where(['score' => 'acs_[0-9A-Z]{26}', 'user' => 'usr_[0-9A-Z]{26}'])->group(function (): void {
+    Route::get('/', [TeamQualityController::class, 'index'])->middleware('throttle:120,1,quality');
+    Route::get('people/{user}/chats', [TeamQualityController::class, 'chats'])->middleware('throttle:120,1,quality');
+    Route::get('comments', [TeamQualityController::class, 'comments'])->middleware('throttle:120,1,quality');
+    Route::put('settings', [TeamQualityController::class, 'settings'])->middleware('throttle:30,1,quality-do');
+    Route::get('scores/{score}', [TeamQualityController::class, 'show'])->middleware('throttle:120,1,quality');
+    Route::middleware('throttle:60,1,quality-do')->group(function (): void {
+        Route::put('scores/{score}/comment', [TeamQualityController::class, 'comment']);
+        Route::delete('scores/{score}/comment', [TeamQualityController::class, 'uncomment']);
+        Route::put('scores/{score}/reply', [TeamQualityController::class, 'reply']);
+        Route::put('scores/{score}/counted', [TeamQualityController::class, 'counted']);
+        Route::post('scores/{score}/recheck', [TeamQualityController::class, 'recheck']);
+        Route::post('scores/{score}/recheck/keep', [TeamQualityController::class, 'keep']);
+    });
+});

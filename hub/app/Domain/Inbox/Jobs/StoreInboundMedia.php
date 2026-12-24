@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Jobs;
 
+use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -26,6 +27,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Throwable;
@@ -104,7 +106,7 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
         }
         $account = $message->channel_account_id !== null ? ChannelAccount::query()->find($message->channel_account_id) : null;
         $payload = (array) $message->payload;
-        if (! empty($payload['revoked'])) {
+        if (ErasedFile::gone($payload)) {
             return; // lo eliminaron antes de bajarlo
         }
         $media = (array) ($payload['media'] ?? []);
@@ -140,7 +142,14 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
 
             return;
         }
-        $attachment->forceFill(['disk_path' => InboxMedia::putInbound($message->workspace_id, $bytes, $mime), 'size' => strlen($bytes), 'mime' => $mime])->save();
+        $path = InboxMedia::putInbound($message->workspace_id, $bytes, $mime);
+        // Si lo borraron mientras bajaba (el equipo o quien lo mandó), no queda una copia suelta en el disco (0.88.0).
+        if (MessageAttachment::query()->whereKey($attachment->id)->whereNull('disk_path')->update(['disk_path' => $path, 'size' => strlen($bytes), 'mime' => $mime]) === 0) {
+            Storage::disk(InboxMedia::DISK)->delete($path);
+
+            return;
+        }
+        $attachment->refresh();
         InboxMedia::recordProblem($message, null);
         $conversation = $message->conversation_id !== null ? Conversation::query()->find($message->conversation_id) : null;
         if ($conversation !== null) {

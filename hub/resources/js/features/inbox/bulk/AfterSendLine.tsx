@@ -14,8 +14,8 @@ export function AfterSendLine({ id, after, onSkip }: { id: string; after: AfterS
     const does = doesText(after.does);
     const why = problemsText(after.does);
     return (
-        <div className="igr:flex igr:items-start igr:gap-2 igr:border-b igr:py-1.5 igr:pr-1.5 igr:pl-3">
-            <ListChecks className="igr:mt-1.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+        <div className="igr:flex igr:items-start igr:gap-2 igr:border-b igr:py-1.5 igr:pr-1.5 igr:pl-3 igr:pointer-coarse:items-center">
+            <ListChecks className="igr:mt-1.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground igr:pointer-coarse:mt-0" aria-hidden />
             <div id={id} className="igr:min-w-0 igr:flex-1 igr:py-1 igr:text-caption">
                 {does !== '' ? <p className="igr:font-medium igr:break-words">{t('inboxBulk.after.line', { does })}</p> : null}
                 {after.user !== null ? <Away user={after.user} /> : null}

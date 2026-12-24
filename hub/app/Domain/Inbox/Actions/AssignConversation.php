@@ -321,6 +321,14 @@ final class AssignConversation
             ->pluck('user_id')->map(fn ($v) => (string) $v)->all());
     }
 
+    /** @return list<string> quienes administran la bandeja (0.88.0): a quienes se les avisa lo que otra persona del equipo no decide */
+    public static function managers(string $workspaceId): array
+    {
+        return array_values(DB::table('workspace_user')->where('workspace_id', $workspaceId)->get(['user_id', 'role'])
+            ->filter(fn ($r) => WorkspaceRole::tryFrom((string) $r->role)?->can('manageInbox') === true)
+            ->pluck('user_id')->map(fn ($v) => (string) $v)->all());
+    }
+
     /**
      * Los chats abiertos de cada persona (para el tope y «a quien tiene menos»). Desde la 0.88.0 solo cuentan los de contactos del
      * negocio, los mismos que se ven al abrir su lista: un chat con un familiar ya no le ocupa un cupo a nadie.

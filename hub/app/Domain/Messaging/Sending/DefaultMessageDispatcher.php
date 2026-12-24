@@ -54,6 +54,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Symfony\Component\Uid\Ulid;
 use Throwable;
 
 /**
@@ -150,7 +151,8 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             return DispatchResult::denied((string) $decision->reason);
         }
 
-        $id = strtoupper((string) Str::ulid());
+        // Con la hora del clic si esperó unos segundos por si lo deshacían (0.88.0): su lugar en el chat es antes de lo que llegó después.
+        $id = strtoupper($message->writtenAt !== null ? Ulid::generate($message->writtenAt) : (string) Str::ulid());
         $publicId = Message::ID_PREFIX.'_'.$id;
         try {
             [$rendered, $composed] = $this->render($workspace, $message, $contact, $account, $publicId);
@@ -186,7 +188,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     ] : [],
                     'test' => $message->isTest,
                     'attempts' => 0,
-                ];
+                ] + ($message->writtenAt !== null ? ['clicked_at' => $message->writtenAt->toIso8601String()] : []);
                 // El aviso del navegador (0.57.0): título, texto, el enlace rastreado como cualquier otro, la imagen del producto,
                 // cuánto vale (`ttl`) y su tema. El driver arma lo que va cifrado (`PushPayload`).
                 $push = $message->channel === Channel::Push ? self::pushContent($message->context['push'] ?? null) : null;
@@ -310,8 +312,8 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     'cost_estimated' => $cost,
                     'cost_currency' => $cost !== null ? 'USD' : null,
                     'payload' => $payload,
-                    'queued_at' => $now,
-                ])->save();
+                    'queued_at' => $message->writtenAt ?? $now,
+                ] + ($message->writtenAt !== null ? ['created_at' => $message->writtenAt, 'quota_at' => $now] : []))->save();
 
                 return $model;
             });
