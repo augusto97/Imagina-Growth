@@ -20,6 +20,7 @@ import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
 import { IwManualWebhook } from './IwManualWebhook';
 import { webhookRetry, webhookSeen } from './iwWebhook';
+import { OtherAssistantCard } from './OtherAssistantCard';
 import { cardWebhook, isEmailApiProvider, smsCardInfo, TOKEN_WEBHOOK_PROVIDERS } from './providers';
 import { ProviderWebhook } from './ProviderWebhook';
 import { QualityBadge, StatusBadge } from './shared';
@@ -214,6 +215,7 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
             )}
             {account.status === 'paused' || account.status === 'reconnecting' ? <p className="igr:rounded-md igr:bg-warning-soft igr:p-2 igr:text-caption igr:text-warning">{t(`channels.statusHelp.${account.status}`)}</p> : null}
             <AccountProblem account={account} checking={sync.isPending} onCheck={check} onToken={changeToken ? () => setToken(true) : undefined} onReconnect={onReconnect} />
+            <OtherAssistantCard account={account} />
             {lastError && <p className="igr:rounded-md igr:bg-destructive-soft igr:p-2 igr:text-caption igr:text-destructive">{lastError}</p>}
             {lastError ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">

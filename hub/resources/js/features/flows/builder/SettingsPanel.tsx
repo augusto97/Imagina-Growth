@@ -10,6 +10,7 @@ import { businessGroups, businessKind } from '../business';
 import type { Filter, FlowOptions, Goal, ReentryPolicy, Trigger } from '../types';
 import { FilterRows } from './FilterRows';
 import { EventSelect, Field } from './NodePanel';
+import { defaultWatch, WatchFields } from './WatchFields';
 
 export interface FlowSettings {
     name: string;
@@ -36,13 +37,15 @@ interface Props {
     onChange: (next: FlowSettings) => void;
 }
 
-const TRIGGER_TYPES = ['event', 'segment', 'date', 'threshold', 'manual', 'webhook'] as const;
+const TRIGGER_TYPES = ['event', 'watch', 'segment', 'date', 'threshold', 'manual', 'webhook'] as const;
 
 /** Las métricas que son dinero: su campo muestra el monto con formato (0.75.0). */
 const MONEY_METRICS = ['revenue_total_ws', 'aov_ws', 'predicted_clv_12m_ws'];
 
-function defaultTrigger(type: (typeof TRIGGER_TYPES)[number]): Trigger {
+function defaultTrigger(type: (typeof TRIGGER_TYPES)[number], options: FlowOptions): Trigger {
     switch (type) {
+        case 'watch':
+            return defaultWatch(options.watches);
         case 'event':
             return { type: 'event', event: null, filters: [] };
         case 'segment':
@@ -63,6 +66,11 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
     const [confirmRotate, setConfirmRotate] = useState(false);
     const set = (patch: Partial<FlowSettings>) => onChange({ ...value, ...patch });
     const trigger = value.trigger;
+    // «Cuando algo no pasa» vale cada vez (0.93.0): el mismo cliente puede quedar esperando otro día. Al volver a otro comienzo, una sola vez.
+    const pickType = (type: (typeof TRIGGER_TYPES)[number]) => {
+        const reentry = type === 'watch' ? 'always' : trigger.type === 'watch' ? 'once' : null;
+        set({ trigger: defaultTrigger(type, options), ...(reentry ? { reentry_policy: { mode: reentry } } : {}) });
+    };
     const setTrigger = (patch: Partial<Trigger>) => set({ trigger: { ...trigger, ...patch } as Trigger });
     const err = (...keys: string[]) => keys.map((k) => errors[k]).find((m) => m !== undefined);
     // Solo los grupos de su tipo de negocio (0.84.0): una clínica no elige «Nunca usan cupón».
@@ -74,7 +82,7 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
             <section className="igr:space-y-3">
                 {active && !readOnly ? <p className="igr:text-caption igr:text-muted-foreground">{t('flows.builder.pendingHelp')}</p> : null}
                 <Field label={t('flows.settings.triggerType')} htmlFor="flow-set-trigger">
-                    <Select id="flow-set-trigger" value={trigger.type ?? ''} disabled={readOnly} onChange={(e) => set({ trigger: defaultTrigger(e.target.value as (typeof TRIGGER_TYPES)[number]) })}>
+                    <Select id="flow-set-trigger" value={trigger.type ?? ''} disabled={readOnly} onChange={(e) => pickType(e.target.value as (typeof TRIGGER_TYPES)[number])}>
                         {trigger.type === null ? (
                             <option value="" disabled>
                                 {t('flows.settings.pickTrigger')}
@@ -100,6 +108,7 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
                         </Field>
                     </>
                 ) : null}
+                {trigger.type === 'watch' ? <WatchFields trigger={trigger} options={options} readOnly={readOnly} errors={errors} onChange={(next) => set({ trigger: next })} /> : null}
                 {trigger.type === 'segment' ? (
                     <div className="igr:grid igr:grid-cols-[1fr_auto] igr:gap-2">
                         <Field label={t('flows.settings.segment')} htmlFor="flow-set-segment">

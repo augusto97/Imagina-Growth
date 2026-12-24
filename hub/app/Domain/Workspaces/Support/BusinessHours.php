@@ -225,6 +225,78 @@ final class BusinessHours
     }
 
     /**
+     * El momento en que habrán pasado esos minutos de horario abierto (0.87.0, la espera de una pregunta al equipo): cerrado,
+     * empieza a contar cuando abre, y lo que falte al cerrar sigue al abrir. Sin horario o sin ningún día de atención, corre
+     * siempre.
+     *
+     * @param  array<array-key, mixed>|null  $hours
+     */
+    public static function openMinutesLater(Workspace $workspace, ?array $hours, CarbonInterface $from, int $minutes): CarbonImmutable
+    {
+        $start = CarbonImmutable::instance($from)->setTimezone(self::timezone($workspace));
+        if ($hours === null || $minutes <= 0) {
+            return $start->addMinutes(max(0, $minutes));
+        }
+        [$at, $left] = [$start, $minutes * 60];
+        while (true) {
+            $closing = self::closing($workspace, $hours, $at);
+            if ($closing !== null) {
+                $open = max(0, $closing->getTimestamp() - $at->getTimestamp());
+                if ($left <= $open) {
+                    return $at->addSeconds($left);
+                }
+                [$at, $left] = [$closing, $left - $open];
+            }
+            $next = self::nextOpening($workspace, $hours, $at);
+            if ($next === null) {
+                return $start->addMinutes($minutes);
+            }
+            $at = $next;
+        }
+    }
+
+    /**
+     * Lo contrario de `openMinutesLater` (0.93.0): el inicio más tardío con el que, a esta hora, ya pasaron esos minutos de horario
+     * abierto. Con él la base busca lo que ya cumplió su tiempo comparando una fecha, sin calcular la de cada fila: algo venció a esta
+     * hora si, y solo si, empezó en ese momento o antes.
+     *
+     * @param  array<array-key, mixed>|null  $hours
+     */
+    public static function openMinutesEarlier(Workspace $workspace, ?array $hours, CarbonInterface $at, int $minutes): CarbonImmutable
+    {
+        $end = CarbonImmutable::instance($at)->setTimezone(self::timezone($workspace));
+        if ($hours === null || $minutes <= 0) {
+            return $end->subMinutes(max(0, $minutes));
+        }
+        $left = $minutes * 60;
+        // Los mismos 21 días seguidos sin abrir con los que `nextOpening` se da por vencido: sin días de atención, corre siempre.
+        for ($i = 0, $shut = 0; $shut <= 21; $i++) {
+            $day = $end->startOfDay()->subDays($i);
+            $range = self::on($hours, $day->dayOfWeekIso);
+            if ($range === null || self::closedAllDay($workspace, $hours, $day)) {
+                $shut++;
+
+                continue;
+            }
+            $shut = 0;
+            [$sh, $sm] = array_map('intval', explode(':', $range['start']));
+            [$eh, $em] = array_map('intval', explode(':', $range['end']));
+            $from = $day->setTime($sh, $sm);
+            $to = $day->setTime($eh, $em)->min($end);
+            $open = $to->getTimestamp() - $from->getTimestamp();
+            if ($open <= 0) {
+                continue; // hoy todavía no ha abierto
+            }
+            if ($left <= $open) {
+                return $to->subSeconds($left);
+            }
+            $left -= $open;
+        }
+
+        return $end->subMinutes($minutes);
+    }
+
+    /**
      * Las franjas de atención de los últimos días hasta hoy (en la zona del espacio de trabajo), de la más vieja a la más
      * nueva.
      *

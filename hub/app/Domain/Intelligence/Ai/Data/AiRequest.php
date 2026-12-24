@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Data;
 
+use App\Domain\Intelligence\Ai\Support\UntrustedText;
+
 /**
  * Pedido al modelo. `system` va primero y se cachea (es estable por función);
  * lo variable (hechos, pregunta, conversación) va en `messages`.
@@ -27,13 +29,14 @@ final class AiRequest
     ) {}
 
     /**
-     * Pedido de un solo mensaje del usuario.
+     * Pedido de un solo mensaje del usuario. Casi siempre lleva textos ajenos (un chat, una reseña, un formulario, un nombre): pasa por
+     * `UntrustedText::clean` (0.87.0), sin lo que no se ve ni lo que imita al sistema.
      *
      * @param  array<string, mixed>|null  $outputSchema
      */
     public static function ask(string $workspaceId, string $feature, string $system, string $prompt, ?array $outputSchema = null): self
     {
-        return new self($workspaceId, $feature, $system, [['role' => 'user', 'content' => $prompt]], $outputSchema);
+        return new self($workspaceId, $feature, $system, [['role' => 'user', 'content' => UntrustedText::clean($prompt)]], $outputSchema);
     }
 
     /**
@@ -45,7 +48,7 @@ final class AiRequest
      */
     public static function withMedia(string $workspaceId, string $feature, string $system, array $blocks, string $prompt, ?array $outputSchema = null): self
     {
-        return new self($workspaceId, $feature, $system, [['role' => 'user', 'content' => [...$blocks, ['type' => 'text', 'text' => $prompt]]]], $outputSchema);
+        return new self($workspaceId, $feature, $system, [['role' => 'user', 'content' => [...$blocks, ['type' => 'text', 'text' => UntrustedText::clean($prompt)]]]], $outputSchema);
     }
 
     /**

@@ -127,6 +127,13 @@ final class VariableCatalog
                 ['expr' => "{{ cobro.concepto | default: 'tu compra' }}", 'label' => __('Qué se cobró'), 'example' => 'Consulta inicial', 'phase' => 5],
                 ['expr' => '{{ cobro.valor | moneda }}', 'label' => __('Valor'), 'example' => $money($price['pintura']), 'phase' => 5],
             ]],
+            // En las novedades y las automatizaciones de un caso (0.91.0). Ninguna queda vacía: sirven en una plantilla de WhatsApp.
+            ['key' => 'caso', 'label' => __('Caso'), 'items' => [
+                ['expr' => '{{ caso.numero }}', 'label' => __('Número del caso'), 'example' => '1042'],
+                ['expr' => '{{ caso.novedad }}', 'label' => __('Qué pasó, en pocas palabras'), 'example' => __('ya tiene respuesta')],
+                ['expr' => '{{ caso.fecha }}', 'label' => __('Hasta cuándo se le responde'), 'example' => '19 de enero'],
+                ['expr' => '{{ caso.enlace }}', 'label' => __('Página del caso'), 'example' => $url.'/caso/…'],
+            ]],
             ['key' => 'evento', 'label' => __('Evento'), 'items' => [
                 ['expr' => "{{ evento.nombre | default: 'nuestro evento' }}", 'label' => __('Nombre del evento'), 'example' => 'Charla abierta', 'phase' => 5],
                 ['expr' => '{{ evento.fecha }}', 'label' => __('Fecha'), 'example' => 'jueves 3 de diciembre', 'phase' => 5],

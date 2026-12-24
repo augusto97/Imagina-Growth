@@ -14,10 +14,12 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\OrderItem;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Payments\Models\PaymentLink;
@@ -192,10 +194,11 @@ final class Presenters
             'assigned_to' => $c->assignee_id !== null ? PrefixedId::encode('usr', $c->assignee_id) : null,
             'labels' => array_values((array) ($c->labels ?? [])),
             'ai_mode' => $c->ai_mode,
-            'can_reply' => $open && $account->isConnected(),
+            // 0.87.0: tampoco si el chat lo tiene otra herramienta conectada al número.
+            'can_reply' => $open && $account->isConnected() && ! OtherAssistant::holds($c),
             'window_expires_at' => self::date($c->window_expires_at),
             'unread_count' => $c->unread_count,
-            'waiting_since' => self::date($c->awaiting_since),
+            'waiting_since' => self::date(WaitingChats::clock($c)),
             'last_message_at' => self::date($c->last_message_at),
             'last_inbound_at' => self::date($c->last_inbound_at),
             'last_outbound_at' => self::date($c->last_outbound_at),
@@ -220,11 +223,12 @@ final class Presenters
             'from' => match (true) {
                 $m->direction === 'in' => 'contact',
                 in_array($author, ['ai', 'api'], true) => $author,
+                $m->source_type === OtherAssistant::SOURCE => 'other_assistant', // otra herramienta conectada al número (0.87.0)
                 $author === null ? in_array($m->source_type, BusinessAppMessages::SOURCES, true) : ! in_array($author, ['system', 'flow', 'auto'], true) => 'team',
                 default => 'automation',
             },
             'type' => $revoked ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text')),
-            'text' => $revoked ? null : $show(SharedContent::describe($payload)),
+            'text' => $revoked ? null : $show(SharedContent::withoutSentFiles($payload)),
             'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
             'status' => $m->shownStatus(),
             'failed_reason' => $m->failed_reason !== null ? Pii::scrub($m->failed_reason) : null,

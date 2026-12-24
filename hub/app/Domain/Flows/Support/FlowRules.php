@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Support;
 
 use App\Domain\Flows\Console\DateTriggersCommand;
+use App\Domain\Flows\Graph\Durations;
 use App\Domain\Flows\Graph\Filters;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Watches\WatchedMoments;
+use App\Domain\Flows\Watches\WatchRule;
 use App\Domain\Segments\Models\Segment;
 use App\Ingest\Schema\SchemaRegistry;
+use App\Support\Tenancy\CurrentWorkspace;
 
 /**
  * Valida y normaliza los ajustes de un flujo: disparador, meta, reentrada,
@@ -18,7 +22,7 @@ final class FlowRules
 {
     public const DATE_ATTRIBUTES = ['birthday', 'first_order_anniversary', 'expected_next_order_at', 'second_purchase_due', 'points_expiring_at', 'renewal_at'];
 
-    public function __construct(private readonly SchemaRegistry $schemas) {}
+    public function __construct(private readonly SchemaRegistry $schemas, private readonly WatchedMoments $moments, private readonly CurrentWorkspace $current) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -130,6 +134,8 @@ final class FlowRules
                 }
 
                 return ['type' => 'threshold', 'metric' => $metric, 'operator' => $t['operator'] ?? 'gte', 'value' => is_numeric($t['value'] ?? null) ? (float) $t['value'] : null];
+            case WatchRule::TYPE:
+                return $this->watch($t, $errors);
             case 'manual':
             case 'webhook':
                 return ['type' => $type];
@@ -140,5 +146,38 @@ final class FlowRules
 
                 return ['type' => null];
         }
+    }
+
+    /**
+     * «Cuando algo no pasa» (0.93.0): qué no pasa, cuánto tiempo, si solo cuenta el que el negocio está abierto (con minutos u horas: un
+     * día siempre es un día) y lo propio de cada momento.
+     *
+     * @param  array<string, mixed>  $t
+     * @param  array<string, mixed>  $errors
+     * @return array<string, mixed>
+     */
+    private function watch(array $t, array &$errors): array
+    {
+        $moment = is_string($t['moment'] ?? null) ? $this->moments->get($t['moment']) : null;
+        if ($moment === null) {
+            $errors['trigger.moment'] = __('Elige qué es lo que no pasa.');
+
+            return ['type' => WatchRule::TYPE, 'moment' => null];
+        }
+        $span = $moment->span();
+        $value = filter_var($t['for']['value'] ?? null, FILTER_VALIDATE_INT);
+        $for = ['value' => $value === false ? null : $value, 'unit' => $t['for']['unit'] ?? null];
+        $seconds = in_array($for['unit'], $span['units'], true) ? Durations::seconds($for) : null;
+        if ($seconds === null || $seconds < $span['min'] || $seconds > $span['max']) {
+            $errors['trigger.for'] = __('Pon un tiempo entre :min y :max.', ['min' => Durations::words(Durations::of($span['min'])), 'max' => Durations::words(Durations::of($span['max']))]);
+        }
+        $wrong = [];
+        $settings = $moment->settings($this->current->get(), (array) ($t['settings'] ?? []), $wrong);
+        foreach ($wrong as $field => $message) {
+            $errors['trigger.settings.'.$field] = $message;
+        }
+
+        return ['type' => WatchRule::TYPE, 'moment' => $moment->key(), 'for' => $for,
+            'business_hours' => $moment->businessHours() && $for['unit'] !== 'days' && ($t['business_hours'] ?? false) === true, 'settings' => $settings];
     }
 }

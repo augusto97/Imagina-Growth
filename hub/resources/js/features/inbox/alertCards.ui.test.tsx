@@ -61,7 +61,7 @@ beforeEach(async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     vi.spyOn(api, 'get').mockImplementation((path: string) => {
         const id = /conversations\/(cnv_\w+)/.exec(path)?.[1] ?? '';
-        return Promise.resolve(path.includes('/inbox/badge') ? { unread: 0, needs_person: 0, teams: [] } : { id, name: NAMES[id], preview: `Hola, soy ${NAMES[id]}`, type: 'text', channel: 'whatsapp' });
+        return Promise.resolve(path.includes('/inbox/badge') ? { unread: 0, needs_person: 0, teams: [] } : { id, name: NAMES[id], preview: `Hola, soy ${NAMES[id]}`, type: 'text', channel: 'whatsapp', question: id === chat(1) ? '¿Reciben mascotas?' : null });
     });
 });
 afterEach(() => {
@@ -96,6 +96,22 @@ it('un chat que espera a una persona va antes que un mensaje', async () => {
     await arrives(chat(2));
     expect(region()).toHaveTextContent('La IA te pasó el chat de Laura Gómez');
     expect(region()).toHaveTextContent('y 1 chat más');
+});
+
+it('lo que pregunta la IA (0.87.0) trae la pregunta, va antes que un mensaje y abre el chat para contestarla', async () => {
+    screenIs(true);
+    const router = mount(`/w/ws_1/bandeja/${chat(9)}`);
+    await arrives(chat(1), 'question');
+    await arrives(chat(2));
+    expect(region()).toHaveTextContent('La IA te pregunta · Laura Gómez');
+    expect(region()).toHaveTextContent('¿Reciben mascotas?');
+    fireEvent.click(cards()[0] as HTMLElement);
+    await wait(10);
+    expect(router.state.location.pathname + router.state.location.search).toBe(`/w/ws_1/bandeja/${chat(1)}?accion=contestar`);
+    // Contestarla no vuelve a avisar.
+    await act(() => router.navigate('/w/ws_1/inicio'));
+    await arrives(chat(3), 'question_done');
+    expect(region()).not.toHaveTextContent('Marta');
 });
 
 it('en el celular, con un chat abierto, sale donde empiezan los mensajes y no sobre «Tomar el chat»', async () => {

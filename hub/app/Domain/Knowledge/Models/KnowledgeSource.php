@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Knowledge\Models;
 
+use App\Domain\Knowledge\Support\KnowledgePhoto;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,9 @@ use Illuminate\Support\Carbon;
  * Una fuente de la biblioteca del agente (modelo-de-datos.md §14, M11 «Lo que sabe»): una pregunta y respuesta, un
  * texto libre, un archivo (PDF, DOCX, TXT o MD, en el disco privado) o una página web. Se parte en trozos
  * (`knowledge_chunks`) en la cola; `status` dice si ya está lista y, si falló, `error` el motivo en palabras.
+ *
+ * Desde la 0.87.0 un archivo también puede ser una foto (JPG, PNG o WebP): no se lee sola, `body` es «Qué trae» y es lo que el
+ * agente sabe de ella. Un PDF o una foto con `sendable` le puede llegar a cualquier cliente (`Support/SendableFiles`).
  *
  * @property string $id
  * @property string $workspace_id
@@ -28,6 +32,9 @@ use Illuminate\Support\Carbon;
  * @property int $bytes
  * @property string|null $question
  * @property string|null $body
+ * @property bool $sendable el agente puede mandar el archivo a los clientes
+ * @property string|null $send_when cuándo mandarlo, en palabras del negocio
+ * @property string|null $send_name con qué nombre le llega al cliente
  * @property string|null $content_hash
  * @property int $chunks_count
  * @property int $words
@@ -54,8 +61,10 @@ class KnowledgeSource extends Model
 
     protected $fillable = [
         'workspace_id', 'kind', 'title', 'status', 'error', 'url', 'file_path', 'file_name', 'mime', 'bytes', 'question', 'body',
-        'content_hash', 'chunks_count', 'words', 'synced_at', 'created_by',
+        'sendable', 'send_when', 'send_name', 'content_hash', 'chunks_count', 'words', 'synced_at', 'created_by',
     ];
+
+    protected $attributes = ['sendable' => false];
 
     protected $hidden = ['file_path'];
 
@@ -63,6 +72,7 @@ class KnowledgeSource extends Model
     {
         return [
             'bytes' => 'integer',
+            'sendable' => 'boolean',
             'chunks_count' => 'integer',
             'words' => 'integer',
             'synced_at' => 'datetime',
@@ -75,9 +85,15 @@ class KnowledgeSource extends Model
         return $this->hasMany(KnowledgeChunk::class, 'source_id');
     }
 
-    /** Lo que se vuelve a leer al re-sincronizar: el archivo guardado o la página. */
+    /** Lo que se vuelve a leer al re-sincronizar: el archivo guardado o la página. De una foto no hay nada que leer. */
     public function canResync(): bool
     {
-        return in_array($this->kind, ['file', 'web'], true);
+        return in_array($this->kind, ['file', 'web'], true) && ! $this->isPhoto();
+    }
+
+    /** Una foto (0.87.0): lo que el agente sabe de ella está en `body`. */
+    public function isPhoto(): bool
+    {
+        return $this->kind === 'file' && KnowledgePhoto::is((string) pathinfo((string) $this->file_name, PATHINFO_EXTENSION));
     }
 }

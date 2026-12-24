@@ -39,14 +39,15 @@ final class HubEvents
     /**
      * @param  array<string, mixed>  $properties
      * @param  array<string, mixed>  $context  contexto de la visita (utm, click_ids, page, referral_code), solo para los de FROM_HUB_TOO
+     * @param  bool  $startsFlows  ¿puede empezar automatizaciones? (0.87.0, `EventIngested::$startsFlows`)
      * @return string event_id
      */
-    public function emit(Workspace $workspace, string $event, array $properties, ?string $contactId, ?Site $site = null, ?CarbonInterface $at = null, ?string $eventId = null, ?string $anonymousId = null, array $context = []): string
+    public function emit(Workspace $workspace, string $event, array $properties, ?string $contactId, ?Site $site = null, ?CarbonInterface $at = null, ?string $eventId = null, ?string $anonymousId = null, array $context = [], bool $startsFlows = true): string
     {
         $ids = $this->emitMany($workspace, [[
             'event' => $event, 'properties' => $properties, 'contact_id' => $contactId,
             'site' => $site, 'at' => $at, 'event_id' => $eventId, 'anonymous_id' => $anonymousId, 'context' => $context,
-        ]]);
+        ]], startsFlows: $startsFlows);
 
         return $ids[0];
     }
@@ -57,7 +58,7 @@ final class HubEvents
      * @param  list<array{event: string, properties: array<string, mixed>, contact_id: string|null, site?: Site|null, at?: CarbonInterface|null, event_id?: string|null, anonymous_id?: string|null, context?: array<string, mixed>}>  $items
      * @return list<string>
      */
-    public function emitMany(Workspace $workspace, array $items, bool $publish = true): array
+    public function emitMany(Workspace $workspace, array $items, bool $publish = true, bool $startsFlows = true): array
     {
         $rows = [];
         $published = [];
@@ -93,7 +94,7 @@ final class HubEvents
                 'received_ms' => $now,
                 'ua' => '',
             ], $item['contact_id']);
-            $published[] = new EventIngested($workspace->id, $site !== null ? $site->id : '', $event, $eventId, $item['contact_id'], $envelope);
+            $published[] = new EventIngested($workspace->id, $site !== null ? $site->id : '', $event, $eventId, $item['contact_id'], $envelope, startsFlows: $startsFlows);
             $ids[] = $eventId;
         }
 

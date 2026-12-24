@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Http;
 
 use App\Domain\Flows\Support\InvalidFlow;
+use App\Domain\Intelligence\Insights\Actions\ReopenInsight;
 use App\Domain\Intelligence\Insights\Actions\RunInsightAction;
 use App\Domain\Intelligence\Insights\Actions\UpdateAssumption;
 use App\Domain\Intelligence\Insights\DetectorCatalog;
@@ -76,7 +77,7 @@ final class InsightController
      * PATCH /api/w/{ws}/insights/{insight} {status: dismissed|actioned|seen|snoozed, days?: 1|3|7|30}
      * «snoozed» la pospone esos días (vuelve sola a abierta); «seen» la reabre.
      */
-    public function update(Request $request, string $insight, RecordAuditLog $audit): JsonResponse
+    public function update(Request $request, string $insight, RecordAuditLog $audit, ReopenInsight $reopen): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $data = $request->validate([
@@ -86,7 +87,9 @@ final class InsightController
         $model = Insight::findByPublicId($insight) ?? abort(404);
         $snooze = $data['status'] === 'snoozed';
         if ($data['status'] === 'seen' && $model->status === 'actioned') {
-            $this->open->reopen($this->current->get(), $model);
+            $reopen->handle($this->current->get(), $model);
+
+            return response()->json($this->present($model));
         }
         $model->forceFill([
             'status' => $data['status'],

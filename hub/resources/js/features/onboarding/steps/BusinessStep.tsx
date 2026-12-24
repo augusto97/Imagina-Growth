@@ -8,6 +8,9 @@ import { ChoiceCard } from '@/components/ui/choice-card';
 import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Callout } from '@/components/ui/callout';
+import { KitFlow } from '@/features/kits/KitFlow';
+import { KitPicker } from '@/features/kits/KitPicker';
+import { useKitChoice } from '@/features/kits/useKitChoice';
 import type { BusinessType, Vertical } from '@/features/strategies/types';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { COUNTRIES, COUNTRY_DEFAULTS, CURRENCIES, TIMEZONES } from '../workspaceOptions';
@@ -18,7 +21,9 @@ import type { Onboarding, OnboardingUpdate } from '../types';
 /*
  * Paso 1 (docs/diseno/rediseno-v2.md §4.2 y §11.1): qué tipo de negocio es (tienda online, servicios o las dos cosas)
  * y, si no es solo tienda, a qué se dedica (las 9 verticales de `GET onboarding`, con la sugerida marcada). País,
- * moneda y zona horaria vienen precargados del espacio de trabajo y se cambian aquí mismo si hace falta.
+ * moneda y zona horaria vienen precargados del espacio de trabajo y se cambian aquí mismo si hace falta. Si su tipo de negocio
+ * tiene oficios (0.89.0, docs/diseno/se-mantiene-solo.md §5), «¿Cuál se parece más al tuyo?» deja listo lo de ese oficio sin salir
+ * del paso; con «Ninguno de estos» sigue como siempre.
  */
 
 const TYPES: { key: BusinessType; icon: LucideIcon; tone: 'indigo' | 'emerald' | 'violet' }[] = [
@@ -39,7 +44,7 @@ const VERTICAL_ICONS: Record<Vertical, LucideIcon> = {
     other: CircleEllipsis,
 };
 
-export function BusinessStep({ state, save, busy }: { state: Onboarding; save: (changes: OnboardingUpdate) => Promise<void>; busy: boolean }) {
+export function BusinessStep({ state, base, save, busy }: { state: Onboarding; base: string; save: (changes: OnboardingUpdate) => Promise<void>; busy: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const updateWorkspace = useUpdateWorkspace(workspace.id);
@@ -51,13 +56,38 @@ export function BusinessStep({ state, save, busy }: { state: Onboarding; save: (
     const verticals = state.verticals.filter((v) => v.key !== 'store');
     const regionChanged = region.country !== state.workspace.country || region.currency !== state.workspace.currency || region.timezone !== state.workspace.timezone;
 
-    const next = async () => {
+    const choice = businessChoice(type, vertical);
+    const kit = useKitChoice(workspace.id, type, choice.vertical, (to) => {
+        setType(to.type);
+        setVertical(to.vertical);
+    });
+
+    /** Guarda lo elegido y abre el oficio aquí mismo o, sin uno, pasa al paso que sigue. */
+    const next = async (openKit = kit.opens) => {
+        if (openKit === undefined) {
+            return kit.askChoice();
+        }
         if (regionChanged) {
             await updateWorkspace.mutateAsync(region);
         }
-        const choice = businessChoice(type, vertical);
-        await save({ business_type: choice.business_type, ...(choice.vertical ? { vertical: choice.vertical } : {}), after: 'business' });
+        await save({ business_type: choice.business_type, ...(choice.vertical ? { vertical: choice.vertical } : {}), ...(openKit === null ? { after: 'business' } : { current_step: 'business' }) });
+        kit.open(openKit);
     };
+
+    if (kit.opened !== null) {
+        return (
+            <KitFlow
+                kit={kit.opened}
+                base={base}
+                links={false}
+                frame={({ view, ...frame }) => <StepFrame key={view} state={state} step="business" {...frame} />}
+                onBack={() => kit.open(null)}
+                onFinish={() => void save({ after: 'business' })}
+                finishLabel={t('kits.done.next')}
+                finishing={busy}
+            />
+        );
+    }
 
     return (
         <StepFrame
@@ -66,6 +96,7 @@ export function BusinessStep({ state, save, busy }: { state: Onboarding; save: (
             title={t('onboarding.wizard.business.title')}
             description={t('onboarding.wizard.business.description')}
             onNext={() => void next()}
+            nextLabel={kit.opens ? t('kits.pick.next') : undefined}
             nextDisabled={needsVertical && vertical === null}
             busy={busy || updateWorkspace.isPending}
         >
@@ -115,6 +146,8 @@ export function BusinessStep({ state, save, busy }: { state: Onboarding; save: (
                     </div>
                 </fieldset>
             ) : null}
+
+            {kit.options.length > 0 ? <KitPicker choice={kit} vertical={verticals.find((v) => v.key === vertical)?.name ?? ''} onOpen={(key) => void next(key)} /> : null}
 
             <section className="igr:mt-8 igr:rounded-xl igr:border igr:bg-card igr:p-4" aria-labelledby="wizard-region">
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">

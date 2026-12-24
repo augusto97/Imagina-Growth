@@ -80,7 +80,8 @@ const HALFWAY = ['pickAccounts', 'pending', 'webPending', 'emailDns', 'paused', 
 /** Cómo sale la guía de la tarjeta (0.81.0): con lo que suele fallar si algo falla, con los pasos si falta conectar, o plegada. */
 export function guideMode(status: CardStatus | undefined, failed: boolean): 'failing' | 'open' | 'closed' {
     if (failed) return 'failing';
-    if (status === undefined || status.tone === 'on') return 'closed';
+    // Lo de otro asistente (0.87.0) trae sus propios pasos en la tarjeta.
+    if (status === undefined || status.tone === 'on' || status.label === 'otherAssistant') return 'closed';
     return status.tone === 'attention' && !HALFWAY.includes(status.label) ? 'failing' : 'open';
 }
 
@@ -139,6 +140,9 @@ export function channelStatus(accounts: readonly ChannelAccount[] | undefined, k
     // Conectado, pero no está enviando o Meta le prohibió algo (0.77.0).
     const failing = active.find((a) => a.problem) ?? active.find((a) => a.restriction && (a.restriction.start || a.restriction.reply));
     if (failing) return { tone: 'attention', label: failing.problem ? 'problem' : 'restricted', detail: failing.identity ?? failing.display_name };
+    // Otro asistente se quedó con sus chats (0.87.0); quien los reparte a propósito pidió no avisar.
+    const elsewhere = active.find((a) => a.other_assistant?.level === 'all' && !a.other_assistant.quiet);
+    if (elsewhere) return { tone: 'attention', label: 'otherAssistant', detail: elsewhere.identity ?? elsewhere.display_name };
     if (active.length > 0) {
         const first = active.find((a) => a.is_default) ?? active[0];
         // Por Imagina Whats o Zender está bien conectado (0.79.0): se dice por dónde, no se marca como algo por revisar. Sus

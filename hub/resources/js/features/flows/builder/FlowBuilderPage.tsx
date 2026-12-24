@@ -42,9 +42,11 @@ import { blockedByError } from '@/lib/staleQuery';
 import { ActivateSheet, readyToActivate } from '../ActivateSheet';
 import { fetchFlow, fetchFlowEntry, flowKeys, useFlow, useFlowAnalytics, useFlowCheck, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
-import { EntryDialog, useActivateFlow } from '../EntryDialog';
-import { StatusBadge, useDuplicate } from '../FlowsPage';
+import { asksWho, EntryDialog, useActivateFlow } from '../EntryDialog';
+import { useDuplicate } from '../FlowsPage';
+import { calmText, HealthBadge, HealthStrip } from '../Health';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
+import { SuggestionStrips } from '../Suggestion';
 import type { FlowDetail, FlowEntry, FlowOptions, GraphNode } from '../types';
 import { WaitingForMetaBadge } from '../WaitingForMeta';
 import { CanvasToolbar, MOD } from './CanvasToolbar';
@@ -86,6 +88,9 @@ function StepTitle({ type }: { type: string }) {
         </h2>
     );
 }
+
+/** Lo que puede pedir la dirección: la vuelta del editor de mensajes, un aviso o los botones de la franja (0.89.0). */
+const ARRIVALS = ['paso', 'activar', 'probar', 'personas', 'resultados'] as const;
 
 /** Por debajo de este zoom el texto de los pasos no se lee: se muestra el comienzo del flujo y se desplaza. */
 const READABLE_ZOOM = 0.9;
@@ -432,7 +437,8 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         },
         [readOnly, update, settings, nodes, edges, handleError, markSaved, t],
     );
-    const reload = () => {
+    /** El lienzo, como está guardado ahora; con `step`, en ese paso. */
+    const reload = (step?: string) => {
         setBusy(true);
         fetchFlow(workspace.id, flow.id)
             .then(
@@ -440,6 +446,9 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                     qc.setQueryData(flowKeys.one(workspace.id, flow.id), next);
                     applyFlow(next);
                     setConflict(null);
+                    if (step !== undefined) {
+                        setPanel(step);
+                    }
                 },
                 (e: unknown) => handleError(e, t('errors.title')),
             )
@@ -470,9 +479,10 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                 },
             },
         );
-    // Una cifra nueva en una activa puede meter de golpe a todos los que ya la cumplen: se dice cuántos antes (0.78.0).
+    // Una cifra nueva en una activa puede meter de golpe a todos los que ya la cumplen: se dice cuántos antes (0.78.0). Con otro tiempo
+    // «Cuando algo no pasa» (0.93.0) se pregunta si entran los que ya lo cumplieron.
     const askThenPublish = (current: FlowDetail) => {
-        if (current.status !== 'active' || current.trigger.type !== 'threshold' || !current.pending?.includes('trigger')) {
+        if (current.status !== 'active' || !['threshold', 'watch'].includes(current.trigger.type ?? '') || !current.pending?.includes('trigger')) {
             runPublish();
             return;
         }
@@ -480,7 +490,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         fetchFlowEntry(workspace.id, flow.id)
             .then(
                 (found) => {
-                    if (found.threshold === null) {
+                    if (!asksWho(found)) {
                         runPublish();
                         return;
                     }
@@ -549,16 +559,31 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     // Salir con cambios sin guardar pregunta (0.78.0): la flecha de volver o el menú los perdían sin decir nada.
     useUnsaved(dirty && !readOnly, () => save());
 
-    // El `?paso=` de la vuelta ya abrió el panel y `?activar=`, la hoja: se quitan de la URL.
-    const arrived = returnTo !== null || params.get('activar') !== null;
+    // La dirección dice qué abrir (`?paso=`, `?probar=`…): también con la automatización ya abierta, como hacen los botones de la franja. Después se quita.
+    const arrived = ARRIVALS.some((key) => params.has(key));
+    const [answered, setAnswered] = useState<URLSearchParams | null>(null);
+    if (arrived && answered !== params) {
+        setAnswered(params);
+        const step = params.get('paso');
+        if (step === 'trigger' || (step !== null && nodes.some((n) => n.id === step))) {
+            setPanel(step);
+        }
+        if (params.has('probar') && canManage) {
+            setDialog('test');
+        } else if (params.has('personas')) {
+            setDialog('runs');
+        }
+        if (params.has('resultados') && flow.current_version !== null) {
+            setShowResults(true);
+        }
+    }
     useEffect(() => {
         if (!arrived) {
             return;
         }
         setParams(
             (p) => {
-                p.delete('paso');
-                p.delete('activar');
+                ARRIVALS.forEach((key) => p.delete(key));
                 return p;
             },
             { replace: true },
@@ -927,8 +952,9 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                         </Tooltip>
                     </h1>
                     <span className="igr:shrink-0">
-                        <StatusBadge status={flow.status} />
+                        <HealthBadge flow={flow} />
                     </span>
+                    {calmText(flow) !== null ? <span className="igr:hidden igr:min-w-0 igr:truncate igr:text-caption igr:text-muted-foreground igr:@6xl:inline">{calmText(flow)}</span> : null}
                     {versionText ? <span className="igr:hidden igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:@6xl:inline">{versionText}</span> : null}
                     <WaitingForMetaBadge waiting={flow.waiting} />
                     <IssuesMenu issues={issues} nodes={graphNodes} waits={waitsForMeta} ready={pending} onFocus={focusNode} />
@@ -1079,6 +1105,8 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                     </Tooltip>
                 </div>
             </header>
+            <HealthStrip flow={flow} />
+            <SuggestionStrips flow={flow} busy={dirty} onChanged={reload} />
             {showResults ? <ResultsBar data={analytics.data} days={days} onDays={setDays} loading={analytics.isFetching} /> : null}
             {readOnly && !canManage ? (
                 <p className="igr:border-b igr:bg-muted/50 igr:px-3 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('flows.builder.readOnly')}</p>
@@ -1309,7 +1337,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             <EditConflictDialog
                 open={conflict !== null}
                 loading={busy || update.isPending}
-                onReload={reload}
+                onReload={() => reload()}
                 onOverwrite={() => conflict?.overwrite()}
                 onClose={() => setConflict(null)}
             />

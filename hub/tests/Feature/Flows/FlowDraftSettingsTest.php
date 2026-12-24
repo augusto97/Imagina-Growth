@@ -113,7 +113,7 @@ it('al reactivar dice cuántas personas quedaron a medias, y se puede terminar c
     $id = ($this->live)(['type' => 'manual'], $graph, ['goal' => ['event' => 'order.paid']]);
     $people = [$this->contact, $this->flowContact('luis@ejemplo.com', '+573009998877'), $this->flowContact('eva@ejemplo.com', '+573009998866')];
     ($this->in)(fn () => app(EnrollContacts::class)->handle(Flow::findByPublicId($id), array_column($people, 'id')));
-    expect($this->actingAs($this->owner)->getJson($this->api("/{$id}/entry"))->json())->toBe(['waiting' => null, 'threshold' => null]);
+    expect($this->actingAs($this->owner)->getJson($this->api("/{$id}/entry"))->json())->toBe(['waiting' => null, 'threshold' => null, 'watch' => null]);
     ($this->act)($id, 'pause')->assertOk();
 
     // Un mes después, en pausa, una de ellas compra: no se le escribe al volver.

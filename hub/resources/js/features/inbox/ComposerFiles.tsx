@@ -1,4 +1,4 @@
-import { AlertCircle, FileText, Loader2, Mic, X } from 'lucide-react';
+import { AlertCircle, FileText, ImageIcon, Loader2, Mic, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { formatBytes, MAX_UPLOAD_BYTES, newClientId, uploadKind } from './lib';
-import type { InboxUpload } from './types';
+import type { InboxUpload, LibraryFileUse } from './types';
 
 /*
  * Los archivos listos para enviar (0.78.0): varios a la vez (elegidos, pegados o arrastrados), que se suben de a uno y salen
@@ -27,8 +27,10 @@ export interface ComposerFile {
     voice: boolean;
     /** Vista previa local de una foto o un audio (se libera al enviar o quitar). */
     preview: string | null;
-    /** El archivo elegido, para volver a subirlo si falló. Null: ya estaba en el hub (una respuesta rápida). */
+    /** El archivo elegido, para volver a subirlo si falló. Null: ya estaba en el hub (una respuesta rápida o la biblioteca). */
     file: File | null;
+    /** Cuál de la biblioteca es, si salió de ahí con «@» (0.87.0). */
+    library?: string;
     upload: InboxUpload | null;
     status: 'waiting' | 'uploading' | 'ready' | 'sending' | 'failed';
 }
@@ -138,8 +140,30 @@ export function useComposerFiles({
         uploading: files.some((f) => f.status === 'waiting' || f.status === 'uploading'),
         /** El archivo de una respuesta rápida: ocupa el lugar del de otra respuesta elegida antes. */
         addStored: (u: InboxUpload) => {
-            drop((f) => f.file !== null);
+            drop((f) => f.file !== null || f.library !== undefined);
             change([...latest.current, { key: u.id, kind: u.kind, name: u.name, size: u.size, voice: u.voice === true, preview: null, file: null, upload: u, status: 'ready' }]);
+        },
+        /**
+         * Uno de la biblioteca (0.87.0): se ve de una vez y queda listo cuando el hub lo prepara; los que ya había siguen ahí.
+         * Devuelve lo que respondió el hub (sin `upload`, este canal no lo recibe) o null si no hizo falta pedirlo.
+         */
+        addLibrary: async (u: Pick<ComposerFile, 'kind' | 'name' | 'size'> & { id: string }, prepare: () => Promise<LibraryFileUse>): Promise<LibraryFileUse | null> => {
+            if (latest.current.some((f) => f.library === u.id)) return null;
+            if (latest.current.length >= MAX_FILES) {
+                toast.info(t('inbox.composer.filesMax', { max: MAX_FILES }));
+                return null;
+            }
+            const key = newClientId();
+            change([...latest.current, { key, kind: u.kind, name: u.name, size: u.size, voice: false, preview: null, file: null, library: u.id, upload: null, status: 'uploading' }]);
+            try {
+                const ready = await prepare();
+                if (ready.upload) patch(key, { status: 'ready', upload: ready.upload, kind: ready.upload.kind, name: ready.upload.name, size: ready.upload.size });
+                else drop((f) => f.key !== key);
+                return ready;
+            } catch (e) {
+                drop((f) => f.key !== key);
+                throw e;
+            }
         },
         remove: (key: string) => drop((f) => f.key !== key),
         clear: () => drop(() => false),
@@ -185,7 +209,7 @@ export function PendingFiles({ files, onRemove }: { files: ComposerFile[]; onRem
 
 function Thumb({ file, className }: { file: ComposerFile; className: string }) {
     if (file.preview && file.kind === 'image') return <img src={file.preview} alt="" className={cn('igr:rounded-lg igr:object-cover', className)} />;
-    const Icon = file.kind === 'audio' ? Mic : FileText;
+    const Icon = file.kind === 'audio' ? Mic : file.kind === 'image' ? ImageIcon : FileText;
     return (
         <span className={cn('igr:flex igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted igr:text-muted-foreground', className)}>
             <Icon className="igr:size-5" aria-hidden />

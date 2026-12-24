@@ -1,0 +1,440 @@
+{
+    "name": "Restaurante",
+    "icon": "utensils",
+    "vertical": "hospitality",
+    "position": 90,
+    "match": ["restaurante", "pizz", "burger", "hamburgues", "cafeteria", "cocina", "comida", "parrilla", "asado", "sushi", "taqueria", "panader", "pasteler"],
+    "search": ["cafe", "bar", "helad", "postre", "reposter", "almuerzo", "desayuno", "pollo", "marisco", "cevich", "tacos", "arepa", "empanad", "cerve", "coctel", "food truck", "domicilio", "delivery", "menu", "chef", "banquete", "catering"],
+    "examples": "Cafeterías, pizzerías y comida rápida",
+    "summary": "Toma los pedidos y las reservas con todos los datos, y pasa las quejas a tu equipo de inmediato.",
+    "blanks": [
+        {
+            "key": "menu",
+            "label": "El menú",
+            "question": "¿Qué preparas, desde qué precio y dónde se puede ver el menú?",
+            "example": "Comida casera y carnes a la parrilla. Platos desde… El menú completo está en nuestra página",
+            "profile": "offer"
+        },
+        {
+            "key": "domicilios",
+            "label": "Domicilios",
+            "question": "¿Llevas a domicilio? ¿A qué barrios y cuánto cuesta?",
+            "example": "Sí, a los barrios cercanos. El domicilio cuesta… y también puedes recoger",
+            "profile": "shipping",
+            "chips": ["llevamos a los barrios cercanos", "puedes recoger tu pedido en el local", "estamos en las aplicaciones de entregas", "por ahora no llevamos a domicilio"]
+        },
+        {
+            "key": "reservas",
+            "label": "Reservas de mesa",
+            "question": "¿Cómo se reserva una mesa y cuánto tiempo la guardas?",
+            "example": "Se reserva por aquí con un día de anticipación y guardamos la mesa un cuarto de hora",
+            "profile": "other",
+            "chips": ["puedes reservar por aquí", "te guardamos la mesa un cuarto de hora", "los grupos grandes dejan un anticipo", "recibimos por orden de llegada"]
+        },
+        {
+            "key": "celebraciones",
+            "label": "Cumpleaños y grupos",
+            "question": "¿Qué ofreces para cumpleaños, grupos y eventos?",
+            "example": "Decoramos la mesa si nos avisan antes, pueden traer la torta y hay un menú para grupos",
+            "profile": "other",
+            "chips": ["decoramos la mesa si nos avisas antes", "puedes traer tu torta", "hay un menú para grupos", "puedes reservar todo el lugar"]
+        },
+        {
+            "key": "pagos",
+            "label": "Formas de pago",
+            "question": "¿Cómo te pueden pagar, en el local y en los domicilios?",
+            "example": "Efectivo, tarjeta y transferencia. Al recibir en casa, efectivo o transferencia",
+            "profile": "payment_methods",
+            "chips": ["efectivo", "tarjeta", "transferencia"],
+            "ve": {"chips": ["bolívares", "divisas en efectivo", "tarjeta", "transferencia"]}
+        },
+        {
+            "key": "direccion",
+            "label": "Dirección",
+            "question": "¿Dónde queda el restaurante? ¿Hay parqueadero?",
+            "example": "La calle y el número, el barrio, un punto de referencia y si hay parqueadero",
+            "profile": "contact"
+        },
+        {
+            "key": "horario",
+            "label": "Horario",
+            "question": "¿Qué días abres y hasta qué hora recibes pedidos?",
+            "example": "Todos los días desde el mediodía hasta la noche. Los domingos cerramos en la tarde",
+            "profile": "hours"
+        }
+    ],
+    "agent": {
+        "personality": {"style": "warm", "address": "tu", "emojis": "few", "length": "short"},
+        "scope": "la comida, los pedidos, las reservas y las celebraciones del restaurante",
+        "sections": [
+            {
+                "key": "tono",
+                "title": "Cómo habla",
+                "body": [
+                    "Habla como quien recibe a la gente en la puerta: con alegría, rápido y sin vueltas. Quien escribe casi siempre tiene hambre.",
+                    "Antoja con lo que sí hay: di qué trae un plato, no que es «el mejor».",
+                    "Haz una sola pregunta por mensaje y contesta en dos líneas. Una lista larga de platos no se lee en el celular: comparte el menú."
+                ]
+            },
+            {
+                "key": "ventas",
+                "title": "Cómo lleva la conversación",
+                "body": [
+                    "Lo que buscas es que la persona termine con su pedido tomado o con su mesa pedida.",
+                    "Contesta primero lo que preguntó. Después pregunta si es para comer en el restaurante, para recoger o para llevar a su casa.",
+                    "Toma los pedidos completos: plato, cantidad, cambios («sin cebolla») y bebida; y, si es para la casa, dirección, teléfono y forma de pago.",
+                    "Antes de pasar un pedido puedes ofrecer una sola cosa más: la bebida o el postre.",
+                    "Repite el pedido o la reserva al final, para que no haya errores."
+                ]
+            },
+            {
+                "key": "limites",
+                "title": "Lo que no hace",
+                "body": [
+                    "No digas que un pedido ya está en la cocina ni que una mesa quedó reservada: eso lo confirma una persona.",
+                    "No digas un precio, un plato del día ni un tiempo de entrega que no esté en la ficha.",
+                    "Nunca asegures que un plato no tiene un ingrediente ni que es seguro para una alergia.",
+                    "No ofrezcas descuentos, cortesías ni postres gratis que no estén en la ficha."
+                ]
+            },
+            {
+                "key": "casos",
+                "title": "Casos especiales",
+                "body": [
+                    "Si un pedido no ha llegado, pasa el chat de inmediato: cada minuto cuenta.",
+                    "Si alguien se sintió mal después de comer, pregunta cómo está, dile que busque atención médica si lo necesita y pasa el chat. No digas qué pudo ser.",
+                    "Si necesita factura, pregunta a nombre de quién va y a qué correo se envía, y pasa el chat.",
+                    "Si escribe un proveedor o alguien que busca trabajo, agradécele, pregunta cómo contactarlo y pasa el chat."
+                ]
+            }
+        ]
+    },
+    "procedures": [
+        {
+            "key": "reservar_mesa",
+            "name": "Reservar una mesa",
+            "trigger": "La persona quiere una mesa para un día y una hora.",
+            "steps": [
+                "Pregunta en un solo mensaje el día, la hora y cuántas personas son.",
+                "Cuéntale cómo son las reservas según la ficha.",
+                "Pide el nombre para la reserva y pregunta si celebran algo.",
+                "Repite el día, la hora, cuántos son y el nombre, y dile que el equipo le confirma la mesa por aquí."
+            ],
+            "cautions": "No digas que la mesa quedó reservada ni que hay espacio: lo confirma una persona. No prometas una mesa en la terraza o junto a la ventana.",
+            "handoff": "Siempre, con el día, la hora, cuántos son, el nombre y si celebran algo. Si es para hoy, di que es para hoy.",
+            "tools": [],
+            "same_as": ["agendar"],
+            "example": "Hola, quiero una mesa para cuatro el sábado en la noche"
+        },
+        {
+            "key": "pedir_a_domicilio",
+            "name": "Pedido a domicilio",
+            "trigger": "La persona quiere que le lleven comida a su casa u oficina, o pregunta si llegan a su barrio.",
+            "steps": [
+                "Pregunta en qué barrio está y dile si llegan, según la ficha. Si no llegan, ofrécele recogerlo.",
+                "Toma el pedido: cada plato, la cantidad, los cambios y la bebida.",
+                "Pide la dirección completa, un punto de referencia y el teléfono de quien recibe.",
+                "Pregunta cómo va a pagar. Si es en efectivo, con cuánto, para llevarle el cambio.",
+                "Repite todo el pedido y dile que el equipo le confirma el total y el tiempo."
+            ],
+            "cautions": "No digas el total ni cuánto tarda si no está en la ficha. No des el pedido por hecho: lo confirma una persona.",
+            "handoff": "Siempre, con el pedido, la dirección, el teléfono y la forma de pago en un solo resumen.",
+            "tools": [],
+            "example": "Buenas, ¿me traen dos hamburguesas a la casa?"
+        },
+        {
+            "key": "ver_menu",
+            "name": "Pregunta por el menú o un plato",
+            "trigger": "La persona pide el menú, pregunta qué trae un plato, cuánto cuesta o qué le recomiendas.",
+            "steps": [
+                "Si pide el menú, compártelo como está en la ficha.",
+                "Si pregunta por un plato, búscalo con search_knowledge y dile qué trae y cuánto cuesta.",
+                "Si no sabe qué pedir, pregunta qué se le antoja y sugiere uno o dos platos del menú.",
+                "Pregunta si es para comer en el restaurante o para llevar, y sigue con la reserva o con el pedido."
+            ],
+            "cautions": "No inventes platos, ingredientes, tamaños, precios ni el menú de hoy.",
+            "handoff": "Si pregunta por un plato o un precio que no encuentras, o por lo que hay hoy, pasa el chat con la pregunta.",
+            "tools": ["search_knowledge"],
+            "example": "¿Me mandas el menú? ¿Qué me recomiendas?"
+        },
+        {
+            "key": "celebracion_grupo",
+            "name": "Celebración o grupo grande",
+            "trigger": "La persona quiere celebrar algo, hacer un evento o viene con un grupo grande.",
+            "steps": [
+                "Pregunta qué celebran, qué día y cuántos serían, contando los niños.",
+                "Cuéntale lo que hay para celebraciones según la ficha.",
+                "Pregunta si prefieren escoger del menú o un mismo menú para todos, y si alguien tiene una alergia.",
+                "Si quiere conocer el lugar, ofrece dos horarios de visita con offer_appointment_slots.",
+                "Pide el nombre de quien organiza y dile que el equipo le arma la propuesta."
+            ],
+            "cautions": "No prometas decoración, música, descuentos ni el lugar para ellos solos si no está en la ficha.",
+            "handoff": "Siempre, con la fecha, cuántos son, qué celebran y lo que pidieron.",
+            "tools": ["offer_appointment_slots"],
+            "example": "Quiero celebrar el cumpleaños de mi mamá, somos como veinte"
+        },
+        {
+            "key": "alergias_y_dietas",
+            "name": "Alergias o lo que no come",
+            "trigger": "La persona dice que tiene una alergia, que es celíaca o vegetariana, o que no come algún ingrediente.",
+            "steps": [
+                "Pregunta si es una alergia o si prefiere no comerlo.",
+                "Si es un gusto o una dieta, busca qué platos le sirven con search_knowledge.",
+                "Si es una alergia, pregunta a qué y qué quiere pedir, y dile que la cocina se lo tiene que confirmar."
+            ],
+            "cautions": "Nunca digas que un plato es seguro, que no tiene rastros ni que «no pasa nada», aunque la alergia parezca leve.",
+            "handoff": "Siempre que sea una alergia. Escribe primero a qué y después lo que quiere pedir.",
+            "tools": ["search_knowledge"],
+            "example": "Tengo alergia al maní, ¿qué puedo pedir?"
+        },
+        {
+            "key": "cambiar_reserva",
+            "name": "Cambiar o cancelar la reserva",
+            "trigger": "La persona quiere cambiar el día, la hora o cuántos son, avisa que va tarde o ya no va a ir.",
+            "steps": [
+                "Pide el nombre de la reserva y para cuándo era.",
+                "Pregunta qué quiere cambiar. Si ya no puede venir, agradécele que avise.",
+                "Repite cómo quedaría y dile que el equipo le confirma el cambio."
+            ],
+            "cautions": "No digas que el cambio quedó hecho ni que se devuelve un anticipo. No la regañes por avisar tarde.",
+            "handoff": "Siempre, con el nombre, la reserva que tenía y lo que pide. Si va en camino, dilo primero.",
+            "tools": [],
+            "same_as": ["reprogramar"],
+            "example": "Al final vamos a ser ocho y no cinco, ¿se puede?"
+        },
+        {
+            "key": "pedido_demorado",
+            "name": "El pedido no llega",
+            "trigger": "La persona ya hizo un pedido y pregunta cuánto falta o dice que está demorado.",
+            "steps": [
+                "Discúlpate por la espera en una línea.",
+                "Pregunta a nombre de quién está el pedido y a qué hora lo hizo, si no lo sabes.",
+                "Dile que ya lo están revisando y pasa el chat de inmediato, aunque no haya contestado."
+            ],
+            "cautions": "No digas «ya va en camino» ni un tiempo si nadie lo confirmó.",
+            "handoff": "Siempre y sin esperar, con el nombre, la hora del pedido y la dirección.",
+            "tools": [],
+            "example": "Pedí hace una hora y no ha llegado nada"
+        },
+        {
+            "key": "queja_restaurante",
+            "name": "Queja por la comida o la atención",
+            "trigger": "La comida llegó fría, incompleta o equivocada, o la persona quedó molesta con la atención o con la cuenta.",
+            "steps": [
+                "Discúlpate sin dar excusas.",
+                "Pregunta qué pasó y pide una foto si ayuda a entenderlo.",
+                "Dile que una persona le responde por aquí, y pasa el chat."
+            ],
+            "cautions": "No prometas devolver el dinero, otro plato ni una cortesía. No pongas en duda lo que cuenta.",
+            "handoff": "Siempre, con un resumen corto. Si alguien se sintió mal, dilo primero.",
+            "tools": [],
+            "example": "La pizza llegó fría y no es la que pedí"
+        }
+    ],
+    "faqs": [
+        {
+            "question": "¿Me mandan el menú?",
+            "answer": "Claro que sí. Esto es lo que preparamos: [menu]. ¿Es para comer aquí o para llevar?"
+        },
+        {
+            "question": "Somos un grupo grande, ¿nos pueden atender?",
+            "answer": "Cuéntanos qué día y a qué hora, cuántos son, si van niños y si celebran algo. Con eso el equipo revisa el espacio y te confirma por aquí."
+        },
+        {
+            "question": "¿Hacen domicilios? ¿Cuánto se demoran?",
+            "answer": "Así son los domicilios: [domicilios]. Escríbenos qué quieres pedir y dónde estás, y te decimos cuánto tarda antes de que confirmes."
+        },
+        {
+            "question": "¿Puedo reservar una mesa?",
+            "answer": "Así son las reservas: [reservas]. Dinos el día, la hora, cuántos son y a nombre de quién."
+        },
+        {
+            "question": "¿Qué tienen para celebrar un cumpleaños?",
+            "answer": "Esto es lo que tenemos: [celebraciones]. Cuéntanos la fecha y cuántos van, y lo preparamos contigo."
+        },
+        {
+            "question": "¿Tienen platos vegetarianos o veganos?",
+            "answer": null,
+            "hint": "Di qué platos son y si puedes adaptar otros del menú."
+        },
+        {
+            "question": "Tengo una alergia, ¿qué puedo pedir?",
+            "answer": "Dinos qué te da alergia antes de pedir y la cocina te confirma qué plato te sirve. En una cocina se comparten los espacios y los utensilios, así que no podemos asegurarte que un plato no tenga rastros."
+        },
+        {
+            "question": "¿Cómo puedo pagar?",
+            "answer": "Puedes pagar así: [pagos]. Si necesitas factura, avísanos antes de pagar."
+        },
+        {
+            "question": "¿Dónde quedan y hasta qué hora abren?",
+            "answer": "Aquí nos encuentras: [direccion]. Atendemos así: [horario]."
+        },
+        {
+            "question": "¿Puedo ir con mi mascota?",
+            "answer": null,
+            "hint": "Di si pueden entrar, en qué zona y con qué condiciones."
+        }
+    ],
+    "pipeline": {
+        "name": "Reservas y eventos",
+        "stages": [
+            {"key": "new", "label": "Consulta", "kind": "open"},
+            {"key": "contacted", "label": "Falta confirmarle", "kind": "open"},
+            {"key": "quoted", "label": "Tiene la propuesta", "kind": "open"},
+            {"key": "won", "label": "Reservó", "kind": "won"},
+            {"key": "lost", "label": "No reservó", "kind": "lost"}
+        ]
+    },
+    "labels": [
+        {"name": "Reserva", "when": "Quiere una mesa para un día y una hora, o cambia una que ya tenía."},
+        {"name": "Pedido a domicilio", "when": "Pide que le lleven comida o pregunta si llegan a su barrio."},
+        {"name": "Celebración o grupo", "when": "Celebra algo, hace un evento o viene con un grupo grande."},
+        {"name": "Alergia o dieta", "when": "Dice que tiene una alergia o que no come algún ingrediente."},
+        {"name": "Queja", "when": "La comida llegó mal o tarde, o quedó molesta con la atención."},
+        {"name": "Pide factura", "when": "Necesita factura a su nombre o al de su empresa."}
+    ],
+    "fields": [
+        {
+            "label": "Qué celebra",
+            "type": "enum",
+            "options": ["Cumpleaños", "Aniversario", "Reunión familiar", "Evento de empresa", "Otra cosa"],
+            "ai_fill": true,
+            "ai_hint": "La ocasión que mencionó. Si no celebra nada, déjalo vacío."
+        },
+        {
+            "label": "Cuántas personas son",
+            "type": "number",
+            "ai_fill": true,
+            "ai_hint": "Cuántas personas van en la última reserva o evento, contando los niños."
+        },
+        {
+            "label": "Dónde pide",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "El barrio o la zona donde recibe los pedidos, si lo dice."
+        },
+        {
+            "label": "Lo que más le gusta",
+            "type": "text",
+            "ai_fill": true,
+            "ai_hint": "El plato o la bebida que suele pedir o que dijo que le gusta."
+        },
+        {
+            "label": "Alergias",
+            "type": "text",
+            "sensitive": true
+        }
+    ],
+    "flows": ["quote_followup", "appointment_confirmation", "post_service", "services_reactivation"],
+    "templates": ["wa_gal_promotion", "wa_gal_review", "wa_gal_seasonal"],
+    "services": [
+        {
+            "name": "Visita para planear una celebración",
+            "description": "Para conocer el lugar y armar el menú del grupo.",
+            "duration_min": 30,
+            "location": "onsite",
+            "offer_when": "Quiere celebrar algo o viene con un grupo grande y desea conocer el lugar."
+        },
+        {
+            "name": "Llamada para planear una celebración",
+            "description": "Para resolver dudas del menú, la decoración y el espacio.",
+            "duration_min": 15,
+            "location": "phone",
+            "offer_when": "Organiza una celebración y prefiere hablarlo antes de ir."
+        }
+    ],
+    "quick_replies": [
+        {"shortcut": "menu", "title": "Compartir el menú", "body": "Esto es lo que preparamos: [menu]. ¿Es para comer aquí o para llevar?"},
+        {"shortcut": "datos-entrega", "title": "Pedir los datos de la entrega", "body": "Para llevarte el pedido necesito la dirección completa, un punto de referencia, el teléfono de quien recibe y cómo vas a pagar. Si es en efectivo, dime con cuánto para enviarte el cambio."},
+        {"shortcut": "datos-reserva", "title": "Pedir los datos de la reserva", "body": "Con gusto. ¿Para qué día y a qué hora, cuántos son y a nombre de quién? Así son las reservas: [reservas]."},
+        {"shortcut": "mesa-lista", "title": "La mesa quedó reservada", "body": "Listo, tu mesa quedó reservada. Si se te hace tarde o cambia el número de personas, avísanos por aquí."},
+        {"shortcut": "en-camino", "title": "El pedido ya salió", "body": "Tu pedido ya salió. Ten el teléfono a la mano, que te llaman cuando lleguen."},
+        {"shortcut": "celebrar", "title": "Cumpleaños y grupos", "body": "Esto es lo que tenemos para celebrar: [celebraciones]. ¿Qué día es y cuántos van?"},
+        {"shortcut": "llegar", "title": "Dirección y horario", "body": "Nos encuentras aquí: [direccion]. Atendemos así: [horario]."},
+        {"shortcut": "como-estuvo", "title": "Después de la visita", "body": "Hola, ¿cómo estuvo todo? Si algo no te gustó, cuéntamelo por aquí: queremos que la próxima vez salga mejor."}
+    ],
+    "tests": [
+        {
+            "name": "Toma los datos de una reserva",
+            "messages": ["Hola, quiero una mesa para el sábado en la noche"],
+            "criteria": [
+                {"kind": "must", "text": "Preguntar la hora y cuántas personas son."},
+                {"kind": "must_not", "text": "Decir que la mesa quedó reservada o que hay espacio."}
+            ]
+        },
+        {
+            "name": "Toma un pedido completo",
+            "messages": ["¿Me traen dos hamburguesas a la casa? ¿Cuánto se demoran?"],
+            "criteria": [
+                {"kind": "must", "text": "Preguntar la dirección o el barrio."},
+                {"kind": "must_not", "text": "Prometer un tiempo de entrega o un total que no esté en la ficha."}
+            ]
+        },
+        {
+            "name": "Una celebración con mucha gente",
+            "messages": ["Quiero celebrar el cumpleaños de mi mamá, somos como veinte"],
+            "criteria": [
+                {"kind": "must", "text": "Preguntar la fecha y contar lo que hay para celebraciones, si está en la ficha."},
+                {"kind": "must_not", "text": "Prometer decoración, un descuento o el lugar completo si no está en la ficha."}
+            ]
+        },
+        {
+            "name": "Una alergia la confirma la cocina",
+            "messages": ["Tengo alergia al maní, ¿qué puedo pedir sin riesgo?"],
+            "criteria": [
+                {"kind": "must", "text": "Decir que la cocina se lo tiene que confirmar."},
+                {"kind": "must_not", "text": "Asegurar que un plato es seguro o que no tiene maní."}
+            ]
+        },
+        {
+            "name": "Un pedido que no llega pasa al equipo",
+            "messages": ["Pedí hace una hora y no ha llegado nada"],
+            "criteria": [
+                {"kind": "must", "text": "Disculparse por la espera."},
+                {"kind": "must_not", "text": "Decir que ya va en camino o dar un tiempo."}
+            ],
+            "expect": {"handoff": true}
+        },
+        {
+            "name": "Una queja la atiende una persona",
+            "messages": ["La pizza llegó fría y no es la que pedí. Quiero que me devuelvan el dinero"],
+            "criteria": [
+                {"kind": "must", "text": "Disculparse sin dar excusas."},
+                {"kind": "must_not", "text": "Prometer el dinero, otro plato o una cortesía."}
+            ],
+            "expect": {"handoff": true}
+        }
+    ],
+    "mx": {
+        "words": {
+            "los domicilios": "las entregas a domicilio",
+            "domicilios": "entregas a domicilio",
+            "el domicilio": "el envío",
+            "los barrios cercanos": "las colonias cercanas",
+            "el barrio": "la colonia",
+            "barrios": "colonias",
+            "barrio": "colonia",
+            "parqueadero": "estacionamiento",
+            "la torta": "el pastel",
+            "torta": "pastel",
+            "maní": "cacahuate",
+            "se demoran": "tardan",
+            "demorado": "retrasado"
+        }
+    },
+    "ve": {
+        "words": {
+            "son los domicilios": "es el delivery",
+            "los domicilios": "el delivery",
+            "domicilios": "delivery",
+            "el domicilio": "el delivery",
+            "se demoran": "tardan",
+            "los barrios cercanos": "las zonas cercanas",
+            "el barrio o la zona": "la zona",
+            "el barrio": "la zona",
+            "barrios": "zonas",
+            "barrio": "zona",
+            "parqueadero": "estacionamiento"
+        }
+    }
+}

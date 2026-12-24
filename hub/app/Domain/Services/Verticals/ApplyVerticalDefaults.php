@@ -62,35 +62,82 @@ final class ApplyVerticalDefaults
         if ($stages === null) {
             return ['not_applicable', null];
         }
-        $name = (string) VerticalCatalog::pipelineName($vertical);
-        /** @var LeadPipeline|null $default */
-        $default = LeadPipeline::query()->where('is_default', true)->orderBy('created_at')->lockForUpdate()->first()
-            ?? LeadPipeline::query()->orderBy('created_at')->lockForUpdate()->first();
-        if ($default === null) {
+        // El de su oficio (0.89.0) mejora el de su tipo de negocio: volver a guardar el tipo no lo devuelve.
+        $current = self::main();
+        if ($current !== null) {
+            foreach (VerticalCatalog::kitPipelines($vertical) as $kit) {
+                if (self::sameStages($current->stages, $kit['stages'])) {
+                    return ['unchanged', $current->publicId()];
+                }
+            }
+        }
+
+        return $this->setPipeline($workspace, (string) VerticalCatalog::pipelineName($vertical), $stages);
+    }
+
+    /**
+     * Deja esas etapas en el embudo principal, si se puede (`outcome`). También las de un oficio (0.89.0, `Onboarding\Kits`).
+     *
+     * @param  list<array{key: string, label: string, kind: string}>  $stages
+     * @return array{0: string, 1: string|null} resultado y ID público del pipeline
+     */
+    public function setPipeline(Workspace $workspace, string $name, array $stages): array
+    {
+        $default = self::main(lock: true);
+        $outcome = self::outcome($default, $stages);
+        if ($outcome === 'created') {
             $created = LeadPipeline::query()->create(['workspace_id' => $workspace->id, 'name' => $name, 'stages' => $stages, 'is_default' => true]);
 
             return ['created', $created->publicId()];
         }
+        if ($outcome === 'updated' && $default !== null) {
+            $presetName = false;
+            foreach (VerticalCatalog::presets() as $preset) {
+                $presetName = $presetName || in_array($default->name, $preset['name'], true);
+            }
+            $default->forceFill(['stages' => $stages, 'is_default' => true] + ($presetName ? ['name' => $name] : []))->save();
+        }
+
+        return [$outcome, $default?->publicId()];
+    }
+
+    /** El embudo principal del espacio de trabajo activo, o null si todavía no tiene ninguno. */
+    public static function main(bool $lock = false): ?LeadPipeline
+    {
+        $first = fn (bool $default): ?LeadPipeline => LeadPipeline::query()->when($default, fn ($q) => $q->where('is_default', true))->orderBy('created_at')
+            ->when($lock, fn ($q) => $q->lockForUpdate())->first();
+
+        return $first(true) ?? $first(false);
+    }
+
+    /**
+     * Qué pasaría con ese embudo al poner esas etapas, sin cambiar nada: `created`, `unchanged`, `kept_custom`, `kept_in_use` o
+     * `updated`.
+     *
+     * @param  list<array{key: string, label: string, kind: string}>  $stages
+     * @param  list<string>|null  $used  las etapas donde hay alguien, si ya se leyeron (`usedStages`)
+     */
+    public static function outcome(?LeadPipeline $default, array $stages, ?array $used = null): string
+    {
+        if ($default === null) {
+            return 'created';
+        }
         if (self::sameStages($default->stages, $stages)) {
-            return ['unchanged', $default->publicId()];
+            return 'unchanged';
         }
         if (! self::isPreset($default->stages)) {
-            return ['kept_custom', $default->publicId()];
+            return 'kept_custom';
         }
-        // Un lead en una etapa que el embudo nuevo no tiene quedaría perdido: se deja el que está.
-        $keys = array_column($stages, 'key');
-        $used = Lead::query()->where(fn ($q) => $q->where('pipeline_id', $default->id)->orWhereNull('pipeline_id'))
-            ->distinct()->pluck('stage')->map(fn ($v) => (string) $v)->all();
-        if (array_diff($used, $keys) !== []) {
-            return ['kept_in_use', $default->publicId()];
-        }
-        $presetName = false;
-        foreach (VerticalCatalog::presets() as $preset) {
-            $presetName = $presetName || in_array($default->name, $preset['name'], true);
-        }
-        $default->forceFill(['stages' => $stages, 'is_default' => true] + ($presetName ? ['name' => $name] : []))->save();
 
-        return ['updated', $default->publicId()];
+        // Un lead en una etapa que el embudo nuevo no tiene quedaría perdido: se deja el que está.
+        return array_diff($used ?? self::usedStages($default), array_column($stages, 'key')) !== [] ? 'kept_in_use' : 'updated';
+    }
+
+    /** @return list<string> las etapas del embudo donde hay alguien (los leads sin embudo son del principal) */
+    public static function usedStages(LeadPipeline $pipeline): array
+    {
+        return array_values(Lead::query()->where(fn ($q) => $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id'))
+            ->distinct()->pluck('stage')->map(fn ($v): string => (string) $v)->all());
     }
 
     private function industry(Workspace $workspace, string $vertical): string
@@ -126,7 +173,7 @@ final class ApplyVerticalDefaults
      * @param  list<array{key: string, label: string, kind: string}>  $a
      * @param  list<array{key: string, label: string, kind: string}>  $b
      */
-    private static function sameStages(array $a, array $b): bool
+    public static function sameStages(array $a, array $b): bool
     {
         $norm = fn (array $stages) => array_map(fn (array $s) => [(string) ($s['key'] ?? ''), trim((string) ($s['label'] ?? '')), (string) ($s['kind'] ?? '')], array_values($stages));
 

@@ -11,10 +11,19 @@
         "error": "No pudimos cargar tus avisos. Vuelve a intentarlo en un momento.",
         "empty": {
             "title": "No tienes avisos",
-            "body": "Aquí llegan las citas nuevas, los leads y las conversaciones que te asignan."
+            "body": "Aquí llegan las citas nuevas, los leads y las conversaciones que te asignan.",
+            "agency": "Los avisos de {{name}} le llegan a su equipo. Los de los clientes de tu agencia te llegan a la campana de tu negocio.",
+            "platform": "Los avisos de {{name}} le llegan a su equipo."
         },
         "prefs": {
             "intro": "Elige qué avisos te llegan y por dónde. Solo cambia lo tuyo: cada persona del equipo elige los suyos.",
+            "visiting": {
+                "title": "Los avisos de {{name}} le llegan a su equipo",
+                "agency": "Entras por tu agencia, así que sus citas, leads y chats no te avisan a ti. Lo tuyo es «Clientes de tu agencia»: lo eliges aquí y vale para todos.",
+                "platform": "Entras como soporte de la plataforma, así que sus citas, leads y chats no te avisan a ti.",
+                "other": "Entras sin ser de ese equipo, así que sus citas, leads y chats no te avisan a ti.",
+                "addSelf": "¿También quieres los de este negocio? Agrégate en"
+            },
             "groups": {
                 "appointments": {
                     "title": "Citas",
@@ -32,9 +41,13 @@
                     "title": "Conexiones",
                     "help": "Cuando una conexión vence o se desconecta (WhatsApp, Meta, Google…)."
                 },
+                "agency": {
+                    "title": "Clientes de tu agencia",
+                    "help": "Cuando a uno se le cae un canal, la IA o la conexión con su web, y cuando vuelve. Si les pasa a varios a la vez, te llega un solo aviso. Vale para todos: no hace falta elegirlo en cada uno."
+                },
                 "daily_summary": {
                     "title": "Resumen de cada mañana",
-                    "help": "Lo que pasó en tus conversaciones mientras no estabas: los chats que atendió la IA, los que resolvió sola, las ventas desde chats y quién espera a una persona. Llega a las 7 de la mañana, en la hora de tu negocio."
+                    "help": "Cómo fue ayer y lo que hay que hacer hoy, con un botón para cada cosa. Si no hay nada nuevo que contarte, no llega."
                 }
             },
             "channels": {
@@ -46,6 +59,14 @@
             "preview": {
                 "label": "Mostrar el mensaje en el aviso",
                 "help": "Lees quién te escribió y qué dijo sin abrir la app. Si lo apagas, el aviso dice de quién es, sin el mensaje."
+            },
+            "hour": {
+                "label": "Hora",
+                "help": "En la hora de tu negocio."
+            },
+            "businessDays": {
+                "label": "Solo días hábiles",
+                "help": "Calla los fines de semana y los festivos. El primer día hábil te cuenta todo ese tramo."
             },
             "scope": {
                 "label": "¿Cuáles?",
@@ -124,6 +145,7 @@
                 "outside_24h_window": "Fuera de la ventana de 24 h de WhatsApp: hace falta una plantilla aprobada.",
                 "driver_error": "Error inesperado al enviar.",
                 "billing_suspended": "La cuenta está suspendida por facturación.",
+                "other_assistant": "Otro asistente está contestando el chat de esa persona.",
                 "default": "No salió."
             },
             "fix": "Arreglarlo"

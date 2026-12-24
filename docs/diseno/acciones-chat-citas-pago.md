@@ -532,7 +532,7 @@ pagada nace `confirmed`** y sigue así si la mueven el cliente o el equipo: paga
 |---|---|---|
 | `running` | Salió el primer mensaje | — |
 | `done` | Agendó, apartó o respondió todo | `booked`, `held`, `answered` |
-| `stopped` | La detuvo alguien o la conversación | `team_stopped`, `team_wrote`, `taken`, `asked_person`, `upset`, `not_now`, `other_topic`, `not_understood`, `chat_closed`, `opt_out`, `merged` |
+| `stopped` | La detuvo alguien o la conversación | `team_stopped`, `team_wrote`, `taken`, `asked_person`, `upset`, `not_now`, `other_topic`, `not_understood`, `chat_closed`, `opt_out`, `merged`, `other_assistant` (otro asistente conectado al número se quedó con el chat, 0.87.0) |
 | `expired` | Sin respuesta en 2 horas, o 24 horas en total | `no_answer`, `too_long` |
 | `failed` | El mensaje no salió | `send_failed`, `channel_down` |
 

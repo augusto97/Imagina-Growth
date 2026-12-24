@@ -363,5 +363,5 @@ it('una que ya está prendida y espera a Meta no vuelve a salir para prender (0.
     expect($this->strategyIn($catalog, 'abandoned_cart')['status'])->toBe('waiting')
         ->and($catalog['recommended'])->not->toContain('abandoned_cart')
         ->and(collect($catalog['data'])->where('recommended', true)->pluck('key')->all())->not->toContain('abandoned_cart')
-        ->and(collect($home['strategies']['suggested'])->pluck('key')->all())->not->toContain('abandoned_cart');
+        ->and(array_column([...$home['today']['points'], ...$home['today']['more']], 'key'))->not->toContain('activate_strategy:abandoned_cart');
 });

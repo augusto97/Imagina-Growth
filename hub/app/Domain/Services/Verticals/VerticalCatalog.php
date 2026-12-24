@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Verticals;
 
+use App\Domain\Onboarding\Kits\KitCatalog;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Services\Leads\Support\LeadDefaults;
@@ -254,6 +255,30 @@ final class VerticalCatalog
         // Todas las verticales tienen su embudo (la tienda desde la 0.41.0).
         foreach (self::PROFILES as $profile) {
             $out[] = ['name' => [$profile['pipeline']['name'], self::t($profile['pipeline']['name'])], 'stages' => [$profile['pipeline']['stages'], self::translate($profile['pipeline']['stages'])]];
+        }
+        // Los de los oficios (0.89.0) también son de fábrica: quien no los cambió puede pasar a otro.
+        foreach (self::kitPipelines() as $pipeline) {
+            $out[] = ['name' => [$pipeline['name']], 'stages' => [$pipeline['stages']]];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Los embudos propios de los oficios (0.89.0, `Onboarding\Kits`), con las palabras de cada país: todos o los de ese tipo de
+     * negocio.
+     *
+     * @return list<array{name: string, stages: list<array{key: string, label: string, kind: string}>}>
+     */
+    public static function kitPipelines(?string $vertical = null): array
+    {
+        $out = [];
+        foreach ([null, ...KitCatalog::COUNTRIES] as $country) {
+            foreach (KitCatalog::all($country) as $kit) {
+                if ($kit->pipeline !== null && ($vertical === null || $kit->vertical === $vertical) && ! in_array($kit->pipeline, $out, true)) {
+                    $out[] = $kit->pipeline;
+                }
+            }
         }
 
         return $out;

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Notices\Http;
 
+use App\Domain\Agency\Alerts\AgencyNotices;
+use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Support\BookingNoticeSetup;
 use App\Domain\Contacts\Http\ContactAccess;
@@ -15,6 +17,8 @@ use App\Domain\Notices\Support\NoticeLogPresenter;
 use App\Domain\Notices\Support\NoticePreferences;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Support\TeamMembership;
 use App\Http\Controllers\Controller;
 use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
@@ -77,10 +81,13 @@ final class NoticeController extends Controller
         $userId = $this->userId($request);
         $saved = NoticePreference::query()->where('user_id', $userId)->first();
 
-        return response()->json($this->presentPreferences($userId, $saved));
+        return response()->json($this->presentPreferences($userId, $saved, $this->agency($request)));
     }
 
-    /** PUT notices/preferences {settings: {grupo: {canal: bool, scope?, preview?}}, phone?} */
+    /**
+     * PUT notices/preferences {settings: {grupo: {canal: bool, scope?, preview?, hour?, business_days?}}, phone?}. Quien entra por la agencia o
+     * como soporte de la plataforma no es del equipo: los avisos de este negocio no le llegan, así que lo que elija de ellos no se guarda (0.87.0).
+     */
     public function savePreferences(Request $request): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
@@ -93,13 +100,22 @@ final class NoticeController extends Controller
             'settings.*.push' => ['sometimes', 'boolean'],
             'settings.*.whatsapp' => ['sometimes', 'boolean'],
             'settings.*.preview' => ['sometimes', 'boolean'],
+            'settings.*.hour' => ['sometimes', 'integer', 'between:'.NoticePreferences::FIRST_HOUR.','.NoticePreferences::LAST_HOUR],
+            'settings.*.business_days' => ['sometimes', 'boolean'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ()\-]{7,30}$/'],
         ], ['phone.regex' => __('Escribe el WhatsApp con el código de país, por ejemplo +57 300 123 4567.')]);
         $userId = $this->userId($request);
-        $row = NoticePreferences::save($this->current->get(), $userId, $this->current->role(), (array) ($data['settings'] ?? []),
-            isset($data['phone']) ? (string) $data['phone'] : null, array_key_exists('phone', $data));
+        $workspace = $this->current->get();
+        $row = TeamMembership::has($workspace->id, $userId)
+            ? NoticePreferences::save($workspace, $userId, $this->current->role(), (array) ($data['settings'] ?? []), isset($data['phone']) ? (string) $data['phone'] : null, array_key_exists('phone', $data))
+            : NoticePreference::query()->where('user_id', $userId)->first();
+        // «Clientes de tu agencia» (0.87.0) es de la persona en su agencia: a quien no es de ella se le ignora.
+        $agency = $this->agency($request);
+        if ($agency !== null && is_array($data['settings'][AgencyNotices::GROUP] ?? null)) {
+            AgencyNotices::save($agency, $userId, $data['settings'][AgencyNotices::GROUP]);
+        }
 
-        return response()->json($this->presentPreferences($userId, $row));
+        return response()->json($this->presentPreferences($userId, $row, $agency));
     }
 
     /** GET bookings/appointments/{appointment}/notices — qué se le avisó al cliente y al equipo de esta cita. */
@@ -140,20 +156,33 @@ final class NoticeController extends Controller
         return response()->json(BookingNoticeSetup::for($this->current->get()));
     }
 
-    /** @return array<string, mixed> */
-    private function presentPreferences(string $userId, ?NoticePreference $saved): array
+    /**
+     * @param  string|null  $agency  la cuenta de la agencia, si quien pide es de ella (0.87.0)
+     * @return array<string, mixed>
+     */
+    private function presentPreferences(string $userId, ?NoticePreference $saved, ?string $agency): array
     {
         $role = $this->current->role();
         $phone = NoticePreferences::phone($userId, $saved);
 
         return [
-            'settings' => NoticePreferences::for($userId, $role, $saved),
-            'channels' => NoticePreferences::CHANNELS,
+            'settings' => NoticePreferences::for($userId, $role, $saved) + ($agency !== null ? [AgencyNotices::GROUP => AgencyNotices::for($agency, $userId)] : []),
+            'channels' => NoticePreferences::CHANNELS + ($agency !== null ? [AgencyNotices::GROUP => AgencyNotices::CHANNELS] : []),
+            'hours' => range(NoticePreferences::FIRST_HOUR, NoticePreferences::LAST_HOUR),
             'can_choose_scope' => NoticePreferences::manager($role),
             'phone' => $saved?->phone,
             'phone_hint' => $phone !== null && $saved?->phone === null ? Pii::maskPhone($phone) : null,
             'manager' => $role === WorkspaceRole::Owner || $role === WorkspaceRole::Admin,
         ];
+    }
+
+    /** La agencia de este negocio, si quien pide es de su equipo. */
+    private function agency(Request $request): ?string
+    {
+        $user = $request->user();
+        $workspace = $this->current->get();
+
+        return $user instanceof User && AgencyAccess::canView($user, $workspace) ? (string) $workspace->account_id : null;
     }
 
     private function userId(Request $request): string

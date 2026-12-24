@@ -10,7 +10,7 @@ use App\Domain\Connections\Support\ConnectionAlerts;
 /**
  * Cuándo una página de Facebook o una cuenta de LinkedIn deja de traer leads por algo que solo arregla una persona, y
  * cuándo vuelve (0.80.0). Al pasar a error se avisa una vez al equipo, con el mismo aviso de las conexiones; mientras siga en
- * error solo se actualiza el motivo. Debe correr dentro del contexto del espacio de trabajo.
+ * error solo se actualiza el motivo, y sale el aviso si quedó pendiente (0.87.0). Debe correr dentro del contexto del espacio de trabajo.
  */
 final class LeadSourceHealth
 {
@@ -25,7 +25,7 @@ final class LeadSourceHealth
             LeadAdSource::query()->whereKey($source->id)->where('status', 'error')->update(['last_error' => $message]);
         }
         $source->refresh();
-        if ($first) {
+        if ($first || ($source->status === 'error' && $this->alerts->leadSourceHeld($source))) {
             $this->alerts->leadSource($source);
         }
     }
@@ -34,6 +34,7 @@ final class LeadSourceHealth
     {
         if (LeadAdSource::query()->whereKey($source->id)->where('status', 'error')->update(['status' => 'active', 'last_error' => null]) === 1) {
             $source->refresh();
+            $this->alerts->leadSourceHeld($source, working: true);
         }
     }
 }

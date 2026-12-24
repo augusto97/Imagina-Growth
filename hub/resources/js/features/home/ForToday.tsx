@@ -1,52 +1,41 @@
-import { CircleAlert, CircleCheck, Hourglass, Lightbulb, MessageCircle, MessagesSquare, MoreHorizontal, Plug, Rocket, TriangleAlert, Users, type LucideIcon } from 'lucide-react';
+import { CircleCheck, Hourglass, MoreHorizontal } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { IconTile, type IconTone } from '@/components/ui/icon-tile';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { WHOLE_LIST } from '@/features/brief/api';
+import { PointRow } from '@/features/brief/PointRow';
+import { type BriefPoint, DISMISS_REASONS, type DismissReason } from '@/features/brief/types';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { isBlocking, todayLink, useDismissToday } from './api';
-import { DISMISS_REASONS, type DismissReason, type Home, type TodayItem, type TodayKind } from './types';
+import { useDismissToday } from './api';
+import type { Home } from './types';
 
 /*
- * «Para hoy» (docs/diseno/rediseno-v2.md §5.3): hasta 5 acciones priorizadas por el servidor (configuración pendiente,
- * estrategias con problemas, conversaciones sin responder, contactos por atender, recomendaciones y la estrategia que
- * más podría generar), cada una con por qué importa y su botón. Lo que bloquea lo demás va con el botón principal.
- * Desde la 0.15.0 (investigación de competencia #12) una recomendación o una estrategia sugerida se descarta por 30 días
- * con su motivo, sin preguntar: sale de la lista y el aviso trae «Deshacer».
+ * «Para hoy» (0.89.0, docs/diseno/se-mantiene-solo.md §2.1): tres puntos como mucho, ya en orden, cada uno con lo que pasa, por qué importa y un
+ * botón que abre el arreglo listo. Son los mismos del resumen de la mañana y de «Pregúntale a la IA». Un punto se quita con su motivo, sin
+ * preguntar: sale de la lista y el aviso dice cuándo vuelve y trae «Deshacer»; lo que está fallando no se quita. Sin nada por arreglar, una
+ * línea de cómo fue ayer; y a un negocio nuevo, que todavía no tiene un ayer, lo que sigue se lo dice la tarjeta de su configuración.
  */
 
-/** El color solo dice algo: ámbar lo que está fallando; lo demás va neutro y lo distingue su ícono (v5). */
-const KIND_STYLE: Record<TodayKind, { icon: LucideIcon; tone: IconTone }> = {
-    connect_site: { icon: Plug, tone: 'slate' },
-    import_running: { icon: Hourglass, tone: 'slate' },
-    import_failed: { icon: TriangleAlert, tone: 'amber' },
-    connect_channel: { icon: MessageCircle, tone: 'slate' },
-    strategy_attention: { icon: CircleAlert, tone: 'amber' },
-    reply_conversations: { icon: MessagesSquare, tone: 'slate' },
-    contact_leads: { icon: Users, tone: 'slate' },
-    insight: { icon: Lightbulb, tone: 'slate' },
-    activate_strategy: { icon: Rocket, tone: 'slate' },
-};
-
-/** «Descartar» con su motivo: «Ya lo hice», «No aplica a mi negocio» o «Más tarde». */
-function DismissMenu({ item, onDismiss }: { item: TodayItem; onDismiss: (item: TodayItem, reason: DismissReason) => void }) {
+/** Quitar un punto: «Más tarde», «Ya lo hice» o «No me interesa». */
+function DismissMenu({ point, onDismiss }: { point: BriefPoint; onDismiss: (point: BriefPoint, reason: DismissReason) => void }) {
     const { t } = useTranslation();
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="igr:-mt-1 igr:size-7 igr:shrink-0 igr:text-muted-foreground" aria-label={t('home.today.dismiss.label', { title: item.title })}>
+                <Button variant="ghost" size="icon" className="igr:-mt-1 igr:-mr-1.5 igr:size-7 igr:shrink-0 igr:text-muted-foreground igr:@2xl:mt-0" aria-label={t('brief.dismiss.label', { title: point.title })}>
                     <MoreHorizontal aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-                <DropdownMenuLabel>{t('home.today.dismiss.title')}</DropdownMenuLabel>
                 {DISMISS_REASONS.map((reason) => (
-                    <DropdownMenuItem key={reason} onSelect={() => onDismiss(item, reason)}>
-                        {t(`home.today.dismiss.reasons.${reason}`)}
+                    <DropdownMenuItem key={reason} onSelect={() => onDismiss(point, reason)}>
+                        {t(`brief.dismiss.${reason}`)}
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>
@@ -54,62 +43,83 @@ function DismissMenu({ item, onDismiss }: { item: TodayItem; onDismiss: (item: T
     );
 }
 
-function Row({ item, base, setupOpen, onDismiss }: { item: TodayItem; base: string; setupOpen: boolean; onDismiss: ((item: TodayItem, reason: DismissReason) => void) | null }) {
-    const style = KIND_STYLE[item.kind];
-    const blocking = isBlocking(item);
-    return (
-        <li className={cn(CARD_ROW, 'igr:items-start igr:py-3.5')}>
-            <IconTile icon={style.icon} tone={item.kind === 'insight' && item.severity === 'critical' ? 'rose' : style.tone} size="sm" className="igr:mt-0.5" />
-            <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:text-support igr:font-medium igr:text-pretty igr:text-foreground">{item.title}</p>
-                <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{item.why}</p>
-                {/* El botón va debajo, en una sola línea: el texto largo de una recomendación se corta y se lee completo al pasar el cursor (0.59.0). */}
-                <Button asChild size="sm" variant={blocking ? 'default' : 'outline'} className="igr:mt-2.5 igr:max-w-full">
-                    <Link to={`${base}/${todayLink(item, setupOpen)}`} title={item.action}>
-                        <span className="igr:truncate">{item.action}</span>
-                    </Link>
-                </Button>
-            </div>
-            {item.dismissible && onDismiss ? <DismissMenu item={item} onDismiss={onDismiss} /> : null}
-        </li>
-    );
+/** Los días que faltan para que vuelva. */
+function daysUntil(until: string): number {
+    return Math.max(1, Math.round((new Date(until).getTime() - Date.now()) / 86_400_000));
+}
+
+/**
+ * La lista, plegada o entera. Quien toca «Ver los otros 2» en «Pregúntale a la IA» llega con el ancla: `Arrival` la deja a la vista, queda abierta
+ * y el ancla se quita de la dirección. Si se quedara, al cerrar un arreglo el navegador bajaría otra vez al comienzo de la lista.
+ */
+function useWholeList() {
+    const { pathname, search, hash } = useLocation();
+    const navigate = useNavigate();
+    const asked = hash === `#${WHOLE_LIST}`;
+    const [all, setAll] = useState(asked);
+    if (asked && !all) setAll(true);
+    useEffect(() => {
+        if (!asked) return;
+        // Un paso después de pintarla: `Arrival` baja hasta ella apenas aparece.
+        const timer = window.setTimeout(() => void navigate({ pathname, search }, { replace: true }), 0);
+        return () => window.clearTimeout(timer);
+    }, [asked, navigate, pathname, search]);
+    return [all, setAll] as const;
 }
 
 export function ForToday({ home, base, className }: { home: Pick<Home, 'today' | 'setup'>; base: string; className?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { dismiss, undo } = useDismissToday(workspace.id);
-    const onDismiss = (item: TodayItem, reason: DismissReason) =>
+    const [all, setAll] = useWholeList();
+    const list = useId();
+    const { points, more, quiet, importing } = home.today;
+    if (points.length === 0 && importing === null && home.setup.visible && !quiet?.text) {
+        return null;
+    }
+    const onDismiss = (point: BriefPoint, reason: DismissReason) =>
         dismiss.mutate(
-            { item, reason },
+            { point, reason },
             {
-                onSuccess: () => toast.undo(t('home.today.dismiss.done', { context: reason }), t('home.today.dismiss.undo'), () => undo.mutate(item)),
-                onError: () => toast.error(t('home.today.dismiss.failed')),
+                onSuccess: ({ until }) => toast.undo(t(`brief.dismiss.gone.${reason}`, { count: daysUntil(until) }), t('common.undo'), () => undo.mutate(point)),
+                onError: () => toast.error(t('brief.dismiss.failed')),
             },
         );
     return (
-        <Card className={cn('igr:flex igr:flex-col igr:overflow-hidden', className)}>
-            <CardHeading
-                className="igr:pb-3 igr:sm:pb-3"
-                title={t('home.today.title')}
-                action={home.today.length > 0 ? <span className="igr:text-caption igr:leading-6 igr:text-muted-foreground igr:tabular-nums">{t('home.today.count', { count: home.today.length })}</span> : null}
-            />
-            {home.today.length === 0 ? (
+        <Card id={WHOLE_LIST} className={cn('igr:@container igr:flex igr:scroll-mt-4 igr:flex-col igr:overflow-hidden', className)}>
+            <CardHeading className="igr:pb-3 igr:sm:pb-3" title={t('brief.title')} />
+            {points.length === 0 ? (
                 <div className="igr:flex igr:flex-1 igr:items-center igr:gap-3.5 igr:border-t igr:px-4 igr:py-5 igr:sm:px-5">
                     <span className="igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-success-soft igr:text-success-icon">
                         <CircleCheck className="igr:size-4.5" aria-hidden />
                     </span>
-                    <div>
-                        <p className="igr:text-body igr:font-medium igr:text-foreground">{t('home.today.emptyTitle')}</p>
-                        <p className="igr:text-support igr:text-muted-foreground">{t('home.today.emptyBody')}</p>
+                    <div className="igr:min-w-0">
+                        <p className="igr:text-body igr:font-medium igr:text-foreground">{t('brief.empty')}</p>
+                        <p className="igr:text-support igr:text-pretty igr:text-muted-foreground">{quiet?.text ? quiet.text : t('brief.emptyHelp')}</p>
                     </div>
                 </div>
             ) : (
-                <ul className={CARD_ROWS}>
-                    {home.today.map((item) => (
-                        <Row key={item.key} item={item} base={base} setupOpen={home.setup.visible} onDismiss={onDismiss} />
+                <ul id={list} className={CARD_ROWS}>
+                    {(all ? [...points, ...more] : points).map((point, i) => (
+                        <PointRow key={point.key} point={point} base={base} lead={i === 0} menu={point.dismissible ? <DismissMenu point={point} onDismiss={onDismiss} /> : null} />
                     ))}
                 </ul>
+            )}
+            {points.length > 0 && more.length > 0 ? (
+                <div className="igr:border-t igr:px-2 igr:py-1.5">
+                    <Button variant="ghost" size="sm" className="igr:w-full igr:text-muted-foreground" aria-expanded={all} aria-controls={list} onClick={() => setAll(!all)}>
+                        {all ? t('brief.less') : t('brief.more', { count: more.length })}
+                    </Button>
+                </div>
+            ) : null}
+            {importing === null ? null : (
+                <div className={cn(CARD_ROW, 'igr:border-t igr:text-support igr:text-muted-foreground')}>
+                    <Hourglass className="igr:size-4 igr:shrink-0" aria-hidden />
+                    <p className="igr:min-w-0 igr:flex-1">{t('brief.importing', { pct: formatPercent(importing.progress / 100, workspace.locale, 0) })}</p>
+                    <Link to={`${base}/${importing.to}`} className="igr:shrink-0 igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline">
+                        {t('brief.importingLink')}
+                    </Link>
+                </div>
             )}
         </Card>
     );

@@ -90,6 +90,9 @@ final class PolicyDecision
     /** El pedido por el que empezó la automatización se canceló, se reembolsó o se borró (0.78.0, `TriggerOrder`). */
     public const ORDER_CLOSED = 'order_closed';
 
+    /** Ya pasó lo que no pasaba cuando empezó la automatización: le contestaron, confirmó la cita (0.93.0, `WatchedRun`). */
+    public const NOT_NEEDED = 'not_needed';
+
     /** Esperó más de lo que vale (un aviso del navegador, o un día entero en la fila). */
     public const EXPIRED = 'expired';
 
@@ -122,6 +125,9 @@ final class PolicyDecision
 
     /** Lo escribió la IA y alguien del equipo se encargó del chat antes de que saliera de la fila (0.84.0, `TeamStepsIn`). */
     public const TEAM_FIRST = 'team_first';
+
+    /** Otro asistente conectado al número tiene ese chat en Meta: ni la IA ni las automatizaciones lo contestan (0.87.0, `OtherAssistant`). */
+    public const OTHER_ASSISTANT = 'other_assistant';
 
     private function __construct(
         public readonly string $decision,
@@ -190,6 +196,7 @@ final class PolicyDecision
             self::PUSH_NOT_SUBSCRIBED => __('No tiene los avisos del navegador activos'),
             self::ALREADY_BOUGHT => __('Ya compró'),
             self::ORDER_CLOSED => __('El pedido se canceló o se borró'),
+            self::NOT_NEEDED => __('Ya no hacía falta'),
             self::EXPIRED => __('Venció antes de poder salir'),
             self::CANCELLED => __('Se canceló la campaña'),
             self::TOO_LATE => __('No alcanzó a salir antes de la hora límite que pusiste'),
@@ -200,6 +207,7 @@ final class PolicyDecision
             self::TEMPLATE_PROBLEM => __('Meta no deja enviar la plantilla por ahora: sale sola cuando se pueda'),
             self::TEAM_FIRST => __('Alguien del equipo se encargó del chat antes'),
             self::CONTACT_BLOCKED => __('Bloqueaste a esta persona en ese canal'),
+            self::OTHER_ASSISTANT => __('Otro asistente está atendiendo ese chat'),
             self::CHANNEL_RESTRICTED => __('Meta restringió la cuenta de WhatsApp: sale solo cuando la levante'),
             default => $reason,
         };

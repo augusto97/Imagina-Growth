@@ -15,6 +15,7 @@ use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\ThresholdEntry;
 use App\Domain\Flows\Support\WaitingForMeta;
+use App\Domain\Flows\Watches\WatchList;
 use App\Domain\Workspaces\Models\User;
 use App\Support\EditRevision;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -79,9 +80,10 @@ final class FlowPublishController
 
     /**
      * GET flows/{flow}/entry (0.78.0): lo que hay que saber antes de activarla o publicarla: `waiting`, quienes quedaron a
-     * medias en la pausa y desde cuándo; `threshold`, quienes ya cumplen el umbral y entrarían de una vez, con su costo.
+     * medias en la pausa y desde cuándo; `threshold`, quienes ya cumplen el umbral y entrarían de una vez, con su costo; `watch`
+     * (0.93.0), lo que ya lleva su tiempo «Cuando algo no pasa»: no entra, salvo que la persona lo pida (`only_new` en false).
      */
-    public function entry(string $flow, ThresholdEntry $threshold): JsonResponse
+    public function entry(string $flow, ThresholdEntry $threshold, WatchList $watches): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $model = $this->find($flow);
@@ -94,6 +96,7 @@ final class FlowPublishController
         return response()->json([
             'waiting' => ChangeFlowStatus::waiting($model),
             'threshold' => $changes ? $threshold->estimate($this->current->get(), $model, $trigger, $graph) : null,
+            'watch' => $changes && ($already = $watches->already($this->current->get(), $model->id, $trigger)) > 0 ? ['already' => $already] : null,
         ]);
     }
 

@@ -3,6 +3,7 @@ import {
     CalendarCheck,
     Eye,
     Gift,
+    LifeBuoy,
     type LucideIcon,
     MessageSquare,
     MousePointerClick,
@@ -45,6 +46,7 @@ const ICONS: Record<TimelineGroup, { icon: LucideIcon; tone: IconTone }> = {
     consentimiento: { icon: ShieldCheck, tone: 'emerald' },
     segmentos: { icon: Users, tone: 'violet' },
     servicios: { icon: CalendarCheck, tone: 'teal' },
+    casos: { icon: LifeBuoy, tone: 'orange' },
 };
 
 /** Hasta cuántos movimientos se leen sin filtros. */
@@ -310,8 +312,23 @@ function EventDetail({ event }: { event: TimelineEvent }) {
     if (s.calculator !== undefined) {
         parts.push(String(s.calculator));
     }
+    // La cotización con renglones (0.92.0): su número y de cuánto es.
+    if (s.quote_number !== undefined) {
+        parts.push(t('contacts.timeline.quoteNumber', { number: str(s.quote_number) }));
+    }
+    if (s.quote_value !== undefined) {
+        parts.push(money(s.quote_value) ?? '');
+    }
     if (s.estimate_min !== undefined && s.estimate_max !== undefined) {
         parts.push(`${money(s.estimate_min) ?? ''} – ${money(s.estimate_max) ?? ''}`);
+    }
+    // Un caso (0.91.0): cuál, de qué es y qué cambió.
+    if (s.case_number !== undefined) {
+        parts.push(t('contacts.timeline.case', { number: str(s.case_number) }));
+        parts.push(t(`contacts.timeline.caseKind.${String(s.case_kind)}`, { defaultValue: '' }));
+    }
+    if (s.case_change !== undefined) {
+        parts.push(t(`contacts.timeline.caseChange.${String(s.case_change)}`, { defaultValue: '' }));
     }
     if (parts.length === 0 && event.path) {
         parts.push(event.path);

@@ -172,6 +172,8 @@ it('el equipo manda un PDF: se sube, sale por una URL firmada que vence y queda 
     $this->actingAs($this->owner)->postJson("{$this->api}/conversations/{$c->publicId()}/messages", ['type' => 'media', 'client_id' => (string) Str::uuid(), 'upload_id' => 'otro'])
         ->assertUnprocessable()->assertJsonPath('message', fn (string $m) => str_contains($m, 'vuelve a adjuntarlo'));
 
+    // Quien lo adjuntó y siguió con otra cosa lo encuentra igual al volver: antes se perdía a la hora (0.87.0).
+    $this->travel(5)->hours();
     $this->actingAs($this->owner)->postJson("{$this->api}/conversations/{$c->publicId()}/messages", [
         'type' => 'media', 'client_id' => (string) Str::uuid(), 'upload_id' => $upload->json('id'), 'text' => 'Te comparto el catálogo',
     ])->assertCreated();

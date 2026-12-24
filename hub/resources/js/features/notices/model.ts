@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { NoticeLogRow } from './api';
+import type { NoticeGroup, NoticeLogRow } from './api';
 
 /*
  * Centro de avisos (lote 0.4.0, docs/avisos.md): si la campana está abierta y lógica pura de las secciones «Avisos».
@@ -10,17 +10,23 @@ interface NoticeCenterState {
     open: boolean;
     /** La pestaña que se ve: los avisos o «Mis avisos» (la bandeja abre directo en «Mis avisos», 0.9.0). */
     tab: 'inbox' | 'preferences';
+    /** Con qué avisos se abre «Mis avisos»; null, desde el principio. */
+    at: NoticeGroup | null;
     setOpen: (open: boolean) => void;
     setTab: (tab: 'inbox' | 'preferences') => void;
     openPreferences: () => void;
+    /** «Mis avisos» en el resumen de la mañana: lo que pide «Cambiar la hora o apagarlo» de ese correo (0.89.0). */
+    openSummary: () => void;
 }
 
 export const useNoticeCenter = create<NoticeCenterState>((set) => ({
     open: false,
     tab: 'inbox',
-    setOpen: (open) => set(open ? { open } : { open, tab: 'inbox' }),
+    at: null,
+    setOpen: (open) => set(open ? { open } : { open, tab: 'inbox', at: null }),
     setTab: (tab) => set({ tab }),
-    openPreferences: () => set({ open: true, tab: 'preferences' }),
+    openPreferences: () => set({ open: true, tab: 'preferences', at: null }),
+    openSummary: () => set({ open: true, tab: 'preferences', at: 'daily_summary' }),
 }));
 
 /** Lo que dice el globo de la campana: nada sin avisos, el número hasta 9 y «9+» después. */

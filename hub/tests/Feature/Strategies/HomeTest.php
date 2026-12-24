@@ -38,9 +38,10 @@ it('un negocio nuevo: la tarjeta de progreso, conectar la web primero y nada de 
     $res = strategyHome($this);
     expect($res['setup'])->toMatchArray(['status' => 'not_started', 'visible' => true, 'current_step' => 'business', 'completed' => 0, 'total' => 6])
         ->and($res['money']['total'])->toBe('0.00')->and($res['money']['low'])->toBeTrue()
-        ->and($res['today'][0])->toMatchArray(['kind' => 'connect_site', 'to' => 'sitios?conectar=1', 'title' => 'Conecta tu web'])
-        ->and($res['strategies']['active'])->toBe([])
-        ->and(count($res['strategies']['suggested']))->toBeGreaterThanOrEqual(2)
+        // Conectar la web lo dice la tarjeta de la configuración, que está arriba: «Para hoy» no lo repite (0.89.0).
+        ->and($res['today'])->toMatchArray(['points' => [], 'more' => []])->and($res['today']['quiet']['text'])->toBe('')
+        // Las sugerencias dejaron de ser una tarjeta (0.89.0): la que conviene prender es un punto de «Para hoy».
+        ->and($res['strategies'])->toBe(['active' => []])
         ->and($res['health'])->toBe([])
         ->and($res['greeting'])->toHaveKey('name');
 });
@@ -80,8 +81,8 @@ it('un número grande de «Para hoy» lleva su separador de miles (0.84.0, R36)'
         DB::table('leads')->insert(array_map(fn ($id) => ['id' => $id[1], 'workspace_id' => $this->ws->id, 'contact_id' => $id[0], 'origin' => 'form', 'stage' => 'new', 'temperature' => 'hot',
             'created_at' => now(), 'updated_at' => now(), 'last_activity_at' => now()], $chunk));
     }
-    $item = collect(strategyHome($this)['today'])->firstWhere('kind', 'contact_leads');
-    expect($item)->toMatchArray(['count' => 1000, 'title' => '1.000 contactos por atender hoy']);
+    $today = strategyHome($this)['today'];
+    expect(collect([...$today['points'], ...$today['more']])->firstWhere('key', 'contact_leads')['title'])->toBe('1.000 posibles clientes por atender hoy');
 });
 
 it('sin dinero generado muestra el potencial con datos reales y lo sugiere para hoy', function () {
@@ -94,12 +95,13 @@ it('sin dinero generado muestra el potencial con datos reales y lo sugiere para 
     $res = strategyHome($this);
     expect($res['potential'])->toMatchArray(['strategy' => 'abandoned_cart', 'count' => 6, 'value' => '4200000.00', 'status' => 'available'])
         ->and($res['potential']['summary'])->toContain('6 carritos abandonados por $4.200.000');
-    $suggest = collect($res['today'])->firstWhere('kind', 'activate_strategy');
-    expect($suggest)->toMatchArray(['strategy' => 'abandoned_cart', 'to' => 'estrategias/abandoned_cart'])
-        ->and($suggest['why'])->toBe($res['potential']['summary']);
+    $suggest = collect($res['today']['points'])->firstWhere('key', 'activate_strategy:abandoned_cart');
+    expect($suggest)->toMatchArray(['fix' => ['kind' => 'flow', 'to' => 'estrategias/abandoned_cart'], 'action' => 'Prender'])
+        // Un estimado va redondeado y dice de dónde sale.
+        ->and($suggest['why'])->toBe('En los últimos 30 días hubo 6 carritos abandonados por $4.200.000. Con que compre el 5 %, serían unos $210.000.');
 });
 
-it('«Para hoy» prioriza estrategias con problemas y después las recomendaciones, máximo 5', function () {
+it('«Para hoy» trae tres puntos como mucho, uno por grupo, y los demás aparte (0.89.0)', function () {
     $this->strategyWorld(channels: ['email', 'whatsapp']);
     $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk();
     DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->where('channel', 'email')->update(['status' => 'disconnected']);
@@ -119,14 +121,13 @@ it('«Para hoy» prioriza estrategias con problemas y después las recomendacion
 
     $res = strategyHome($this);
     $today = $res['today'];
-    expect($today)->toHaveCount(5)
-        // El correo caído afecta al carrito abandonado y a los avisos de stock, que usan ese canal.
-        ->and(array_column($today, 'kind'))->toBe(['strategy_attention', 'strategy_attention', 'insight', 'insight', 'insight'])
-        ->and(array_column($today, 'strategy'))->toBe(['abandoned_cart', 'back_in_stock', null, null, null])
-        ->and($today[0])->toMatchArray(['title' => '«Recupera carritos abandonados» necesita tu atención', 'to' => 'estrategias/abandoned_cart'])
-        ->and($today[0]['why'])->toContain('desconectado')
-        ->and($today[2])->toMatchArray(['title' => 'Hallazgo critical', 'severity' => 'critical'])
-        ->and($today[2]['why'])->toBe('Impacto estimado: $100.000.')
+    // El correo caído frena al carrito abandonado y a los avisos de stock: es una sola cosa por arreglar, la cuente la automatización o las estrategias.
+    expect($today['points'])->toHaveCount(2)
+        ->and($today['points'][0]['group'])->toBeIn(['flows', 'strategy'])
+        ->and($today['points'][0])->toMatchArray(['urgency' => 'losing', 'dismissible' => false])
+        ->and($today['points'][1]['title'])->toBe('Hallazgo critical')
+        ->and(array_column($today['more'], 'title'))->toBe(['Hallazgo opportunity', 'Hallazgo warning'])
+        ->and($today['points'][1]['why'])->toBe('Calculamos que hay unos $100.000 en juego.')
         // Quién espera va en su bloque, con «Atender»; aquí no ocupa un lugar (0.84.0).
         ->and($res['conversations']['waiting']['count'])->toBe(2);
 });
@@ -165,9 +166,8 @@ it('un negocio sin tienda ve contactos, primera respuesta, citas, cierre y valor
         ->and($kpis['lead_sources'])->toBe([['origin' => 'whatsapp', 'label' => 'WhatsApp', 'count' => 2], ['origin' => 'form', 'label' => 'Formularios de tu web', 'count' => 1]])
         // «Responde rápido a los leads» no está encendida: lo ganado es de los contactos, no de la estrategia (0.75.0).
         ->and($res['money']['breakdown'][0])->toMatchArray(['strategy' => null, 'bucket' => 'leads', 'revenue' => '1500000.00'])
-        ->and(collect($res['strategies']['suggested'])->pluck('key')->first())->toBe('service_lead')
         // Nada de carritos ni pedidos en lo que se le sugiere.
-        ->and(collect($res['strategies']['suggested'])->pluck('business_types')->flatten()->unique()->all())->not->toContain('store');
+        ->and(json_encode($res['today'], JSON_UNESCAPED_UNICODE))->not->toContain('carrito')->not->toContain('pedido');
 });
 
 it('una tienda + servicios ve los dos grupos de KPI', function () {

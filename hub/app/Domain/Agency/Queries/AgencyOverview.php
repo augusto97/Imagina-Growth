@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Queries;
 
+use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Agency\Support\ClientFigures;
 use App\Domain\Agency\Support\ClientHealth;
 use App\Domain\Billing\Usage\BillingStatus;
@@ -24,7 +25,8 @@ use stdClass;
  * (`ClientConversations`: WhatsApp, el agente, los chats que esperan a una
  * persona, el asistente de bienvenida y las ventas desde conversaciones del mes)
  * y un estado (`ClientHealth::state`) que pone las conversaciones primero; la
- * lista sale ordenada por urgencia (`ClientHealth::compare`).
+ * lista sale ordenada por urgencia (`ClientHealth::compare`). Desde la 0.87.0, también `fallen`: lo que se le cayó, con las mismas
+ * palabras del aviso a la agencia (`AgencyAlerts`).
  *
  * Desde la 0.84.0 (P17) cuesta lo mismo con 2 clientes que con 50: lo que cambia de un momento a otro se lee de todos a la vez y
  * lo que pesa (el dinero, el plan, la IA) sale de `ClientFigures`. Un cliente que aún no se ha calculado llega con `pending` y
@@ -59,6 +61,7 @@ final class AgencyOverview
         $critical = DB::table('insights')->whereIn('workspace_id', $ids)->where('severity', 'critical')->whereIn('status', ['new', 'seen'])
             ->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>', now()))
             ->groupBy('workspace_id')->selectRaw('workspace_id, COUNT(*) AS n')->pluck('n', 'workspace_id');
+        $down = AgencyAlerts::ongoing($ids);
         $used = $this->used($workspaces);
         $keys = [];
         foreach ($workspaces as $ws) {
@@ -67,7 +70,8 @@ final class AgencyOverview
             $web = $sites->get($ws->id) ?? collect();
             $health = $this->health($web);
             $chats = $conversations[$ws->id];
-            $state = ClientHealth::state($chats, $health);
+            $fallen = ClientHealth::fallen($down[$ws->id] ?? [], $chats);
+            $state = ClientHealth::state($chats, $health, $fallen);
             $usage = $this->usage($mine, $used[$ws->id] ?? null, $web->contains('platform', 'woocommerce') ? 'orders' : 'contacts');
             $insights = (int) ($critical[$ws->id] ?? 0);
             $clients[] = [
@@ -84,6 +88,7 @@ final class AgencyOverview
                 'usage' => $usage,
                 'billing' => $billing[(string) $ws->id],
                 'conversations' => $chats,
+                'fallen' => $fallen,
                 'state' => $state,
             ];
             $keys[] = ClientHealth::sortKey($state, $chats['waiting'], $ws->name);

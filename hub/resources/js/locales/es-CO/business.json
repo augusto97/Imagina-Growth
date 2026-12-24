@@ -190,6 +190,7 @@
         "nav": {
             "label": "Secciones de Tu negocio",
             "tipo": "A qué te dedicas",
+            "oficio": "Lo de tu oficio",
             "datos": "Datos del negocio",
             "horario": "Horario",
             "marca": "Logo y colores",

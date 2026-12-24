@@ -220,6 +220,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 - **Qué escrito da de baja (0.75.0, decisión del dueño):** solo una frase clara: «baja», «quiero darme de baja», «stop», «unsubscribe», «no quiero más mensajes», «no me escriban», «no me envíen más», «cancelar suscripción» y sus variantes, solas o dentro de un mensaje corto («hola, quiero darme de baja»). Se registra y se confirma al instante, como siempre.
   - **Las dudosas no dan de baja:** «no más», «para», «parar», «cancelar», «eliminarme» o «borrarme» sueltas, y «no más, gracias». Las responde la IA o una persona. Si lo último que se le envió por ese canal fue una promoción, la IA le pregunta con naturalidad si quiere dejar de recibirlas y le dice que basta con escribir BAJA; al equipo le queda una nota interna en el chat (una cada 12 horas). Por SMS, donde no hay chat, sale un solo mensaje que dice cómo darse de baja.
   - **Una palabra suelta en otra frase no cuenta:** «talla baja», «baja velocidad», «cancelar mi cita».
+  - **Si el chat lo atiende otro asistente conectado al número (0.87.0),** «BAJA» se cumple igual: la persona le habla al número del negocio. No sale la confirmación, porque Meta no deja escribir en un chat que tiene otra herramienta.
   - **La lectura con IA** sigue registrando la baja cuando la persona la pide con claridad en sus propias palabras (confianza de 0,8 o más), nunca con una dudosa suelta. **[validar con el abogado]**
 - **La persona detiene el marketing desde WhatsApp** (código 131050, o «Detener» en el webhook `user_preferences`): se revoca el consentimiento de marketing de WhatsApp de ese contacto, como una baja, con la evidencia de Meta. Los mensajes transaccionales siguen. Si después toca «Reanudar», el permiso vuelve solo si lo había quitado ese «Detener»; una baja escrita («BAJA») o una revocación de otro origen no se deshacen así, y «Reanudar» nunca crea un permiso que no existía.
 - **Marketing Messages API:** se usa para el marketing por su entrega optimizada y sus métricas. La Cloud API queda para servicio, utilidad y conversaciones.
@@ -264,6 +265,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
   - Derechos ARCO (§9).
 - **REPEP (PROFECO):** se importa la lista para excluir números de la publicidad **[validar el alcance y el mecanismo de consulta]**.
 - **Ventana horaria:** no tenemos identificada una ley equivalente a la colombiana para mensajes comerciales. Por defecto: lunes a sábado de 9:00 a 20:00 en la hora local del contacto, configurable **[validar]**. Festivos oficiales de México en el calendario.
+- **Cobros automáticos** ([Ley Federal de Protección al Consumidor](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPC.pdf), art. 76 bis, fracciones VIII y IX, desde el 12 de diciembre de 2025): decir con claridad que el cobro es automático, cada cuánto, de cuánto y cuándo; pedir el consentimiento expreso; avisar **al menos cinco días naturales antes** de una renovación automática, y dejar cancelar de inmediato y sin penalización. En el software: la plataforma avisa siete días antes de cobrar un plan (0.87.0, modulos.md M21) y se cancela en «Plan y facturación». Las suscripciones que vende una tienda con WooCommerce Subscriptions son responsabilidad de la tienda **[validar con abogado el alcance]**.
 
 ---
 
@@ -312,6 +314,13 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   respondió por el chat (`chat_questions`) y sus enlaces personales (`personal_booking_links`, sin el enlace); la supresión
   los borra. Si había un pago sin hora o por devolver, el equipo recibe un aviso para devolverlo: la plata sigue siendo de
   la persona.
+- **Casos y reclamos (0.91.0):** la exportación y su PDF incluyen los suyos: lo que contó, lo que se le escribió, la respuesta y el nombre de sus
+  archivos, sin las notas del equipo. Al borrarla, de cada caso quedan el número, el tipo y las fechas, que es lo que el negocio necesita para
+  mostrar que contestó; se van a quién era, los textos, los archivos y con qué chat, pedido o cita iba. El que seguía abierto se anula y su enlace
+  deja de abrir.
+- **Cotizaciones (0.92.0):** la exportación y su PDF incluyen las que se le mandaron (renglones, valores, condiciones, cuándo las abrió, qué contestó y si la firmó, sin la
+  imagen de la firma). Al borrarla, de cada una quedan el número, las fechas y los totales, para que las cuentas del negocio no cambien; se van a quién era, los textos, el nombre
+  con el que aceptó, su firma, su huella y la copia de lo que vio. La que seguía abierta se retira y su enlace de pago se cierra.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Datos de la cita en el calendario (0.80.0):** el evento en Google Calendar u Outlook lleva el nombre, el teléfono y el correo del cliente, para que quien atiende sepa con quién se reúne, y lo invita (solo si dejó su correo al agendar). El calendario es la cuenta que el negocio conectó; los invitados no se ven entre sí. El negocio elige en Agenda → Personas y horarios: con el cliente invitado, con sus datos sin invitarlo o solo el servicio. Al borrar a la persona se quitan los eventos de todas sus citas, también las pasadas; la copia que quedó en el calendario del propio cliente es suya.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
@@ -333,7 +342,10 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Filas para corregir de una importación (0.78.0, cifradas) | 7 días |
 | Enlaces personales para agendar (0.79.0: solo su huella) | 90 días después de vencer |
 | Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
+| Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
+| Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
+| Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
@@ -432,6 +444,16 @@ Los avisos que recibe el equipo en la app instalada (docs/avisos.md §2) muestra
 - **Solo a quien puede ver ese chat**, con las mismas reglas de la bandeja, y a quien sigue en el equipo. El teléfono completo solo lo ven dueños y administradores. Las notas internas nunca salen.
 - **Qué se guarda:** ni el nombre ni el texto quedan en los registros (logs). El aviso de un mensaje nuevo no se guarda; los demás quedan cifrados en la campana, sin lo último que escribió el cliente, y se borran al borrar los datos de la persona.
 - **En la pantalla bloqueada:** cada persona puede apagar «Mostrar el mensaje en el aviso»; el sistema del celular también permite ocultar el contenido con la pantalla bloqueada. Si el negocio trata datos sensibles (salud, por ejemplo), conviene pedirle al equipo que lo apague.
+
+### 10.10 Estados del equipo (0.88.0)
+
+El estado de cada persona que atiende (Disponible, En pausa, Almuerzo, En reunión, No disponible, Ausente) sirve para no mandarle clientes a quien no está. **No es un control de horario:**
+
+- **No se guarda cuánto dura cada pausa.** El estado es una sola fila que se reemplaza; el anterior no queda en ninguna parte, ni en la actividad del negocio. Lo único que se mide es lo de siempre, las horas con la app abierta y «Disponible» (se borran a los 400 días), sin decir por qué dejó de estarlo.
+- **No hay informes ni tablas de posiciones** de pausas, almuerzos o ausencias, y la pantalla no muestra desde cuándo está en pausa alguien, solo a qué hora dijo que volvía.
+- **Lo ve el equipo que atiende** (al asignar un chat) y quien ve todos los chats (en «Ahora»). Un motivo que revele salud u otro dato sensible no se pide: «En pausa» basta, y no hay un campo para escribirlo.
+- **Si alguien se lo cambia a otra persona**, a ella se le avisa quién fue y eso sí queda en la actividad del negocio, porque es una decisión sobre otra persona.
+- Se borra cuando la persona sale del equipo.
 
 ## 11. Documentos legales a preparar (con abogado)
 

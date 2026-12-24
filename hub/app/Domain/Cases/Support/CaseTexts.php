@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Cases\Support;
+
+use App\Domain\Cases\Models\SupportCase;
+use App\Domain\Cases\Models\SupportCaseEvent;
+use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonInterface;
+
+/**
+ * Lo que se le escribe al cliente sobre su caso (0.91.0, docs/diseno/casos-pqr-ayuda.md §2.3 y §2.4): el mismo texto por el chat, el WhatsApp
+ * o el correo, siempre con el número y su enlace. Lo que escribió el equipo va tal cual.
+ */
+final class CaseTexts
+{
+    /** «la solicitud», «la queja»… para una frase. */
+    public static function kind(string $kind): string
+    {
+        return (string) match ($kind) {
+            'complaint' => __('queja'),
+            'claim' => __('reclamo'),
+            'return' => __('devolución'),
+            'warranty' => __('garantía'),
+            'suggestion' => __('sugerencia'),
+            default => __('solicitud'),
+        };
+    }
+
+    /** «19 de enero», en la fecha del negocio; con el año si faltan más de diez meses. */
+    public static function day(Workspace $ws, CarbonInterface $at): string
+    {
+        $local = CaseDeadline::local($ws, $at)->settings(['locale' => 'es']);
+
+        return $local->isoFormat(abs($local->diffInMonths(now())) >= 10 ? 'D [de] MMMM [de] YYYY' : 'D [de] MMMM');
+    }
+
+    /** «24 de diciembre a las 3:15 p. m.» o «a la 1:15 p. m.» */
+    public static function moment(Workspace $ws, CarbonInterface $at): string
+    {
+        $local = CaseDeadline::local($ws, $at);
+        $when = ['day' => self::day($ws, $at), 'time' => $local->format('g:i').' '.($local->hour < 12 ? __('a. m.') : __('p. m.'))];
+
+        return (string) ($local->format('g') === '1' ? __(':day a la :time', $when) : __(':day a las :time', $when));
+    }
+
+    /** El mensaje completo, con su enlace. */
+    public static function message(Workspace $ws, SupportCase $case, SupportCaseEvent $event): string
+    {
+        [$intro, $body, $next] = self::parts($ws, $case, $event);
+
+        return implode("\n\n", array_filter([$body === null ? null : $intro, $body, trim(($body === null ? $intro.' ' : '').$next.' '.CaseLink::url($ws, $case))]));
+    }
+
+    /**
+     * Qué pasó en una línea, lo que escribió el equipo y qué sigue, sin el enlace.
+     *
+     * @return array{0: string, 1: string|null, 2: string}
+     */
+    public static function parts(Workspace $ws, SupportCase $case, SupportCaseEvent $event): array
+    {
+        $number = ['number' => $case->number];
+        $due = (string) __('Te respondemos a más tardar el :day.', ['day' => self::day($ws, $case->due_at)]);
+        $see = (string) __('Aquí ves en qué va:');
+        $files = (int) ($event->data['files'] ?? 0);
+        $body = trim(implode("\n\n", array_filter([$event->body, $files > 0 ? trans_choice('{1} Te dejamos un archivo en la página de tu caso.|[2,*] Te dejamos :count archivos en la página de tu caso.', $files) : null])));
+        $body = $body !== '' ? $body : null;
+
+        return match ($event->kind) {
+            // El punto de «p. m.» ya cierra la frase.
+            'opened' => [(string) __('Abrimos tu caso :number el :moment. :due', $number + ['moment' => rtrim(self::moment($ws, $case->received_at), '.'), 'due' => $due]), null, $see],
+            'extended' => [(string) __('Necesitamos más tiempo para tu caso :number.', $number), $body, $due.' '.$see],
+            'resolved' => [(string) __('Ya tenemos la respuesta de tu caso :number:', $number), $body,
+                (string) __('Si no quedó resuelto, dilo aquí hasta el :day:', ['day' => self::day($ws, CaseDeadline::reopenUntil($ws, $case) ?? now())])],
+            'reopened' => [(string) __('Volvimos a abrir tu caso :number. :due', $number + ['due' => $due]), null, $see],
+            'cancelled' => [(string) __('Anulamos tu caso :number:', $number), $body, (string) __('Aquí queda el registro:')],
+            default => [(string) __('Tu caso :number:', $number), $body, $see],
+        };
+    }
+
+    /**
+     * Lo mismo en dos o tres palabras, para la plantilla de WhatsApp: su texto lo aprobó Meta y no admite saltos de línea ni datos vacíos.
+     *
+     * @param  string  $kind  qué pasó (`SupportCaseEvent::KINDS`)
+     */
+    public static function news(string $kind): string
+    {
+        return (string) match ($kind) {
+            'opened' => __('lo recibimos'),
+            'edited' => __('lo actualizamos'),
+            'reviewing' => __('lo estamos revisando'),
+            'waiting' => __('quedó en espera'),
+            'added' => __('recibimos lo que agregaste'),
+            'step' => __('avanzó'),
+            'extended' => __('necesitamos más tiempo'),
+            'resolved' => __('ya tiene respuesta'),
+            'reopened' => __('lo volvimos a abrir'),
+            'cancelled' => __('lo anulamos'),
+            'rated' => __('gracias por calificarlo'),
+            default => __('te escribimos'),
+        };
+    }
+
+    /** El asunto del correo. */
+    public static function subject(SupportCase $case, SupportCaseEvent $event): string
+    {
+        return (string) match ($event->kind) {
+            'opened' => __('Recibimos tu caso :number', ['number' => $case->number]),
+            'extended' => __('Tu caso :number necesita más tiempo', ['number' => $case->number]),
+            'resolved' => __('Tu caso :number ya tiene respuesta', ['number' => $case->number]),
+            'reopened' => __('Volvimos a abrir tu caso :number', ['number' => $case->number]),
+            'cancelled' => __('Anulamos tu caso :number', ['number' => $case->number]),
+            default => __('Novedad de tu caso :number', ['number' => $case->number]),
+        };
+    }
+
+    /**
+     * Las variables `caso.*`: la plantilla «Novedad de tu caso» y las automatizaciones que empiezan con un caso.
+     *
+     * @param  string  $kind  qué pasó (`SupportCaseEvent::KINDS`)
+     * @return array{numero: string, novedad: string, fecha: string, enlace: string}
+     */
+    public static function vars(Workspace $ws, SupportCase $case, string $kind): array
+    {
+        return ['numero' => (string) $case->number, 'novedad' => self::news($kind), 'fecha' => self::day($ws, $case->due_at), 'enlace' => CaseLink::url($ws, $case)];
+    }
+
+    /** El correo, en texto y en HTML, con el color del negocio. */
+    public static function mail(Workspace $ws, string $color, SupportCase $case, SupportCaseEvent $event): string
+    {
+        [$intro, $body, $next] = self::parts($ws, $case, $event);
+        $paragraph = fn (string $text): string => '<p style="font-size:15px;line-height:1.5;margin:0 0 16px">'.nl2br(e($text)).'</p>';
+
+        return '<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#111827">'
+            .'<p style="font-size:13px;color:#6B7280;margin:0 0 16px">'.e((string) ($ws->getAttribute('legal_name') ?: $ws->name)).'</p>'
+            .'<h1 style="font-size:20px;margin:0 0 16px">'.e(self::subject($case, $event)).'</h1>'
+            .$paragraph($intro).($body !== null ? $paragraph($body) : '').$paragraph(rtrim($next, ':').'.')
+            .'<p style="margin:24px 0"><a href="'.e(CaseLink::url($ws, $case)).'" style="background:'.e($color).';color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">'
+            .e(__('Ver mi caso')).'</a></p></div>';
+    }
+}

@@ -32,6 +32,7 @@ import { Sidebar } from './Sidebar';
 import { SkipLinks } from './SkipLinks';
 import { useRouteName } from './useRouteName';
 import { AssistantHost } from '@/features/assistant/AssistantHost';
+import { FixHost } from '@/features/brief/FixHost';
 import { NoticeHost } from '@/features/notices/NoticeBell';
 import { QuickHost } from '@/features/quick/QuickHost';
 import { MenuNotice } from './MenuNotice';
@@ -42,7 +43,10 @@ import { BottomNav } from './BottomNav';
  * Los avisos de la bandeja en toda la app (0.9.0): sonido, aviso del sistema, tarjeta para abrir el chat y el número de
  * chats sin leer en la pestaña. Perezoso, con los textos de la bandeja, solo para quien atiende chats.
  */
-const LazyInboxAlerts = lazy(() => Promise.all([import('@/features/inbox/InboxHost'), loadTexts(['inbox'])]).then(([m]) => ({ default: m.InboxHost })));
+const inboxHost = () => Promise.all([import('@/features/inbox/InboxHost'), loadTexts(['inbox', 'inbox-now'])]).then(([m]) => m);
+const LazyInboxAlerts = lazy(() => inboxHost().then((m) => ({ default: m.InboxHost })));
+/** «¿Ya volviste?» (0.88.0): arriba del contenido, en cualquier pantalla y sin tapar nada. */
+const LazyStatusStrip = lazy(() => inboxHost().then((m) => ({ default: m.StatusStrip })));
 
 export { attendsInbox };
 // La 404 y la página de error de las rutas (0.59.0) viven en ErrorPages.tsx.
@@ -241,6 +245,11 @@ export function WorkspaceLayout() {
                 </div>
                 <div className="igr:flex igr:min-w-0 igr:flex-1 igr:flex-col igr:lg:py-2 igr:lg:pr-2">
                     <MobileNav />
+                    {attendsInbox(workspace) ? (
+                        <Suspense fallback={null}>
+                            <LazyStatusStrip />
+                        </Suspense>
+                    ) : null}
                     <main id="igr-main" tabIndex={-1} className={cn('igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:focus-visible:-outline-offset-2', MAIN_PANEL)}>
                         <div className={LAYOUT_CLASS[frame]}>
                             {/* 0.34.0 (A14): «Estás como soporte en X · Volver a la agencia». */}
@@ -264,6 +273,7 @@ export function WorkspaceLayout() {
             <QuickHost />
             {workspace.abilities.includes('useAi') ? <AssistantHost /> : null}
             <NoticeHost />
+            <FixHost />
             {/* 0.20.0: «El menú cambió», una sola vez para quien usó el menú de antes. */}
             <MenuNotice />
             {attendsInbox(workspace) ? (

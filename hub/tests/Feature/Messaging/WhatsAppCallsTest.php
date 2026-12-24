@@ -2,8 +2,10 @@
 
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Jobs\SendAutoReply;
+use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Queries\InboxMetrics;
+use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Intelligence\Insights\Detectors\MissedCallsDetector;
 use App\Domain\Messaging\Calls\Jobs\RejectUnansweredCall;
 use App\Domain\Messaging\Calls\Jobs\RingEveryone;
@@ -66,7 +68,7 @@ beforeEach(function () {
 
         return Http::response(['success' => true, 'messages' => [['id' => 'wamid.OUT'.Str::random(6)]]]);
     }]);
-    Bus::fake([RingEveryone::class, RejectUnansweredCall::class, SendAutoReply::class]);
+    Bus::fake([RingEveryone::class, RejectUnansweredCall::class, SendAutoReply::class, WatchResponseTime::class]);
     Event::fake([CallSignal::class]);
 });
 
@@ -206,10 +208,13 @@ it('un número sin las llamadas activadas no suena', function () {
 
 it('sin nadie disponible la rechaza al instante, deja el chat esperando y manda la bienvenida automática', function () {
     $settings = (array) ($this->ws->fresh()->settings ?? []);
-    $settings['inbox'] = ['auto_reply' => ['welcome' => ['enabled' => true, 'text' => null], 'away' => ['enabled' => true, 'text' => null], 'reply_minutes' => 30]];
+    $settings['inbox'] = ['auto_reply' => ['welcome' => ['enabled' => true, 'text' => null], 'away' => ['enabled' => true, 'text' => null], 'reply_minutes' => 30],
+        'service' => ServiceLevel::normalize(['response' => ['enabled' => true, 'minutes' => 15, 'hours_only' => false]])];
     $this->ws->forceFill(['settings' => $settings])->save();
 
     callsHook($this, callsConnect())->assertOk();
+    // El tiempo máximo de respuesta también corre para quien llamó y nadie contestó (0.88.0).
+    Bus::assertDispatched(WatchResponseTime::class, fn (WatchResponseTime $j) => $j->since === now()->getTimestamp() && now()->diffInMinutes($j->delay) === 15.0);
 
     $call = callsFirst();
     expect($call->status)->toBe('missed')->and($call->end_reason)->toBe('no_one_available')

@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\RedisKey;
 use App\Support\Tenancy\SetWorkspaceContext;
@@ -107,7 +108,7 @@ final class RecoverAiChats implements ShouldQueue, WorkspaceAware
         $ids = AgentTurn::query()->where('workspace_id', $workspaceId)->where('created_at', '>=', $since)->where('handoff_reason', SalesAgent::UNAVAILABLE)
             ->where('is_test', false)->whereNotNull('conversation_id')->distinct()->pluck('conversation_id')->all();
         $chats = [];
-        $conversations = $ids === [] ? [] : Conversation::query()->where('workspace_id', $workspaceId)->whereIn('id', $ids)->where('status', 'open')->where('ai_mode', 'auto')
+        $conversations = $ids === [] ? [] : OtherAssistant::free(Conversation::query()->where('workspace_id', $workspaceId)->whereIn('id', $ids)->where('status', 'open')->where('ai_mode', 'auto'))
             ->orderBy('awaiting_since')->limit(self::MAX_CHATS)->get();
         foreach ($conversations as $conversation) {
             $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseApiDate } from '@/lib/format';
 import type { ToolCall } from './types';
 
 /*
@@ -34,14 +35,21 @@ export const ACTION_KINDS = ['read', 'write'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 export const ACTION_STATUSES = ['draft', 'active', 'paused'] as const;
 export type ActionStatus = (typeof ACTION_STATUSES)[number];
+/** Quién la hace (0.90.0, docs/diseno/conexiones-abiertas.md §10): una llamada, una hoja de Google o una herramienta de otra app. */
+export const ACTION_TYPES = ['http', 'sheet_lookup', 'sheet_append', 'mcp'] as const;
+export type ActionType = (typeof ACTION_TYPES)[number];
+/** Qué hace antes de usarla: nada, preguntarle al cliente o preguntarle al equipo. «Apagada» es la acción en pausa y recuerda su permiso. */
+export const ACTION_PERMISSIONS = ['alone', 'customer', 'team'] as const;
+export type ActionPermission = (typeof ACTION_PERMISSIONS)[number];
+export type ActionMode = ActionPermission | 'off';
 export const FIELD_TYPES = ['string', 'number', 'integer', 'boolean', 'date', 'enum'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH'] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const AUTH_TYPES = ['none', 'bearer', 'header', 'basic'] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
-/** Los motivos de una llamada que falló (`ActionCaller` del hub); cada uno tiene su texto en `agent.actions.errors`. */
-export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'no_result'] as const;
+/** Los motivos de una que falló (`ActionOutcome::ERRORS` del hub); cada uno tiene su texto en `agent.actions.errors`. */
+export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'auth', 'gone', 'changed', 'busy', 'refused', 'no_result'] as const;
 export const RUN_STATUSES = ['succeeded', 'failed', 'awaiting_confirmation', 'confirmed', 'declined', 'expired', 'simulated', 'rejected'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 /** Las variables del chat que puede usar el dueño (el hub manda las vigentes en `variables`). */
@@ -87,11 +95,37 @@ export interface ActionTestResult {
     preview?: string | null;
 }
 
+/** Una acción que se pausó sola porque su sistema está fallando (0.87.0, `ActionHealth::view` del hub). */
+export interface ActionDown {
+    since: string;
+    /** Hasta esa hora el agente no la ofrece. */
+    until: string | null;
+    /** Ya pasó la espera: la ofrece otra vez y falta una que funcione. */
+    retrying: boolean;
+    error: string | null;
+    http_status: number | null;
+    /** Qué revisar, en palabras (lo arma el hub). */
+    check: string;
+}
+
+/** ¿El agente ya la ofrece otra vez? (con la página abierta la espera se cumple sin volver a pedir la lista) */
+export function offeredAgain(down: Pick<ActionDown, 'until' | 'retrying'>, now = Date.now()): boolean {
+    return down.retrying || down.until === null || parseApiDate(down.until).getTime() <= now;
+}
+
 export interface AgentAction {
     id: string;
     key: string;
+    type: ActionType;
+    /** Con quién habla («Google Sheets», «tienda.co»); null si esta versión no sabe hacerla. */
+    system: string | null;
+    /** Lo propio de su tipo (la hoja y sus columnas, la app y su herramienta). */
+    detail: Record<string, unknown>;
     name: string;
     kind: ActionKind;
+    permission: ActionPermission;
+    /** El permiso, o «Apagada». */
+    mode: ActionMode;
     status: ActionStatus;
     when: string;
     fields: ActionField[];
@@ -110,6 +144,8 @@ export interface AgentAction {
     tested_current: boolean;
     uses_30d: number;
     last_used_at: string | null;
+    /** 0.87.0: null si no está fallando. */
+    down?: ActionDown | null;
 }
 
 export interface ActionsResponse {
@@ -120,6 +156,8 @@ export interface ActionsResponse {
 
 export interface ActionTestResponse extends ActionTestResult {
     values: Record<string, unknown> | null;
+    /** Cómo quedó la acción después de la prueba. */
+    action?: AgentAction;
 }
 
 export interface ActionRun {

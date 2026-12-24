@@ -10,9 +10,9 @@ use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
+use App\Domain\Flows\Support\RunOver;
 use App\Domain\Flows\Support\TemplateContext;
 use App\Domain\Flows\Support\TemplateRef;
-use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -54,9 +54,10 @@ final class SendHandler implements NodeHandler
         if (! $state->isTest() && PurchaseSinceTrigger::orderClosed($state->run)) {
             return Outcome::exit();
         }
-        // Cualquier otra que empezó por un pedido cancelado, reembolsado o borrado desde entonces (0.78.0).
-        if (TriggerOrder::silences($state->run)) {
-            return Outcome::exit(TriggerOrder::REASON);
+        // Cualquier otra que ya no hace falta: el pedido por el que empezó se cerró (0.78.0) o ya pasó lo que no pasaba (0.93.0).
+        $over = RunOver::silences($state->run);
+        if ($over !== null) {
+            return Outcome::exit($over);
         }
         $channel = Channel::from((string) NodeTypes::channelOf($node['type']));
         $config = $node['config'];

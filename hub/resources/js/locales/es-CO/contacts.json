@@ -219,6 +219,7 @@
             "filter": "Filtrar la actividad",
             "sessions_one": "{{count}} sesión",
             "sessions_other": "{{count}} sesiones",
+            "quoteNumber": "#{{number}}",
             "sessionsLeft_one": "le queda {{count}} sesión",
             "sessionsLeft_other": "le quedan {{count}} sesiones",
             "packageDays_one": "vence en {{count}} día",
@@ -238,7 +239,28 @@
                 "encuestas": "Encuestas",
                 "consentimiento": "Consentimiento",
                 "segmentos": "Grupos",
-                "servicios": "Citas y procesos"
+                "servicios": "Citas y procesos",
+                "casos": "Casos y reclamos"
+            },
+            "case": "Caso {{number}}",
+            "caseKind": {
+                "request": "Solicitud",
+                "complaint": "Queja",
+                "claim": "Reclamo",
+                "return": "Devolución",
+                "warranty": "Garantía",
+                "suggestion": "Sugerencia"
+            },
+            "caseChange": {
+                "edited": "cambió de tipo",
+                "reviewing": "en revisión",
+                "waiting": "en espera",
+                "added": "agregó información",
+                "step": "avanzó un paso",
+                "extended": "tiene más tiempo",
+                "reopened": "se volvió a abrir",
+                "cancelled": "se anuló",
+                "rated": "calificó la respuesta"
             },
             "empty": "Sin actividad con estos filtros",
             "emptyHelp": "Aquí aparece todo lo que hace en tu sitio y tu tienda, del más reciente al más antiguo.",
@@ -368,13 +390,19 @@
             "appointment_no_show": "No asistió a su cita",
             "quote_requested": "Pidió una cotización",
             "quote_sent": "Le enviaron una cotización",
+            "quote_viewed": "Abrió su cotización",
+            "quote_accepted": "Aceptó la cotización",
+            "quote_declined": "Dijo que no a la cotización",
             "payment_link_paid": "Pagó un cobro",
             "payment_link_expired": "Se le venció un cobro sin pagar",
             "package_purchased": "Compró un paquete",
             "package_used": "Usó una sesión de su paquete",
             "package_expiring": "Su paquete vence pronto",
             "package_finished": "Terminó su paquete",
-            "package_expired": "Venció su paquete"
+            "package_expired": "Venció su paquete",
+            "case_opened": "Se abrió un caso",
+            "case_updated": "Novedad en su caso",
+            "case_resolved": "Se respondió su caso"
         },
         "notes": {
             "title": "Notas internas",

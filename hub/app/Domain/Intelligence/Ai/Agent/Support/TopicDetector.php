@@ -127,7 +127,7 @@ final class TopicDetector
         }
         $history = '';
         foreach ($lines as $line) {
-            $history .= ($line['from'] === 'cliente' ? 'Cliente' : 'Negocio').': '.$line['text']."\n";
+            $history .= mb_ucfirst($line['from']).': '.$line['text']."\n";
         }
 
         return "Temas:\n{$list}\n".($history !== '' ? "Últimas líneas:\n{$history}\n" : '')

@@ -7,11 +7,13 @@ namespace App\Domain\Inbox\Jobs;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Actions\MarkAbsent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Support\ServiceLevel;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Models\Conversation;
@@ -22,6 +24,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
+use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -29,12 +32,14 @@ use Illuminate\Queue\InteractsWithQueue;
 
 /**
  * Tiempo máximo de respuesta (0.47.0, `ServiceLevel`): `OnInboundMessage` lo programa al empezar cada espera del cliente
- * para la hora en que vence (`ServiceLevel::dueAt`, con el horario del equipo si así se pidió). Si a esa hora el chat
- * sigue esperando **la misma** espera (`awaiting_since` igual) y no se cerró, queda marcado (`response_late_at`), deja el
+ * para la hora en que vence (`ServiceLevel::dueAt`, con el horario del equipo si así se pidió), y `UpdateConversation::handoff` al
+ * pasarlo la IA (0.88.0). Si a esa hora el chat sigue esperando **la misma** espera (`WaitingChats::clock` igual: que la IA le siga
+ * haciendo compañía no la corta) y no se cerró, queda marcado (`response_late_at`), deja el
  * evento `response_late` en la historia, avisa a quien lo tiene (o a quienes ven los chats sin dueño,
- * `conversation.response_late`) y, con `reassign`, lo pasa a otra persona disponible (`AssignConversation::reassignLate`).
+ * `conversation.response_late`) y, con `reassign`, lo pasa a otra persona disponible (`AssignConversation::reassignLate`). Con
+ * `away` (0.88.0), quien deja pasar varios sin hacer nada queda «Ausente» (`MarkAbsent`).
  *
- * Si la IA o una persona respondió antes, `awaiting_since` ya cambió y no hace nada. Familia, amigos y los tipos de
+ * Si la IA que lo atiende o una persona respondió antes, esa hora ya cambió y no hace nada. Familia, amigos y los tipos de
  * contacto sin avisos (`ContactRelationship::alerts`) no cuentan.
  */
 final class WatchResponseTime implements ShouldQueue, WorkspaceAware
@@ -50,16 +55,27 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
         $this->onQueue('default');
     }
 
-    /** Lo llama `OnInboundMessage` cuando empieza una espera; no hace nada con el tiempo máximo apagado. */
-    public static function schedule(Workspace $workspace, Conversation $conversation, AgentSettings $settings): void
+    /**
+     * Lo llaman `OnInboundMessage` cuando empieza una espera y `UpdateConversation::handoff` cuando la IA pasa el chat (0.88.0: su
+     * despedida quita la espera que se estaba contando y nadie avisaba); no hace nada con el tiempo máximo apagado.
+     *
+     * @param  CarbonInterface|null  $from  desde cuándo cuenta el aviso si el chat ya esperaba de antes: a quien lo recibe se le da el tiempo completo
+     */
+    public static function schedule(Workspace $workspace, Conversation $conversation, AgentSettings $settings, ?CarbonInterface $from = null): void
     {
-        $since = $conversation->getAttribute('awaiting_since');
+        $since = WaitingChats::clock($conversation);
         $response = ServiceLevel::of($workspace)['response'];
         if (! $response['enabled'] || $since === null) {
             return;
         }
-        $due = ServiceLevel::dueAt($workspace, $response, AgentAttention::teamHours($workspace, $settings), $since);
+        $due = ServiceLevel::dueAt($workspace, $response, AgentAttention::teamHours($workspace, $settings), $from ?? $since);
         self::dispatch($workspace->id, $conversation->id, $since->getTimestamp())->delay($due);
+    }
+
+    /** Una espera que no empezó con un mensaje (0.88.0): una llamada perdida o el chat que devuelve otro asistente. */
+    public static function begin(Conversation $chat, ?CarbonInterface $from = null): void
+    {
+        self::schedule(Workspace::query()->findOrFail($chat->workspace_id), $chat, AgentSettings::current($chat->workspace_id), $from);
     }
 
     public function workspaceId(): string
@@ -80,7 +96,7 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
         if ($workspace === null || $conversation === null || $conversation->status === 'closed') {
             return;
         }
-        $since = $conversation->getAttribute('awaiting_since');
+        $since = WaitingChats::clock($conversation);
         if ($since === null || $since->getTimestamp() !== $this->since) {
             return;
         }
@@ -117,5 +133,9 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
             ));
         }
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'late', $conversation->assignee_id));
+        // «Ausente si deja de responder» (0.88.0): varios de sus chats tarde sin que haga nada.
+        if ($response['away'] && $before !== null) {
+            app(MarkAbsent::class)->handle($workspace, $before, $response['minutes']);
+        }
     }
 }

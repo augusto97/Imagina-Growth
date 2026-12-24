@@ -30,7 +30,7 @@ import { StepMessage } from './StepMessage';
 import { stepChannel, type StepChannel, stepTemplate } from './messagePreview';
 import { couponBefore, fitTemplates, triggerData } from '../templateFit';
 import { dataWords } from '@/features/templates/scope';
-import type { Filter, FlowOptions, Graph, GraphNode, Trigger } from '../types';
+import type { Filter, FlowOptions, Graph, GraphNode, Trigger, WatchUnit } from '../types';
 
 type Config = Record<string, unknown>;
 
@@ -64,7 +64,7 @@ export function Field({ label, htmlFor, help, children }: { label: string; htmlF
     );
 }
 
-export function DurationInput({ id, value, onChange, disabled }: { id: string; value: unknown; onChange: (v: { value: number; unit: string }) => void; disabled: boolean }) {
+export function DurationInput({ id, value, onChange, disabled, units = ['minutes', 'hours', 'days'] }: { id: string; value: unknown; onChange: (v: { value: number; unit: string }) => void; disabled: boolean; units?: WatchUnit[] }) {
     const { t } = useTranslation();
     const d = (value ?? {}) as { value?: number; unit?: string };
     const amount = typeof d.value === 'number' ? d.value : 1;
@@ -73,7 +73,7 @@ export function DurationInput({ id, value, onChange, disabled }: { id: string; v
         <div className="igr:flex igr:gap-2">
             <Input id={id} type="number" min={1} max={365} className="igr:w-24" value={amount} disabled={disabled} onChange={(e) => onChange({ value: Math.max(1, Number(e.target.value) || 1), unit })} />
             <Select aria-label={t('flows.config.unit')} value={unit} disabled={disabled} onChange={(e) => onChange({ value: amount, unit: e.target.value })}>
-                {(['minutes', 'hours', 'days'] as const).map((u) => (
+                {units.map((u) => (
                     <option key={u} value={u}>
                         {t(`flows.unitNames.${u}`)}
                     </option>

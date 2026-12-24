@@ -30,6 +30,20 @@ it('cada texto que usan los flujos tiene en la SPA el mismo nombre legible de la
     expect($texts['config']['libraryKey'])->toContain('$t(flows.templateKeys.{{key}}');
 });
 
+/*
+ * Lo que dice cada tarjeta de «Nueva automatización» (y de «Negocio listo por oficio», 0.89.0) lo lee el dueño antes de decidir: a
+ * quién le escribe, cuándo y qué le dice, sin nombres de campos, siglas ni palabras de la app.
+ */
+it('la descripción de cada automatización de la biblioteca está en palabras del dueño de un negocio', function () {
+    $ours = '/(?<![\p{L}\p{N}])(leads?|nps|clv|checkout|event_date|n días|hibernando|tope de frecuencia|canje|detractores|orígenes|disparador|pse|efecty|nequi|correos de valor)(?![\p{L}\p{N}])|\w_\w/iu';
+    foreach ([...FlowLibrary::all(), FlowLibrary::find('ai_reactivate')] as $flow) {
+        $text = (string) $flow['description'];
+        expect(preg_match($ours, $text, $m))->toBe(0, "{$flow['key']}: dice «".($m[0] ?? '').'»')
+            ->and(mb_strlen($text))->toBeGreaterThan(40, $flow['key'])->toBeLessThan(261, $flow['key'])
+            ->and($text)->toEndWith('.');
+    }
+});
+
 /** Un cliente con su primera compra y, si `$after` no es null, la segunda `$after` días después. */
 function secondPurchaseCustomer($test, ?int $after): void
 {

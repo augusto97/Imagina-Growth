@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { AskAnswer } from '@/features/intelligence/api';
+import type { AiSource, AskAnswer } from '@/features/intelligence/api';
 import type { AssistantKind, AssistantPage } from './model';
 
 /* «Pregúntale a la IA» (POST ai/assistant, hub/routes/api/ai.php). */
@@ -20,9 +20,14 @@ export interface AssistantStep {
     page: string | null;
     ref: string | null;
     path: string | null;
+    /** En la respuesta de «Para hoy» (0.89.0): por qué importa y lo que hace el botón; `path` puede abrir su arreglo («?punto=…»). */
+    why?: string;
+    action?: string;
 }
 
-export interface AssistantAnswer extends AskAnswer {
+export interface AssistantAnswer extends Omit<AskAnswer, 'source'> {
+    /** `today`: la lista de «Para hoy», sacada de los datos sin pasar por la IA. */
+    source: AiSource | 'today' | null;
     context: AssistantKind | null;
     actions: AssistantAction[];
     steps?: AssistantStep[];

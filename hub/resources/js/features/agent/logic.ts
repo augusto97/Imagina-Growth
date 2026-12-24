@@ -193,6 +193,10 @@ const REASONS = [
     'agent_loop',
     'review_timeout',
     'action_failed',
+    'manipulation',
+    'no_team_answer',
+    'answer_not_sent',
+    'promise_pending',
 ];
 /** Los que llegan con más detalle: «intent:complaint», «unreadable_audio», «agent:cobranza» (0.84.0: antes se leía el código). */
 const REASON_PREFIXES = { 'intent:': 'intent', unreadable_: 'unreadable', 'agent:': 'agent' };
@@ -379,6 +383,8 @@ export function agentInboxLink(kind: 'attending' | 'attended' | 'waiting' | 'sal
  */
 export type SaleChoice = 'notify' | 'handoff' | 'quiet';
 export const SALE_CHOICES: readonly SaleChoice[] = ['notify', 'handoff', 'quiet'];
+/** Cuántos minutos espera la respuesta del equipo antes de pasar el chat (0.87.0, `AgentSettings::TEAM_WAIT_MINUTES`). */
+export const TEAM_WAITS = [5, 15, 30, 60, 120] as const;
 
 export function saleChoice(rules: { on_sale: boolean; notify_sale: boolean }): SaleChoice {
     if (rules.on_sale) return 'handoff';

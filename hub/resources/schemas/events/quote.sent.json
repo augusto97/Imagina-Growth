@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://growth.imagina.cloud/schemas/events/quote.sent.json",
   "title": "quote.sent",
-  "description": "Generado en el hub (v8): el negocio le envió una cotización, una propuesta o una oferta a la persona. `source = calculator`: el cotizador le mostró el precio estimado; `source = stage`: su lead entró a una etapa de cotización (proposal, quoted u offer).",
+  "description": "Generado en el hub (v8): el negocio le envió una cotización, una propuesta o una oferta a la persona. `source = calculator`: el cotizador le mostró el precio estimado; `source = stage`: su lead entró a una etapa de cotización (proposal, quoted u offer); `source = document` (v26): le mandó una cotización con renglones, su enlace o lo que haya elegido (quote_id es `sqt_…`). Una vez por cotización: cambiarla o mandarla otra vez no lo repite.",
   "type": "object",
   "required": [
     "source",
@@ -12,7 +12,8 @@
     "source": {
       "enum": [
         "calculator",
-        "stage"
+        "stage",
+        "document"
       ]
     },
     "lead_id": {
@@ -73,6 +74,14 @@
       "lead_id": "ld_01JE",
       "stage": "proposal",
       "value": "4500000.00",
+      "currency": "COP"
+    },
+    {
+      "source": "document",
+      "lead_id": null,
+      "quote_id": "sqt_01JE",
+      "service": "Pintura del segundo piso",
+      "value": "3400000.00",
       "currency": "COP"
     }
   ],

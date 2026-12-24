@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $suggestion
  * @property list<array<string, mixed>>|null $tool_calls
  * @property array<string, mixed>|null $validation
+ * @property array{items: list<array<string, mixed>>, memory: list<string>, base: array{profile: bool, instructions: bool, rules: int}|null}|null $basis en qué se basó la IA (0.87.0, `ReplyBasis`); null en un mensaje fijo y en los turnos de antes
  * @property string|null $model
  * @property int $tokens_in
  * @property int $tokens_out
@@ -53,11 +54,11 @@ class AgentTurn extends Model
 
     protected $fillable = [
         'workspace_id', 'conversation_id', 'inbound_message_id', 'mode', 'is_test', 'status', 'handoff_reason', 'reply_message_id', 'cart_id',
-        'suggestion', 'tool_calls', 'validation', 'model', 'tokens_in', 'tokens_out', 'tokens_cached', 'cost_usd', 'latency_ms', 'flagged', 'review_status', 'reviewed_by',
+        'suggestion', 'tool_calls', 'validation', 'basis', 'model', 'tokens_in', 'tokens_out', 'tokens_cached', 'cost_usd', 'latency_ms', 'flagged', 'review_status', 'reviewed_by',
         'approval_status', 'approval_topic', 'approval_due_at', 'approved_by', 'approved_at', 'ai_agent_id',
     ];
 
-    protected $hidden = ['suggestion'];
+    protected $hidden = ['suggestion', 'basis'];
 
     protected function casts(): array
     {
@@ -66,6 +67,7 @@ class AgentTurn extends Model
             'suggestion' => 'encrypted',
             'tool_calls' => 'array',
             'validation' => 'array',
+            'basis' => 'encrypted:array',
             'flagged' => 'boolean',
             'tokens_in' => 'integer',
             'tokens_out' => 'integer',

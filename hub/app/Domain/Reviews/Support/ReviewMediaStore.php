@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Reviews\Support;
 
 use App\Domain\Reviews\Models\Review;
+use App\Support\Images\ImageReencoder;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Filesystem\Filesystem;
@@ -238,7 +239,7 @@ final class ReviewMediaStore
             if ($src === false) {
                 throw new InvalidReviewMedia(__('La foto está dañada o no es una imagen.'));
             }
-            $src = $this->orient($src, $mime === 'image/jpeg' ? $path : null);
+            $src = ImageReencoder::upright($src, $mime === 'image/jpeg' ? $path : null);
             $full = $this->fit($src, (int) $cfg['image_max_side']);
             $thumb = $this->square($src, (int) $cfg['thumb_side']);
             imagedestroy($src);
@@ -311,30 +312,6 @@ final class ReviewMediaStore
     private static function name(): string
     {
         return Str::lower(Str::random(32));
-    }
-
-    /** Endereza la foto según la orientación EXIF (antes de descartar los metadatos). */
-    private function orient(\GdImage $img, ?string $jpegPath): \GdImage
-    {
-        if ($jpegPath === null || ! function_exists('exif_read_data')) {
-            return $img;
-        }
-        $exif = @exif_read_data($jpegPath);
-        $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
-        $rotated = match ($orientation) {
-            3 => imagerotate($img, 180, 0),
-            6 => imagerotate($img, -90, 0),
-            8 => imagerotate($img, 90, 0),
-            default => $img,
-        };
-        if ($rotated === false) {
-            return $img;
-        }
-        if (in_array($orientation, [2, 4, 5, 7], true)) {
-            imageflip($rotated, $orientation === 4 ? IMG_FLIP_VERTICAL : IMG_FLIP_HORIZONTAL);
-        }
-
-        return $rotated;
     }
 
     private function fit(\GdImage $src, int $maxSide): \GdImage
