@@ -77,17 +77,25 @@ export function useUpdateApp(ws: string, id: string) {
     });
 }
 
+/** Lo que se espera a que se abra la otra página antes de soltar el botón. */
+const OPENS_MS = 10_000;
+
 /**
  * Entrar con la cuenta: a una nueva, o volver a entrar a la que ya está (`id`). Se sale a la pantalla de esa app y el botón sigue ocupado mientras
- * se abre; si la persona vuelve con «Atrás», se suelta.
+ * se abre. Se suelta si la persona vuelve con «Atrás», o si se quedó: el navegador le preguntó por algo sin guardar en el agente.
  */
 export function useAppLogin(ws: string) {
     const [leaving, setLeaving] = useState(false);
     useEffect(() => {
-        const back = () => setLeaving(false);
-        window.addEventListener('pageshow', back);
-        return () => window.removeEventListener('pageshow', back);
-    }, []);
+        if (!leaving) return;
+        const stayed = () => setLeaving(false);
+        const wait = window.setTimeout(stayed, OPENS_MS);
+        window.addEventListener('pageshow', stayed);
+        return () => {
+            window.clearTimeout(wait);
+            window.removeEventListener('pageshow', stayed);
+        };
+    }, [leaving]);
     const ask = useMutation({
         mutationFn: ({ id, ...payload }: { id?: string } & Pick<ConnectPayload, 'service' | 'link'>) => api.post<{ url: string }>(id ? `${base(ws)}/${id}/login` : `${base(ws)}/login`, payload),
         onSuccess: ({ url }) => {

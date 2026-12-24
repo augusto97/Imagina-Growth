@@ -111,7 +111,7 @@ export interface AppsLimits {
 export interface AppsResponse {
     apps: AgentAppSummary[];
     limits: AppsLimits;
-    /** El proveedor de IA no aceptó una de estas herramientas y se le ofrecen de otra forma: puede equivocarse más. */
+    /** El proveedor de IA no aceptó lo que pide una: por ahora el agente contesta sin ninguna. */
     loose: boolean;
 }
 

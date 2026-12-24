@@ -224,7 +224,8 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, probar, a
   habilidad «Acciones» es `skills.actions` de `PUT agent/settings`.
 - En «Pruébalo» (`tool_calls[].output`, JSON), una herramienta `action_<key>` devuelve `{ok: true, values}`,
   `{ok: false, error}` (la clave del motivo), `{ok: false, note}` (no se llamó: faltó un dato del cliente o el tope) o
-  `{needs_confirmation: true, summary}` (una que cambia algo: en la prueba no se ejecuta).
+  `{needs_confirmation: true, summary}` (una que cambia algo: en la prueba no se ejecuta). Lo que en la prueba no se hizo de verdad lleva además
+  `simulated: true` con su `summary`, también cuando el agente la usa sola: la pantalla dice qué habría mandado (0.90.0).
 
 ### 3.5 Cuando el sistema del negocio falla (0.87.0)
 

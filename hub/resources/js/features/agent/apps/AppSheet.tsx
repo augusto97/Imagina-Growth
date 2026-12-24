@@ -62,8 +62,8 @@ export function AppSheet({ id, limits, actionsOn, notice, onNoticeRead, onClose 
     const app = query.data;
     const full = limits !== undefined && limits.on >= limits.tools;
 
-    const edit = (tool: AppTool) => {
-        const now = tool.action?.change ? currentTool(tool, app?.tools ?? []) : tool;
+    const edit = (tool: AppTool, tools: readonly AppTool[] = app?.tools ?? []) => {
+        const now = tool.action?.change ? currentTool(tool, tools) : tool;
         if (now === null) return;
         setLast(now.name);
         setTarget({ tool: now, from: now.name !== tool.name && tool.action !== null ? { was: tool.name, action: tool.action } : null });
@@ -103,10 +103,9 @@ export function AppSheet({ id, limits, actionsOn, notice, onNoticeRead, onClose 
             toast.success(t('agentApps.tool.again'));
         } catch (error) {
             // Algo ya no cuadra (la app la volvió a cambiar, un dato fijo que ya no sirve): se ve y se arregla en su formulario.
-            const fresh = isApiError(error) && error.fieldErrors.seen !== undefined ? (await query.refetch()).data : app;
-            const now = currentTool(fresh?.tools.find((x) => x.name === tool.name) ?? tool, fresh?.tools ?? []);
+            const tools = (isApiError(error) && error.fieldErrors.seen !== undefined ? (await query.refetch()).data : app)?.tools ?? [];
             toast.error(errorMessage(error, t));
-            if (now !== null) edit({ ...tool, ...(now.name === tool.name ? now : {}) });
+            edit(tools.find((x) => x.name === tool.name) ?? tool, tools);
         } finally {
             setBusy(null);
         }

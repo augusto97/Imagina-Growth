@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,6 +62,7 @@ beforeEach(async () => {
 
 afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
@@ -192,6 +193,23 @@ describe('conectar', () => {
         await user.click(screen.getByRole('button', { name: 'Entrar con mi cuenta de Make' }));
         await waitFor(() => expect(leave).toHaveBeenCalledWith('https://www.make.com/oauth/authorize?state=x'));
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/apps/login', { service: 'make' });
+    });
+
+    it('si se queda en la página (tenía algo sin guardar), el botón vuelve a servir', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        hub();
+        vi.spyOn(api, 'post').mockResolvedValue({ url: 'https://www.make.com/oauth/authorize?state=x' });
+        const user = show('&app=nueva');
+        await user.click(await screen.findByRole('radio', { name: /Make/ }));
+        const enter = screen.getByRole('button', { name: 'Entrar con mi cuenta de Make' });
+        await user.click(enter);
+        await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+        // Mientras se abre la otra página sigue ocupado.
+        expect(enter).toHaveAttribute('aria-busy', 'true');
+        await act(() => vi.advanceTimersByTimeAsync(10_000));
+        expect(enter).not.toHaveAttribute('aria-busy');
+        await user.click(enter);
+        await waitFor(() => expect(leave).toHaveBeenCalledTimes(2));
     });
 
     it('con Notion también se puede usar una clave', async () => {
@@ -442,6 +460,25 @@ describe('una app', () => {
         await user.click(await screen.findByRole('button', { name: 'Volver a usar «Facturar»' }));
         expect(await screen.findByRole('dialog', { name: 'Facturar' })).toBeInTheDocument();
         expect(useToasts.getState().toasts.at(-1)?.title).toBe('«Valor» tiene que ser un número.');
+    });
+
+    it('si la app la cambió otra vez mientras tanto, su formulario la muestra como está ahora', async () => {
+        const was: AppTool = {
+            ...INVOICE,
+            gone: true,
+            action: toolAction({ id: 'aga_2', on: false, name: 'Facturar', kind: 'write', permission: 'team', change: { at: null, name: 'invoice_create', rows: [{ what: 'renamed', title: 'Cambió de nombre', before: 'create_invoice', after: 'invoice_create' }] } }),
+        };
+        const now = { ...INVOICE, name: 'invoice_create', title: 'Nueva factura', hash: 'h9' };
+        const get = hub({ apps: [appSummary({ changed: 1 })], detail: appDetail([was, now]) });
+        const send = vi.spyOn(api, 'put').mockRejectedValue(refused('seen', 'Zapier cambió esta herramienta mientras la mirabas.', 'seen'));
+        const user = show('&app=apg_1');
+        const again = await screen.findByRole('button', { name: 'Volver a usar «Facturar»' });
+        get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/agent/apps') ? { apps: [appSummary({ changed: 1 })], limits: LIMITS } : { app: appDetail([was, { ...now, hash: 'h10', about: 'Crea la factura y la envía.' }]) }));
+        await user.click(again);
+        expect(await screen.findByText('Crea la factura y la envía.')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Prender' }));
+        await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+        expect(send.mock.calls[1]?.[1]).toMatchObject({ tool: 'invoice_create', was: 'create_invoice', seen: 'h10' });
     });
 
     it('lo que se estaba cambiando no se pierde al volver a la lista', async () => {
