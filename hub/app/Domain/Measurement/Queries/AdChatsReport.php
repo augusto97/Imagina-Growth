@@ -58,10 +58,11 @@ final class AdChatsReport
         $days = MoneyGenerated::clickDays($workspace);
 
         // Chats que llegaron de un anuncio: los del periodo cuentan como chats; los de la ventana anterior, solo para las ventas.
+        // Sin armar un modelo por fila: un año de una cuenta grande son decenas de miles (0.94.0).
         $arrivals = AdChatArrival::query()->where('workspace_id', $workspace->id)
             ->where('arrived_at', '>=', $from->subDays($days)->utc())->where('arrived_at', '<', $to->utc())
-            ->orderBy('arrived_at')->orderBy('id')
-            ->get(['contact_id', 'conversation_id', 'message_id', 'ad_id', 'arrived_at']);
+            ->orderBy('arrived_at')->orderBy('id')->toBase()
+            ->select(['contact_id', 'conversation_id', 'message_id', 'ad_id'])->selectRaw('UNIX_TIMESTAMP(arrived_at) AS at')->get();
         /** @var array<string, array<string, true>> $chats anuncio → chats (conversación o persona) */
         $chats = [];
         /** @var array<string, list<array{at: int, ad: string}>> $byContact */
@@ -70,9 +71,9 @@ final class AdChatsReport
         $lastMessage = [];
         foreach ($arrivals as $a) {
             $ad = (string) ($a->ad_id ?? self::UNKNOWN);
-            $lastMessage[$ad] = $a->message_id;
-            $at = $a->arrived_at->getTimestamp();
-            $byContact[$a->contact_id][] = ['at' => $at, 'ad' => $ad];
+            $lastMessage[$ad] = (string) $a->message_id;
+            $at = (int) $a->at;
+            $byContact[(string) $a->contact_id][] = ['at' => $at, 'ad' => $ad];
             if ($at >= $from->getTimestamp()) {
                 $chats[$ad][(string) ($a->conversation_id ?? 'c:'.$a->contact_id)] = true;
             }
@@ -186,10 +187,11 @@ final class AdChatsReport
      */
     private function spend(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
     {
+        // Por día solo lo que hay que convertir: lo que ya está en la moneda del negocio se suma de una vez (0.94.0).
         $rows = AdSpendDaily::query()->where('workspace_id', $workspace->id)->where('platform', 'meta')
             ->whereBetween('date', [$from->toDateString(), $to->subSecond()->toDateString()])
-            ->groupBy('campaign_id', 'ad_id', 'currency', 'date')
-            ->selectRaw('campaign_id, ad_id, currency, date, SUM(spend) AS spend, MAX(campaign_name) AS campaign_name, MAX(ad_name) AS ad_name')->get();
+            ->groupByRaw('campaign_id, ad_id, currency, IF(currency = ?, NULL, date)', [strtoupper((string) ($workspace->currency ?: 'COP'))])
+            ->selectRaw('campaign_id, ad_id, currency, MAX(date) AS date, SUM(spend) AS spend, MAX(campaign_name) AS campaign_name, MAX(ad_name) AS ad_name')->get();
         $spend = [];
         $names = ['ad' => [], 'campaign' => []];
         $campaignOf = [];
