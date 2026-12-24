@@ -10,7 +10,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
-import { formatRate, type Savings, type SavingTip } from './savings';
+import { formatRate, type SavingTip } from './savings';
 import { SavingsSection } from './SavingsSection';
 
 /* «Cómo pagar menos» (0.94.0): qué pasó, cuánto se ahorraría, de dónde sale y un botón que lo hace. */
@@ -27,7 +27,7 @@ const openChat: SavingTip = {
 const neverRead: SavingTip = { ...base, key: 'never_read', people: 20, group: null };
 const split: SavingTip = { ...base, key: 'split_replies', people: 2, agent: 30, told_at: null };
 
-function show(tips: SavingTip[], { can = ['manageMarketing', 'manageInbox'], path = '/w/ws_1/consumo', patch = {} as Partial<Savings> } = {}) {
+function show(tips: SavingTip[], { can = ['manageMarketing', 'manageInbox'], path = '/w/ws_1/consumo', patch = {} } = {}) {
     vi.spyOn(api, 'get').mockImplementation((url: string) =>
         Promise.resolve(
             url.endsWith('/savings')
@@ -80,7 +80,7 @@ describe('«Cómo pagar menos»', () => {
 
     it('dice qué pasó, cuánto se ahorraría y de dónde sale cada cifra', async () => {
         show([openChat], { patch: { meta_check: { month: '2026-11', pct: 80 } } });
-        const row = within((await screen.findByText('Con el chat abierto, no mandes plantillas')).closest('li')!);
+        const row = within((await screen.findByText('Con el chat abierto, no mandes plantillas')).closest('li') as HTMLElement);
         expect(row.getByText(/^120 promociones de tus automatizaciones les salieron como plantilla/)).toBeTruthy();
         expect(row.getByText('Cerca de $5.000')).toBeTruthy();
         expect(row.getByText('menos al mes')).toBeTruthy();
@@ -117,7 +117,7 @@ describe('«Cómo pagar menos»', () => {
     });
 
     it('si todas tienen cambios sin publicar, lleva a cada una', async () => {
-        show([{ ...openChat, flows: [openChat.flows[1]!] }]);
+        show([{ ...openChat, flows: openChat.flows.slice(1, 2) }]);
         expect((await screen.findByRole('link', { name: 'Con cambios' })).getAttribute('href')).toBe('/w/ws_1/flujos/fl_2');
         expect(screen.queryByRole('button', { name: /^Prenderlo/ })).toBeNull();
     });
@@ -133,7 +133,7 @@ describe('«Cómo pagar menos»', () => {
 
         expect((await screen.findByText('No leen tus WhatsApp')).closest('p')?.textContent).toBe('Sale sin No leen tus WhatsApp. Puedes cambiarlo en «¿A quién?».');
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Enero' } });
-        fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+        fireEvent.submit(screen.getByRole('textbox').closest('form') as HTMLFormElement);
         await waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/w/ws_1/campaigns', { name: 'Enero', channel: 'whatsapp', segments_exclude: ['sg_9'] }));
         expect((await screen.findByTestId('where')).textContent).toBe('/w/ws_1/campanas/cmp_1/editar');
     });
@@ -141,7 +141,7 @@ describe('«Cómo pagar menos»', () => {
     it('un grupo que ya no existe no se nombra ni se manda', async () => {
         const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'cmp_1' });
         show([], { path: '/w/ws_1/campanas/nueva?canal=whatsapp&nombre=Enero&sin=sg_borrado' });
-        fireEvent.submit((await screen.findByRole('textbox')).closest('form')!);
+        fireEvent.submit((await screen.findByRole('textbox')).closest('form') as HTMLFormElement);
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/campaigns', { name: 'Enero', channel: 'whatsapp' }));
         expect(screen.queryByText(/Sale sin/)).toBeNull();
     });
