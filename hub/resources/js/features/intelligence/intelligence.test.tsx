@@ -39,6 +39,7 @@ const FEATURES = [
     'agent_learning',
     'agent_questions',
     'agent_frictions',
+    'quote_items',
     'agent_knowledge_review',
     'agent_trainer',
     'agent_knowledge_check',

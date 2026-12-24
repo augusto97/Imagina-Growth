@@ -118,9 +118,11 @@ final class VariableCatalog
             ['key' => 'cotizacion', 'label' => __('Cotización'), 'items' => [
                 ['expr' => "{{ cotizacion.servicio | default: 'tu cotización' }}", 'label' => __('Qué se cotizó'), 'example' => 'Plan de tratamiento', 'phase' => 5],
                 ['expr' => '{{ cotizacion.valor | moneda }}', 'label' => __('Valor'), 'example' => $money(15 * $price['pintura']), 'phase' => 5],
-                // Solo si la cotización la hizo el cotizador (0.78.0).
+                // El enlace, de una mandada por el chat (0.92.0) o del cotizador (0.78.0). Pasar un lead a «Propuesta» no tiene ninguno.
+                ['expr' => '{{ cotizacion.enlace }}', 'label' => __('Enlace para verla'), 'example' => $url.'/cotizacion/…', 'phase' => 5],
+                ['expr' => '{{ cotizacion.numero }}', 'label' => __('Número de la cotización'), 'example' => '1042', 'phase' => 5],
+                ['expr' => '{{ cotizacion.vence }}', 'label' => __('Hasta cuándo vale'), 'example' => '19 de enero', 'phase' => 5],
                 ['expr' => '{{ cotizacion.rango }}', 'label' => __('Rango del cotizador'), 'example' => $money(14 * $price['pintura']).' – '.$money(16 * $price['pintura']), 'phase' => 5],
-                ['expr' => '{{ cotizacion.enlace }}', 'label' => __('Enlace de la cotización del cotizador'), 'example' => $url.'/cotizar/…', 'phase' => 5],
             ]],
             // En las automatizaciones de un cobro por enlace (0.80.0).
             ['key' => 'cobro', 'label' => __('Cobro por enlace'), 'items' => [

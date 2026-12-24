@@ -1,0 +1,34 @@
+<?php
+
+use App\Domain\SalesQuotes\Http\Panel\QuoteController;
+use App\Domain\SalesQuotes\Http\Panel\QuoteItemController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Las cotizaciones en el panel (0.92.0, docs/diseno/venta-en-el-chat.md §2). Dentro de /api/w/{workspace} (routes/api.php). La página del
+ * cliente está en routes/public/sales-quotes.php.
+ */
+Route::prefix('sales-quotes')->group(function (): void {
+    Route::controller(QuoteController::class)->group(function (): void {
+        Route::get('start', 'start');
+        Route::post('', 'store')->middleware('throttle:60,1');
+    });
+    Route::controller(QuoteItemController::class)->group(function (): void {
+        Route::get('items', 'index')->middleware('throttle:240,1');
+        Route::get('items/{product}/options', 'options')->where('product', 'prd_[0-9A-Z]{26}');
+        Route::post('propose', 'propose')->middleware('throttle:30,1');
+    });
+
+    Route::prefix('{quote}')->where(['quote' => 'sqt_[0-9A-Z]{26}'])->group(function (): void {
+        Route::controller(QuoteController::class)->group(function (): void {
+            Route::get('', 'show');
+            Route::put('', 'update')->middleware('throttle:120,1');
+            Route::delete('', 'destroy');
+            Route::post('compare', 'compare')->middleware('throttle:120,1');
+            Route::post('renew', 'renew')->middleware('throttle:60,1');
+            Route::post('accept', 'accept')->middleware('throttle:60,1');
+            Route::post('decline', 'decline')->middleware('throttle:60,1');
+            Route::post('cancel', 'cancel')->middleware('throttle:60,1');
+        });
+    });
+});

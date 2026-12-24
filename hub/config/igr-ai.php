@@ -154,6 +154,14 @@ $config['features'] += [
 ];
 
 /*
+ * Con qué empieza una cotización (0.92.0, docs/diseno/venta-en-el-chat.md §2.1): lee el chat y dice qué pidió y cuánto (`quote_items`), nunca un precio.
+ * Económica, dentro de la petición del panel y solo cuando una persona abre «Cotizar».
+ */
+$config['features'] += [
+    'quote_items' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 1500],
+];
+
+/*
  * El agente ordena lo que sabe (0.14.0, inteligencia.md §6.11): revisa todo su conocimiento junto (ficha, preguntas
  * frecuentes, textos, reglas, instrucciones y los trozos de documentos que tocan los mismos temas) y propone arreglar lo
  * que choca, se repite o está en el lugar equivocado (`agent_knowledge_review`, del grupo principal: razona sobre mucho

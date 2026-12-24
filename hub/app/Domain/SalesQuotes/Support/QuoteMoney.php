@@ -27,19 +27,45 @@ final readonly class QuoteMoney
 
     public static function of(SalesQuote $quote): self
     {
-        $paid = self::paid($quote);
+        return self::from($quote, self::paid($quote), PaymentLink::live(PaymentLink::query()->where('sales_quote_id', $quote->id))->orderByRaw('processing_at IS NULL')->orderByDesc('id')->first());
+    }
+
+    /**
+     * Lo mismo para varias, en dos consultas. Las que no se han mandado no salen: nadie paga un borrador.
+     *
+     * @param  iterable<SalesQuote>  $quotes
+     * @return array<string, self> por `sales_quotes.id`
+     */
+    public static function many(iterable $quotes): array
+    {
+        $sent = [];
+        foreach ($quotes as $quote) {
+            if ($quote->sent_at !== null) {
+                $sent[$quote->id] = $quote;
+            }
+        }
+        if ($sent === []) {
+            return [];
+        }
+        $paid = PaymentLink::query()->whereIn('sales_quote_id', array_keys($sent))->where('status', 'paid')->whereNotNull('counts_in')
+            ->groupBy('sales_quote_id')->selectRaw('sales_quote_id, SUM(paid_amount) AS total')->toBase()->pluck('total', 'sales_quote_id');
+        $pending = PaymentLink::live(PaymentLink::query()->whereIn('sales_quote_id', array_keys($sent)))->orderByRaw('processing_at IS NULL')->orderByDesc('id')->get()
+            ->unique('sales_quote_id')->keyBy('sales_quote_id');
+
+        return array_map(fn (SalesQuote $q): self => self::from($q, Decimal::of((string) ($paid[$q->id] ?? '0')), $pending->get($q->id)), $sent);
+    }
+
+    private static function from(SalesQuote $quote, string $paid, ?PaymentLink $pending): self
+    {
         $left = BigDecimal::of($quote->total)->minus($paid);
         $left = Decimal::of($left->isNegative() ? '0' : (string) $left);
         $deposit = BigDecimal::of($quote->deposit)->minus($paid);
         $owes = BigDecimal::of($left)->isPositive();
         $first = $owes && $deposit->isPositive();
 
-        return new self(
-            $paid, $left, match (true) {
-                ! $owes => null, $first => 'deposit', default => 'payment'
-            }, $first ? Decimal::of((string) $deposit) : $left,
-            PaymentLink::live(PaymentLink::query()->where('sales_quote_id', $quote->id))->orderByRaw('processing_at IS NULL')->orderByDesc('id')->first(),
-        );
+        return new self($paid, $left, match (true) {
+            ! $owes => null, $first => 'deposit', default => 'payment'
+        }, $first ? Decimal::of((string) $deposit) : $left, $pending);
     }
 
     public static function paid(SalesQuote $quote): string
