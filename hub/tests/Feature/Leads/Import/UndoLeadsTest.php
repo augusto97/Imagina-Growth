@@ -80,6 +80,22 @@ it('después de que alguien movió la mitad, quita la otra mitad y dice cuáles 
         ->and(importBring($this, importDraft($this, undoRows(8)))->totals)->toMatchArray(['open' => 4, 'known' => 4]);
 });
 
+it('la que se anotó en otra corre la suerte de esa: si se quitó, puede volver a entrar', function () {
+    $luis = leadsContact($this, ['first_name' => 'Luis', 'phone' => '+573109876543', 'phone_bidx' => BlindIndex::phone($this->ws->id, '+573109876543')]);
+    leadsRun($this, fn () => Lead::query()->create(['workspace_id' => $this->ws->id, 'pipeline_id' => Pipelines::default($this->ws->id)->id, 'contact_id' => $luis->id, 'stage' => 'contacted', 'origin' => 'whatsapp', 'last_activity_at' => now()->subDays(2)]));
+    $two = fn (string $name, string $phone): array => array_map(fn (string $title, string $date) => ['Nombre' => $name, 'Celular' => $phone, 'Negocio' => $title, 'Etapa' => 'Nuevo', 'Fecha' => $date], ['Fachada', 'Patio'], ['25/11/2026', '10/10/2026']);
+    $rows = [...$two('Ana', '3001234567'), ...$two('Luis', '3109876543'), ...$two('Eva', '3021112233')];
+    $import = importBring($this, importDraft($this, $rows));
+    expect($import->totals)->toMatchArray(['open' => 2, 'completed' => 2, 'joined' => 2]);
+    leadsRun($this, fn () => broughtLead($this, '+573021112233')->update(['service' => 'Pintura'])); // a Eva la cambió alguien
+    expect(importUndo($this, $import)->undo)->toMatchArray(['leads' => 1, 'kept_leads' => 1]);
+
+    $again = importBring($this, importDraft($this, $rows));
+    expect($again->totals)->toMatchArray(['open' => 1, 'completed' => 2, 'joined' => 1, 'known' => 2]);
+    $notes = leadsRun($this, fn () => LeadActivity::query()->where('lead_id', broughtLead($this, '+573001234567')->id)->where('kind', 'imported')->pluck('data')->map(fn (array $d) => $d['outcome'] ?? null)->all());
+    expect($notes)->toBe([null, 'joined']);
+});
+
 it('una persona que ya escribió, compró o agendó se queda aunque su venta se quite', function () {
     $import = importBring($this, importDraft($this, undoRows(4)));
     [$seen, $noted, $renamed] = array_map(fn (int $i) => leadsRun($this, fn () => Contact::query()->findOrFail(undoLead($this, $i)->contact_id)), [0, 1, 2]);

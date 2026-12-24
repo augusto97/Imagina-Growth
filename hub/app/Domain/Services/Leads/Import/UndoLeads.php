@@ -131,8 +131,8 @@ final class UndoLeads
                 $this->restoreLead($lead, $row, $mine);
                 $row->undone = 'restored';
             }
-            // Lo que se anotó en otra venta corre la suerte de esa: si se quedó, su nota también.
-            $row->undone ??= $lead === null ? 'gone' : ($row->outcome === 'joined' ? 'kept' : 'gone');
+            // Lo que se anotó en otra venta corre la suerte de esa: solo queda si la trajo este archivo y alguien ya la tocó.
+            $row->undone ??= $row->outcome === 'joined' && $lead !== null && $lead->import_id === $import->id && ! in_array($lead->id, $gone, true) ? 'kept' : 'gone';
             // Lo que se quitó se puede volver a traer.
             $row->ref = in_array($row->undone, ['removed', 'restored', 'gone'], true) ? null : $row->ref;
             $row->save();
