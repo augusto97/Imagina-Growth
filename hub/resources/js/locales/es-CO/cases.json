@@ -243,6 +243,7 @@
                 "form": "Lo escribió el cliente en tu página",
                 "agent": "Lo escribió el agente con IA",
                 "confirmed": "Lo escribió el agente con IA y el cliente lo confirmó",
+                "corrected": "Lo escribió el agente con IA y tu equipo lo corrigió",
                 "api": "Llegó desde otro sistema"
             },
             "from": "Viene del caso {{number}}",

@@ -143,6 +143,15 @@ describe('Un caso a un lado', () => {
         now = aDetail({ via: 'agent' });
         show();
         expect(await screen.findByText('Lo escribió el agente con IA ·')).toBeTruthy();
+        cleanup();
+        // Corregir otra cosa no cambia de quién es el texto; corregir el texto, sí: ya no es lo que confirmó.
+        now = aDetail({ via: 'agent', reads: true, history: [anEvent({ kind: 'opened' }), anEvent({ id: 'cev_2', kind: 'edited', fields: ['subject'], kinds: null })] });
+        show();
+        expect(await screen.findByText('Lo escribió el agente con IA y el cliente lo confirmó ·')).toBeTruthy();
+        cleanup();
+        now = aDetail({ via: 'agent', reads: true, history: [anEvent({ kind: 'opened' }), anEvent({ id: 'cev_2', kind: 'edited', fields: ['what'], kinds: null })] });
+        show();
+        expect(await screen.findByText('Lo escribió el agente con IA y tu equipo lo corrigió ·')).toBeTruthy();
     });
 
     it('los datos que escribió en la página pública y nadie comprobó se dicen como lo que son', async () => {
