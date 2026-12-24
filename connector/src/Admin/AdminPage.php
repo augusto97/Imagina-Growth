@@ -662,7 +662,7 @@ JS;
 				'[igr_reviews layout="carousel"]'   => __( 'Reseñas: list, carousel, gallery o badge', 'imagina-growth' ),
 				'[igr_loyalty]'                     => __( 'Mis recompensas (solo en páginas con sesión)', 'imagina-growth' ),
 				'[igr_preguntas]'                   => __( 'Preguntas frecuentes del producto (en la ficha toma el producto actual; en otra página, id="88")', 'imagina-growth' ),
-				'[igr_ayuda]'                       => self::help_note( ! empty( $active['hp'] ), __( 'El buscador de tu página de ayuda con sus temas (o style="button" y style="link")', 'imagina-growth' ), __( 'Se verá cuando la publiques en el panel: Agente con IA → Conocimiento → Página de ayuda.', 'imagina-growth' ) ),
+				'[igr_ayuda]'                       => self::help_note( ! empty( $active['hp'] ), __( 'El buscador de tu página de ayuda con sus temas (o style="button" y style="link")', 'imagina-growth' ), __( 'Se verá cuando la publiques en el panel: Agente con IA → Lo que sabe → Página de ayuda.', 'imagina-growth' ) ),
 				'[igr_pqr]'                         => self::help_note( ! empty( $active['cf'] ), __( 'Botón a tu formulario de peticiones, quejas y reclamos', 'imagina-growth' ), __( 'Se verá cuando lo enciendas en el panel: Casos → Formulario.', 'imagina-growth' ) ),
 			) as $code => $what
 		) {

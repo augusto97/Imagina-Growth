@@ -39,6 +39,7 @@ final class OrderHelpTest extends WpTestCase {
 
 	public function tear_down(): void {
 		remove_filter( 'woocommerce_my_account_my_orders_actions', array( OrderHelp::class, 'actions' ), 50 );
+		remove_action( 'woocommerce_order_details_after_order_table', array( OrderHelp::class, 'after_details' ), 20 );
 		remove_all_filters( 'woocommerce_order_number' );
 		unset( $_GET['tab'] );
 		wp_set_current_user( 0 );
@@ -97,7 +98,7 @@ final class OrderHelpTest extends WpTestCase {
 		$order = $this->order( array( 'customer' => $this->customer ) );
 		add_filter( 'woocommerce_order_number', static fn( string $number ): string => 'VS-' . $number );
 		$button = $this->button( $order );
-		$this->assertSame( 'Tengo un problema con este pedido', $button['name'] );
+		$this->assertSame( 'Tengo un problema', $button['name'] );
 		$this->assertStringStartsWith( str_replace( '/widgets.json', '/pqr?', (string) TrackerConfig::get()['wu'] ), $button['url'] );
 
 		$query = $this->query( $order );
@@ -165,6 +166,26 @@ final class OrderHelpTest extends WpTestCase {
 		$list = (string) ob_get_clean();
 		$this->assertStringContainsString( OrderHelp::ACTION, $list );
 		$this->assertStringContainsString( 'aria-label="Tengo un problema con el pedido ' . $order->get_order_number() . '"', $list );
+		$this->assertMatchesRegularExpression( '#>\s*Tengo un problema\s*</a>#', $list, 'en la lista, corto: el renglón ya dice cuál es' );
+
+		$detail = $this->detail( $order, 'view-order' );
+		$this->assertMatchesRegularExpression( '#<p class="igr-order-help"[^>]*><a href="[^"]+/pqr\?tipo=claim&\#038;pedido=' . $order->get_order_number() . '&\#038;firma=[^"]+" class="button wp-element-button" style="display:inline-block[^"]*">Tengo un problema con este pedido</a></p>#', $detail );
+		$this->assertSame( 1, substr_count( $detail, '/pqr?' ), 'una sola vez: entre las acciones se partiría en dos renglones' );
+		$this->assertStringNotContainsString( '/pqr?', $this->detail( $order, 'order-received' ), 'en la página de gracias, no' );
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertStringNotContainsString( '/pqr?', $this->detail( $order, 'view-order' ), 'el pedido de otra persona' );
+	}
+
+	/**
+	 * El detalle de un pedido, como lo pinta WooCommerce en esa página de la cuenta.
+	 *
+	 * @param \WC_Order $order    Pedido.
+	 * @param string    $endpoint `view-order` u `order-received`.
+	 */
+	private function detail( \WC_Order $order, string $endpoint ): string {
+		global $wp;
+		$before         = $wp->query_vars;
+		$wp->query_vars = array( $endpoint => (string) $order->get_id() );
 		ob_start();
 		wc_get_template(
 			'order/order-details.php',
@@ -173,7 +194,8 @@ final class OrderHelpTest extends WpTestCase {
 				'show_downloads' => false,
 			)
 		);
-		$this->assertStringContainsString( '>Tengo un problema con este pedido</a>', (string) ob_get_clean() );
+		$wp->query_vars = $before;
+		return (string) ob_get_clean();
 	}
 
 	public function test_se_enciende_en_la_pestana_en_el_sitio_y_dice_que_falta(): void {

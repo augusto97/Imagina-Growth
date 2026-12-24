@@ -38,12 +38,17 @@ final class HelpSlots {
 	 */
 	private const MAX_PAGES = 50;
 
+	/** Un botón que es un enlace: sin esto, un texto largo en el celular se parte y el fondo de un renglón tapa el otro. */
+	public const BUTTON = 'display:inline-block;max-width:100%;box-sizing:border-box';
+
 	/**
 	 * Registra shortcodes, bloques y widgets de Elementor (siempre: sin conexión no pintan nada, pero no se ven como texto).
 	 */
 	public static function register(): void {
 		add_shortcode( 'igr_ayuda', static fn( mixed $atts ): string => self::help( is_array( $atts ) ? $atts : array() ) );
 		add_shortcode( 'igr_pqr', static fn( mixed $atts ): string => self::case_form( is_array( $atts ) ? $atts : array() ) );
+		// Con la misma prioridad que `shortcode_unautop`, que va antes: le quita el párrafo a un código que está solo en su renglón.
+		add_filter( 'the_content', array( self::class, 'own_line' ), 10 );
 		if ( did_action( 'init' ) ) {
 			self::register_blocks();
 		} else {
@@ -157,7 +162,29 @@ final class HelpSlots {
 	}
 
 	/**
-	 * Un botón o un enlace.
+	 * Le devuelve su párrafo a un enlace que va solo en su renglón (`[igr_pqr style="link"]`).
+	 *
+	 * @param mixed $content El contenido, antes de `do_shortcode`.
+	 */
+	public static function own_line( mixed $content ): mixed {
+		if ( ! is_string( $content ) || ( ! str_contains( $content, '[igr_ayuda' ) && ! str_contains( $content, '[igr_pqr' ) ) ) {
+			return $content;
+		}
+		return preg_replace( '/^[ \t]*(\[igr_(?:ayuda|pqr)\b[^\]\n]*\bstyle=["\']?link\b[^\]\n]*\])[ \t]*$/m', '<p class="igr-help-line">$1</p>', $content ) ?? $content;
+	}
+
+	/**
+	 * Lo que pinta un bloque: un enlace va en su párrafo. Un tema de bloques solo acomoda en la columna lo que ocupa un renglón; un enlace suelto
+	 * queda pegado al borde de la pantalla.
+	 *
+	 * @param string $html Lo que pinta el código.
+	 */
+	private static function line( string $html ): string {
+		return str_starts_with( $html, '<a ' ) ? '<p class="igr-help-line">' . $html . '</p>' : $html;
+	}
+
+	/**
+	 * Un botón (en su propio renglón, con un `<span>` que también sirve dentro de un párrafo) o un enlace, que puede ir en medio de un texto.
 	 *
 	 * @param string               $css    Clase.
 	 * @param string               $url    Dirección.
@@ -166,14 +193,15 @@ final class HelpSlots {
 	 * @param array<string, mixed> $atts   `new_tab`.
 	 */
 	private static function link( string $css, string $url, string $label, bool $button, array $atts ): string {
-		return sprintf(
+		$link = sprintf(
 			'<a class="%1$s%2$s" href="%3$s"%4$s>%5$s</a>',
 			esc_attr( $css ),
-			$button ? ' ' . esc_attr( $css ) . '-button button wp-element-button' : '',
+			$button ? ' ' . esc_attr( $css ) . '-button button wp-element-button" style="' . self::BUTTON : '',
 			esc_url( $url ),
 			self::on( $atts['new_tab'] ?? '0' ) ? ' target="_blank" rel="noopener"' : '',
 			esc_html( $label )
 		);
+		return $button ? '<span class="igr-help-line" style="display:block">' . $link . '</span>' : $link;
 	}
 
 	/**
@@ -184,8 +212,9 @@ final class HelpSlots {
 	 * @param bool         $new    En otra pestaña.
 	 */
 	private static function topics( string $url, array $topics, bool $new ): string {
-		$links  = array();
-		$target = $new ? ' target="_blank" rel="noopener"' : '';
+		$links = array();
+		// El relleno deja cada tema fácil de tocar con el dedo.
+		$target = ' style="display:inline-block;padding:7px 0"' . ( $new ? ' target="_blank" rel="noopener"' : '' );
 		foreach ( $topics as $topic ) {
 			$key  = is_array( $topic ) && is_string( $topic['key'] ?? null ) ? $topic['key'] : '';
 			$name = is_array( $topic ) ? self::text( $topic['name'] ?? null ) : '';
@@ -194,7 +223,7 @@ final class HelpSlots {
 			}
 		}
 		$links[] = '<li><a href="' . esc_url( $url ) . '"' . $target . '>' . esc_html__( 'Ver toda la ayuda', 'imagina-growth' ) . '</a></li>';
-		return '<ul class="igr-help-topics" style="display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 0 0;padding:0;list-style:none">' . implode( '', $links ) . '</ul>';
+		return '<ul class="igr-help-topics" style="display:flex;flex-wrap:wrap;gap:0 20px;margin:8px 0 0;padding:0;list-style:none">' . implode( '', $links ) . '</ul>';
 	}
 
 	/**
@@ -233,7 +262,7 @@ final class HelpSlots {
 						'default' => false,
 					),
 				),
-				'render'     => static fn( mixed $attrs ): string => self::help( is_array( $attrs ) ? $attrs : array() ),
+				'render'     => static fn( mixed $attrs ): string => self::line( self::help( is_array( $attrs ) ? $attrs : array() ) ),
 			),
 			'imagina-growth/case-form' => array(
 				'attributes' => array(
@@ -247,7 +276,7 @@ final class HelpSlots {
 						'default' => false,
 					),
 				),
-				'render'     => static fn( mixed $attrs ): string => self::case_form( is_array( $attrs ) ? $attrs : array() ),
+				'render'     => static fn( mixed $attrs ): string => self::line( self::case_form( is_array( $attrs ) ? $attrs : array() ) ),
 			),
 		);
 		foreach ( $blocks as $name => $block ) {

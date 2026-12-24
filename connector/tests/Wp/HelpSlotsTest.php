@@ -118,9 +118,9 @@ final class HelpSlotsTest extends WpTestCase {
 		$this->assertStringContainsString( 'id="' . $m[1] . '"', $html );
 		$this->assertStringContainsString( 'type="search" name="q"', $html );
 		$this->assertStringContainsString( '>Buscar</button>', $html );
-		$this->assertStringContainsString( '<a href="' . esc_url( $url . '/tema/envios' ) . '">Envíos</a>', $html );
+		$this->assertMatchesRegularExpression( '#<a href="' . preg_quote( esc_url( $url . '/tema/envios' ), '#' ) . '"[^>]*>Envíos</a>#', $html );
 		$this->assertStringContainsString( '>Cambios &amp; devoluciones</a>', $html );
-		$this->assertStringContainsString( '<a href="' . esc_url( $url ) . '">Ver toda la ayuda</a>', $html );
+		$this->assertMatchesRegularExpression( '#<a href="' . preg_quote( esc_url( $url ), '#' ) . '"[^>]*>Ver toda la ayuda</a>#', $html );
 		$this->assertStringNotContainsString( '<script', $html );
 		$this->assertSame( array(), $this->http, 'pintar no llama al hub' );
 
@@ -147,6 +147,30 @@ final class HelpSlotsTest extends WpTestCase {
 		$plain = do_shortcode( '[igr_ayuda topics="0" label="Busca aquí"]' );
 		$this->assertStringContainsString( '>Busca aquí</label>', $plain );
 		$this->assertStringNotContainsString( '/tema/', $plain );
+	}
+
+	/**
+	 * Un tema de bloques acomoda en la columna solo lo que ocupa un renglón: un enlace suelto queda pegado al borde de la pantalla.
+	 */
+	public function test_lo_que_va_solo_ocupa_su_renglon_y_un_enlace_dentro_de_un_texto_no(): void {
+		$this->hub(
+			array(
+				'page' => self::PAGE,
+				'form' => array( 'name' => 'Quejas' ),
+			)
+		);
+		foreach ( array( do_shortcode( '[igr_pqr]' ), do_shortcode( '[igr_ayuda style="button"]' ), $this->block( 'imagina-growth/case-form' ) ) as $button ) {
+			$this->assertStringStartsWith( '<span class="igr-help-line" style="display:block"><a ', $button, 'un <span> también sirve dentro de un párrafo' );
+		}
+		$this->assertStringStartsWith( '<p class="igr-help-line"><a ', $this->block( 'imagina-growth/case-form', array( 'style' => 'link' ) ) );
+		$this->assertStringStartsWith( '<p class="igr-help-line"><a ', $this->block( 'imagina-growth/help', array( 'style' => 'link' ) ) );
+
+		$text = apply_filters( 'the_content', 'Si algo salió mal, usa [igr_pqr style="link" label="este formulario"] o llámanos.' );
+		$this->assertMatchesRegularExpression( '#<p>Si algo salió mal, usa <a class="igr-pqr"[^>]*>este formulario</a> o llámanos\.</p>#', $text );
+		$alone = apply_filters( 'the_content', "Un renglón.\n\n[igr_ayuda style=\"link\"]\n\nOtro." );
+		$this->assertMatchesRegularExpression( '#<p class="igr-help-line"><a class="igr-help"[^>]*>Ayuda de Velas del Sur</a></p>#', $alone );
+		$block = apply_filters( 'the_content', "<!-- wp:shortcode -->\n[igr_pqr style=\"link\"]\n<!-- /wp:shortcode -->" );
+		$this->assertMatchesRegularExpression( '#<p class="igr-help-line"><a class="igr-pqr"[^>]*>Quejas</a></p>#', $block );
 	}
 
 	public function test_el_formulario_sale_con_el_nombre_que_tiene_en_ese_pais(): void {

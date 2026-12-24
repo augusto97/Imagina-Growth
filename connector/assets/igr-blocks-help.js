@@ -29,7 +29,7 @@
 			],
 			ready: on.help,
 			live: __( 'Aquí sale el buscador de tu ayuda.', 'imagina-growth' ),
-			waiting: __( 'Todavía no se ve en la tienda. Se verá cuando publiques tu página de ayuda en el panel de Imagina Growth: Agente con IA → Conocimiento → Página de ayuda.', 'imagina-growth' ),
+			waiting: __( 'Todavía no se ve en la tienda. Se verá cuando publiques tu página de ayuda en el panel de Imagina Growth: Agente con IA → Lo que sabe → Página de ayuda.', 'imagina-growth' ),
 		},
 		'imagina-growth/case-form': {
 			title: __( 'Peticiones, quejas y reclamos', 'imagina-growth' ),
