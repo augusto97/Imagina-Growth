@@ -15,6 +15,7 @@ use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Recommendations\Support\StoreTheme;
 use App\Domain\Referrals\Support\ThanksInvite;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Web\WebVisits;
 use App\Domain\Surveys\Actions\HdyhauSurvey;
 use App\Domain\Surveys\Actions\RecordSurveyAnswer;
 use App\Domain\Surveys\Models\SurveyDefinition;
@@ -37,7 +38,7 @@ use Illuminate\Support\Facades\RateLimiter;
  */
 final class PublicWidgetsController
 {
-    public function __construct(private readonly SiteResolver $sites, private readonly CurrentWorkspace $current) {}
+    public function __construct(private readonly SiteResolver $sites, private readonly CurrentWorkspace $current, private readonly WebVisits $visits) {}
 
     /** GET /p/{publicKey}/widgets.json?page_type=&path= (§8.1 y, desde la Fase 3, los widgets de M12 de §8.3) */
     public function widgets(Request $request, string $publicKey, HdyhauSurvey $hdyhau, PublicWidgetConfig $onsite, ThanksInvite $invite): JsonResponse
@@ -52,6 +53,8 @@ final class PublicWidgetsController
             return response()->json(['widgets' => [], 'error' => 'rate_limited'], 429)
                 ->withHeaders($this->cors($request, $site) + ['Cache-Control' => 'private, no-store']);
         }
+        // Con la línea de código, pedirlos es que alguien abrió la web (0.95.0): la conecta, o pregunta si esa dirección también es suya.
+        $this->visits->from($request, $site);
         $pageType = self::pageType($request->query('page_type'));
         $path = is_string($request->query('path')) ? mb_substr((string) $request->query('path'), 0, 500) : null;
         // R11: la misma respuesta por sitio, tipo de página y ruta durante 5 min; guardar un widget la renueva. La ruta

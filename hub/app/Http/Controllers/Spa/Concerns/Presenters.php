@@ -154,6 +154,7 @@ final class Presenters
             'connected_at' => $site->connected_at?->toIso8601String(),
             'last_seen_at' => $site->last_seen_at?->toIso8601String(),
             'last_event_at' => $site->last_event_at?->toIso8601String(),
+            'script_seen_at' => $site->script_seen_at?->toIso8601String(),
             'backfill' => self::backfill($site->backfill_state),
         ];
         if ($detail) {

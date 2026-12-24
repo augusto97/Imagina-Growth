@@ -1,0 +1,15 @@
+HTTP/2 200
+content-type: text/html;charset=utf-8
+server: Squarespace
+
+<!doctype html>
+<html xmlns:og="http://opengraphprotocol.org/schema/" lang="es" class="touch-styles">
+<head>
+<!-- This is Squarespace. --><!-- fotografo-demo -->
+<title>Fotógrafo Demo</title>
+<script src="https://assets.squarespace.com/universal/scripts-compressed/common.js"></script>
+<script data-name="static-context">Static = window.Static || {}; Static.SQUARESPACE_CONTEXT = {"websiteId":"6400"};</script>
+</head>
+<body><a href="/portafolio">Portafolio</a> <a href="/contacto">Contacto</a>
+<img src="https://images.squarespace-cdn.com/content/v1/6400/foto.jpg" alt="Boda"></body>
+</html>

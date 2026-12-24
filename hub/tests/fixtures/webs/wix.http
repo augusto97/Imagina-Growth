@@ -1,0 +1,18 @@
+HTTP/2 200
+content-type: text/html; charset=UTF-8
+server: Pepyaka
+x-wix-request-id: 1766600000.123456789
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset='utf-8'><title>Inicio | Consultorio Demo</title>
+<meta name="generator" content="Wix.com Website Builder"/>
+<script id="wix-essential-viewer-model" type="application/json">{"site":{"siteId":"0000"}}</script>
+<script src="https://static.parastorage.com/services/wix-thunderbolt/dist/main.js" async></script>
+</head>
+<body>
+<nav><a href="https://www.consultorio.com/servicios">Servicios</a> <a href="https://www.consultorio.com/contacto">Contacto</a></nav>
+<wow-image><img src="https://static.wixstatic.com/media/abc123~mv2.jpg/v1/fill/w_800/abc123.jpg" alt="Sala de espera"></wow-image>
+</body>
+</html>
