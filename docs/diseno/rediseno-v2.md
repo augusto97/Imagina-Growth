@@ -246,17 +246,18 @@ De arriba abajo, en una sola columna amplia en el celular y en rejilla en escrit
 2. **Dinero generado** (tarjeta héroe): «Imagina Growth generó $X este mes», el desglose por estrategia y la
    comparación; en cero, el **potencial** con datos reales («Este mes hubo 37 carritos abandonados por $4,2 M»)
    y el botón para prender la estrategia que lo recupera.
-3. **Para hoy** (máximo 5): acciones priorizadas que mezclan recomendaciones (hallazgos), configuración pendiente,
-   conversaciones sin responder y leads por contactar; cada una con su botón.
-4. **Tus estrategias**: las activas con su resultado del mes y las 2 o 3 sugeridas siguientes.
+3. **Para hoy** (máximo 5; desde la 0.89.0, **tres**, cada una con el arreglo listo: `se-mantiene-solo.md` §2): acciones priorizadas
+   que mezclan recomendaciones (hallazgos), configuración pendiente, conversaciones sin responder y leads por contactar; cada una con
+   su botón.
+4. **Tus estrategias**: las activas con su resultado del mes (las sugeridas pasaron a «Para hoy» en la 0.89.0).
 5. **Tu negocio**: ventas, pedidos, clientes nuevos y recurrentes con una minigráfica; enlace a Resultados.
 6. Avisos de salud del sitio compactos (solo si hay algo).
 
 **Cómo quedó** (fase B, frente B1): una sola llamada (`GET home`) y la de avisos de conexiones; `GettingStarted` y
-`GET overview` ya no se usan en la SPA (los endpoints siguen). En el escritorio el dinero generado y «Para hoy» van
-lado a lado; en cero, la tarjeta héroe muestra la cifra que se puede recuperar (`potential.headline` y `estimated`) y el
+`GET overview` ya no se usan en la SPA (los endpoints siguen). En el escritorio «Para hoy» va arriba, a todo el ancho (0.89.0;
+antes, al lado del dinero generado); en cero, la tarjeta héroe muestra la cifra que se puede recuperar (`potential.headline` y `estimated`) y el
 botón abre el detalle de la estrategia; sin web, invita a conectarla. Mientras el asistente no termine, conectar la web
-o un canal en «Para hoy» abre su paso del asistente. «Tu negocio» pinta los KPI de `kpis.applicable` con su ayuda, su
+o un canal no sale en «Para hoy»: lo dice la tarjeta de la configuración, que está arriba (0.89.0). «Tu negocio» pinta los KPI de `kpis.applicable` con su ayuda, su
 variación (la primera respuesta, mejor cuanto menor) y la minigráfica, y para servicios de dónde llegan los contactos.
 
 ## 6. Estrategias (la pieza nueva)
@@ -399,13 +400,13 @@ estrategias recomendadas, el embudo de leads por defecto, las métricas del Inic
 |---|---|---|---|
 | `store` Tienda online | moda, belleza, hogar, ferretería | — (pedidos) | carritos, recompra, reseñas |
 | `professional` Servicios profesionales | abogados, contadores, consultores, agencias | Nuevo → Contactado → Reunión → Propuesta → Ganado/Perdido | responder rápido, cotizar, seguimiento |
-| `health` Salud y bienestar | clínicas, odontología, estética, spa, gimnasios | Nuevo → Contactado → Cita agendada → Asistió → Paciente | citas, inasistencias, controles periódicos, reseñas |
+| `health` Salud y bienestar | clínicas, odontología, estética, spa, gimnasios, veterinarias | Nuevo → Contactado → Cita agendada → Asistió → Paciente | citas, inasistencias, controles periódicos, reseñas |
 | `education` Educación | academias, cursos, colegios, idiomas | Interesado → Info enviada → Visita/clase de prueba → Inscrito | inscripciones, fechas límite, recordatorios |
 | `real_estate` Inmobiliaria | venta y arriendo | Nuevo → Contactado → Visita agendada → Oferta → Cerrado | interés por propiedad, visitas, seguimiento largo |
 | `hospitality` Turismo, hoteles y restaurantes | hoteles, tours, restaurantes | Consulta → Cotizado → Reservado | reservas, reseñas de Google, temporadas |
 | `automotive` Automotriz | talleres, concesionarios | Nuevo → Cotizado → Cita de taller/prueba → Cerrado | mantenimientos periódicos, cotizaciones |
 | `b2b` Empresas B2B / industrial | distribuidores, manufactura, software | Nuevo → Calificado → Reunión → Propuesta → Negociación → Ganado | ciclos largos, cotizaciones, nutrición por correo |
-| `other` Otro | — | Nuevo → Contactado → Ganado/Perdido | leads y seguimiento |
+| `other` Otro | plomería, limpieza y otros servicios en la casa | Nuevo → Contactado → Ganado/Perdido | leads y seguimiento |
 
 Un espacio de trabajo puede ser «tienda + servicios» (p. ej. una ferretería que también instala).
 
@@ -447,7 +448,7 @@ Un espacio de trabajo puede ser «tienda + servicios» (p. ej. una ferretería q
 | 23 | `appointment_confirmation` | salud, servicios | Pide confirmar la cita 48 h antes con botones; si no confirma, avisa al equipo |
 | 24 | `no_show_recovery` | salud, servicios | No asistió: mensaje amable con enlace para reagendar el mismo día |
 | 25 | `post_service` | servicios | Después del servicio: cómo te fue, reseña en Google y enlace de referido |
-| 26 | `periodic_service` | salud, automotriz, belleza | Control o mantenimiento cada N meses: recordatorio con enlace para agendar |
+| 26 | `periodic_service` | salud, automotriz, belleza y, desde la 0.89.0, «Otro» (arreglos, limpieza y fumigación también tienen su mantenimiento) | Control o mantenimiento cada N meses: recordatorio con enlace para agendar |
 | 27 | `event_registration` | educación, B2B | Inscripción a evento o webinar: confirmación, recordatorio 1 día y 1 h antes, grabación después |
 | 28 | `enrollment_followup` | educación | Interesado en un curso: información, testimonios y fecha límite de inscripción |
 | 29 | `property_interest` | inmobiliaria | Interés en una propiedad: similares, agendar visita y seguimiento |
