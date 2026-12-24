@@ -222,8 +222,8 @@ export function InboxPage() {
             <PhoneStrip className={cn(chatOnly && 'igr:max-md:hidden')} />
             {/* Un canal caído va primero: con él abajo no entra nada que repartir. En «Ahora» ya es una de las líneas de arriba. */}
             {attention.length === 0 && tab !== 'ahora' ? <NobodyAvailable count={list.data?.counts.nobody ?? 0} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
-            {/* Muchos escriben por lo mismo (0.93.0). En «Ahora» va en su tarjeta y, si ya se están viendo esos chats, encima de la lista. */}
-            {tab !== 'ahora' ? <IncidentStrip showing={tab === 'conversaciones' ? filters.incident : undefined} onShow={showChats} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
+            {/* Muchos escriben por lo mismo (0.93.0), donde se atiende: en «Ahora» va en su tarjeta y, si ya se están viendo esos chats, encima de la lista. */}
+            {tab === 'conversaciones' ? <IncidentStrip showing={filters.incident} onShow={showChats} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
             {phone && tab !== 'conversaciones' ? (
                 <TabsList className="igr:shrink-0 igr:bg-card igr:px-3">
                     {tabs.map((k) => (
