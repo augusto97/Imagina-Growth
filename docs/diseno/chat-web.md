@@ -573,8 +573,9 @@ agente contesta igual que antes.
   `Runners\TakesFromProfile`; si lo olvida, los recibe vacíos (`ActionCall::for(profile: false)`).
 
 ### 10.2 El código
-- `web_chat_checks`: una fila sin canal es la tarjeta abierta, esperando el dato (60 minutos); cada código es otra fila.
-  `ChatChecks` tiene los cinco pasos: `ask`, `request`, `verify`, `close` («Ahora no») y `leave` («Salir»).
+- `web_chat_checks`: una fila sin canal es la tarjeta abierta, esperando el dato (60 minutos). Al escribirlo, esa fila es
+  el primer código; cada uno que pida después es otra. `ChatChecks` tiene los cinco pasos: `ask`, `request`, `verify`,
+  `close` («Ahora no») y `leave` («Salir»).
 - Seis números. Se guarda su huella (HMAC con la clave de la app, atada a la fila: el mismo número en otro chat no sirve),
   se compara en tiempo constante con todos los que ese chat pidió y siguen vivos, porque los correos llegan en desorden, y
   uno equivocado les cuenta un intento a todos. Cinco intentos, diez minutos, una vez.
