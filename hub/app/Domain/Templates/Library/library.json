@@ -2778,6 +2778,33 @@
       }
     },
     {
+      "key": "wa_case_update",
+      "name": "Novedad de tu caso",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Le cuenta a la persona que su petición, queja o reclamo tiene una novedad, con un botón a la página de su caso. La usan tus casos cuando ya pasaron 24 horas desde su último mensaje.",
+      "verticals": [
+        "all"
+      ],
+      "whatsapp": {
+        "name": "igr_case_update",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver mi caso",
+            "tracked": true,
+            "value": "{{ caso.enlace }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Novedad de tu caso {{ caso.numero }} en {{ tienda.nombre }}: {{ caso.novedad }}. Toca el botón para verlo completo y decirnos si falta algo."
+        }
+      }
+    },
+    {
       "key": "wa_shipment_shipped",
       "name": "Envío · despachado",
       "flow": 37,

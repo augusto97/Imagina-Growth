@@ -42,7 +42,8 @@ const limits = {
     // +128 por los mensajes de a uno (dos seguidos abrían dos conversaciones), la confirmación de que es una persona y el
     // cursor dentro del chat a pantalla completa. 0.90.0: +512 por lo que cambia en la conversación al comprobar quién es (el
     // código nuevo del chat sin perder un mensaje, las otras pestañas y el chat bloqueado cuando vence); la tarjeta va aparte.
-    'igr-w-chat.js': 13184,
+    // 0.91.0: +128 por el enlace a las peticiones, quejas y reclamos al pie y por abrirse solo con `#igr-chat`.
+    'igr-w-chat.js': 13312,
     // Comprobar quién es (0.90.0, plugin 0.1.31): la tarjeta del correo o el WhatsApp y del código. Solo baja si el negocio lo
     // encendió, hay algo que comprobar y el chat está abierto.
     'igr-w-verify.js': 2816,

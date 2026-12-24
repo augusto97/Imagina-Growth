@@ -369,6 +369,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Las respuestas rápidas que se mandaron a varios chats (0.88.0: qué chats, si salió y por qué no; sin nada escrito por los clientes) | 30 días |
 | Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
+| Lo que buscaron en la página de ayuda y si cada respuesta sirvió (0.91.0: sumado por día y sin nada de la persona; el texto, cifrado y sin correos ni teléfonos) | 180 días |
 | Pasos de flujos | 6 meses |
 | Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
@@ -535,6 +536,29 @@ La hoja es del negocio y vive en la cuenta de Google que conectó. La app escrib
 - **Si una persona pide que borren sus datos,** su fila se vacía en la hoja, también si está en pausa, y queda «Se borró en la app» donde iba el nombre. Sus pedidos y sus cobros se quedan con sus cifras y sin la persona, como en la app. La app no puede borrar lo que el negocio escribió en sus propias columnas, lo que copió a otra parte ni las versiones anteriores que guarda Google: eso le toca al negocio **[validar con abogado]**.
 - **Si ya no se puede escribir** (la cuenta se desconectó o la hoja se borró), la fila queda por vaciar y se vacía al volver a conectar. Al «Dejar de guardar» con filas por vaciar, la app lo intenta una vez más y, si no puede, muestra los códigos para que el negocio las borre a mano.
 - **Google como encargado:** el negocio ya tiene su propia relación con Google por esa cuenta; la plataforma nombra Google Sheets en su política de privacidad (24 de diciembre de 2026), como pide Google para aprobar el permiso.
+
+### 10.16 Peticiones, quejas y reclamos (0.91.0)
+
+La app ayuda a recibirlos con número, fecha y hora, a contestarlos a tiempo y a mostrar que se contestaron. **Ningún texto dice que con esto se «cumple la ley»:** eso lo revisa un abogado **[validar]**. Lo que se leyó el 24 de diciembre de 2026:
+
+| País | Qué dice | Qué hace la app |
+|---|---|---|
+| **Colombia** | Ley 1480 de 2011, art. 50, literal g (como lo dejó la Ley 2439 de 2024, art. 4): quien vende por internet tiene, en el mismo medio en que vende, canales de fácil acceso para peticiones, quejas y reclamos, con un número de registro, la fecha y la hora, y una forma de hacerles seguimiento | La página de PQR (`/p/{clave}/pqr`) da el número, la fecha y la hora al enviarla, y un enlace para ver en qué va. Ponerla a la vista en su sitio lo hace el negocio |
+| **Colombia** | Ley 1480, art. 58, num. 5: la reclamación se responde en 15 días hábiles desde que se recibe | El plazo viene en 15 días hábiles, avisa antes de que se venza, y poner más lo advierte |
+| **Colombia** | Ley 1480, art. 50, parágrafo: un enlace visible a la autoridad de protección al consumidor en el medio de comercio electrónico | La página de PQR y la de cada caso llevan el enlace a la SIC. Los ajustes recuerdan que el sitio de la tienda también lo lleva: ese lo pone el negocio |
+| **México** | Ley Federal de Protección al Consumidor, arts. 76 bis (III), 76 bis 1 (VI) y 53 (II): decir antes de vender por dónde se reclama o se piden aclaraciones, y poder hacerlo por medios parecidos a los de la venta. Art. 105: ante la PROFECO se reclama durante un año. No aparece un plazo para contestar ni la obligación de dar un número | «Quejas y aclaraciones», con 10 días hábiles que cambia el negocio. Un caso cerrado no se borra antes de un año |
+| **Venezuela** | No se leyó | «Solicitudes y reclamos»; el plazo lo pone el negocio |
+
+**Los datos de quien escribe en la página de PQR, que es cualquiera:**
+
+- Se le piden su nombre y un correo **o** un teléfono, para contestarle. No hay casillas de promociones: dejar un reclamo no da permiso para nada más.
+- **Lo que escribe no está comprobado.** Queda en su caso, cifrado y aparte (`sender`), sin cambiar la ficha de nadie; y la página nunca dice si ese correo, ese teléfono o ese pedido ya existen.
+- **A un teléfono escrito ahí no se le escribe primero:** puede ser de otra persona. Quien quiere las novedades por WhatsApp escribe desde el suyo con «Recibirlo por WhatsApp». Al correo sí le llegan, y el que confirma que se recibió lleva el número, la fecha, el plazo y el enlace, **no lo que se contó**.
+- **La página del caso** no muestra el nombre, el teléfono, el correo ni nada del equipo. El enlace no se adivina, no sale en Google ni en los registros del servidor, no se guarda como enlace rastreado, y deja de abrir si la persona pide borrar sus datos.
+- **«Perdí mi enlace»** lo manda al contacto con que se abrió, nunca al que se escriba ahí, y contesta lo mismo, igual de rápido, exista o no.
+- **Los archivos** se reciben por lo que tienen adentro (fotos y PDF), se guardan fuera de la carpeta pública y solo se abren con el enlace de ese caso, sin poder ejecutar nada. Lo que se subió y no se envió se borra a las 6 horas.
+- **Contra los abusos** hay topes por red, por persona y por negocio (`config/igr-public.php`); de la red solo se usa una huella, nunca la dirección completa.
+- **Conocer, corregir o borrar los datos** es otro trámite, con su propio plazo (§9): la página lo dice y lleva allá.
 
 ## 11. Documentos legales a preparar (con abogado)
 

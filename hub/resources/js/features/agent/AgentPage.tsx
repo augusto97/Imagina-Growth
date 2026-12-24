@@ -119,6 +119,7 @@ const AgentsSection = lazy(() => import('./Agents').then((m) => ({ default: m.Ag
 const HistorySection = lazy(() => import('./History').then((m) => ({ default: m.HistorySection })));
 const AssistantConnect = lazy(() => import('@/features/assistants/AssistantConnect').then((m) => ({ default: m.AssistantConnect })));
 const AiCards = lazy(() => import('@/features/comments/AiCards').then((m) => ({ default: m.AiCards })));
+const HelpPagePart = lazy(() => import('@/features/help-page/HelpPagePart').then((m) => ({ default: m.HelpPagePart })));
 
 /** Mientras se baja una sección del estudio. */
 function SectionLoading() {
@@ -454,6 +455,11 @@ function SettingsStudio({
                                 </div>
                             ) : null}
                             {knowPart === 'procedimientos' ? <ProceduresPart onTest={onTestProcedure} agent={hasAgents ? agentKey : undefined} lookup={hasAgents ? lookup : undefined} /> : null}
+                            {knowPart === 'ayuda' ? (
+                                <Deferred>
+                                    <HelpPagePart />
+                                </Deferred>
+                            ) : null}
                         </>
                     ) : null}
                     {section === 'atiende' ? (

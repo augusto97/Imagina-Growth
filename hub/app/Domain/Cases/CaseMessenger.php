@@ -22,15 +22,18 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Notices\Support\PlatformMail;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\BlindIndex;
 use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 /**
  * **La única que le escribe al cliente sobre su caso** (0.91.0, docs/diseno/casos-pqr-ayuda.md §2.4). Va por el primero que hoy se pueda: el
@@ -42,6 +45,7 @@ use Illuminate\Database\Eloquent\Builder;
  * - **A un teléfono escrito en un formulario no se le escribe** hasta que esa persona nos escriba (`SupportCase::$known`). El chat del caso
  *   sí: por ahí ya escribió (`CaseDesk::join`).
  * - Quien escribió en la web y ya no está ahí no ve el chat: primero su WhatsApp o su correo.
+ * - Las novedades van al correo que la persona escribió al abrirlo, aunque su ficha tenga otro o no tenga.
  *
  * Nunca es publicidad: es lo que la persona pidió saber. Corre con el espacio de trabajo activo.
  */
@@ -102,7 +106,7 @@ final class CaseMessenger
         [$here, $away] = $this->chats($ws, $case, $contact, $userId, $missing);
         yield from $here;
         yield from $this->whatsApp($ws, $case, $contact, $missing);
-        yield from $this->email($ws, $contact, $missing);
+        yield from $this->email($ws, $case, $contact, $missing);
         yield from $away;
     }
 
@@ -192,9 +196,10 @@ final class CaseMessenger
      * @param  list<string>  $missing
      * @return Generator<int, CaseRoute>
      */
-    private function email(Workspace $ws, Contact $contact, array &$missing): Generator
+    private function email(Workspace $ws, SupportCase $case, Contact $contact, array &$missing): Generator
     {
-        if ($contact->email_bidx === null || $contact->email_bidx === '') {
+        $typed = self::typedEmail($ws, $case, $contact);
+        if ($typed === null && ($contact->email_bidx === null || $contact->email_bidx === '')) {
             if ($contact->phone_bidx === null || $contact->phone_bidx === '') {
                 $missing[] = 'address';
             }
@@ -204,6 +209,15 @@ final class CaseMessenger
         $account = ChannelAccount::defaultFor(Channel::Email) ?? (PlatformMail::covers($ws, Channel::Email, MessageKind::Transactional) ? PlatformMail::account($ws) : null);
         if ($account === null) {
             $missing[] = 'email_account';
+
+            return;
+        }
+        if ($typed !== null) {
+            if (self::bounced($ws, $typed)) {
+                $missing[] = 'blocked';
+            } else {
+                yield new CaseRoute('email', account: $account, to: $typed);
+            }
 
             return;
         }
@@ -232,7 +246,48 @@ final class CaseMessenger
             templateId: $route->template?->id, context: $context, idempotencyKey: $key,
             // El correo de la plataforma no es una cuenta guardada: lo encuentra quien envía.
             channelAccountId: $route->account?->exists === true ? $route->account->id : null,
+            to: $route->to,
         ));
+    }
+
+    /**
+     * A quien perdió el enlace de su página (`Jobs\SendLostCaseLink`): se le manda **por donde se le avisa**, nunca a lo que escribió ahora. No
+     * queda en la historia. Primero por el lado que preguntó, si se puede; null si hoy no hay por dónde.
+     *
+     * @param  'email'|'phone'  $asked  lo que escribió para pedirlo
+     */
+    public function link(Workspace $ws, SupportCase $case, string $asked): ?string
+    {
+        $missing = [];
+        $event = (new SupportCaseEvent)->forceFill(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'case_id' => $case->id, 'kind' => 'link', 'actor' => 'app', 'visible' => false]);
+        // El chat de la web, de último: quien espera un correo o un WhatsApp no lo está mirando.
+        $ways = collect(iterator_to_array($this->ways($ws, $case, null, $missing), false))
+            ->sortBy(fn (CaseRoute $route): int => $route->account?->channel === Channel::Web ? 2 : (int) (($route->via === 'email') !== ($asked === 'email')));
+        foreach ($ways as $route) {
+            if ($this->dispatch($ws, $case, $event, $route, null)->sent()) {
+                return $route->via;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * El correo que escribió al abrirlo en el formulario, si la ficha a la que quedó unido tiene otro o no tiene: las novedades van a donde
+     * dijo la persona, y la ficha no cambia por lo que alguien escriba en una página.
+     */
+    private static function typedEmail(Workspace $ws, SupportCase $case, Contact $contact): ?string
+    {
+        $email = $case->sender['email'] ?? null;
+
+        return $email !== null && BlindIndex::email($ws->id, $email) !== $contact->email_bidx ? $email : null;
+    }
+
+    /** Ese correo rebotó, se quejó o alguien lo bloqueó: `SendPolicy` no lo mira cuando la dirección va escrita. */
+    private static function bounced(Workspace $ws, string $email): bool
+    {
+        return Suppression::query()->where('workspace_id', $ws->id)->where('channel', Channel::Email->value)->where('value_bidx', BlindIndex::email($ws->id, $email))
+            ->whereIn('reason', Suppression::HARD)->exists();
     }
 
     /** Por dónde había salido ya: el proceso se cayó antes de anotarlo, y hoy el primer camino puede ser otro. */

@@ -11,9 +11,11 @@ use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
 use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Capture\Support\WhatsAppOptIn;
 use App\Domain\Capture\Support\WidgetClaimCode;
+use App\Domain\Cases\Listeners\CaseClaimInbound;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\HelpPage\Support\AnswerLinks;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\SendTextParts;
 use App\Domain\Inbox\Actions\UpdateConversation;
@@ -220,6 +222,10 @@ final class SalesAgent implements ConversationAgent
         // «Recíbelo por WhatsApp» de un popup o la ruleta (0.30.0, W3): el cupón lo entrega WidgetClaimInbound.
         $text = ((array) $inbound->payload)['text'] ?? null;
         if (is_string($text) && WidgetClaimCode::claim($text) !== null) {
+            return;
+        }
+        // «Recibirlo por WhatsApp» de la página de un caso (0.91.0): le contesta CaseClaimInbound.
+        if (CaseClaimInbound::handles($conversation, $inbound)) {
             return;
         }
         // Acciones y revisor (0.22.0): la confirmación de una acción la atiende ActionConfirmationReply, y con una respuesta
@@ -609,6 +615,8 @@ final class SalesAgent implements ConversationAgent
                 'charges' => ChargeTools::facts($run),
                 // Cómo se llaman los archivos que puede mandar (0.87.0).
                 'files' => SendFileTools::facts($run),
+                // Los enlaces de la página de ayuda que lee en la ficha (0.91.0): las cifras de una dirección no son un dato inventado.
+                'help_links' => implode("\n", AnswerLinks::all($run->workspace)),
                 // El único horario de Tu negocio (0.34.0, A11), que va en la ficha del system.
                 'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
             // Los dominios del negocio: un enlace solo sale si es de ahí o si lo dio una herramienta (0.67.0, E3).

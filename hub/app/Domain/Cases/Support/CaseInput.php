@@ -22,6 +22,7 @@ final class CaseInput
      * @param  bool  $tell  escribirle que quedó abierto, con su número y su enlace
      * @param  CarbonInterface|null  $receivedAt  cuándo lo dijo, si fue antes de ahora (llamó ayer): de ahí se cuenta el plazo
      * @param  list<UploadedFile|MessageAttachment>  $files
+     * @param  array{name: string|null, email: string|null, phone: string|null}|null  $sender  lo que escribió en el formulario, sin comprobar
      */
     public function __construct(
         public readonly string $kind,
@@ -39,5 +40,6 @@ final class CaseInput
         public readonly bool $known = true,
         public readonly bool $tell = true,
         public readonly array $files = [],
+        public readonly ?array $sender = null,
     ) {}
 }

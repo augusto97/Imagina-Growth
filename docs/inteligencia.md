@@ -449,6 +449,9 @@ Lo que el agente sabe del negocio, sin pagar por leerlo todo en cada respuesta (
   - **Una sola vez.** Cada envío lleva la clave del mensaje del cliente y del archivo, y `validation.files` guarda cuáles van y cómo van (`pending`, `sent`, `skipped`, `failed`): si el proceso se cae a mitad, sale solo lo que faltaba. El mismo archivo no se repite en 24 horas, lo haya mandado la IA o una persona con «@» (`SentFiles`, por el evento del chat), salvo que el cliente diga que no le llegó o lo pida otra vez, y nunca más de tres veces en un día. Uno que reemplazaron cuenta como otro.
   - **Donde el canal no recibe archivos**, sale su nombre y un enlace firmado que abre solo ese archivo, en su última versión y mientras siga marcado (`GET /m/archivo/{fuente}/{nombre}`). Cambiar la dirección no lleva a otro archivo.
   - **No dice que lo manda sin mandarlo.** Si la respuesta afirma que manda un archivo de la lista y no llamó la herramienta, se le pide corregirlo una vez (`SendFileTools::claims`); si insiste, pide ayuda al equipo como con una respuesta a medias. Si solo mandó el archivo, sale con una frase corta.
+- **El enlace de una respuesta larga (0.91.0, `docs/diseno/casos-pqr-ayuda.md` §6.4).** Una pregunta, un texto o una política que está **a la vista** en la página de ayuda y pasa de 120 palabras llega al agente con su enlace: en los trozos de `search_knowledge` (`link`) y, si es de la ficha, en el bloque de la ficha. La regla le
+  dice que cuente lo principal y cierre con «Aquí lo ves completo:»; si le preguntaron algo puntual, lo contesta sin enlace. Sin la página, o si nada de lo que se muestra es largo, sus instrucciones quedan iguales (y la caché también). **Nunca uno que no abre:** `ReplyGuard` revisa cada enlace a una página de
+  ayuda (`AnswerLinks::broken`), le pide corregirlo una vez y, si insiste, lo quita.
 
 ### 6.9 Memoria y aprendizaje del agente (0.12.0)
 

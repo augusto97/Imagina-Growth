@@ -20,6 +20,9 @@ use ImaginaGrowth\Connector\Support\Json;
  * aunque la firma sea buena. Los tokens sin `typ` (hub 0.66.0 y anteriores, que
  * firman los enlaces de carrito) se reconocen por su forma: el campo de su tipo
  * y ninguno de los otros.
+ *
+ * Desde la 0.1.32, `order_help`: el botón «Tengo un problema con este pedido». Solo lo lee el hub y sus campos se
+ * llaman distinto a propósito (`order_ref`, `customer_ref`): ninguna otra puerta lo toma por uno de los suyos.
  */
 final class PageToken {
 
@@ -29,6 +32,7 @@ final class PageToken {
 	public const TYP_USER  = 'user';
 	public const TYP_ORDER = 'order';
 	public const TYP_CART  = 'cart';
+	public const TYP_HELP  = 'order_help';
 
 	/**
 	 * El campo que solo lleva cada tipo.
@@ -127,6 +131,27 @@ final class PageToken {
 				'order' => $order_id,
 				'site'  => $site_id,
 				'exp'   => time() + self::ORDER_TTL,
+			),
+			$secret
+		);
+	}
+
+	/**
+	 * Token de «Tengo un problema con este pedido» (0.1.32, api-connector.md §7.3): el pedido y la cuenta de la tienda que lo compró, por un día.
+	 *
+	 * @param string $order_id     Pedido (su ID en WooCommerce, no el número que ve el cliente).
+	 * @param string $customer_ref `wc:77`.
+	 * @param string $site_id      Sitio.
+	 * @param string $secret       Secreto.
+	 */
+	public static function order_help( string $order_id, string $customer_ref, string $site_id, string $secret ): string {
+		return self::sign(
+			array(
+				'typ'          => self::TYP_HELP,
+				'site'         => $site_id,
+				'order_ref'    => $order_id,
+				'customer_ref' => $customer_ref,
+				'exp'          => time() + self::ORDER_TTL,
 			),
 			$secret
 		);

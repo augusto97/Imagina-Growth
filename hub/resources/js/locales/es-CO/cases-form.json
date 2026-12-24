@@ -1,0 +1,98 @@
+{
+    "casesForm": {
+        "title": "Tu página para recibir casos",
+        "description": "Tus clientes te cuentan qué pasó y ven en qué va, sin crear una cuenta.",
+        "saved": "Cambios guardados",
+        "savedOn": "La página ya recibe casos",
+        "page": {
+            "title": "La página",
+            "on": "Recibir casos en esta página",
+            "onHelp": "Quien escribe ve de una vez su número, la fecha y para cuándo le respondes. A tu equipo le llega como un caso.",
+            "link": "Enlace de la página",
+            "copy": "Copiar el enlace de la página",
+            "open": "Abrir la página",
+            "off": "El enlace abre cuando la prendas y guardes.",
+            "share": "Código QR y dónde ponerlo",
+            "qr": "Código QR de la página",
+            "downloadQr": "Descargar el código",
+            "where": "Dónde ponerlo",
+            "whereHelp": "En el menú o al final de tu sitio, en la página de contacto, en tus facturas y en la firma de tus correos.",
+            "lost": "Quien ya tiene un caso y perdió su enlace lo pide ahí mismo.",
+            "authority": "Quien vende por internet en Colombia también pone en su propio sitio, a la vista, un enlace a la {{name}}. Esta página ya lo trae; el de tu sitio lo pones tú.",
+            "copyAuthority": "Copiar ese enlace"
+        },
+        "texts": {
+            "title": "Qué dice",
+            "name": "Título",
+            "nameHint": "Si lo dejas vacío dice «{{name}}», como se usa en tu país.",
+            "intro": "Mensaje de bienvenida",
+            "introPlaceholder": "Ej.: Leemos todo lo que nos escriben. Cuéntanos qué pasó y, si ayuda, sube una foto.",
+            "kinds": "De qué puede tratarse",
+            "kindsHelp": "Los tipos y los días para responder se eligen en los ajustes de los casos.",
+            "noKinds": "No tienes prendido ningún tipo de caso. La página no abre hasta que prendas uno en los ajustes de los casos."
+        },
+        "places": {
+            "title": "Dónde más sale",
+            "chat": "Un enlace al final del chat de tu web",
+            "chatHelp": "Quien prefiere dejarlo por escrito llega a la página desde el chat.",
+            "chatOff": "Todavía no tienes prendido el chat de la web.",
+            "chatSetup": "Prender el chat",
+            "chatOld": "Para que salga, actualiza el plugin a la {{version}} en {{sites}}.",
+            "google": "Que salga en Google",
+            "googleHelp": "Solo esta página. Los casos de tus clientes nunca salen.",
+            "web": "En tu web",
+            "webPlugin": "Abrir el plugin",
+            "webBlock": "En el editor de WordPress agrega el bloque «Peticiones, quejas y reclamos»; en Elementor, el widget con el mismo nombre. Si usas otro editor, pega esto:",
+            "webCode": "Código para pegar en tu web",
+            "webWait": "Se verá allá cuando prendas esta página y guardes.",
+            "webCache": "Si no aparece, vacía la caché de tu web.",
+            "webOrders": "También puedes poner «Tengo un problema con este pedido» en los pedidos de Mi cuenta: el caso llega con el pedido y el cliente ya puestos. Se prende en el plugin.",
+            "webUpdate": "Actualiza el plugin de tu web a la {{version}} para poner ahí el formulario.",
+            "webNow": "Tienes la {{current}}."
+        },
+        "news": {
+            "title": "Cómo se entera tu cliente",
+            "help": "Cuando recibes su caso, cuando le escribes y cuando lo resuelves.",
+            "email": {
+                "own": "Le llega un correo desde {{from}}.",
+                "platform": "Le llega un correo desde {{from}}, con el nombre de tu negocio.",
+                "none": "No le llega ningún correo: no tienes uno conectado.",
+                "connect": "Conectar un correo"
+            },
+            "wa": {
+                "none": "No tienes un WhatsApp conectado.",
+                "connect": "Conectar WhatsApp",
+                "unofficial": "Le llega un WhatsApp desde {{number}}.",
+                "approved": "Le llega un WhatsApp desde {{number}} con el mensaje «{{name}}».",
+                "missing": "Para avisarle por WhatsApp, Meta tiene que aprobar el mensaje «Novedad de tu caso». Suele tardar unos minutos.",
+                "pending": "Meta está revisando el mensaje de WhatsApp. Suele tardar unos minutos.",
+                "rejected": "Meta no aprobó el mensaje de WhatsApp: {{reason}}.",
+                "paused": "Meta pausó el mensaje de WhatsApp porque varias personas lo reportaron.",
+                "disabled": "Meta desactivó el mensaje de WhatsApp y ya no se puede enviar.",
+                "other_number": "El mensaje de WhatsApp está aprobado en un número que ya no tienes conectado."
+            },
+            "see": "Ver el mensaje",
+            "sample": "Con datos de ejemplo: cada cliente ve los de su caso.",
+            "ask": "Pedir la aprobación",
+            "askAgain": "Pedirla con este número",
+            "fix": "Corregir el mensaje",
+            "open": "Abrirlo en Plantillas",
+            "asked": "Lo enviamos a Meta para que lo apruebe",
+            "ready": "El mensaje ya está listo",
+            "nothing": "Hoy tu cliente no se entera por ningún lado: solo lo ve si vuelve a abrir su enlace.",
+            "typed": "Si alguien escribe su teléfono en la página, no le escribimos primero: puede ser de otra persona. Al enviar toca «Recibirlo por WhatsApp» y desde ahí le llega todo."
+        },
+        "preview": {
+            "title": "Vista previa",
+            "what": "Qué ver",
+            "form": "La página",
+            "case": "Un caso",
+            "device": "Dónde se ve",
+            "mobile": "Celular",
+            "desktop": "Computador",
+            "loading": "Cargando la vista previa",
+            "failed": "No pudimos cargar la vista previa.",
+            "help": "Se ve con lo que tienes sin guardar."
+        }
+    }
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Jobs;
 
+use App\Domain\Cases\Listeners\CaseClaimInbound;
 use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -67,6 +68,11 @@ final class SendAutoReply implements ShouldQueue, WorkspaceAware
         // Al leerlo con su contexto resultó ser una charla personal (0.84.0): la bienvenida del negocio sobra. También si alguien del
         // equipo ya le está contestando (0.88.0, `HeldSends`).
         if ($answered || PersonalTalk::inChat($conversation) || HeldSends::pending($conversation->id)) {
+            return;
+        }
+        // «Recibirlo por WhatsApp» de la página de un caso (0.91.0): le contesta CaseClaimInbound.
+        $message = Message::query()->find($this->messageId);
+        if ($message !== null && CaseClaimInbound::handles($conversation, $message)) {
             return;
         }
         $text = AutoReply::text($workspace, AgentSettings::current($workspace->id), $this->kind);
