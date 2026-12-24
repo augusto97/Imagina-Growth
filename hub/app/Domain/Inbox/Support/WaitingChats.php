@@ -136,14 +136,30 @@ final class WaitingChats
     }
 
     /**
-     * Desde cuándo espera cada uno (0.88.0, en SQL): el primer mensaje sin respuesta o, si la IA que lo pasó respondió después, lo
-     * último que escribió. La única definición: la usan el Inicio, la agencia, «Ahora» y el orden y el filtro de la bandeja.
+     * Desde cuándo espera cada uno (0.88.0, en SQL): el primer mensaje sin respuesta o, si la IA pasó el chat a una persona, desde que
+     * lo pasó, aunque ella le siga contestando (`person_since`). La única definición: la usan el Inicio, la agencia, «Ahora» y el orden y
+     * el filtro de la bandeja. En PHP, `start`.
      *
      * @return literal-string
      */
     public static function sinceSql(): string
     {
-        return 'COALESCE(conversations.awaiting_since, conversations.last_inbound_at)';
+        return "COALESCE(IF(conversations.ai_hold = 'handoff', conversations.person_since, NULL), conversations.awaiting_since, conversations.last_inbound_at)";
+    }
+
+    /** Lo mismo para un chat ya leído: por esta hora se ordena la lista. Si espera o no, lo dice `since`. */
+    public static function start(Conversation $chat): ?CarbonInterface
+    {
+        return self::clock($chat) ?? $chat->last_inbound_at;
+    }
+
+    /**
+     * Desde cuándo corre el reloj de la respuesta (0.88.0), o null si nadie está esperando: el primer mensaje sin respuesta o el traspaso
+     * de la IA. Una respuesta de la IA después de pasar el chat no lo reinicia: el cliente sigue esperando a la persona.
+     */
+    public static function clock(Conversation $chat): ?CarbonInterface
+    {
+        return ($chat->ai_hold === 'handoff' ? $chat->person_since : null) ?? $chat->awaiting_since;
     }
 
     /**
@@ -154,10 +170,9 @@ final class WaitingChats
      */
     public static function since(Conversation $chat, ?Contact $contact, CarbonInterface $cutoff, bool $asks): ?CarbonInterface
     {
-        $since = $chat->awaiting_since;
-        $unattended = $asks || in_array($chat->ai_hold, self::HOLDS, true) || ($since !== null && $since->lessThanOrEqualTo($cutoff));
+        $unattended = $asks || in_array($chat->ai_hold, self::HOLDS, true) || ($chat->awaiting_since !== null && $chat->awaiting_since->lessThanOrEqualTo($cutoff));
 
-        return $chat->status === 'open' && $unattended && ContactRelationship::contactIsBusiness($contact) ? $since ?? $chat->last_inbound_at : null;
+        return $chat->status === 'open' && $unattended && ContactRelationship::contactIsBusiness($contact) ? self::start($chat) : null;
     }
 
     /**

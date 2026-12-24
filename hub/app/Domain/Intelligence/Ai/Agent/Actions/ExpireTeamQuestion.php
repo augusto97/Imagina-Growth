@@ -71,7 +71,7 @@ final class ExpireTeamQuestion
         }
         if ($c === null || $silent) {
             if ($c !== null && ! $gone) {
-                TeamQuestions::waits($c); // lo atiende una persona y el cliente sigue esperando el dato
+                TeamQuestions::waits($c, $first->created_at); // lo atiende una persona y el cliente sigue esperando el dato
             }
             if ($c !== null) {
                 TeamQuestions::updated($c);
@@ -110,6 +110,6 @@ final class ExpireTeamQuestion
         // Entre las personas del agente que atendía (0.23.0), si las tiene.
         $agent = $c->ai_agent_id !== null ? AgentProfile::query()->find($c->ai_agent_id) : null;
         $this->update->handoff($c, 'no_team_answer', 'ai', __('Falta contestarle: :questions', ['questions' => $asked]),
-            array_values(array_map('strval', (array) ($agent->handoff_assignees ?? []))), $agent?->key);
+            array_values(array_map('strval', (array) ($agent->handoff_assignees ?? []))), $agent?->key, since: $rows->first()?->created_at);
     }
 }

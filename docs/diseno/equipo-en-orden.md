@@ -99,6 +99,9 @@ negocio no ve nada de equipo que no le sirva (ni «Ahora», ni calidad por aseso
   «En la cola de Ventas». No están en «Filtros»: vienen de aquí. Elegir otra vista o estado los quita, y «Atrás» vuelve a «Ahora».
 - **Quién espera:** cuántos, desde cuándo el que más, y los diez que más llevan, con quién los tiene. **La regla es `WaitingChats`**: la cifra nunca difiere de la lista. Desde cuándo espera cada uno
   también es una sola regla (`WaitingChats::sinceSql`): los que la IA pasó a una persona y siguió contestando no tenían reloj y quedaban al final de «Quién lleva más esperando»; ahora van en su lugar, y la fila de cada chat dice el mismo tiempo que «Ahora».
+  El reloj de esos chats empieza cuando la IA los pasó (`conversations.person_since`), no con el último mensaje del cliente: ella se despide o le sigue contestando y eso no es atenderlo.
+- **El tiempo máximo de respuesta también cuenta para lo que pasa la IA.** Su despedida quitaba la espera que se estaba contando y el aviso «lleva mucho esperando» no salía nunca para esos chats, que
+  son justo los que necesitan a una persona. Ahora se cuenta desde que ella lo pasa, con el tiempo completo para quien lo recibe, y no se corta porque ella siga acompañando al cliente.
 - **Quién atiende:** cada persona con su estado, sus chats abiertos y el tope («7 de 10», «Lleno»), cuántos le esperan y desde cuándo. Al tocarla: «Ver sus chats», «Pasar sus chats a otra persona»
   y «Cambiar su estado» (quien administra la bandeja, para quien dejó la app en «Disponible» y se fue). Quien ya no atiende sale mientras le queden chats: nadie más los está mirando. Van por estado y
   por nombre, no por cuántos chats tienen: se actualiza sola, y una fila que salta bajo el dedo hace tocar a quien no es. Con más de ocho, quienes no están y no tienen chats quedan detrás de «Ver 6
