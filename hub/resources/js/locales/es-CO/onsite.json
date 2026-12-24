@@ -637,8 +637,8 @@
                         ]
                     },
                     "services": {
-                        "q1": "Hola, ¿cuánto cuesta una limpieza dental?",
-                        "a1": "¡Hola! La limpieza incluye la valoración y dura unos 40 minutos.",
+                        "q1": "Hola, ¿cuánto cuesta la valoración?",
+                        "a1": "¡Hola! La primera no tiene costo y dura unos 40 minutos.",
                         "q2": "¿Tienen citas esta semana?",
                         "a2": "Sí, tengo espacio el jueves y el viernes. ¿Cuál te sirve?",
                         "options": [

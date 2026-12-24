@@ -15,12 +15,12 @@
                         "payment_methods": "Ej.: tarjeta (hasta 6 meses sin intereses), transferencia SPEI, pago en OXXO y pago contra entrega en la CDMX."
                     },
                     "services": {
-                        "about": "Ej.: clínica dental en Guadalajara con 10 años de experiencia y 4 odontólogos.",
-                        "offer": "Ej.: valoración $500 (30 minutos, se descuenta del tratamiento); limpieza desde $1,200 (45 minutos); blanqueamiento desde $6,000.",
+                        "about": "Ej.: empresa de servicios en Guadalajara, con 10 años de experiencia y un equipo de 8 personas.",
+                        "offer": "Ej.: valoración $500 (30 minutos, se descuenta del servicio); servicio básico desde $1,200 (45 minutos); plan completo desde $6,000.",
                         "shipping": "Ej.: sucursal norte (Av. Juárez 120) y sucursal centro; no atendemos a domicilio.",
-                        "contact": "Ej.: WhatsApp 33 1234 5678, citas en clinica.mx/agenda.",
+                        "contact": "Ej.: WhatsApp 33 1234 5678, citas en negocio.mx/agenda.",
                         "payment_methods": "Ej.: efectivo, tarjeta y transferencia SPEI. La valoración se paga en la cita.",
-                        "other": "Ej.: estacionamiento gratis para pacientes en la sucursal norte."
+                        "other": "Ej.: estacionamiento gratis para clientes en la sucursal norte."
                     }
                 }
             }

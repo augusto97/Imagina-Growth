@@ -68,6 +68,9 @@ describe('estudio del agente', () => {
         // Las acciones propias (0.22.0) son una parte de «Cómo atiende».
         expect(part('seccion=atiende&parte=acciones', ATTEND_PARTS)).toBe('acciones');
         expect(studioParams('atiende', 'acciones').toString()).toBe('seccion=atiende&parte=acciones');
+        // «Comentarios en redes» (0.86.0), al lado de la personalidad: es la otra forma de hablar del agente.
+        expect(part('seccion=atiende&parte=comentarios', ATTEND_PARTS)).toBe('comentarios');
+        expect(ATTEND_PARTS.slice(0, 2)).toEqual(['personalidad', 'comentarios']);
         expect(part('seccion=instrucciones', KNOW_PARTS)).toBe('instrucciones');
         expect(part('tab=sabe', KNOW_PARTS)).toBe('biblioteca');
         // La URL de una sección: el resumen va sin nada y las demás con su parte si la hay.
@@ -159,11 +162,13 @@ describe('estudio del agente', () => {
         await loadAllTexts();
         const t = i18n.getFixedT('es-CO');
         const p: AgentPersonality = { style: 'professional', address: 'usted', emojis: 'none', length: 'short', greeting: null };
-        const usted = personalityPreview(t, p, 'Sofía', 'Clínica Sonrisa');
+        const facts = { business: 'Clínica Sonrisa', price: '$80.000' };
+        const usted = personalityPreview(t, p, 'Sofía', facts);
         expect(usted).toContain('Sofía');
         expect(usted).not.toMatch(/😊/);
+        expect(usted).toContain('$80.000');
         expect(usted.toLowerCase()).toMatch(/usted|le /);
-        const tu = personalityPreview(t, { ...p, address: 'tu', emojis: 'some', greeting: '¡Hola, bienvenido!' }, null, 'Clínica Sonrisa');
+        const tu = personalityPreview(t, { ...p, address: 'tu', emojis: 'some', greeting: '¡Hola, bienvenido!' }, null, facts);
         expect(tu.startsWith('¡Hola, bienvenido!')).toBe(true);
         expect(tu).toContain('😊');
     });

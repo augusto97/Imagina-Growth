@@ -8,6 +8,7 @@ use App\Domain\Commerce\Models\Product;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Intelligence\Ai\Support\AiDown;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Recommendations\Queries\OnsiteCommerceStats;
@@ -220,7 +221,7 @@ final class ProductQuestionController
         try {
             $out = $polish->polish($this->current->id(), (string) $data['question'], (string) ($data['answer'] ?? ''), (string) ($product?->getAttribute('name') ?? ''));
         } catch (AiUnavailable $e) {
-            return response()->json(['message' => $e->getMessage() !== '' ? $e->getMessage() : __('La IA no está disponible ahora.')], 503);
+            return AiDown::response($e, __('Edítala a mano.'));
         }
         if ($out === null) {
             return response()->json(['message' => __('La IA no pudo dejarla lista para la ficha sin datos personales ni cifras inventadas. Edítala a mano.')], 422);

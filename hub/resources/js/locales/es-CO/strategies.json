@@ -432,7 +432,7 @@
                 "ai_reactivate_services": {
                     "trigger": "No escribe hace 60 días",
                     "when": "Escrito para esta persona",
-                    "message": "Hola, Laura. La última vez hablamos de tu limpieza: esta semana hay espacio."
+                    "message": "Hola, Laura. La última vez quedó pendiente tu cita: esta semana hay espacio."
                 },
                 "periodic_service": {
                     "trigger": "Le toca su servicio",
