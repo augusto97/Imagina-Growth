@@ -20,6 +20,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Suppression;
+use App\Domain\Messaging\WebChat\Verify\CheckRecords;
 use App\Domain\Payments\Actions\CancelLinksAtGateway;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Jobs\EraseActivity;
@@ -181,6 +182,8 @@ final class DeleteContactData
             foreach (array_chunk($conversationIds, 500) as $chunk) {
                 $counts['ai_order_checks'] += $ws('ai_order_checks')->whereIn('conversation_id', $chunk)->delete();
             }
+            // Con qué comprobó quién es en el chat de la web (0.90.0): desde ya, su navegador no abre nada.
+            $counts['web_chat_checks'] = CheckRecords::erase($workspace->id, $ids);
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
             // Las notas de sus chats (también la del comprobante y las instrucciones para la IA, 0.16.0), su historia y los
