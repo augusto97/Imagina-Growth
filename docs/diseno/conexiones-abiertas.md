@@ -48,6 +48,7 @@
   está escrito, también si es texto. Dos columnas con el mismo título se distinguen por su letra.
 - **La búsqueda la hace el código**, no la IA: sin acentos ni mayúsculas, primero lo igual, después lo que contiene todas las palabras. Devuelve hasta cinco filas; si hay más, dice cuántas y el agente pide un dato más. Si no hay ninguna,
   dice que no la encontró: nunca la más parecida como si fuera esa. Los nombres parecidos van aparte y **sin su precio**, para preguntar «¿te refieres a…?».
+  Se dicen por su nombre aunque la referencia vaya primero en la hoja: «¿es V-101?» no le dice nada a un cliente.
 - Un precio que sale de la hoja cuenta como un dato del negocio para el revisor de respuestas, igual que el de la tienda. Un texto de la hoja que le da órdenes a la IA se quita antes de que lo lea, y la prueba lo dice.
 - La hoja se recuerda cinco minutos («Un cambio se ve en cinco minutos») y hay «Leer ahora». Cien chats a la vez son una sola lectura. Hasta 5.000 filas y 30 columnas; una más grande avisa.
 - **Con Google caído se contesta con la copia de hace menos de una hora**, y el agente lo dice: «según la hoja de hace 12 minutos». *Se decidió así porque un cliente sin respuesta es peor que un precio con su hora.* Si quitaron el permiso o
