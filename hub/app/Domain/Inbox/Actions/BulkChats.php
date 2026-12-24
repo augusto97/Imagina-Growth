@@ -215,7 +215,7 @@ final class BulkChats
 
                 return null;
             case 'close':
-                // Cerrar varios no le escribe a nadie: sin «¿Cómo te atendimos?». El resultado (0.88.0, §4) va en el tercer dato.
+                // Cerrar varios no le escribe a nadie: sin «¿Cómo te atendimos?». Cómo terminaron (0.88.0, §4) se le pasa aquí.
                 $this->update->status($c, 'closed', $actor, [], survey: false);
 
                 return null;

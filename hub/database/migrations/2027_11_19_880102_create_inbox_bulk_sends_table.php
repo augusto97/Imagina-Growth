@@ -23,7 +23,7 @@ return new class extends Migration
             $table->char('request_key', 36)->nullable();    // la clave del panel: dos toques son un solo envío
             $table->json('reply');                          // la respuesta tal como se mostró antes de enviar
             $table->string('status', 12);                   // running | done | stopped
-            $table->json('items');                          // {chat: {state, account, reason?, message?, until?, attempts?, steps?}}
+            $table->json('items');                          // por chat, `BulkSend` (`Item`): en qué va, por qué no salió, su mensaje y a quién pasó
             $table->unsignedSmallInteger('total');
             $table->timestamp('next_at')->nullable();       // cuándo tenía que seguir: si pasó, `igr:inbox:later` lo retoma
             $table->timestamp('finished_at')->nullable();
