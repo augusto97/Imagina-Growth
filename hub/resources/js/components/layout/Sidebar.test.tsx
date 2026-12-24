@@ -334,12 +334,13 @@ describe('⌘K con las secciones', () => {
     it('encuentra la página de ayuda del negocio, solo quien administra el agente (0.91.0)', async () => {
         Element.prototype.scrollIntoView = vi.fn();
         const user = userEvent.setup();
-        for (const [abilities, found] of [
-            [[...new Set([...workspace.abilities, 'useInbox', 'manageInbox'])], true],
-            [workspace.abilities.filter((a) => a !== 'manageInbox'), false],
-        ] as const) {
+        const cases: Array<[Workspace['abilities'], boolean]> = [
+            [[...workspace.abilities, 'manageInbox'], true],
+            [workspace.abilities, false],
+        ];
+        for (const [abilities, found] of cases) {
             useUi.setState({ commandOpen: true });
-            const ws: Workspace = { ...workspace, abilities: [...abilities] };
+            const ws: Workspace = { ...workspace, abilities };
             const view = render(
                 <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                     <MemoryRouter initialEntries={['/w/ws_1']}>

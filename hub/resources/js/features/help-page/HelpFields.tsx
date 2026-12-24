@@ -91,7 +91,7 @@ export function HelpFields({
                         )}
                     </Field>
                     {findings.length > 0 ? (
-                        <div ref={why} tabIndex={-1} role="group" aria-label={t('helpPage.field.why')} className="igr:scroll-my-20 igr:rounded-card igr:outline-none">
+                        <div ref={why} tabIndex={-1} role="group" aria-label={t('helpPage.field.why')} className="igr:scroll-my-20 igr:outline-none">
                             <Callout tone="warning" title={t('helpPage.field.why')}>
                                 <FindingsList findings={findings} />
                                 <label className="igr:mt-2.5 igr:flex igr:cursor-pointer igr:items-start igr:gap-2.5 igr:text-foreground">
