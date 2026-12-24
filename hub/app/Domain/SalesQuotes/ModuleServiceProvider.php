@@ -8,6 +8,8 @@ use App\Domain\Payments\Events\PaymentLinkSettled;
 use App\Domain\SalesQuotes\Console\SalesQuotesCommand;
 use App\Domain\SalesQuotes\Events\QuoteMoved;
 use App\Domain\SalesQuotes\Jobs\AcceptPaidQuote;
+use App\Domain\SalesQuotes\Jobs\FinishAcceptedQuote;
+use App\Domain\SalesQuotes\Jobs\TellQuoteTeam;
 use App\Domain\SalesQuotes\Jobs\TidyQuoteCharges;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -30,6 +32,15 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(QuoteMoved::class, function (QuoteMoved $event): void {
             if (in_array($event->kind, ['changed', 'accepted', 'declined', 'expired', 'cancelled'], true)) {
                 TidyQuoteCharges::dispatch($event->workspaceId, $event->quoteId);
+            }
+        });
+        // Lo que ve el cliente y lo que se le cuenta al equipo (0.92.0).
+        Event::listen(QuoteMoved::class, function (QuoteMoved $event): void {
+            if ($event->kind === 'accepted') {
+                FinishAcceptedQuote::dispatch($event->workspaceId, $event->quoteId);
+            }
+            if ($event->tell && in_array($event->kind, TellQuoteTeam::KINDS, true)) {
+                TellQuoteTeam::dispatch($event->workspaceId, $event->quoteId, $event->kind, $event->userId);
             }
         });
         if ($this->app->runningInConsole()) {

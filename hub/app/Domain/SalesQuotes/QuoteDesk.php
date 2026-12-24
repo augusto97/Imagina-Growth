@@ -207,6 +207,9 @@ final class QuoteDesk
                 return;
             }
             $state = $q->state();
+            if ($by->by === 'contact' && $q->lapsed() && $q->sent_at !== null && $state !== 'cancelled') {
+                $state = 'expired'; // la que rechazó tampoco se acepta después de su día
+            }
             if ($state === 'draft' || $state === 'cancelled' || ($state === 'expired' && $by->by === 'contact')) {
                 throw QuoteRefused::because($state);
             }
