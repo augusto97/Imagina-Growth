@@ -90,7 +90,7 @@ final class LeadImportPresenter
     private static function board(LeadImport $import): ?string
     {
         $id = Lead::query()->where('import_id', $import->id)->whereNotNull('pipeline_id')->groupBy('pipeline_id')->orderByRaw('sum(won_at is null and lost_at is null) desc, count(*) desc')->value('pipeline_id');
-        $pipeline = $id === null ? null : LeadPipeline::query()->find($id);
+        $pipeline = $id === null ? null : LeadPipeline::query()->whereKey($id)->first();
 
         return $pipeline === null || $pipeline->is_default ? null : $pipeline->publicId();
     }
