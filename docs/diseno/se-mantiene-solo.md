@@ -113,29 +113,62 @@ $500.000»).
 - Lo revisa `igr:flows:health` una vez al día por negocio (y al abrir la lista, si lo guardado tiene más de 10 minutos, en la cola). Avisa **una vez** a dueños y administradores, en la campana, y sale en «Para hoy». En cuanto entra alguien se vuelve a revisar y
   el aviso se quita solo. Si no se pudieron leer los eventos, no dice nada y queda lo que ya se sabía.
 - Pausada, en borrador o esperando a Meta no entra en esto.
+- **En «Para hoy»** sale un punto por causa, no por automatización, con el mismo botón. Si puede ser normal lleva a ver qué pasó, que es donde está «Es normal». Lo que el Inicio ya dice arriba en rojo (la web, el número de WhatsApp, una plantilla rechazada) solo va en
+  el aviso de la mañana.
+- Si un paso usa un número de WhatsApp que ya no está conectado, lo dice así y lleva a ese paso; si los demás mensajes sí salen, queda «Por revisar».
 
 Guarda: `flow_health` (una fila por automatización activa: estado, causa, cifras, desde cuándo, revisada, avisada, «Es normal»). `FlowHealth::of()` reemplaza a `FlowAttention::of()` en la lista y lo usa por dentro.
 
 ## 4. Una mejora por semana
 
-- **Una sola por negocio y por semana** (los lunes a la mañana), la que más mueve, con datos suficientes. Sale arriba de la lista de automatizaciones, en «Para hoy» y dentro de la automatización.
-- Se ve **antes y después**: «Hoy el primer mensaje sale a las 6 horas. Con 1 hora…», y el recorrido con el cambio marcado. **Aplicar** publica el cambio; **Ver y ajustar** abre el borrador; **No, gracias** no lo vuelve a proponer.
-- Reglas (`Flows\Suggestions\*`, cada una con su mínimo de datos y sin prometer resultados):
+### 4.1 Qué se ve
+
+- **Una sola por negocio y por semana** (el lunes, en la zona del negocio), la que le llega a más gente, con datos suficientes. Sale arriba de la lista de automatizaciones, en «Para hoy» y dentro de la automatización.
+- La tarjeta dice de cuál es, qué pasa hoy y qué cambiaría: «Hoy el primer mensaje sale 6 horas después de que la persona deja su carrito. Con el cambio sale una hora después…». **Ver el cambio** abre el antes y después.
+- **Antes y después:** el recorrido con lo que cambia resaltado y una palabra que lo dice (Nuevo, Cambia, Cambia de lugar, Se quita), y «Hoy» para ver el de ahora. El mensaje nuevo se ve completo, como le llega a la persona. Si agrega un WhatsApp, cuánto cuesta
+  cada uno y cuántos habrían salido como mucho en los últimos 30 días.
+- **Aplicar** publica el cambio. **Ver y ajustar** lo deja en el borrador y abre el mensaje nuevo (en el computador). **No, gracias** no lo vuelve a proponer. Mirar no crea nada ni manda nada a Meta.
+- Mientras alguien tiene cambios sin guardar en el lienzo no se ofrece nada que los pise.
+
+### 4.2 Cuándo se propone cada una (`Flows\Suggestions\Rules\*`)
 
 | Regla | Cuándo | Qué cambia |
 |---|---|---|
-| Falta el canal que leen | Solo manda correo y 4 de cada 10 que entran tienen permiso de WhatsApp | Agrega antes el WhatsApp de esa automatización |
-| Un solo intento | Carrito, pago pendiente o cotización con un solo mensaje | Agrega el segundo, un día después |
-| Llega tarde | El primer mensaje de un carrito sale después de 4 horas | Lo pasa a 1 hora |
-| Regala el descuento | El cupón va en el primer mensaje | Lo deja solo en el último |
-| Nadie abre | Menos de 15 % abre un correo con 100 envíos o más | Prueba otro asunto con la mitad (A/B), escrito por la IA |
-| Mensaje que sobra | El último no logró nada en 100 envíos | Lo quita |
-| Responden y nadie se entera | 5 personas o más respondieron y no hay paso que avise | Agrega el aviso al equipo |
+| Escribe también por WhatsApp | Solo manda correos, entraron 20 personas o más en 30 días y por lo menos 4 de cada 10 aceptaron WhatsApp | El primer mensaje sale por WhatsApp; a quien no lo acepta le llega el correo de siempre. Nadie recibe más mensajes que hoy |
+| Insiste una vez más | Carrito, pago pendiente o cotización con un solo mensaje, y 20 personas o más que lo recibieron no lograron la meta | Otro mensaje un día después, sin descuento, para quien no compró ni respondió. Por correo si ya manda correos (no cuesta); si no, por WhatsApp |
+| Escribe antes | El primer mensaje de un carrito sale 4 horas después o más | Sale una hora después |
+| Entérate cuando respondan | 5 personas o más respondieron su WhatsApp y pasó un día sin que nadie les contestara | Avisa al dueño por correo (o, si no hay correo, le deja el chat a alguien del equipo), y esa persona deja de recibir lo que sigue |
+| Deja el descuento para el final | El cupón va en el primer mensaje de un carrito, un pago pendiente o un producto visto | El primero recuerda sin descuento y el cupón sale en el último |
+| Prueba otro asunto | Un correo con 100 envíos o más que abre menos del 15 % | La mitad recibe otro asunto (A/B), escrito por la IA con lo que ya dice ese correo |
+| Quita el último mensaje | El último salió 100 veces o más y después nadie logró la meta, hizo clic ni respondió | Termina un mensaje antes |
 
-- **No toca lo que alguien está editando:** si la automatización tiene un borrador sin publicar, la mejora espera.
-- **Después dice cómo le fue,** a los 14 o 28 días, comparando el mismo tramo: «Desde el cambio compran 12 de cada 100; antes, 8». Con pocos datos, lo dice y espera. Si empeoró, ofrece volver a como estaba.
+- **El cambio se prueba antes de proponerlo:** si el recorrido como quedaría no se puede publicar tal cual, no se propone. Conserva mensajes, textos, condiciones, grupo de control y ajustes. Con una pregunta, una hora fija u otro paso pensado por el negocio en el
+  medio, la regla se abstiene.
+- **Se abstiene** si la automatización tiene un borrador sin publicar, lleva menos de 14 días con esa versión, no está enviando, o tiene otra mejora puesta que todavía se está midiendo.
+- **No insiste:** la descartada y la que se devolvió no vuelven nunca. La que nadie contestó sigue a la vista hasta que salga otra o pasen cuatro semanas, y no vuelve antes de ese tiempo; la aplicada, antes de 90 días.
+- El descuento que se guarda, el asunto y el mensaje que sobra pesan menos que lo que puede traer ventas: entre dos con la misma gente, gana la que vende.
 
-Guarda: `flow_suggestions` (`fsg_`: regla, cifras, versión base, cambio, estado, quién la aplicó y el resultado).
+### 4.3 Al aplicarla
+
+- **Ningún canal nuevo sin verlo:** agregar un WhatsApp siempre pasa por el antes y después con su costo.
+- **Si Meta tiene que aprobar el mensaje,** se manda a revisión al aplicar y la mejora queda esperando: se publica sola cuando lo apruebe. Si lo rechaza, dice por qué; si mientras tanto alguien cambió la automatización, no se publica y lo dice.
+- **Quien ya va por la mitad** termina con la versión que tenía.
+- **Descartar la que está en el borrador** borra ese borrador (lo pregunta antes); la automatización sigue como estaba.
+
+### 4.4 Cómo le fue
+
+- **A los 14 días,** quienes entraron después contra quienes entraron en los 14 de antes, cada tramo visto al terminar y con el mismo criterio de los resultados de la automatización (`FlowAnalytics`): «Desde el cambio compran 12 de cada 100; antes, 8». Con menos de 30
+  personas en algún lado espera a los 28 días y, si tampoco alcanzan, lo dice.
+- «Funcionó» y «te conviene volver» solo con el 95 % de confianza que ya usa `FlowAnalytics`; si no, «la diferencia es pequeña y puede ser casualidad». El otro asunto se compara con el de siempre, que salió en los mismos días. El aviso de respuestas cuenta cuántas se
+  contestaron en un día, sin decir si es mejor. El del descuento dice además cuántos cupones se entregaron antes y después.
+- **Volver a como estaba** se ofrece si empeoró, siguió igual o hubo pocos datos; si mejoró, no. La prueba de asunto termina con «Dejar el asunto nuevo» o «Dejar el de siempre».
+- Si alguien publicó otra versión en el medio, no se puede saber qué hizo cada cambio: no se compara.
+- La que empeoró sale en «Para hoy» entre lo que hace perder ventas.
+
+Lo hace `igr:flows:suggest`, una vez al día por negocio y en la cola: publica las que Meta aprobó, mide, retira las que ya no vienen al caso y, los lunes, busca la siguiente (si ese día algo falla, el martes). Son reglas y cifras; la IA solo escribe el asunto, y solo si esa
+es la mejora de la semana.
+
+Guarda: `flow_suggestions` (`fsg_`: regla, cifras, versión base, cambio, estado, quién la aplicó y el resultado). `GET flows/suggestion` y `flows/suggestions/{fsg}`; `POST flows/suggestions/{fsg}/{apply|draft|dismiss|revert|keep|close}`.
 
 ## 5. Negocio listo por oficio
 

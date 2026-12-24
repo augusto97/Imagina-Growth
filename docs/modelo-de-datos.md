@@ -1063,11 +1063,15 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 - `2027_11_17_860101`: `comment_ai_styles` (prefijo `cas`, única por `workspace_id`): cómo responde la IA en los comentarios de las redes. `settings` (JSON **cifrado**: los ejemplos los escribe la gente) y `updated_by`. La forma, los topes y los valores de fábrica los dice `Messaging\Comments\CommentStyle`: `{tone, linkedin_formal, address, length, emojis, signature, actions: {price, buy, info, availability, praise, other}, topics, topic_action, banned, examples: [{id, comment, reply}], use_knowledge}`. Lo que comentan en un ejemplo se guarda sin correos ni teléfonos.
 - `2027_11_17_860102`: `social_comments.ai_topic` (**cifrado**, null): el tema que el negocio no trata en público y que tocaba ese comentario, con el nombre que él le puso. `ai_reason` suma `topic`, `chosen`, `words` y `long`.
 
-### Automatizaciones que dicen cómo están (0.89.0)
+### Automatizaciones que dicen cómo están y cómo mejorarlas (0.89.0)
 
-`docs/diseno/se-mantiene-solo.md` §3. Sin datos de personas: solo cifras y nombres de cosas del negocio.
+`docs/diseno/se-mantiene-solo.md` §3 y §4. Sin datos de personas: solo cifras y nombres de cosas del negocio.
 
 - `2027_11_20_890201`: `flow_health` (una fila por automatización activa, llave `flow_id`): lo que encontró la última revisión. `state` (`working`, `review`, `stopped`, `waiting`), `cause` (las constantes de `Flows\Health\FlowSilence` y `FlowDelivery`; null = todo bien),
   `facts` (JSON con las cifras), `shared_key` (une a las que pararon por lo mismo), `alarm` (se rompió su ritmo: se avisa), `since` (desde cuándo no entra nadie), `checked_at`, `noticed_at` y `notice_id` (el aviso en el que salió, `notices.subject_id`), y `normal_since` con
   `normal_by`: alguien dijo «Es normal»; deja de valer cuando vuelve a entrar alguien. La escribe solo `ReviewFlowHealth` (y `AcceptFlowHealth`). Al pausar o archivar, su fila se va en la siguiente revisión.
 - La misma migración suma `flows.resumed_at` (las que ya existían toman la última activación de `audit_logs` o, sin registro, `activated_at`) y dos índices de `flow_runs`: abrir la lista recorría la tabla entera dos veces.
+- `2027_11_20_890202`: `flow_suggestions` (prefijo `fsg`; única por `workspace_id` y `week`, el lunes en la zona del negocio): la mejora de la semana. `rule` (la clave de `Flows\Suggestions\Rules\*`), `status` (`open`, `drafted`, `waiting` a Meta, `applied`,
+  `dismissed`, `expired`, `reverted`), `base_version_id` (la versión sobre la que se pensó: si ya no es la que envía, la propuesta no vale), `applied_version_id` (la que salió de aplicarla, o el borrador), `change` (JSON: el recorrido como quedaría, qué es nuevo,
+  cambió o se quitó, y los mensajes por crear), `facts` (JSON con las cifras de donde salió), `score`, `problem` (por qué Meta no dejó publicarla), `applied_at` (desde cuándo se compara), `decided_at` y `decided_by`, `result` con `result_at` (cómo le fue,
+  `MeasureSuggestion`) y `closed_at` (ya lo vieron).
