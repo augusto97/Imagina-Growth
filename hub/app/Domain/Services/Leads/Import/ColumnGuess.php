@@ -104,8 +104,12 @@ final class ColumnGuess
         }
 
         $notes = 0;
+        $review = in_array(IssueFile::REASON, $headers, true) ? [IssueFile::ROW, IssueFile::ENTERED, IssueFile::REASON] : [];
 
-        return array_map(function (int $i) use ($columns, $keys, $facts, &$notes): string {
+        return array_map(function (int $i) use ($columns, $headers, $review, $keys, $facts, &$notes): string {
+            if (in_array($headers[$i], $review, true)) {
+                return Fields::IGNORE; // las que agregó el archivo «para revisar»
+            }
             if (isset($columns[$i])) {
                 return $columns[$i];
             }

@@ -61,12 +61,29 @@ final class DealRow
     /** @var list<string> lo que no se entendió de la fila, en palabras */
     public array $problems = [];
 
+    /** En el archivo de contactos hay varias personas con ese nombre: no se sabe cuál es. */
+    public bool $ambiguous = false;
+
+    /** Con qué se reconoce esta venta si vuelve a venir (`markFor`). */
+    public string $mark = '';
+
+    /** @var array<int, string> como venía, para el archivo de las que hay que revisar */
+    public array $cells = [];
+
     public function __construct(public readonly int $line, public readonly Person $person) {}
 
-    /** Cuándo empezó: su creación o, si no la dice, lo primero que se sepa de ella. */
-    public function began(): ?CarbonImmutable
+    /**
+     * La huella de la venta, para no traerla dos veces. En un programa conocido basta su identificador; en una hoja de cálculo la columna
+     * «ID» puede ser cualquier cosa (la cédula, un consecutivo), así que cuenta todo lo que dice.
+     */
+    public function markFor(string $source): string
     {
-        return $this->created ?? $this->won ?? $this->lost ?? $this->closed ?? $this->updated;
+        if ($this->id !== null && ! in_array($source, ['sheet', 'other'], true)) {
+            return $source."\0".$this->id;
+        }
+
+        return implode("\0", [$this->id, $this->person->phones[0] ?? $this->person->emails[0] ?? $this->person->ids[0] ?? Words::key($this->person->name()), Words::key((string) $this->title), $this->created?->toDateString(),
+            $this->value, Words::key($this->pipeline), Words::key($this->stage), Words::key($this->status), Words::key((string) $this->service)]);
     }
 
     /**

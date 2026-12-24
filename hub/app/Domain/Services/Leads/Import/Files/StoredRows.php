@@ -60,9 +60,15 @@ final class StoredRows
         }
     }
 
-    public static function forget(LeadImport $import): void
+    /** Borra las filas; las que hay que revisar (`IssueFile`) se quedan, salvo que se pida borrar todo. */
+    public static function forget(LeadImport $import, bool $everything = false): void
     {
-        self::disk()->deleteDirectory($import->folder());
+        if ($everything) {
+            self::disk()->deleteDirectory($import->folder());
+
+            return;
+        }
+        self::disk()->delete(array_values(array_filter(self::disk()->files($import->folder()), fn (string $path) => preg_match('/\/(deals|people)-\d+\.enc$/', $path) === 1)));
     }
 
     /** @param  list<array{int, array<int, string>}>  $part */

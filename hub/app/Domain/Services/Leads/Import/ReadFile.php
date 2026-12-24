@@ -167,11 +167,13 @@ final class ReadFile
         if ($label !== null) {
             $names[] = __('Hoja');
         }
+        // Un archivo «para revisar» que vuelve corregido: lo que ya entró no se lee otra vez.
+        $entered = in_array(IssueFile::REASON, $names, true) ? array_search(IssueFile::ENTERED, $names, true) : false;
         $facts = array_map(fn () => new ColumnFacts($country), $names);
         $marks = [];
         $count = 0;
         $truncated = false;
-        $rows = (function () use ($sheets, $maps, $label, $facts, &$marks, &$count, &$truncated): Generator {
+        $rows = (function () use ($sheets, $maps, $label, $entered, $facts, &$marks, &$count, &$truncated): Generator {
             $from = 0;
             foreach ($sheets as $n => $sheet) {
                 $marks[] = ['name' => $sheet->name, 'from' => $from];
@@ -182,6 +184,9 @@ final class ReadFile
                         break 2;
                     }
                     $row = [];
+                    if ($entered !== false && Words::key($cells[array_search($entered, $maps[$n] ?? [], true)] ?? '') === 'si') {
+                        continue;
+                    }
                     foreach ($cells as $i => $cell) {
                         if (isset($maps[$n][$i])) {
                             $row[$maps[$n][$i]] = $cell;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Import;
 
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\StageRules;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -68,10 +69,10 @@ final class StagePlan
         return new self($targets, $pipes, $stages, array_values(array_map(fn (array $t) => $t['name'], array_filter($targets, fn (array $t) => $t['created'] !== [] && count($t['stages']) > self::MAX_STAGES))));
     }
 
-    /** A qué embudo de aquí va una venta del archivo. */
-    public function pipeline(string $name): ?string
+    /** A qué embudo de aquí va una venta del archivo; si el suyo no está en la lista, al primero. */
+    public function pipeline(string $name): string
     {
-        return $this->pipes[Words::group($name)] ?? null;
+        return $this->pipes[Words::group($name)] ?? (string) array_key_first($this->targets);
     }
 
     /** A qué etapa, `skip` si no se trae o null si nadie la emparejó. */
@@ -115,18 +116,46 @@ final class StagePlan
     }
 
     /**
-     * El mismo plan con los embudos ya creados: cambia la clave provisional por el ID.
+     * El mismo plan sobre los embudos como están ahora: los que se crearon ya tienen su ID y, si alguien quitó una etapa mientras tanto,
+     * lo que iba a ella queda sin emparejar.
      *
-     * @param  array<string, string>  $ids
+     * @param  array<string, string>  $ids  clave provisional → el embudo creado
+     * @param  Collection<int, LeadPipeline>  $live
      */
-    public function created(array $ids): self
+    public function on(array $ids, Collection $live): self
     {
+        $live = $live->keyBy('id');
+        $main = $live->firstWhere('is_default', true) ?? $live->first();
         $targets = [];
-        foreach ($this->targets as $key => $target) {
-            $targets[$ids[$key] ?? $key] = ['id' => $ids[$key] ?? $target['id']] + $target;
+        $pipes = [];
+        foreach ($this->pipes as $name => $key) {
+            $pipeline = $live[$ids[$key] ?? $key] ?? $main;
+            if ($pipeline !== null) {
+                $targets[$pipeline->id] = ['id' => $pipeline->id, 'name' => $pipeline->name, 'stages' => $pipeline->stages, 'created' => $this->targets[$key]['created'] ?? []];
+                $pipes[$name] = $pipeline->id;
+            }
         }
+        $stages = array_filter($this->stages, function (string $to, string $key) use ($targets, $pipes): bool {
+            return $to === Choices::SKIP || in_array($to, array_column($targets[$pipes[explode("\0", $key)[0]] ?? '']['stages'] ?? [], 'key'), true);
+        }, ARRAY_FILTER_USE_BOTH);
 
-        return new self($targets, array_map(fn (string $key) => $ids[$key] ?? $key, $this->pipes), $this->stages, $this->full);
+        return new self($targets, $pipes, $stages, []);
+    }
+
+    /**
+     * Lo ya emparejado, como quedó al empezar a traer: si se corta y sigue, va a las mismas etapas aunque alguien les cambie el nombre.
+     *
+     * @return array{pipes: array<string, string>, stages: list<array{string, string}>}
+     */
+    public function place(): array
+    {
+        return ['pipes' => $this->pipes, 'stages' => array_map(fn (string $key, string $to) => [$key, $to], array_keys($this->stages), array_values($this->stages))];
+    }
+
+    /** @param  Collection<int, LeadPipeline>  $live */
+    public static function placed(mixed $saved, Collection $live): ?self
+    {
+        return is_array($saved) && isset($saved['pipes'], $saved['stages']) ? (new self([], $saved['pipes'], array_column($saved['stages'], 1, 0), []))->on([], $live) : null;
     }
 
     /** @return list<array{id: string|null, name: string, stages: list<array{key: string, label: string, kind: string, new: bool}>}> para la pantalla */
@@ -188,7 +217,8 @@ final class StagePlan
         $base = preg_match('/^[a-z]/', $base) === 1 ? $base : 'e_'.$base;
         $base = rtrim($base, '_') === 'e' ? 'etapa' : $base;
         $key = $base;
-        for ($n = 2; in_array($key, [...$taken, Choices::NEW, Choices::CREATE, Choices::SKIP], true); $n++) {
+        // `qualified` es la etapa que le cuenta a Meta un lead calificado (`StageRules`): eso no se prende por traer un embudo.
+        for ($n = 2; in_array($key, [...$taken, Choices::NEW, Choices::CREATE, Choices::SKIP, StageRules::DEFAULT_QUALIFIED], true); $n++) {
             $key = $base.'_'.$n;
         }
 

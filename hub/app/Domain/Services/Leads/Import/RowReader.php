@@ -95,8 +95,9 @@ final class RowReader
      *
      * @param  array<int, string>  $cells
      * @param  list<string>  $problems
+     * @param  bool  $brief  solo con qué se reconoce (su ID, su correo y su nombre), sin entender lo demás
      */
-    public function person(array $cells, array &$problems = []): Person
+    public function person(array $cells, array &$problems = [], bool $brief = false): Person
     {
         $m = $this->mapping;
         $person = new Person;
@@ -124,6 +125,9 @@ final class RowReader
         if ($person->emails === [] && $m->all($cells, 'email') !== []) {
             $problems[] = (string) __('El correo no es válido.');
         }
+        if ($brief) {
+            return $person;
+        }
         $country = $m->one($cells, 'country');
         $person->country = $country === '' ? null : ($this->countries[$country] ??= ImportCountry::code($country));
         if ($country !== '' && $person->country === null) {
@@ -141,7 +145,7 @@ final class RowReader
             }
         }
         if ($person->first === null && $person->company !== null) {
-            $person->first = $person->company; // un negocio entre empresas a veces solo dice la empresa
+            [$person->first, $person->isCompany] = [$person->company, true]; // entre empresas, a veces solo dice la empresa
         }
 
         return $person;
@@ -184,7 +188,8 @@ final class RowReader
         }
     }
 
-    private static function isMobile(string $e164): bool
+    /** ¿Es un celular? Es por donde se le puede escribir. */
+    public static function isMobile(string $e164): bool
     {
         $util = PhoneNumberUtil::getInstance();
         try {
