@@ -9,7 +9,6 @@ use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Agent\Tools\ActionTools;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
-use App\Domain\Messaging\Enums\Channel;
 use App\Domain\SalesQuotes\Exceptions\QuoteRefused;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Models\SalesQuoteEvent;
@@ -36,7 +35,8 @@ use Carbon\CarbonInterface;
  *   pidió algo especial (un descuento, otra fecha): eso va en `note`, que solo lee el equipo.
  * - Si la persona cambia de opinión sobre una de la IA que sigue abierta, se cambia esa: el mismo enlace. Una que hizo alguien del equipo no
  *   la toca.
- * - `my_quotes`: las de **esa** persona, con los datos de verdad. En el chat de la web, solo las que se mandaron en ese mismo chat.
+ * - `my_quotes`: las de **esa** persona, con los datos de verdad. En el chat de la web, todas si comprobó quién es (0.90.0); si no, solo las
+ *   que se mandaron en ese mismo chat.
  *
  * El borrador queda hecho desde que se pide: si el equipo no contesta a tiempo y el chat pasa a una persona, ya la tiene lista.
  *
@@ -231,16 +231,16 @@ final class SalesQuoteTools
     /** @return array<string, mixed> */
     private function mine(AgentRun $run): array
     {
-        $web = $run->channel() === Channel::Web;
+        $here = ! $run->knowsWho();
         $rows = $run->contact === null || $run->isTest ? collect() : SalesQuote::query()->with('items')->where('contact_id', $run->contact->id)->whereNotNull('sent_at')
-            ->when($web, fn ($q) => $q->where('conversation_id', $run->conversation?->id))->orderByDesc('id')->limit(self::MAX_MINE)->get();
+            ->when($here, fn ($q) => $q->where('conversation_id', $run->conversation?->id))->orderByDesc('id')->limit(self::MAX_MINE)->get();
         $waits = collect($run->teamQuestions)->contains(fn ($q): bool => $q->status === 'pending' && $q->isApproval() && OwnThings::keyOf((string) ($q->proposal['key'] ?? '')) === OwnThings::QUOTE);
 
         return ['quotes' => array_values($rows->map(fn (SalesQuote $q): array => $this->facts($run->workspace, $q))->all())]
             + ($waits ? ['being_reviewed' => true] : [])
-            + ['note' => ($rows->isEmpty() ? 'No tiene ninguna cotización'.($web ? ' en este chat. Si dice que tiene otra, no se lo confirmes ni se lo niegues: pásala a una persona.' : '.') : 'Son datos del sistema: dilos tal cual, sin sumar ni restar.'
+            + ['note' => ($rows->isEmpty() ? 'No tiene ninguna cotización'.($here ? ' en este chat. Si dice que tiene otra, no se lo confirmes ni se lo niegues: pásala a una persona.' : '.') : 'Son datos del sistema: dilos tal cual, sin sumar ni restar.'
                     .' status: open (falta que conteste), accepted, declined (dijo que no), withdrawn (el equipo la retiró) o expired (ya no vale; si la quiere, pide en su enlace que la actualicen). Comparte url cuando la pida o cuando pregunte cómo pagar.'
-                    .($web ? ' Solo salen las de este mismo chat.' : ''))
+                    .($here ? ' Solo salen las de este mismo chat.' : ''))
                 .($waits ? ' being_reviewed: pidió una y el equipo todavía la está revisando; dile eso y que le cuentas por aquí.' : '')];
     }
 

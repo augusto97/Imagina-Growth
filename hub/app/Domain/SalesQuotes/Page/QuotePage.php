@@ -6,6 +6,9 @@ namespace App\Domain\SalesQuotes\Page;
 
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
+use App\Domain\Messaging\WebChat\Verify\CheckPerson;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Models\SalesQuoteEvent;
 use App\Domain\SalesQuotes\Notices\QuoteCopy;
@@ -124,7 +127,7 @@ final class QuotePage
     {
         $tz = QuoteDesk::timezoneOf($ws);
         $content = QuoteContent::of($q, $chosen);
-        $person = QuoteTexts::person(Contact::query()->find($q->contact_id));
+        $person = QuoteTexts::person(self::known($q));
         $show = $state !== 'cancelled';
         $pdf = Route::has(self::PDF_ROUTE) && ! $with['preview'] && $show;
 
@@ -298,6 +301,18 @@ final class QuotePage
             'typed' => $q->signature_kind === 'typed',
             'mark' => $q->accepted_hash !== null ? strtoupper(implode(' ', str_split(substr($q->accepted_hash, 0, 16), 4))) : null,
         ];
+    }
+
+    /**
+     * A quién se le dice por su nombre. En el chat de la web cualquiera puede escribir el correo de otra persona: mientras no compruebe quién
+     * es (0.90.0, `ChatIdentity`), la página no dice de quién es esa ficha.
+     */
+    private static function known(SalesQuote $q): ?Contact
+    {
+        $contact = $q->contact_id !== null ? Contact::query()->find($q->contact_id) : null;
+        $chat = $contact !== null && $q->conversation_id !== null ? Conversation::query()->find($q->conversation_id) : null;
+
+        return $contact !== null && $chat !== null && ChatIdentity::asks($chat) && CheckPerson::isSomeone($contact) && ! CheckPerson::metHere($contact, $chat) ? null : $contact;
     }
 
     /**
