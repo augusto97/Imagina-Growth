@@ -194,7 +194,7 @@ function PaceDialog({ campaign, view, current, left, onClose }: { campaign: Camp
                     <DialogTitle>{t('campaignPace.edit.title')}</DialogTitle>
                     <DialogDescription>{t('campaignPace.edit.help')}</DialogDescription>
                 </DialogHeader>
-                {approved ? <Callout tone="info">{t('approvals.notice.paceApproved', { who: approved.who })}</Callout> : null}
+                {approved ? <Callout tone="info" className="igr:mb-4">{t('approvals.notice.paceApproved', { who: approved.who })}</Callout> : null}
                 <PaceField
                     value={pace}
                     onChange={setPace}
