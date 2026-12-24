@@ -127,6 +127,8 @@ const MONEY = 14;
 const DATE = 28;
 const DATE_SHORT = 12;
 const LOOP_TIMES = 3;
+/** El enlace de un caso sale con su propia clave, de 64, y no con el código de 8 de los demás (0.91.0). */
+const CASE_LINK_EXTRA = 56;
 
 function valueLength(value: string, limits: SmsLimits): number {
     if (value === '') return 0;
@@ -136,6 +138,7 @@ function valueLength(value: string, limits: SmsLimits): number {
     const path = value.toLowerCase();
     if (path === 'enlaces.baja' || path === 'enlaces.preferencias') return limits.unsubscribe_length;
     const last = path.split('.').pop() ?? path;
+    if (path === 'caso.enlace') return limits.link_length + CASE_LINK_EXTRA;
     // `cita.reunion` es el enlace de Meet o Teams (0.60.0): también sale rastreado.
     if (path.startsWith('enlaces.') || last.includes('url') || last.includes('enlace') || path === 'cita.reunion') return limits.link_length;
     if (path === 'tienda.nombre') return limits.store_name_length;

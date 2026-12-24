@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/segments.json';
-import { appendTo, countConditions, defaultCondition, emptyGroup, getAt, isComplete, prune, removeAt, updateAt } from './ast';
+import { appendTo, chatCondition, countConditions, defaultCondition, emptyGroup, getAt, isComplete, prune, removeAt, updateAt } from './ast';
 import { BuilderContext, errorsFor, pathKey } from './builder/context';
 import { conditionTypesFor, GroupEditor } from './builder/GroupEditor';
 import { extractContacts } from './dialogs';
@@ -381,10 +381,16 @@ describe('grupos según los chats (0.32.0, K5)', () => {
             { key: 'ai_attended', type: 'bool', operators: ['is_true', 'is_false'], values: null },
             { key: 'rating', type: 'number', operators: ['lte', 'gte', 'eq', 'between'], values: null },
             { key: 'asked_no_purchase', type: 'days', operators: ['days'], values: null },
+            { key: 'outcome', type: 'outcome', operators: ['in', 'not_in'], values: null },
         ],
         chat_channels: ['any', 'whatsapp', 'messenger', 'instagram', 'web'],
         chat_asked_max_days: 90,
         chat_topics: [{ id: 'act_1', name: 'Envíos' }],
+        chat_outcomes: [
+            { id: 'sold', name: 'Vendido', archived: false },
+            { id: 'expensive', name: 'Muy caro', archived: false },
+            { id: 'unavailable', name: 'No lo tenemos', archived: true },
+        ],
         chat_labels: ['vip'],
         relationships: [
             { key: 'customer', name: null },
@@ -434,13 +440,29 @@ describe('grupos según los chats (0.32.0, K5)', () => {
                 { type: 'chat', field: 'label', operator: 'contains_any', value: ['vip'] },
                 { type: 'chat', field: 'ai_attended', operator: 'is_false' },
                 { type: 'chat', field: 'asked_no_purchase', operator: 'days', value: 7 },
+                { type: 'chat', field: 'outcome', operator: 'in', value: ['expensive', 'unavailable'], window: { kind: 'last_days', days: 90 } },
                 { type: 'attribute', field: 'relationship', operator: 'eq', value: 'c_abcdefghij' },
             ],
         };
-        expect(summarize(t, definition, { act_1: 'Envíos', c_abcdefghij: 'Distribuidor' })).toBe(
-            'Escribió por WhatsApp al menos 2 veces · en los últimos 30 días y Su chat es de: Quiere comprar y No habló de: Envíos y Su chat tiene la etiqueta: vip y No lo atendió la IA y Preguntó para comprar y no compró en 7 días y ¿Quién es? es Distribuidor',
+        expect(summarize(t, definition, { act_1: 'Envíos', c_abcdefghij: 'Distribuidor', expensive: 'Muy caro', unavailable: 'No lo tenemos' })).toBe(
+            'Escribió por WhatsApp al menos 2 veces · en los últimos 30 días y Su chat es de: Quiere comprar y No habló de: Envíos y Su chat tiene la etiqueta: vip y No lo atendió la IA y Preguntó para comprar y no compró en 7 días y Su último chat terminó así: Muy caro, No lo tenemos · en los últimos 90 días y ¿Quién es? es Distribuidor',
         );
         expect(summarize(t, { op: 'and', conditions: [defaultCondition('chat')] })).toBe('Escribió · en los últimos 30 días');
+    });
+
+    it('cómo terminó su último chat: los de la lista de hoy y, si ya estaba elegido, el archivado (0.88.0)', () => {
+        void i18n.changeLanguage('es-CO');
+        render(<Harness initial={{ op: 'and', conditions: [chatCondition('outcome')] }} />);
+        const ast = () => (JSON.parse(screen.getByTestId('ast').textContent) as Group).conditions[0] as never;
+        expect(ast()).toEqual({ type: 'chat', field: 'outcome', operator: 'in', value: [], window: { kind: 'last_days', days: 90 } });
+        expect(isComplete(ast())).toBe(false);
+        expect(screen.queryByRole('button', { name: 'No lo tenemos' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Muy caro' }));
+        expect(ast()).toMatchObject({ value: ['expensive'] });
+        expect(isComplete(ast())).toBe(true);
+        cleanup();
+        render(<Harness initial={{ op: 'and', conditions: [{ ...chatCondition('outcome'), value: ['unavailable'] }] }} />);
+        expect(screen.getByRole('button', { name: 'No lo tenemos' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('cambiar de dato deja el operador y el valor que le tocan; solo se manda completa', () => {

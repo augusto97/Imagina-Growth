@@ -146,6 +146,19 @@ describe('Editor compacto en el celular', () => {
         expect(tools).not.toContainElement(send);
     });
 
+    it('«Cerrar» va al final de las pestañas, y en una nota le deja el sitio a «Para la IA»', async () => {
+        const { unmount } = render(wrap(<Composer c={detail()} agentOn />));
+        expect(classes(screen.getByRole('button', { name: 'Cerrar el chat' }))).toContain('igr:md:hidden');
+        await userEvent.click(screen.getByRole('tab', { name: 'Nota interna' }));
+        expect(screen.getByRole('button', { name: 'Para la IA' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Cerrar el chat' })).toBeNull();
+        unmount();
+        // Sin la IA cabe también en la nota.
+        render(wrap(<Composer c={detail()} />));
+        await userEvent.click(screen.getByRole('tab', { name: 'Nota interna' }));
+        expect(screen.getByRole('button', { name: 'Cerrar el chat' })).toBeInTheDocument();
+    });
+
     it('«La IA sigue» se ve solo con su ícono en el celular', () => {
         render(wrap(<Composer c={detail({ ai_mode: 'auto' })} agentOn />));
         const keep = screen.getByRole('button', { name: 'La IA sigue' });

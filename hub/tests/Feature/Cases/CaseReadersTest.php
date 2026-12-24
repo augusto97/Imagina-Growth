@@ -127,7 +127,7 @@ it('la persona recibe sus casos con lo que contó y lo que se le respondió, y n
 });
 
 it('si pide borrar sus datos quedan el número, el tipo y las fechas; uno abierto se anula y su enlace ya no abre', function () {
-    $open = casOpen($this, ['subject' => 'Tapa rota', 'files' => [UploadedFile::fake()->image('foto.jpg', 5, 5)]]);
+    $open = casOpen($this, ['subject' => 'Tapa rota', 'files' => [UploadedFile::fake()->image('foto.jpg', 5, 5)], 'sender' => ['name' => 'Ana', 'email' => 'otro@ejemplo.com', 'phone' => null]]);
     $done = casDo($this, fn (CaseDesk $d) => $d->resolve(casOpen($this), 'Te enviamos otro.', [], false, $this->owner->id));
     $luz = casPerson($this, 'Luz', null, 'luz@ejemplo.com');
     $other = casOpen($this, ['contact' => $luz, 'files' => [UploadedFile::fake()->image('de-luz.jpg', 5, 5)]]);
@@ -138,7 +138,7 @@ it('si pide borrar sus datos quedan el número, el tipo y las fechas; uno abiert
         ->and([$rows[$open->id]->status, $rows[$done->id]->status, $rows[$other->id]->status])->toBe(['cancelled', 'resolved', 'received'])
         ->and($rows[$open->id]->cancelled_at)->toBe('2027-01-04 13:00:00')->and($rows[$done->id]->cancelled_at)->toBeNull()->and($rows[$done->id]->resolved_at)->not->toBeNull();
     foreach ([$open, $done] as $case) {
-        expect(array_filter((array) $rows[$case->id], fn ($v, $k) => $v !== null && in_array($k, ['contact_id', 'conversation_id', 'subject', 'what', 'answer', 'reference', 'news_at', 'cancel_reason'], true), ARRAY_FILTER_USE_BOTH))->toBe([])
+        expect(array_filter((array) $rows[$case->id], fn ($v, $k) => $v !== null && in_array($k, ['contact_id', 'sender', 'conversation_id', 'subject', 'what', 'answer', 'reference', 'news_at', 'cancel_reason'], true), ARRAY_FILTER_USE_BOTH))->toBe([])
             ->and(DB::table('support_case_events')->where('case_id', $case->id)->whereNotNull('body')->exists())->toBeFalse()
             ->and(casIn($this, fn () => CaseLink::find($this->ws, CaseLink::token($case))))->toBeNull();
     }

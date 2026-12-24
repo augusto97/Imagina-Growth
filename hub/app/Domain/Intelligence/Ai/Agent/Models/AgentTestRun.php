@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $workspace_id
  * @property string $target draft | published | compare
- * @property string $purpose manual | before_publish | correction
+ * @property string $purpose manual | before_publish | correction | friction
  * @property string $status queued | running | done | failed
  * @property list<string> $case_ids
  * @property array<string, array{status: string, at: string|null}>|null $baseline cómo salió cada caso la última vez, tomado al empezar (0.87.0)
@@ -43,9 +43,12 @@ class AgentTestRun extends Model
     public const TARGETS = ['draft', 'published', 'compare'];
 
     /** `correction` (0.87.0): comprueba que corregir una respuesta desde el chat no empeoró nada. */
-    public const PURPOSES = ['manual', 'before_publish', self::CORRECTION];
+    public const PURPOSES = ['manual', 'before_publish', self::CORRECTION, self::FRICTION];
 
     public const CORRECTION = 'correction';
+
+    /** Prueba con unos chats la respuesta a lo que más frena al agente (0.89.0, `CheckFriction`): no sale entre las corridas del negocio. */
+    public const FRICTION = 'friction';
 
     protected $table = 'ai_agent_test_runs';
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -67,7 +68,13 @@ it('lee los chats y sus mensajes; sin contacts:pii los correos y teléfonos del 
         ->and($list->json('data.0.window_expires_at'))->toStartWith('2026-12-16T15:00:00');
     $this->getJson('/api/v1/conversations?channel=instagram', apiHeaders($read))->assertOk()->assertJsonCount(0, 'data');
     $this->getJson('/api/v1/conversations?updated_since=2026-12-15T16:00:00Z', apiHeaders($read))->assertOk()->assertJsonCount(0, 'data');
-    $this->getJson("/api/v1/conversations/{$id}", apiHeaders($read))->assertOk()->assertJsonPath('data.id', $id);
+    $this->getJson("/api/v1/conversations/{$id}", apiHeaders($read))->assertOk()->assertJsonPath('data.id', $id)->assertJsonPath('data.outcome', null)->assertJsonPath('data.closed_at', null);
+    // Cómo terminó (0.88.0), con el nombre que le tiene el negocio.
+    ($this->in)(function () {
+        app(UpdateConversation::class)->status(($this->chat)(), 'closed', $this->owner->id, outcome: 'expensive');
+        app(UpdateConversation::class)->status(($this->chat)(), 'open', $this->owner->id);
+    });
+    $this->getJson("/api/v1/conversations/{$id}", apiHeaders($read))->assertOk()->assertJsonPath('data.status', 'open')->assertJsonPath('data.outcome', 'expensive')->assertJsonPath('data.outcome_name', 'Muy caro');
 
     $text = $this->getJson("/api/v1/conversations/{$id}/messages", apiHeaders($read))->assertOk()->assertJsonPath('data.0.from', 'contact')->json('data.0.text');
     expect($text)->toStartWith('Hola, mi correo es')->not->toContain('luz@ejemplo.com')->not->toContain('555 1234');

@@ -176,7 +176,8 @@ export type OrganizeOp =
     | { kind: 'label'; label?: string; labels?: string[] }
     | { kind: 'field'; key: string; label?: string; value?: string | number | boolean; result?: string }
     | { kind: 'note'; text?: string }
-    | { kind: 'close'; reason?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' | 'waiting_team' | 'waiting_order' }
+    /** `result` (0.88.0): cómo terminó, con el nombre que le puso el negocio. */
+    | { kind: 'close'; reason?: string; result?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' | 'waiting_team' | 'waiting_order' }
     | { kind: 'stage'; from: string; to: string; label?: string; reason?: string; skipped?: 'moved' | 'no_lead' };
 
 /** Lo que se guarda desde «Configurar»: sin los temas ni las políticas (son de la ficha, en «Lo que sabe»). */
@@ -419,6 +420,10 @@ export type QuestionSaveAs = (typeof QUESTION_SAVE_AS)[number];
 export interface AgentQuestion {
     id: string;
     question: string;
+    /** El nombre corto del asunto (0.89.0), que completa «no sabe…»: «tus tiempos de entrega». */
+    theme: string | null;
+    /** En cuántos chats de los últimos 30 días se quedó sin saberlo (0.89.0), con la misma cifra de «Lo que más te frena»; 0 si son muy pocos. */
+    chats: number;
     /** `unknown`: no lo sabe; `confirm`: quiere confirmarlo; `behavior`: cómo actuar; `profile`: falta en la ficha. */
     kind: 'unknown' | 'confirm' | 'behavior' | 'profile';
     /** Dónde sugiere guardar la respuesta: `faq`, `lesson` o `profile:<parte>`. */
@@ -432,6 +437,10 @@ export interface AgentQuestion {
     examples: string[];
     /** Lo que respondió tu equipo (si respondió). */
     team: string | null;
+    /** Lo que respondió tu equipo en esos chats, con las veces que lo dijo (0.89.0). */
+    replies: { text: string; times: number }[];
+    /** Dijo cosas distintas: no se propone ninguna. */
+    differ: boolean;
     /** La respuesta que propone con lo que respondió tu equipo. */
     proposed_answer: string | null;
     answer: string | null;
@@ -439,8 +448,8 @@ export interface AgentQuestion {
     result_id: string | null;
     /** Cuántas veces lo preguntaron. */
     asks: number;
-    /** `setup`: la dejó la configuración o el oficio (0.89.0); su respuesta no sale de lo que respondió el equipo. */
-    origin: 'ai' | 'rules' | 'setup';
+    /** `setup`: la dejó la configuración o el oficio (0.89.0); su respuesta no sale de lo que respondió el equipo. `friction`: la hizo «Lo que más te frena». */
+    origin: 'ai' | 'rules' | 'setup' | 'friction';
     created_at: string | null;
     answered_at: string | null;
 }

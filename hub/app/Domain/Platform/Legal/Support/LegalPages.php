@@ -35,7 +35,7 @@ final class LegalPages
      * La «Última actualización» de la política de privacidad (Y-m-d): el día en que cambió su texto. Quien cambie
      * `views/legal/privacy.blade.php` la actualiza. No es la de «Vigente desde» (`igr.legal.effective_date`).
      */
-    public const PRIVACY_UPDATED = '2026-12-22';
+    public const PRIVACY_UPDATED = '2026-12-24';
 
     /** Los países de la Unión Europea en español, en minúsculas y sin tildes, para decir «la Unión Europea (Alemania)». */
     private const EU_COUNTRIES = [

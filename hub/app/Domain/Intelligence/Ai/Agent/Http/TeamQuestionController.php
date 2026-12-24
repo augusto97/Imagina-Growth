@@ -26,7 +26,7 @@ final class TeamQuestionController
     /** POST inbox/conversations/{id}/ai-question/{question}/answer {answer, remember?} */
     public function answer(Request $request, string $conversation, string $question, AnswerTeamQuestion $answer): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $q = TeamQuestion::query()->where('conversation_id', $c->id)->whereKey((string) TeamQuestions::decode($question))->first() ?? abort(404);
         $data = $request->validate(['answer' => ['required', 'string', 'max:'.TeamQuestion::ANSWER_MAX], 'remember' => ['sometimes', 'boolean']]);
         try {

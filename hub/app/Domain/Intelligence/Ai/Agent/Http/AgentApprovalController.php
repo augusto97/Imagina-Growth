@@ -28,7 +28,7 @@ final class AgentApprovalController
     /** POST inbox/conversations/{id}/ai-review/approve {text?} */
     public function approve(Request $request, string $conversation, ResolveAgentReview $resolve): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         $data = $request->validate(['text' => ['sometimes', 'nullable', 'string']]); // cuánto cabe lo dice `SendInboxMessage` (0.85.0)
         try {
             $result = $resolve->approve($c, InboxAccess::userId($request), isset($data['text']) ? (string) $data['text'] : null);
@@ -52,7 +52,7 @@ final class AgentApprovalController
     /** POST inbox/conversations/{id}/ai-review/discard */
     public function discard(Request $request, string $conversation, ResolveAgentReview $resolve): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         try {
             $resolve->discard($c, InboxAccess::userId($request));
         } catch (ReviewConflict) {
@@ -65,7 +65,7 @@ final class AgentApprovalController
     /** POST inbox/conversations/{id}/ai-review/regenerate: otra respuesta sobre el último mensaje del cliente. */
     public function regenerate(Request $request, string $conversation, ResolveAgentReview $resolve): JsonResponse
     {
-        $c = $this->access->find($request, $conversation);
+        $c = $this->access->open($request, $conversation);
         try {
             $resolve->regenerate($c, InboxAccess::userId($request));
         } catch (ReviewConflict) {

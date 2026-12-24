@@ -56,7 +56,8 @@ final class AgentQuestionSignals
 
         $turns = AgentTurn::query()->where('workspace_id', $workspaceId)->where('is_test', false)->where('created_at', '>=', $since)
             ->whereNotNull('inbound_message_id')->orderByDesc('id')->limit(300)->get()
-            ->reject(fn (AgentTurn $t) => isset($usedTurns[$t->id]));
+            // Ni los que ya son de un asunto de «Lo que más te frena» (0.89.0).
+            ->reject(fn (AgentTurn $t) => isset($usedTurns[$t->id]) || (string) $t->friction_id > FrictionSignals::WAITING);
         $handoffs = $turns->filter(fn (AgentTurn $t) => $t->status === 'handoff' && in_array((string) $t->handoff_reason, AgentLessons::LEARN_FROM_HANDOFFS, true))->take(self::MAX_HANDOFFS);
         $wrong = $turns->filter(fn (AgentTurn $t) => $t->review_status === 'wrong' && ! $handoffs->contains('id', $t->id))->take(self::MAX_WRONG);
         $replies = $turns->filter(fn (AgentTurn $t) => in_array($t->status, ['replied', 'suggested'], true) && $t->review_status !== 'wrong')->take(self::MAX_REPLIES);
@@ -125,7 +126,7 @@ final class AgentQuestionSignals
     }
 
     /** Lo que escribió el cliente: el mensaje del turno y los dos anteriores seguidos (una ráfaga). */
-    private static function customerText(AgentTurn $turn): string
+    public static function customerText(AgentTurn $turn): string
     {
         $inbound = Message::query()->find($turn->inbound_message_id);
         if ($inbound === null) {
@@ -160,14 +161,21 @@ final class AgentQuestionSignals
     /** Lo que respondió alguien del equipo después del mensaje (bandeja o celular), sin lo de la IA. */
     private static function teamText(AgentTurn $turn): string
     {
+        return implode(' / ', self::teamMessages($turn, 3));
+    }
+
+    /** @return list<string> los primeros mensajes del equipo después del que atendió ese turno */
+    public static function teamMessages(AgentTurn $turn, int $limit, ?CarbonInterface $until = null): array
+    {
         if ($turn->conversation_id === null) {
-            return '';
+            return [];
         }
 
-        return Message::query()->where('conversation_id', $turn->conversation_id)->where('direction', 'out')
+        return array_values(Message::query()->where('conversation_id', $turn->conversation_id)->where('direction', 'out')
             ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', (string) $turn->inbound_message_id)
             ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))
-            ->orderBy('id')->limit(3)->get()
-            ->map(fn (Message $m) => trim(SharedContent::withoutSentFiles((array) $m->payload)))->filter()->implode(' / ');
+            ->when($until !== null, fn ($q) => $q->where('created_at', '<=', $until))
+            ->orderBy('id')->limit($limit)->get()
+            ->map(fn (Message $m) => trim(SharedContent::withoutSentFiles((array) $m->payload)))->filter()->all());
     }
 }

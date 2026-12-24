@@ -86,14 +86,17 @@ it('un sitio desconectado no cuenta', function () {
  * Rediseño v2 §3 (docs/diseno/rediseno-v2.md): señales baratas para los «bloqueos que enseñan» del panel.
  */
 it('dice si la web y los canales están conectados', function () {
-    expect(meWorkspace($this, $this->ws->publicId())['connections'])->toBe(['site' => 'none', 'channels' => [], 'payments' => false, 'charges' => false]);
+    config(['igr-connections.google.client_id' => '']);
+    expect(meWorkspace($this, $this->ws->publicId())['connections'])->toBe(['site' => 'none', 'channels' => [], 'payments' => false, 'charges' => false, 'sheets' => false]);
 
     [$site] = $this->connectedSite($this->ws, 'tienda.co');
+    // 0.90.0: con los datos de Google en la plataforma, las listas ofrecen «Guardar en una hoja».
+    config(['igr-connections.google.client_id' => 'demo.apps.googleusercontent.com', 'igr-connections.google.client_secret' => 'secreto']);
     DB::table('channel_accounts')->insert([
         ['id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'Ventas', 'status' => 'active', 'is_default' => true, 'created_at' => now(), 'updated_at' => now()],
         ['id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'channel' => 'email', 'provider' => 'ses', 'display_name' => 'Correo', 'status' => 'disconnected', 'is_default' => false, 'created_at' => now(), 'updated_at' => now()],
     ]);
-    expect(meWorkspace($this, $this->ws->publicId())['connections'])->toBe(['site' => 'connected', 'channels' => ['whatsapp'], 'payments' => false, 'charges' => false]);
+    expect(meWorkspace($this, $this->ws->publicId())['connections'])->toBe(['site' => 'connected', 'channels' => ['whatsapp'], 'payments' => false, 'charges' => false, 'sheets' => true]);
 
     // Un sitio que se desconectó conserva sus datos: la web cuenta como conectada alguna vez.
     app(CurrentWorkspace::class)->run($this->ws, fn () => Site::query()->whereKey($site->id)->update(['status' => Site::STATUS_DISCONNECTED]));
@@ -103,7 +106,7 @@ it('dice si la web y los canales están conectados', function () {
     $other = $this->workspaceFor($this->owner, 'Consultorio Ruiz');
     [$pending] = $this->connectedSite($other, 'consultorio.co');
     app(CurrentWorkspace::class)->run($other, fn () => Site::query()->whereKey($pending->id)->update(['status' => 'pending', 'connected_at' => null]));
-    expect(meWorkspace($this, $other->publicId())['connections'])->toBe(['site' => 'pending', 'channels' => [], 'payments' => false, 'charges' => false])
+    expect(meWorkspace($this, $other->publicId())['connections'])->toBe(['site' => 'pending', 'channels' => [], 'payments' => false, 'charges' => false, 'sheets' => true])
         ->and(meWorkspace($this, $this->ws->publicId())['connections']['channels'])->toBe(['whatsapp']);
 });
 

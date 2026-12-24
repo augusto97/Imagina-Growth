@@ -136,6 +136,7 @@ it('ajustes: reglas, umbrales, avisos, vendedores con WhatsApp cifrado y pipelin
 });
 
 it('indicadores: leads por fuente, embudo, primera respuesta y valor ganado', function () {
+    $this->freezeSecond(); // la respuesta se mide desde que se crea el lead: con el reloj andando, a veces daba un segundo menos
     leadsRow($this, ['source' => ['channel' => 'paid_google'], 'stage' => 'won', 'won_at' => now(), 'value_ws' => '2000000', 'first_response_at' => now()->addMinutes(5)]);
     leadsRow($this, ['source' => ['channel' => 'paid_google'], 'stage' => 'contacted', 'first_response_at' => now()->addMinutes(25)]);
     $lost = leadsRow($this, ['source' => ['channel' => 'organic_search'], 'stage' => 'lost', 'lost_at' => now()]);

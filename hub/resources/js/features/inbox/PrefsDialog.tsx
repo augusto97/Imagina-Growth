@@ -11,7 +11,7 @@ import { cn } from '@/lib/cn';
 import { useNoticeCenter } from '@/features/notices/model';
 import { useRadioGroup, type RadioOption } from '@/hooks/useRadioGroup';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { BUBBLE_CLASS, BUBBLES, clampFontSize, FONT_SIZE, LINE_HEIGHTS, MESSAGE_SPACINGS, messageTextStyle, SPACING_CLASS, WALLPAPER_CLASS, WALLPAPERS } from './lib';
+import { BUBBLE_CLASS, BUBBLES, clampFontSize, FONT_SIZE, LINE_HEIGHTS, MESSAGE_SPACINGS, messageTextStyle, SPACING_CLASS, UNDO_SECONDS, WALLPAPER_CLASS, WALLPAPERS } from './lib';
 import { useChatPrefs } from './prefs';
 import { playChime, unlockSound } from './sound';
 import { usePush } from './usePush';
@@ -21,7 +21,8 @@ export type PrefsTab = 'alerts' | 'look';
 /**
  * «Avisos y apariencia» de la bandeja (0.9.0), por navegador: cómo te enteras de un mensaje (sonido, aviso del sistema,
  * número en la pestaña, push con la app cerrada y, en «Mis avisos», correo o WhatsApp) y cómo se ve el chat (fondo,
- * color de las burbujas, tamaño de la letra, interlineado y espacio entre mensajes —0.25.1— y Enter para enviar).
+ * color de las burbujas, tamaño de la letra, interlineado y espacio entre mensajes —0.25.1—, Enter para enviar y cuánto se puede
+ * deshacer un envío —0.88.0—).
  */
 export function PrefsDialog({ open, onOpenChange, initialTab = 'alerts' }: { open: boolean; onOpenChange: (open: boolean) => void; initialTab?: PrefsTab }) {
     const { t } = useTranslation();
@@ -211,6 +212,16 @@ function LookPrefs() {
                 label={t('inbox.prefs.enterSends')}
                 description={prefs.enterSends ? t('inbox.prefs.enterSendsOn') : t('inbox.prefs.enterSendsOff')}
             />
+            <div className="igr:min-w-0 igr:space-y-2">
+                <p className="igr:text-support igr:font-medium">{t('inboxSend.prefs.title')}</p>
+                <SegmentedControl
+                    label={t('inboxSend.prefs.title')}
+                    value={`s${prefs.undoSeconds}`}
+                    onChange={(v) => prefs.set({ undoSeconds: UNDO_SECONDS.find((s) => v === `s${s}`) ?? 5 })}
+                    options={UNDO_SECONDS.map((s) => ({ value: `s${s}` as const, label: t(`inboxSend.prefs.options.s${s}`) }))}
+                />
+                <p className="igr:text-caption igr:text-muted-foreground">{t(prefs.undoSeconds === 0 ? 'inboxSend.prefs.helpOff' : 'inboxSend.prefs.help')}</p>
+            </div>
             <Button size="sm" variant="ghost" onClick={() => prefs.reset()}>
                 <RotateCcw aria-hidden />
                 {t('inbox.prefs.reset')}

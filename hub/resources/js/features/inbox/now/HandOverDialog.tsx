@@ -16,9 +16,10 @@ const SHARE = 'share';
 
 /**
  * «Pasar los chats de Laura»: cuáles y a quién, con cuántos queda cada quien. Repartir respeta el tope; a una persona elegida se le puede
- * pasar más, y se dice. Las cifras siguen al día mientras está abierto. Al terminar se puede deshacer (`TransferChats`).
+ * pasar más, y se dice. Las cifras siguen al día mientras está abierto. Al terminar se puede deshacer (`TransferChats`). `onChoose`: solo
+ * algunos, eligiéndolos en la lista (`bulk/BulkBar`).
  */
-export function HandOverDialog({ from, now, clock, onClose }: { from: NowPerson; now: InboxNow; clock: ClockContext; onClose: () => void }) {
+export function HandOverDialog({ from, now, clock, onChoose, onClose }: { from: NowPerson; now: InboxNow; clock: ClockContext; onChoose: () => void; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const move = useHandOver(workspace.id);
@@ -72,6 +73,13 @@ export function HandOverDialog({ from, now, clock, onClose }: { from: NowPerson;
                                 ))}
                             </div>
                         </fieldset>
+                    ) : null}
+                    {person.open > 1 ? (
+                        <div className="igr:-mt-3">
+                            <Button type="button" size="sm" variant="link" className="igr:h-auto igr:p-0 igr:whitespace-normal igr:text-left" onClick={onChoose}>
+                                {t('inboxNow.move.choose')}
+                            </Button>
+                        </div>
                     ) : null}
                     <fieldset>
                         <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('inboxNow.move.to')}</legend>

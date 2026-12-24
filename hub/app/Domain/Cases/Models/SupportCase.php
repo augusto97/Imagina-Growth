@@ -28,6 +28,7 @@ use Illuminate\Support\Str;
  * @property string|null $what cifrado: qué pasó
  * @property string|null $contact_id null: pidió que borraran sus datos
  * @property bool $known sabemos que es esa persona (escribió ella, o la atendió el equipo)
+ * @property array{name: string|null, email: string|null, phone: string|null}|null $sender cifrado: lo que escribió en el formulario, sin comprobar
  * @property string|null $conversation_id el chat donde empezó, o el que se unió después
  * @property string|null $order_id
  * @property string|null $appointment_id
@@ -82,14 +83,14 @@ class SupportCase extends Model
 
     protected $attributes = ['status' => 'received', 'known' => false, 'reopened' => 0];
 
-    protected $fillable = ['workspace_id', 'number', 'kind', 'subject', 'what', 'contact_id', 'known', 'conversation_id', 'order_id', 'appointment_id', 'reference',
+    protected $fillable = ['workspace_id', 'number', 'kind', 'subject', 'what', 'contact_id', 'known', 'sender', 'conversation_id', 'order_id', 'appointment_id', 'reference',
         'parent_id', 'created_via', 'created_by', 'owner_id', 'team_id', 'received_at', 'days', 'due_at', 'steps', 'client_id'];
 
-    protected $hidden = ['subject', 'what', 'answer', 'cancel_reason'];
+    protected $hidden = ['subject', 'what', 'answer', 'cancel_reason', 'sender'];
 
     protected function casts(): array
     {
-        return ['number' => 'integer', 'check_on' => 'date', 'subject' => 'encrypted', 'what' => 'encrypted', 'known' => 'boolean', 'received_at' => 'datetime', 'days' => 'integer',
+        return ['number' => 'integer', 'check_on' => 'date', 'subject' => 'encrypted', 'what' => 'encrypted', 'known' => 'boolean', 'sender' => 'encrypted:array', 'received_at' => 'datetime', 'days' => 'integer',
             'due_at' => 'datetime', 'first_due_at' => 'datetime', 'steps' => 'array', 'answer' => 'encrypted', 'resolved_at' => 'datetime', 'reopened_at' => 'datetime',
             'reopened' => 'integer', 'cancelled_at' => 'datetime', 'cancel_reason' => 'encrypted', 'rating' => 'integer', 'rated_at' => 'datetime', 'news_at' => 'datetime'];
     }

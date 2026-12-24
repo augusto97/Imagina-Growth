@@ -8,6 +8,7 @@ use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Outcomes\OutcomeFacts;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
@@ -96,9 +97,10 @@ final class ApplyChatOrganizing
         foreach (array_filter($run->organize, fn (array $o) => $o['kind'] === 'close') as $o) {
             $skip = $this->closeBlocked($run, $conversation->refresh(), $replied);
             if ($skip === null) {
-                $this->update->status($conversation, 'closed', 'ai', ['reason' => (string) $o['reason']]);
+                // Con qué terminó (0.88.0): lo que pagó manda sobre lo que eligió el modelo.
+                $this->update->status($conversation, 'closed', 'ai', ['reason' => (string) $o['reason']], OutcomeFacts::whenAiCloses($run->workspace, $conversation, $o['outcome'] ?? null));
             }
-            $done[] = ['kind' => 'close', 'reason' => (string) $o['reason']] + ($skip !== null ? ['skipped' => $skip] : []);
+            $done[] = ['kind' => 'close', 'reason' => (string) $o['reason']] + (isset($o['result']) ? ['result' => (string) $o['result']] : []) + ($skip !== null ? ['skipped' => $skip] : []);
         }
 
         return $done;

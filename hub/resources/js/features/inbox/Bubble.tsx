@@ -8,6 +8,7 @@ import { formatMoney } from '@/lib/format';
 import { attachmentUrl } from './api';
 import { quoteAuthor, quoteKind, quotePreview, safeHref, visibleCards } from './bubble';
 import { type ComposerQuote, useComposerQuoteListener } from './chatBus';
+import { Marked, useMarkedPieces } from './search/Marked';
 import type { CatalogOrder, ChatCard, ChatQuoted } from './types';
 
 /*
@@ -17,37 +18,42 @@ import type { CatalogOrder, ChatCard, ChatQuoted } from './types';
 
 /**
  * El texto con el formato de WhatsApp (*negrita*, _cursiva_, ~tachado~, ```mono```) y enlaces http(s), sin HTML. `meta` (la
- * hora y si lo leyó) va al final del último renglón si cabe y, si no, en uno propio: un «Sí» ocupa un renglón, no dos.
+ * hora y si lo leyó) va al final del último renglón si cabe y, si no, en uno propio: un «Sí» ocupa un renglón, no dos. `mark`
+ * resalta algo dentro del texto: los nombres del equipo en una nota (0.88.0).
  */
-export function BubbleText({ text, meta }: { text: string; meta?: ReactNode }) {
+export function BubbleText({ text, meta, mark }: { text: string; meta?: ReactNode; mark?: (piece: string) => ReactNode }) {
+    const pieces = chatPieces(text);
+    // Con lo que se busca en el chat resaltado (0.88.0).
+    const marked = useMarkedPieces(pieces.map((p) => p.text));
+    const shown = mark ? pieces.map((p) => mark(p.text)) : marked;
     return (
         <p className="igr:flow-root igr:whitespace-pre-wrap igr:break-words">
-            {chatPieces(text).map((p, i) => {
+            {pieces.map((p, i) => {
                 switch (p.kind) {
                     case 'bold':
-                        return <strong key={i}>{p.text}</strong>;
+                        return <strong key={i}>{shown[i]}</strong>;
                     case 'italic':
-                        return <em key={i}>{p.text}</em>;
+                        return <em key={i}>{shown[i]}</em>;
                     case 'strike':
-                        return <s key={i}>{p.text}</s>;
+                        return <s key={i}>{shown[i]}</s>;
                     case 'mono':
                         return (
                             <code key={i} className="igr:rounded igr:bg-black/5 igr:px-1 igr:font-mono igr:text-[0.92em] igr:dark:bg-white/10">
-                                {p.text}
+                                {shown[i]}
                             </code>
                         );
                     case 'link': {
                         const href = safeHref(p.text);
                         return href ? (
                             <a key={i} href={href} target="_blank" rel="noopener noreferrer nofollow" className="igr:break-all igr:underline igr:underline-offset-2">
-                                {p.text}
+                                {shown[i]}
                             </a>
                         ) : (
-                            <span key={i}>{p.text}</span>
+                            <span key={i}>{shown[i]}</span>
                         );
                     }
                     default:
-                        return <span key={i}>{p.text}</span>;
+                        return <span key={i}>{shown[i]}</span>;
                 }
             })}
             {meta ? <span className="igr:float-right igr:ml-2.5">{meta}</span> : null}
@@ -73,7 +79,7 @@ export function QuotedBlock({ quoted, onOpen }: { quoted: ChatQuoted; onOpen: (i
         ? t(who === 'customer' ? 'inbox.bubble.quotedGoneCustomer' : 'inbox.bubble.quotedGone')
         : quoted.type === 'revoked'
           ? t('inbox.chat.revoked')
-          : (known ?? t('inbox.bubble.quotedEmpty'));
+          : (known ?? t(quoted.type === 'erased' ? 'inboxFile.done.file' : 'inbox.bubble.quotedEmpty'));
     const body = (
         <>
             <span className="igr:min-w-0 igr:flex-1">
@@ -189,7 +195,7 @@ function OrderItem({ item, locale }: { item: CatalogOrder['items'][number]; loca
             ) : null}
             <span className="igr:min-w-0 igr:flex-1 igr:text-support">
                 <span className="igr:line-clamp-2 igr:break-words">
-                    <span className="igr:font-medium igr:tabular-nums">{item.qty} ×</span> {item.name ?? t('inbox.order.code', { code: item.id })}
+                    <span className="igr:font-medium igr:tabular-nums">{item.qty} ×</span> {item.name ? <Marked text={item.name} /> : t('inbox.order.code', { code: item.id })}
                 </span>
                 {item.price && item.currency ? (
                     <span className="igr-bubble-meta igr:block igr:text-caption igr:tabular-nums">

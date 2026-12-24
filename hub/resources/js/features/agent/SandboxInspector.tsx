@@ -8,6 +8,7 @@ import { Callout } from '@/components/ui/callout';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { SandboxActionNotes, useActionTools } from './Actions';
+import { isActionTool } from './actions';
 import { cachedShare, sandboxVerdict, secondsLabel, statusBadge } from './logic';
 import { SandboxOrganizeNotes } from './Organize';
 import type { AiFailure, SandboxResult } from './types';
@@ -34,6 +35,8 @@ export function SandboxInspector({ last, handoffReason, className }: { last: San
     const seconds = last ? secondsLabel(last.latency_ms, workspace.locale) : null;
     // Lo que no sabe y en un chat real le preguntaría al equipo (0.87.0).
     const asks = last?.validation?.ask_team ?? [];
+    // Lo que hizo cada acción lo dice su propia línea (0.90.0): una que cambia algo no es una consulta.
+    const looked = (last?.tool_calls ?? []).filter((c) => !isActionTool(c.name));
 
     return (
         <aside aria-labelledby="sandbox-inspector-title" data-testid="sandbox-inspector" className={cn('igr:flex igr:min-w-0 igr:flex-col igr:gap-4', className)}>
@@ -75,9 +78,9 @@ export function SandboxInspector({ last, handoffReason, className }: { last: San
                         {(last.procedures ?? []).length > 0 ? (
                             <Fact icon={ListChecks}>{t('agent.procedures.used', { list: (last.procedures ?? []).map((p) => p.name).join(', ') })}</Fact>
                         ) : null}
-                        {last.tool_calls.length > 0 ? (
-                            <Fact icon={Search}>{t('agent.page.test.used', { list: last.tool_calls.map((c) => tools.label(c.name)).join(', ') })}</Fact>
-                        ) : last.status === 'replied' || last.status === 'suggested' ? (
+                        {looked.length > 0 ? (
+                            <Fact icon={Search}>{t('agent.page.test.used', { list: looked.map((c) => tools.label(c.name)).join(', ') })}</Fact>
+                        ) : last.tool_calls.length === 0 && (last.status === 'replied' || last.status === 'suggested') ? (
                             <Fact icon={Search} muted>
                                 {t('agent.sandbox.inspector.noTools')}
                             </Fact>

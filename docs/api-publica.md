@@ -109,7 +109,7 @@ Los eventos además son idempotentes por `event_id`.
 | `GET analytics/catalog` | `analytics:read` | Métricas y dimensiones con su definición |
 | `POST analytics/query` | `analytics:read` | `metrics` (1–4), `dimensions` (0–2), `from`, `to`, `compare`, `granularity`, `channel`, `device`, `city`, `limit` |
 | `GET analytics/kpis` | `analytics:read` | KPI del tablero, los chats, sus ventas, los leads y las citas por `month=AAAA-MM` o `from`/`to`, con comparación (`compare_period` dice con qué fechas); con `daily=1`, también `daily`, una fila por día (0.80.0) |
-| `GET conversations` · `GET conversations/{cnv_…}` | `conversations:read` | Chats de la bandeja; filtros `contact_id`, `status` (`open`, `pending`, `closed`), `channel` (`whatsapp`, `messenger`, `instagram`, `web`), `updated_since` (con mensajes desde esa hora) |
+| `GET conversations` · `GET conversations/{cnv_…}` | `conversations:read` | Chats de la bandeja; filtros `contact_id`, `status` (`open`, `pending`, `closed`), `channel` (`whatsapp`, `messenger`, `instagram`, `web`), `updated_since` (con mensajes desde esa hora). `outcome`, `outcome_name` y `closed_at` dicen cómo terminó la última vez que se cerró (0.88.0) |
 | `GET conversations/{cnv_…}/messages` | `conversations:read` | Mensajes del chat, lo más nuevo primero |
 | `GET conversations/{cnv_…}/templates` | `conversations:read` | Plantillas aprobadas que pueden salir por el número de ese chat y sus variables |
 | `POST conversations/{cnv_…}/messages` | `conversations:write` | Responde con `text` o con `template_id` + `variables`; `reply_to`, `keep_ai` |
@@ -171,7 +171,7 @@ Idempotency-Key: pedido-1234-listo
 | 409 | `try_later` | Es de marketing y la persona ya recibió los que le tocan por ahora o está conversando con el negocio: después de `Retry-After` |
 
 - Como cuando responde el equipo, **la IA se pausa** en ese chat; con `"keep_ai": true` sigue atendiendo. La respuesta sale en la bandeja como «Otro sistema (API)» y no cuenta en los tiempos de respuesta del equipo.
-- `from` dice quién escribió: `contact`, `team`, `ai`, `api`, `automation` u `other_assistant` (otra herramienta conectada al mismo número de WhatsApp, 0.87.0). Los archivos salen como `kind`, `mime` y `caption`, sin enlace para bajarlos.
+- `from` dice quién escribió: `contact`, `team`, `ai`, `api`, `automation` u `other_assistant` (otra herramienta conectada al mismo número de WhatsApp, 0.87.0). Los archivos salen como `kind`, `mime` y `caption`, sin enlace para bajarlos. Si el equipo borró el archivo que mandó el cliente, el mensaje llega con `type: "erased"`, sin archivos y con lo que haya quedado escrito en `text` (0.88.0).
 - Sin `contacts:pii`, los correos y teléfonos que aparezcan dentro de un texto salen tapados. Los chats marcados como personales no existen para la API (`404`).
 - Todavía no se puede empezar un chat con alguien que nunca ha escrito ni recibido un mensaje: para eso están las campañas y las automatizaciones.
 
@@ -319,7 +319,7 @@ Eventos: los de eventos.md §4 que llegan a la ingesta o genera el hub (pedidos,
 |---|---|---|
 | `contact.created` | Contacto nuevo, una vez por contacto | — |
 | `chat.message_received` (0.80.0) | Llegó un mensaje a la bandeja, por cualquier canal | `message_id`, `conversation_id`, `channel`, `type`, `opted_out`; `text` solo con datos personales |
-| `chat.opened`, `chat.closed` (0.80.0) | Se abrió (o reabrió) o se cerró un chat | `conversation_id`, `channel`, `by`; al cerrar, `resolution_seconds` |
+| `chat.opened`, `chat.closed` (0.80.0) | Se abrió (o reabrió) o se cerró un chat | `conversation_id`, `channel`, `by`; al cerrar, `resolution_seconds` y cómo terminó (0.88.0): `outcome`, que no cambia aunque el negocio le cambie el nombre, y `outcome_name`; vacíos si no se dijo |
 | `chat.assigned` (0.80.0) | El chat quedó a cargo de alguien, o de nadie | `conversation_id`, `channel`, `by`, `assigned_to` |
 | `chat.handoff` (0.80.0) | La IA lo pasó a una persona | `conversation_id`, `channel`, `by`, `reason` |
 | `appointment.*` (0.82.0) | Los eventos de citas (eventos.md §4), si la cita se cobró por la agenda | suman `total`, `paid_amount`, `balance_due` y `currency` como están al mandar el aviso (`paid`, en `appointment.booked`, sigue diciendo solo si pagó al reservar) |

@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\WhatsAppRestriction;
+use App\Domain\Sheets\Support\SheetsConnection;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Support\Ids\PrefixedId;
@@ -60,7 +61,7 @@ final class PlatformIssues
     {
         $since = DB::table('platform_alerts')->pluck('since', 'key');
 
-        return array_values(array_map(fn (array $a): array => self::row('server', $a['key'], $a['title'], $a['detail'], null, $since[$a['key']] ?? null, $a['tab'] === 'doctor' ? null : 'pestana='.$a['tab']),
+        return array_values(array_map(fn (array $a): array => self::row('server', $a['key'], $a['title'], $a['detail'], null, $since[$a['key']] ?? null, $a['tab'] === 'doctor' ? null : 'pestana='.$a['tab'].(isset($a['section']) ? '&seccion='.$a['section'] : '')),
             array_filter($this->alerts->current(), fn (array $a): bool => $a['key'] !== PlatformAlerts::TASKS)));
     }
 
@@ -115,8 +116,8 @@ final class PlatformIssues
     private function connections(): array
     {
         return array_values(OAuthConnection::withoutWorkspaceScope()->whereIn('status', [OAuthConnection::EXPIRED, OAuthConnection::ERROR])->orderBy('alert_sent_at')->limit(self::LIMIT)->get()
-            ->map(fn (OAuthConnection $c): array => self::row('connection', $c->publicId(), (string) __('Venció la conexión con :provider', ['provider' => $c->provider->label()]),
-                (string) ($c->provider === ConnectionProvider::Google || str_starts_with($c->subject, 'staff:')
+            ->map(fn (OAuthConnection $c): array => self::row('connection', $c->publicId(), (string) __('Venció la conexión con :provider', ['provider' => $c->label()]),
+                (string) (($c->provider === ConnectionProvider::Google && $c->subject !== SheetsConnection::SUBJECT) || str_starts_with($c->subject, 'staff:')
                     ? __('El negocio tiene que conectarla otra vez. Si es la de un calendario, lo hace la persona dueña del calendario.')
                     : __('El negocio tiene que conectarla otra vez.')), $c->workspace_id, $c->alert_sent_at ?? $c->updated_at))->all());
     }

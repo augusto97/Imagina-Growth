@@ -9,6 +9,7 @@ use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Models\Conversation;
@@ -124,7 +125,7 @@ final class InboxTeamController
         }
         $c->refresh();
         // Un agente que pasó el chat y ya no lo ve (quedó con otra persona) vuelve a la lista.
-        $visible = $query->visible(Conversation::query()->whereKey($c->id), InboxAccess::userId($request), InboxAccess::seesAll())->exists();
+        $visible = ChatAccess::scope(Conversation::query()->whereKey($c->id), InboxAccess::userId($request), InboxAccess::seesAll())->exists();
 
         return response()->json($visible ? $query->detail($c) : ['id' => $c->publicId(), 'gone' => true]);
     }

@@ -147,7 +147,9 @@ function FieldRow({
     const id = `ps-${section.key}-${field.key}`;
     const base = `platformSettings.fields.${section.key}.${field.key}`;
     const where = i18n.exists(`${base}.where`) ? t(`${base}.where`) : null;
-    const placeholder = i18n.exists(`${base}.placeholder`) ? t(`${base}.placeholder`) : undefined;
+    // El número del proyecto casi siempre sale del ID de cliente (0.90.0): se muestra ya puesto y se deja vacío.
+    const detected = section.key === 'google' && field.key === 'project_number' && field.source === null ? section.info.picker?.project : null;
+    const placeholder = detected ? t('platformSettings.google.detected', { number: detected }) : i18n.exists(`${base}.placeholder`) ? t(`${base}.placeholder`) : undefined;
     const pending = field.key in draft;
     const cleared = pending && draft[field.key] === null;
     const yes = t('platformSettings.yes');
@@ -449,6 +451,29 @@ function MailTestForm() {
     );
 }
 
+/** Google Sheets (0.90.0): qué pueden hacer ya los negocios y lo que falta. A ellos no se les dice; aquí sí. */
+function GoogleSheetsState({ section }: { section: SettingsSection }) {
+    const { t } = useTranslation();
+    const { picker, sheets_off } = section.info;
+    if (sheets_off) {
+        return (
+            <Callout tone="warning" title={t('platformSettings.google.sheets.offTitle')}>
+                <p>{t('platformSettings.google.sheets.off')}</p>
+                <div className="igr:mt-2">
+                    <GuideHelpButton always problem="sheets_off" />
+                </div>
+            </Callout>
+        );
+    }
+    const hasKey = section.fields.some((f) => f.key === 'picker_key' && f.configured);
+    const state = picker?.ready ? 'ready' : hasKey ? 'project' : 'key';
+    return (
+        <p className="igr:text-caption igr:text-muted-foreground">
+            <span className="igr:font-medium">{t('platformSettings.google.sheets.title')}:</span> {t(`platformSettings.google.sheets.${state}`)}
+        </p>
+    );
+}
+
 /** Lo propio de cada sección: probar el correo, preparar SES, las direcciones a registrar en Meta, Google y TikTok… */
 function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: boolean }) {
     const { t } = useTranslation();
@@ -534,6 +559,7 @@ function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: bo
                         <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.meta.accounts', { count: info.connected_accounts })}</p>
                     ) : null}
                     {section.key === 'google' && info.calendar_legacy ? <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.google.legacy')}</p> : null}
+                    {section.key === 'google' && info.configured ? <GoogleSheetsState section={section} /> : null}
                 </div>
             );
         case 'payments':

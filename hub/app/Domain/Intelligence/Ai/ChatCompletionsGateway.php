@@ -16,6 +16,7 @@ use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Keys\Support\ChatError;
 use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
+use App\Domain\Intelligence\Ai\Support\LooseTools;
 use App\Domain\Workspaces\Models\Workspace;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
@@ -144,11 +145,18 @@ final class ChatCompletionsGateway
      */
     private function call(AiRequest $request, AiRoute $route, array $messages, array $tools, bool $closing = false): array
     {
+        $tools = LooseTools::accepted($request, $route, $tools);
         try {
             $response = $this->send($request->workspaceId, $route, self::body($request, $route, $messages, $tools, false, $closing));
         } catch (AiUnavailable $e) {
             if (! in_array($e->errorCode, ['schema', 'bad_request'], true)) {
                 throw $e;
+            }
+            $response = LooseTools::retry($request, $route, $messages, $tools, fn (array $own): array => $this->send($request->workspaceId, $route, self::body($request, $route, $messages, $own, false, $closing)));
+            if ($response !== null) {
+                AiKeyStatus::success($request->workspaceId, $route->provider, $route->model);
+
+                return $response;
             }
             Log::warning('igr.ai.own_relaxed_retry', ['feature' => $request->feature, 'provider' => $route->provider, 'model' => $route->model, 'code' => $e->errorCode]);
             $response = $this->send($request->workspaceId, $route, self::body($request, $route, $messages, $tools, true, $closing));
@@ -223,7 +231,7 @@ final class ChatCompletionsGateway
         }
         if ($tools !== []) {
             $body['tools'] = array_map(fn (AiTool $t) => ['type' => 'function', 'function' => array_filter([
-                'name' => $t->name, 'description' => $t->description, 'parameters' => $t->inputSchema, 'strict' => $relaxed ? null : true,
+                'name' => $t->name, 'description' => $t->description, 'parameters' => $t->inputSchema, 'strict' => $relaxed || ! $t->strict ? null : true,
             ], fn ($v) => $v !== null)], $tools);
             if ($closing) {
                 $body['tool_choice'] = 'none';
