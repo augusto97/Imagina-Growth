@@ -24,6 +24,7 @@ const rates = (marketing: number): WaRatesData => ({
     markets: ['CO'],
     categories: ['marketing'],
     rates: { CO: { marketing, utility: null, authentication: null, service: null } },
+    upcoming: [],
     dates: ['2026-10-01'],
 });
 
@@ -67,5 +68,30 @@ describe('Tarifas de WhatsApp', () => {
         await user.type(await field(), '0,5');
         await user.click(screen.getByRole('button', { name: t('platformSettings.waRates.seed') }));
         await vi.waitFor(async () => expect((await field()).value).toBe('0,03'));
+    });
+
+    it('muestra la de hoy y, aparte, la que ya está cargada para más adelante con lo que cambia', async () => {
+        const user = userEvent.setup();
+        const both: WaRatesData = {
+            ...rates(0.0125),
+            upcoming: [{ effective_from: '2099-01-01', rates: { CO: { marketing: 0.02, utility: null, authentication: null, service: null } } }],
+        };
+        vi.spyOn(api, 'get').mockResolvedValue(both);
+        const put = vi.spyOn(api, 'put').mockResolvedValue(both);
+        show();
+        // Hoy: la que rige, y se avisa que hay otra lista.
+        expect((await field()).value).toBe('0,0125');
+        expect(screen.getByText('Desde el 1 de enero de 2099 rigen otras, que ya están cargadas.')).toBeInTheDocument();
+        expect(screen.queryByText(/^Hoy: /)).toBeNull();
+
+        await user.click(screen.getByRole('radio', { name: 'Desde el 1 de enero de 2099' }));
+        expect((await field()).value).toBe('0,02');
+        expect(screen.getByText('Hoy: 0,0125')).toBeInTheDocument();
+        // Guardar esa no toca la de hoy: sale con su fecha.
+        await user.clear(await field());
+        await user.type(await field(), '0,021');
+        await user.click(screen.getByRole('button', { name: t('platformSettings.waRates.save') }));
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith('/api/platform/wa-rates', expect.objectContaining({ effective_from: '2099-01-01' })));
+        expect(await screen.findByRole('radio', { name: 'Desde el 1 de enero de 2099' })).toBeChecked();
     });
 });

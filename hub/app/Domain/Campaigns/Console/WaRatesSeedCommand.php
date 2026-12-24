@@ -23,7 +23,7 @@ final class WaRatesSeedCommand extends Command
     {
         if ($this->option('seed')) {
             $rows = WaRateCard::seed();
-            $this->info(__('Tarifas cargadas: :n filas (vigentes desde :date).', ['n' => $rows, 'date' => WaRateCard::EFFECTIVE_FROM]));
+            $this->info(__('Tarifas cargadas: :n filas (la más reciente rige desde :date).', ['n' => $rows, 'date' => WaRateCard::bundledFrom()]));
         }
         if (WaRateCard::isStale()) {
             $latest = WaRateCard::latestEffectiveFrom()?->toDateString() ?? '—';

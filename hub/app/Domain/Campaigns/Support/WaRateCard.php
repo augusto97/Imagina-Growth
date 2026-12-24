@@ -13,9 +13,11 @@ use Illuminate\Support\Facades\DB;
  * (`country` = el mercado), se cargan con `igr:wa-rates --seed` (y las migraciones) y se revisan cada trimestre: Meta
  * cambia las tarifas solo el 1 de enero, abril, julio y octubre.
  *
- * Fuente: tabla oficial en USD de Meta («USD list rates», https://developers.facebook.com/docs/whatsapp/pricing,
- * revisada el 20 nov 2026), vigente desde el 1 de octubre de 2026:
- * - Colombia: marketing 0,0125; utilidad, autenticación y servicio 0,0008.
+ * Fuente: tablas oficiales en USD de Meta («USD list rates» y «USD rates effective Jan. 1, 2027»,
+ * https://developers.facebook.com/docs/whatsapp/pricing, revisadas el 24 dic 2026), vigentes desde el 1 de octubre de
+ * 2026 y desde el 1 de enero de 2027:
+ * - Colombia: marketing 0,0125; utilidad, autenticación y servicio 0,0008 hasta el 31 dic 2026 y 0,0020 desde el 1 ene
+ *   2027 (es lo único que cambia en estos mercados).
  * - México: marketing 0,0397 (subió desde 0,0305 el 1 oct 2026); el resto 0,0085.
  * - Resto de América Latina (`LA`; Venezuela, Ecuador, Panamá, Bolivia, Costa Rica, República Dominicana, El Salvador,
  *   Guatemala, Haití, Honduras, Jamaica, Nicaragua, Paraguay, Puerto Rico y Uruguay): marketing 0,074; el resto 0,0113.
@@ -31,7 +33,10 @@ final class WaRateCard
 {
     public const SOURCE_URL = 'https://developers.facebook.com/docs/whatsapp/pricing';
 
-    /** Vigencia de la tabla más reciente. */
+    /**
+     * Vigencia de la tabla de octubre de 2026. Solo la usa la migración que la cargó (para deshacer lo suyo): no se
+     * cambia. La más reciente que trae la versión es `bundledFrom()`.
+     */
     public const EFFECTIVE_FROM = '2026-10-01';
 
     /** Un trimestre y unos días: más viejo que esto, la tabla está desactualizada. */
@@ -72,6 +77,17 @@ final class WaRateCard
             'NA' => ['marketing' => 0.0250, 'utility' => 0.0034, 'authentication' => 0.0034, 'service' => 0.0034],
             'ZZ' => ['marketing' => 0.0604, 'utility' => 0.0077, 'authentication' => 0.0077, 'service' => 0.0077],
         ],
+        '2027-01-01' => [
+            'CO' => ['marketing' => 0.0125, 'utility' => 0.0020, 'authentication' => 0.0020, 'service' => 0.0020],
+            'MX' => ['marketing' => 0.0397, 'utility' => 0.0085, 'authentication' => 0.0085, 'service' => 0.0085],
+            'LA' => ['marketing' => 0.0740, 'utility' => 0.0113, 'authentication' => 0.0113, 'service' => 0.0113],
+            'AR' => ['marketing' => 0.0618, 'utility' => 0.0260, 'authentication' => 0.0260, 'service' => 0.0260],
+            'BR' => ['marketing' => 0.0625, 'utility' => 0.0068, 'authentication' => 0.0068, 'service' => 0.0068],
+            'CL' => ['marketing' => 0.0889, 'utility' => 0.0200, 'authentication' => 0.0200, 'service' => 0.0200],
+            'PE' => ['marketing' => 0.0703, 'utility' => 0.0300, 'authentication' => 0.0300, 'service' => 0.0300],
+            'NA' => ['marketing' => 0.0250, 'utility' => 0.0034, 'authentication' => 0.0034, 'service' => 0.0034],
+            'ZZ' => ['marketing' => 0.0604, 'utility' => 0.0077, 'authentication' => 0.0077, 'service' => 0.0077],
+        ],
     ];
 
     /** Mensajes de servicio gratis por número de WhatsApp al mes desde el 1 oct 2026. */
@@ -79,14 +95,20 @@ final class WaRateCard
 
     public const FREE_SERVICE_FROM = '2026-10-01';
 
+    /** Vigencia de la tabla más reciente que trae esta versión (puede ser una que todavía no empieza a regir). */
+    public static function bundledFrom(): string
+    {
+        return max(array_keys(self::TABLES));
+    }
+
     /**
-     * La tabla más reciente (la que se carga con una fecha a elección en las pruebas).
+     * La tabla más reciente que trae esta versión (la que se carga con una fecha a elección en las pruebas).
      *
      * @return array<string, array<string, float>>
      */
     public static function current(): array
     {
-        return self::TABLES[self::EFFECTIVE_FROM];
+        return self::TABLES[self::bundledFrom()];
     }
 
     /**
@@ -143,18 +165,51 @@ final class WaRateCard
         return null;
     }
 
-    /** Fecha de la tarifa más reciente, o null si no hay. */
-    public static function latestEffectiveFrom(): ?CarbonImmutable
+    /**
+     * Las tarifas que rigen en `on` (hoy), por mercado de la tabla y categoría; null donde falta. Una sola consulta.
+     *
+     * @return array<string, array<string, float|null>>
+     */
+    public static function table(?CarbonImmutable $on = null): array
     {
-        $date = DB::table('wa_rates')->max('effective_from');
+        $current = self::current();
+        $table = array_map(fn (array $categories): array => array_map(fn (): ?float => null, $categories), $current);
+        $rows = DB::table('wa_rates')->whereIn('country', array_keys($current))
+            ->where('effective_from', '<=', ($on ?? CarbonImmutable::now())->toDateString())
+            ->orderBy('effective_from')->get(['country', 'category', 'rate_usd']);
+        foreach ($rows as $row) {
+            if (array_key_exists((string) $row->category, $table[(string) $row->country] ?? [])) {
+                $table[(string) $row->country][(string) $row->category] = (float) $row->rate_usd;
+            }
+        }
+
+        return $table;
+    }
+
+    /** Desde cuándo rige la tabla vigente en `on` (hoy), o null si no hay: una cargada para más adelante todavía no cuenta. */
+    public static function latestEffectiveFrom(?CarbonImmutable $on = null): ?CarbonImmutable
+    {
+        $date = DB::table('wa_rates')->where('effective_from', '<=', ($on ?? CarbonImmutable::now())->toDateString())->max('effective_from');
 
         return is_string($date) ? CarbonImmutable::parse($date) : null;
     }
 
+    /**
+     * Fechas ya cargadas que empiezan a regir después de `on` (hoy), de la más cercana a la más lejana.
+     *
+     * @return list<string>
+     */
+    public static function upcomingDates(?CarbonImmutable $on = null): array
+    {
+        return array_values(DB::table('wa_rates')->where('effective_from', '>', ($on ?? CarbonImmutable::now())->toDateString())
+            ->distinct()->orderBy('effective_from')->pluck('effective_from')->map(fn (mixed $d): string => substr((string) $d, 0, 10))->all());
+    }
+
     public static function isStale(?CarbonImmutable $now = null): bool
     {
-        $latest = self::latestEffectiveFrom();
+        $now ??= CarbonImmutable::now();
+        $latest = self::latestEffectiveFrom($now);
 
-        return $latest === null || $latest->addDays(self::STALE_AFTER_DAYS)->lessThan($now ?? CarbonImmutable::now());
+        return $latest === null || $latest->addDays(self::STALE_AFTER_DAYS)->lessThan($now);
     }
 }

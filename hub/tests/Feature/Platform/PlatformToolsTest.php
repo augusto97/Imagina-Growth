@@ -66,27 +66,41 @@ it('un festivo agregado en otro proceso llega a los trabajos sin reiniciar', fun
 });
 
 it('actualiza las tarifas de WhatsApp vigentes desde una fecha y vuelve a cargar las incluidas', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-24 15:00:00'));
     $res = $this->actingAs($this->admin)->getJson('/api/platform/wa-rates')->assertOk();
-    expect($res->json('effective_from'))->toBe(WaRateCard::EFFECTIVE_FROM)
+    // Lo de hoy y, aparte, la de enero que ya viene cargada: «vigentes desde» nunca es una fecha que no ha llegado.
+    expect($res->json('effective_from'))->toBe('2026-10-01')
         ->and($res->json('rates.CO.marketing'))->toBe(0.0125)
+        ->and($res->json('rates.CO.service'))->toBe(0.0008)
+        ->and($res->json('upcoming'))->toHaveCount(1)
+        ->and($res->json('upcoming.0.effective_from'))->toBe('2027-01-01')
+        ->and($res->json('upcoming.0.rates.CO.service'))->toBe(0.002)
+        ->and($res->json('bundled_from'))->toBe('2027-01-01')
         ->and($res->json('markets'))->toContain('CO', 'MX', 'LA', 'ZZ')
         ->and($res->json('categories'))->toBe(['marketing', 'utility', 'authentication', 'service']);
 
     $rates = ['CO' => ['marketing' => 0.0131, 'utility' => 0.0009, 'authentication' => 0.0009, 'service' => 0.0009]];
     $res = $this->actingAs($this->admin)->putJson('/api/platform/wa-rates', ['effective_from' => '2027-01-01', 'rates' => $rates])->assertOk();
-    expect($res->json('effective_from'))->toBe('2027-01-01')
-        ->and($res->json('rates.CO.marketing'))->toBe(0.0131)
+    // Se guarda para esa fecha: hoy sigue la de octubre.
+    expect($res->json('effective_from'))->toBe('2026-10-01')
+        ->and($res->json('rates.CO.marketing'))->toBe(0.0125)
+        ->and($res->json('upcoming.0.rates.CO.marketing'))->toBe(0.0131)
         ->and(WaRateCard::rate('CO', 'marketing', CarbonImmutable::parse('2027-02-01')))->toBe(0.0131)
         // Los mensajes de antes siguen con la tarifa de su fecha.
         ->and(WaRateCard::rate('CO', 'marketing', CarbonImmutable::parse('2026-11-01')))->toBe(0.0125)
         ->and(DB::table('audit_logs')->where('action', 'platform.wa_rates_set')->value('changes'))->toContain('2027-01-01');
+
+    // Cuando llega el día, esa es la vigente y ya no hay otra pendiente.
+    $this->travelTo(CarbonImmutable::parse('2027-01-02 15:00:00'));
+    $res = $this->actingAs($this->admin)->getJson('/api/platform/wa-rates')->assertOk();
+    expect($res->json('effective_from'))->toBe('2027-01-01')->and($res->json('rates.CO.marketing'))->toBe(0.0131)->and($res->json('upcoming'))->toBe([]);
 
     $this->actingAs($this->admin)->putJson('/api/platform/wa-rates', ['effective_from' => '2027-01-01', 'rates' => ['XX' => $rates['CO']]])->assertUnprocessable();
     $this->actingAs($this->admin)->putJson('/api/platform/wa-rates', ['effective_from' => '2027-01-01', 'rates' => ['CO' => ['marketing' => 0.01]]])->assertUnprocessable();
     $this->actingAs($this->admin)->putJson('/api/platform/wa-rates', ['effective_from' => '2027-01-01', 'rates' => ['CO' => ['marketing' => 5] + $rates['CO']]])->assertUnprocessable();
 
     DB::table('wa_rates')->delete();
-    $this->actingAs($this->admin)->postJson('/api/platform/wa-rates/seed')->assertOk()->assertJsonPath('effective_from', WaRateCard::EFFECTIVE_FROM);
+    $this->actingAs($this->admin)->postJson('/api/platform/wa-rates/seed')->assertOk()->assertJsonPath('effective_from', WaRateCard::bundledFrom());
     expect(WaRateCard::rate('MX', 'marketing'))->toBe(0.0397);
 });
 
