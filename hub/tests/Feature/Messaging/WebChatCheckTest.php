@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Http;
 require_once __DIR__.'/Support/WebChatCheckFixtures.php';
 
 /*
- * Comprobar quién es en el chat de la web (0.90.0, docs/diseno/conexiones-abiertas.md §6, docs/diseno/chat-web.md §12): la tarjeta pide
+ * Comprobar quién es en el chat de la web (0.90.0, docs/diseno/conexiones-abiertas.md §6, docs/diseno/chat-web.md §10): la tarjeta pide
  * su correo o su WhatsApp, le llega un código y el chat pasa a ser suyo en ese navegador. Al navegador siempre se le contesta lo mismo.
  */
 

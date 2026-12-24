@@ -446,7 +446,7 @@ it('chat de la web (docs/diseno/chat-web.md §4): widgets.json, envío, consulta
         ->assertStatus(401)->assertExactJson(['error' => 'chat_expired']);
 });
 
-it('chat de la web con `v: 5` (0.90.0, chat-web.md §12): `check` en el envío y la consulta, y los tres pasos con la misma respuesta exista o no ese correo', function () {
+it('chat de la web con `v: 5` (0.90.0, chat-web.md §10): `check` en el envío y la consulta, y los tres pasos con la misma respuesta exista o no ese correo', function () {
     $this->freezeSecond();
     config(['mail.default' => 'array', 'mail.from.address' => 'avisos@growth.test']);
     $this->site->forceFill(['plugin_version' => '0.1.31'])->save();

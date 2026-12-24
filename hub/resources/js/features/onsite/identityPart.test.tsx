@@ -12,7 +12,7 @@ import i18n from '@/lib/i18n';
 import type { CheckSetup, OnsiteOptions, WidgetContent, WidgetDetail } from './types';
 import { WidgetEditorPage } from './WidgetEditorPage';
 
-/* «Comprobar quién es» en la configuración del chat de la web (0.90.0, docs/diseno/conexiones-abiertas.md §6 y chat-web.md §12). */
+/* «Comprobar quién es» en la configuración del chat de la web (0.90.0, docs/diseno/conexiones-abiertas.md §6 y chat-web.md §10). */
 
 const workspace = {
     id: 'ws_1',

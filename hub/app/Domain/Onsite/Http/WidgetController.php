@@ -125,7 +125,7 @@ final class WidgetController
                 'icons' => array_keys(LauncherStyle::ICONS),
                 'icon_paths' => LauncherStyle::ICONS,
                 'fonts' => LauncherStyle::FONTS,
-                // 0.90.0 (chat-web.md §12): por dónde puede salir el código para comprobar quién es, y las webs que no muestran la tarjeta.
+                // 0.90.0 (chat-web.md §10): por dónde puede salir el código para comprobar quién es, y las webs que no muestran la tarjeta.
                 'check' => $check->for($ws) + [
                     'plugin' => PluginRelease::WEB_CHAT_CHECK,
                     'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::WEB_CHAT_CHECK)),

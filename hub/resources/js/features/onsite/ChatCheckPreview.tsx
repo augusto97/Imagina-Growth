@@ -6,7 +6,7 @@ import type { CheckSetup } from './types';
 export type CheckStep = 'to' | 'code' | 'done';
 
 /**
- * Comprobar quién es, en la vista previa del chat (0.90.0, docs/diseno/chat-web.md §12): alguien pregunta por lo suyo, llena la tarjeta y tu
+ * Comprobar quién es, en la vista previa del chat (0.90.0, docs/diseno/chat-web.md §10): alguien pregunta por lo suyo, llena la tarjeta y tu
  * agente le contesta. Los mismos textos que `tracker/widgets/verify.ts` (lo revisa `identityPart.test.tsx`), que se recorren con sus botones.
  * La tarjeta pide el correo, el WhatsApp o cualquiera de los dos según por dónde pueda salir hoy el código; sin ninguno, el correo.
  */

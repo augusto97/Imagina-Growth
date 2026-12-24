@@ -204,7 +204,7 @@ final class PluginRelease
     public const COOKIE_BANNERS = '0.1.30';
 
     /**
-     * El plugin con la tarjeta para comprobar quién es en el chat de la web (hub 0.90.0, chat-web.md §12). Con uno anterior el
+     * El plugin con la tarjeta para comprobar quién es en el chat de la web (hub 0.90.0, chat-web.md §10). Con uno anterior el
      * código también se pide, y la persona lo escribe en el mensaje.
      */
     public const WEB_CHAT_CHECK = '0.1.31';

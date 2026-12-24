@@ -1,5 +1,5 @@
 /*
- * Comprobar quién es en el chat de la web (igr-w-verify.js, 0.90.0, plugin 0.1.31; docs/diseno/chat-web.md §12): la tarjeta
+ * Comprobar quién es en el chat de la web (igr-w-verify.js, 0.90.0, plugin 0.1.31; docs/diseno/chat-web.md §10): la tarjeta
  * donde la persona escribe su correo o su WhatsApp y después el código de seis números que le llegó. Va aparte del chat y
  * solo baja cuando el negocio lo encendió, hay algo que comprobar y el chat está abierto.
  *

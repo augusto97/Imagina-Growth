@@ -3,7 +3,7 @@ import { reset, setUrl } from './helpers';
 import { ctx, fakeTracker, hubFetch, overlay, renderer, type Call } from './whelpers';
 import type { ChatCheck, WidgetCfg } from '../widgets/lib/types';
 
-/* Comprobar quién es en el chat de la web (0.90.0, docs/diseno/chat-web.md §12): la tarjeta contra un hub simulado con fetch. */
+/* Comprobar quién es en el chat de la web (0.90.0, docs/diseno/chat-web.md §10): la tarjeta contra un hub simulado con fetch. */
 
 const W = window as unknown as Record<string, unknown>;
 const KEY = 'igr_chat:st_1';

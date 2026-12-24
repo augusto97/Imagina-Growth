@@ -15,7 +15,7 @@
  * textos de las tarjetas, cuándo aparece o se abre solo y el lado y la separación en el celular. Todo llega del hub como
  * variables CSS o llaves que solo se aplican (lib/launcher.ts); sin ellas se ve como antes.
  *
- * Comprobar quién es (0.90.0, plugin 0.1.31, chat-web.md §12): la tarjeta va en `igr-w-verify.js` y solo baja con el chat
+ * Comprobar quién es (0.90.0, plugin 0.1.31, chat-web.md §10): la tarjeta va en `igr-w-verify.js` y solo baja con el chat
  * abierto y algo que comprobar. Aquí queda lo que toca la conversación: el código nuevo del chat, las otras pestañas y el
  * chat bloqueado cuando lo comprobado vence.
  */

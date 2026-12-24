@@ -154,11 +154,13 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 | Tipo | Ejemplos | ¿Aplica la ventana? |
 |---|---|---|
-| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0) | No (art. 8) **[validar el caso de la cita]** |
+| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0), el código para comprobar quién es en el chat de la web (0.90.0) | No (art. 8) **[validar el caso de la cita]** |
 | `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, la copia del cupón que la persona ya vio en un formulario del sitio (0.78.0) | **Sí** |
 | Ambiguo → **marketing por defecto** | recordatorio de pago pendiente, aviso de stock solicitado por la persona | Sí por defecto; el cliente puede reclasificarlo con una justificación (auditoría) **[validar]** |
 
 **El cupón que no se alcanzó a ver (0.84.0, `SendAskedCoupon`):** quien llena un formulario del sitio ve su cupón en la pantalla, y la copia que se le manda es marketing. Pero si la tienda tarda más de 3 segundos en crearlo, la pantalla le dice que se lo enviamos: ese único mensaje responde a lo que acaba de pedir, así que sale aunque no haya aceptado publicidad. Lleva solo el código, qué descuenta, hasta cuándo sirve y dónde usarlo; va una sola vez por cupón, por el canal que dejó en ese formulario y como mucho tres veces al día al mismo número o correo; no sale si ya lo vio en la pantalla y no cuenta como consentimiento para nada más. Por WhatsApp oficial solo con la conversación abierta (24 horas) **[validar]**.
+
+**El código para comprobar quién es (0.90.0, `CheckMessage`, tipo `authentication`):** lo pide la persona en ese momento, desde el chat de la web, así que sale a cualquier hora y sin consentimiento de marketing. Lleva solo el código, el nombre del negocio, cuánto dura y qué hacer si no lo pidió: ninguna oferta. **Solo sale a un correo o un número que ya es de un contacto del negocio;** si no es de nadie no se manda nada, para que nadie use el chat para molestar a otra persona, y tampoco sale a un correo que rebotó o se quejó. Como mucho tres por hora y cinco al día al mismo destino. Por WhatsApp, con una plantilla de autenticación aprobada por Meta que el dueño crea con un clic (cada código cuesta) **[verificar con Meta]**. Recibirlo no cuenta como consentimiento ni abre un chat.
 
 **«Recordar» un cobro (0.81.0, `SendPolicy::reminder`):** lo toca una persona en «Cobros», una vez por enlace y por día. Nunca sale a quien se dio de baja, ni fuera del horario legal. Si el cliente escribió en las últimas 24 horas es de servicio; si no, cumple las reglas de un mensaje de marketing (consentimiento y frecuencia), y con la ventana de WhatsApp cerrada no sale **[validar]**.
 
@@ -314,6 +316,8 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   respondió por el chat (`chat_questions`) y sus enlaces personales (`personal_booking_links`, sin el enlace); la supresión
   los borra. Si había un pago sin hora o por devolver, el equipo recibe un aviso para devolverlo: la plata sigue siendo de
   la persona.
+- **Comprobar quién es en el chat de la web (0.90.0):** la exportación dice cuándo se le pidió, por dónde y cuándo lo comprobó (`identity_checks`), sin el código y sin decir si otro correo que haya escrito es de un cliente. La supresión borra sus
+  comprobaciones y las de sus chats, con el correo o el número guardado para «Mandar otro», y el navegador donde lo comprobó ya no abre ese chat.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Datos de la cita en el calendario (0.80.0):** el evento en Google Calendar u Outlook lleva el nombre, el teléfono y el correo del cliente, para que quien atiende sepa con quién se reúne, y lo invita (solo si dejó su correo al agendar). El calendario es la cuenta que el negocio conectó; los invitados no se ven entre sí. El negocio elige en Agenda → Personas y horarios: con el cliente invitado, con sus datos sin invitarlo o solo el servicio. Al borrar a la persona se quitan los eventos de todas sus citas, también las pasadas; la copia que quedó en el calendario del propio cliente es suya.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
@@ -326,6 +330,8 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 - **Accesos:** 2FA obligatoria para los administradores, roles mínimos, sesiones revocables, acceso de soporte de la agencia auditado y datos enmascarados según el rol.
 - **Conexión de sitios:** HMAC con marca de tiempo (±300 s) y nonce contra repetición, rotación de secretos, IPs del hub publicadas para listas blancas.
 - **Los formularios del sitio no revelan quién es cliente (0.78.0):** cualquiera puede escribir el correo o el WhatsApp de otra persona, así que la respuesta es la misma haya comprado o no; las compras de alguien solo se usan o se mencionan si su navegador ya estaba unido a esa persona o si escribe por WhatsApp.
+- **El chat de la web no da los datos de otra persona (0.90.0, apagado de fábrica):** con «Comprobar quién es», ver o cambiar un pedido, una cita o un cobro pide un código que llega al correo o al WhatsApp de esa persona; ni el número del pedido, ni el correo, ni una cuenta
+  en la tienda bastan. El chat contesta lo mismo si ese dato es de un cliente o de nadie. El código nunca se guarda: solo su huella, y en los mensajes queda tapado.
 - **Retención por defecto (configurable):**
 
 | Dato | Retención |
@@ -337,6 +343,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
 | Lo que la IA le preguntó al equipo desde un chat y lo que contestaron (0.87.0, cifrado) | 180 días, como los demás textos del agente |
 | Los pedidos de los que la IA quedó de avisarle a una persona (0.87.0: el número y cómo estaba, sin nada escrito por ella) | 180 días |
+| Comprobar quién es en el chat de la web (0.90.0: el código en huella y el correo o el número tapado) | 31 días las que nadie terminó; las comprobadas, 24 meses, como los mensajes de ese chat |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |

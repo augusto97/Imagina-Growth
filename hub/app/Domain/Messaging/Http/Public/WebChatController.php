@@ -28,7 +28,7 @@ use Illuminate\Http\Request;
 
 /**
  * Chat de la web, navegador → hub (docs/diseno/chat-web.md §4 y §7.4): enviar, consultar, dejar el WhatsApp o el correo,
- * calificar la atención al cerrar y comprobar quién es con un código (0.90.0, §12).
+ * calificar la atención al cerrar y comprobar quién es con un código (0.90.0, §10).
  * Como los de captación (api-connector.md §8.3): sin sesión, CSRF ni firma, por la clave pública del sitio, CORS solo de
  * sus dominios, `POST` en `text/plain` con JSON y límites por IP (con hash) y por navegador. Nada de esto se guarda en
  * caché (`no-store`). Lo único que deja leer una conversación es su `chat_token` (`Verify\ChatPass` dice qué abre).
@@ -197,7 +197,7 @@ final class WebChatController
         return response()->json($payload, $status)->withHeaders($headers);
     }
 
-    /** POST /p/{publicKey}/chat/check (0.90.0, chat-web.md §12): su correo o su WhatsApp para recibir el código, u otro código. */
+    /** POST /p/{publicKey}/chat/check (0.90.0, chat-web.md §10): su correo o su WhatsApp para recibir el código, u otro código. */
     public function check(Request $request, string $publicKey): JsonResponse
     {
         return $this->desk($request, $publicKey, 'chat_check', 30, 8, fn (Workspace $ws, Site $site, array $body, string $network): array => $this->checks->request($ws, $site, $body, $network));

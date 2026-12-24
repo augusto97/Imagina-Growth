@@ -32,7 +32,7 @@
  * aparte (202 con `address: pending`, cuenta en `held`), no cabe más (503 `address_pending`) o es una copia de prueba (403
  * `site_copy`); `/v1/s/config` siempre responde y dice cuál. `{"chat_verify": true}`: una conversación nueva pide confirmar que es
  * una persona (429 con `verify`, que se manda de vuelta en `human`).
- * 0.90.0 (chat-web.md §12): con `POST /_config {"chat_check": true}` el agente pide comprobar quién es en vez de contestar: `check` en el
+ * 0.90.0 (chat-web.md §10): con `POST /_config {"chat_check": true}` el agente pide comprobar quién es en vez de contestar: `check` en el
  * envío y la consulta (`v=5`) y `POST …/chat/check`, `…/chat/check/code` y `…/chat/check/end` como el hub. El código es siempre 482913.
  * Guarda agregados en `$MOCK_HUB_DATA/state.json` para que las pruebas los inspeccionen (`GET /_state`).
  * Como el hub, anuncia las versiones de la firma (`signature`, por defecto v1 y v2) y firma `coupon.create` en v2 si
