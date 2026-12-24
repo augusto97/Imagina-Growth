@@ -32,6 +32,12 @@ final class HelpLinks
         return BookingSettings::origin($workspace).'/p/'.BookingSettings::publicKey($workspace).'/ayuda';
     }
 
+    /** La misma dirección mientras abra; null si la página no está publicada: el panel no ofrece un enlace que no lleva a nada. */
+    public static function open(Workspace $workspace): ?string
+    {
+        return HelpSettings::on($workspace) ? self::page($workspace) : null;
+    }
+
     /**
      * Por dónde escribirle al negocio, primero lo que contesta más rápido. `$about`: lo que buscaba, para que no lo repita.
      *

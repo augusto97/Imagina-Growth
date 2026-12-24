@@ -74,12 +74,13 @@ final class HelpCache
         return self::remember($workspace, 'known', fn (): array => self::index($workspace, HelpItems::all($workspace)));
     }
 
-    /** @return Answer|null la respuesta de esa dirección, ya pintada, si está a la vista */
+    /** @return Answer|null la respuesta de esa dirección, ya pintada, si está a la vista. Su `slug` es la de ahora: la que llegó puede ser una de antes */
     public static function answer(Workspace $workspace, string $slug): ?array
     {
         $row = null;
+        $policy = HelpItems::policyAt($slug);
         foreach (self::rows($workspace) as $candidate) {
-            if ($candidate['slug'] === $slug) {
+            if ($candidate['slug'] === $slug || $candidate['ref'] === $policy) {
                 $row = $candidate;
                 break;
             }
@@ -88,7 +89,7 @@ final class HelpCache
             return null;
         }
 
-        return self::remember($workspace, 'answer:'.$slug, function () use ($workspace, $row): ?array {
+        return self::remember($workspace, 'answer:'.$row['slug'], function () use ($workspace, $row): ?array {
             $item = HelpItems::find($workspace, $row['ref']);
             if ($item === null || ! $item->visible()) {
                 return null;

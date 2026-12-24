@@ -31,6 +31,12 @@ final class HelpItems
         'hours' => ['horarios', 'horarios'],
     ];
 
+    /** Las dos que en un negocio de servicios dicen otra cosa (`HelpAudience`): dónde atienden y cómo se cancela. */
+    public const SERVICES = [
+        'shipping' => ['donde-atienden', 'horarios'],
+        'returns' => ['cancelaciones-y-cambios', 'cambios'],
+    ];
+
     public const PROFILE = 'profile:';
 
     /** Lo que se aprendió de un chat, hasta que alguien lo lee. */
@@ -51,7 +57,7 @@ final class HelpItems
         $settings = AgentSettings::current($workspace->id);
         foreach (self::policyTexts($workspace, $settings) as $key => $text) {
             if (! $shown || isset(self::shownPolicies($settings)[$key])) {
-                $items[] = self::policy($settings, $key, $text, $own, $topics);
+                $items[] = self::policy($workspace, $settings, $key, $text, $own, $topics);
             }
         }
         $query = KnowledgeSource::query()->whereIn('kind', ['faq', 'text'])->orderByDesc('created_at')->orderByDesc('id');
@@ -76,7 +82,7 @@ final class HelpItems
             $settings = AgentSettings::current($workspace->id);
             $text = self::policyTexts($workspace, $settings)[$key] ?? null;
 
-            return $text !== null ? self::policy($settings, $key, $text, OwnContacts::of($workspace), $topics) : null;
+            return $text !== null ? self::policy($workspace, $settings, $key, $text, OwnContacts::of($workspace), $topics) : null;
         }
         $id = PrefixedId::decode(KnowledgeSource::ID_PREFIX, $ref);
         $source = $id !== null ? KnowledgeSource::query()->whereKey($id)->whereIn('kind', ['faq', 'text'])->first(self::COLUMNS) : null;
@@ -96,11 +102,12 @@ final class HelpItems
     }
 
     /** @param array<string, string> $topics */
-    private static function policy(AgentSettings $settings, string $key, string $text, OwnContacts $own, array $topics): HelpItem
+    private static function policy(Workspace $workspace, AgentSettings $settings, string $key, string $text, OwnContacts $own, array $topics): HelpItem
     {
         $public = self::shownPolicies($settings)[$key] ?? null;
-        $title = self::policyTitle($key);
-        [$slug, $topic] = self::POLICIES[$key];
+        $services = isset(self::SERVICES[$key]) && HelpAudience::services($workspace);
+        $title = self::policyTitle($key, $services);
+        [$slug, $topic] = $services ? self::SERVICES[$key] : self::POLICIES[$key];
 
         return new HelpItem(ref: self::PROFILE.$key, kind: 'profile', title: $title, body: $text, slug: $slug,
             topic: self::topic($public['topic'] ?? $topic, $title, $text, $topics), shown: $public !== null,
@@ -131,14 +138,28 @@ final class HelpItems
     }
 
     /** Como una pregunta más: «Envíos» dentro del tema «Envíos» no dice nada, y en Google es la pregunta que se contesta. */
-    public static function policyTitle(string $key): string
+    private static function policyTitle(string $key, bool $services): string
     {
         return (string) match ($key) {
-            'shipping' => __('¿Cómo son los envíos?'),
-            'returns' => __('¿Cómo son los cambios y las devoluciones?'),
+            'shipping' => $services ? __('¿Dónde atienden?') : __('¿Cómo son los envíos?'),
+            'returns' => $services ? __('¿Cómo son las cancelaciones y los cambios?') : __('¿Cómo son los cambios y las devoluciones?'),
             'payment_methods' => __('¿Cómo puedo pagar?'),
             default => __('¿En qué horario atienden?'),
         };
+    }
+
+    /** De qué política es esa dirección, la de una tienda o la de servicios: si el negocio cambia de tipo, el enlace de antes lleva a la misma respuesta. */
+    public static function policyAt(string $slug): ?string
+    {
+        foreach ([self::POLICIES, self::SERVICES] as $policies) {
+            foreach ($policies as $key => [$address]) {
+                if ($address === $slug) {
+                    return self::PROFILE.$key;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -207,7 +228,7 @@ final class HelpItems
      */
     public static function brief(Workspace $workspace, iterable $sources): array
     {
-        [$own, $topics, $base] = [OwnContacts::of($workspace), HelpSettings::topics($workspace), HelpLinks::page($workspace)];
+        [$own, $topics, $base] = [OwnContacts::of($workspace), HelpSettings::topics($workspace), HelpLinks::open($workspace)];
         $out = [];
         foreach ($sources as $source) {
             if (in_array($source->kind, ['faq', 'text'], true)) {
@@ -231,19 +252,19 @@ final class HelpItems
         if ($texts === []) {
             return [];
         }
-        [$own, $topics, $base] = [OwnContacts::of($workspace), HelpSettings::topics($workspace), HelpLinks::page($workspace)];
+        [$own, $topics, $base] = [OwnContacts::of($workspace), HelpSettings::topics($workspace), HelpLinks::open($workspace)];
 
         $out = [];
         foreach ($texts as $key => $text) {
-            $out[$key] = self::line(self::policy($settings, $key, $text, $own, $topics), $base);
+            $out[$key] = self::line(self::policy($workspace, $settings, $key, $text, $own, $topics), $base);
         }
 
         return $out;
     }
 
     /** @return array{state: string, topic: string|null, url: string|null} */
-    private static function line(HelpItem $item, string $base): array
+    private static function line(HelpItem $item, ?string $base): array
     {
-        return ['state' => $item->state(), 'topic' => $item->topic, 'url' => $item->visible() ? $base.'/'.$item->slug : null];
+        return ['state' => $item->state(), 'topic' => $item->topic, 'url' => $base !== null && $item->visible() ? $base.'/'.$item->slug : null];
     }
 }

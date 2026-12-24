@@ -31,9 +31,18 @@ final class HelpTopics
         'pedidos' => 'pedido orden compra comprar rastrear seguimiento carrito cancelar',
     ];
 
-    /** @return list<Topic> */
-    public static function defaults(): array
+    /** @return list<Topic> con los que empieza. `$services`: un negocio que no vende productos (`HelpAudience`) */
+    public static function defaults(bool $services = false): array
     {
+        if ($services) {
+            return [
+                ['key' => 'citas', 'name' => (string) __('Citas')],
+                ['key' => 'cambios', 'name' => (string) __('Cancelaciones y garantías')],
+                ['key' => 'pagos', 'name' => (string) __('Pagos')],
+                ['key' => 'horarios', 'name' => (string) __('Horarios y dónde estamos')],
+            ];
+        }
+
         return [
             ['key' => 'envios', 'name' => (string) __('Envíos')],
             ['key' => 'cambios', 'name' => (string) __('Cambios y devoluciones')],

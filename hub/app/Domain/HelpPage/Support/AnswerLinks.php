@@ -31,7 +31,7 @@ final class AnswerLinks
      */
     public static function all(Workspace $workspace): array
     {
-        if (! HelpSettings::for($workspace)['on']) {
+        if (! HelpSettings::on($workspace)) {
             return [];
         }
         $page = null;
@@ -72,7 +72,7 @@ final class AnswerLinks
     private static function opens(string $key, string $slug): bool
     {
         $workspace = app(CurrentWorkspace::class)->get();
-        if ($workspace === null || ! HelpSettings::for($workspace)['on']
+        if ($workspace === null || ! HelpSettings::on($workspace)
             || ($key !== $workspace->publicId() && ! Site::query()->where('workspace_id', $workspace->id)->where('public_key', $key)->exists())) {
             return false;
         }

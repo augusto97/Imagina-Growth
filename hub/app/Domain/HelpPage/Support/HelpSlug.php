@@ -15,7 +15,7 @@ final class HelpSlug
     public const MAX = 60;
 
     /** Las direcciones de las políticas de la ficha y las que usa la página. */
-    public const RESERVED = ['tema', 'buscar', 'envios', 'cambios-y-devoluciones', 'medios-de-pago', 'horarios'];
+    public const RESERVED = ['tema', 'buscar', 'envios', 'cambios-y-devoluciones', 'medios-de-pago', 'horarios', 'donde-atienden', 'cancelaciones-y-cambios'];
 
     public static function from(string $title): string
     {

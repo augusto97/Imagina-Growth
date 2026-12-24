@@ -27,20 +27,25 @@ final class HelpSettings
         return ['on' => false, 'title' => null, 'intro' => null, 'index' => false, 'topics' => HelpTopics::defaults()];
     }
 
+    /** ¿Está publicada? Sin mirar nada más: lo pregunta el agente en cada respuesta. */
+    public static function on(Workspace $workspace): bool
+    {
+        return (bool) (((array) (($workspace->settings ?? [])['help_page'] ?? []))['on'] ?? false);
+    }
+
     /** @return Settings */
     public static function for(Workspace $workspace): array
     {
         $saved = (array) (($workspace->settings ?? [])['help_page'] ?? []);
-        $defaults = self::defaults();
         $topics = [];
-        foreach (is_array($saved['topics'] ?? null) ? $saved['topics'] : $defaults['topics'] as $topic) {
+        foreach (is_array($saved['topics'] ?? null) ? $saved['topics'] : HelpTopics::defaults(HelpAudience::services($workspace)) as $topic) {
             if (is_array($topic) && is_string($topic['key'] ?? null) && is_string($topic['name'] ?? null)) {
                 $topics[] = ['key' => $topic['key'], 'name' => $topic['name']];
             }
         }
         $text = fn (string $key): ?string => is_string($saved[$key] ?? null) && trim($saved[$key]) !== '' ? trim($saved[$key]) : null;
 
-        return ['on' => (bool) ($saved['on'] ?? false), 'title' => $text('title'), 'intro' => $text('intro'), 'index' => (bool) ($saved['index'] ?? false), 'topics' => $topics];
+        return ['on' => self::on($workspace), 'title' => $text('title'), 'intro' => $text('intro'), 'index' => (bool) ($saved['index'] ?? false), 'topics' => $topics];
     }
 
     /** @return array<string, string> la clave y el nombre de cada tema, en su orden */

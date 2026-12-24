@@ -84,11 +84,11 @@ final class HelpCenterController
     public function show(Request $request, string $publicKey, string $slug): Response
     {
         return $this->with($request, $publicKey, function (Workspace $workspace, HelpContext $page) use ($request, $slug): Response {
-            $clean = HelpSlug::clean($slug);
-            $answer = HelpCache::answer($workspace, $clean);
+            $answer = HelpCache::answer($workspace, HelpSlug::clean($slug));
             if ($answer === null) {
                 return $this->gone($workspace, $page);
             }
+            $clean = $answer['slug'];
             if ($clean !== $slug) {
                 return redirect()->to($page->url('/'.$clean), 301);
             }
@@ -109,11 +109,11 @@ final class HelpCenterController
     public function vote(Request $request, string $publicKey, string $slug): Response
     {
         return $this->with($request, $publicKey, function (Workspace $workspace, HelpContext $page) use ($request, $slug): Response {
-            $clean = HelpSlug::clean($slug);
-            $answer = HelpCache::answer($workspace, $clean);
+            $answer = HelpCache::answer($workspace, HelpSlug::clean($slug));
             if ($answer === null) {
                 return $this->gone($workspace, $page);
             }
+            $clean = $answer['slug'];
             $wanted = is_string($request->input('falta')) ? $request->input('falta') : null;
             $helped = $request->input('r') === 'si';
             // Un robot recibe la misma respuesta: así no sabe que no se anotó.
@@ -144,7 +144,7 @@ final class HelpCenterController
             }
 
             // Apagada: ni las respuestas ni si las hay.
-            return HelpSettings::for($workspace)['on'] ? $answer($workspace, $page) : $this->view('help.missing', $workspace, $page, ['ways' => HelpLinks::ways($workspace)], 404);
+            return HelpSettings::on($workspace) ? $answer($workspace, $page) : $this->view('help.missing', $workspace, $page, ['ways' => HelpLinks::ways($workspace)], 404);
         });
     }
 

@@ -204,11 +204,11 @@ final class HelpPageController
      */
     private function rows(Workspace $workspace, array $items): array
     {
-        [$votes, $base] = [HelpReport::votes(), HelpLinks::page($workspace)];
+        [$votes, $base] = [HelpReport::votes(), HelpLinks::open($workspace)];
 
         return array_map(fn (HelpItem $item): array => [
             'id' => $item->ref, 'kind' => $item->kind, 'title' => $item->title, 'lead' => HelpMarkdown::lead($item->body, self::LEAD), 'topic' => $item->topic, 'state' => $item->state(),
-            'findings' => SourceHelp::findings($item->findings), 'url' => $item->visible() ? $base.'/'.$item->slug : null, 'updated_at' => $item->updatedAt?->toIso8601String(),
+            'findings' => SourceHelp::findings($item->findings), 'url' => $base !== null && $item->visible() ? $base.'/'.$item->slug : null, 'updated_at' => $item->updatedAt?->toIso8601String(),
             'votes' => $votes[$item->ref] ?? ['yes' => 0, 'no' => 0, 'wanted' => []],
         ], $items);
     }

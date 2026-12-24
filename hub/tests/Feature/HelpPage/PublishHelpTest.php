@@ -286,6 +286,7 @@ it('mil preguntas se muestran de un toque', function () {
 
 it('cada respuesta dice si está a la vista desde la misma lista de la biblioteca', function () {
     hlpShow($this, $this->k->size);
+    hlpOn($this);
     $sources = collect($this->getJson("/api/w/{$this->ws->publicId()}/agent/knowledge")->assertOk()->json('sources'))->keyBy('id');
     expect($sources[$this->k->size->publicId()]['help'])->toMatchArray(['state' => 'on', 'topic' => 'cambios'])
         ->and($sources[$this->k->size->publicId()]['help']['url'])->toEndWith('/ayuda/puedo-cambiar-la-talla')
@@ -293,8 +294,25 @@ it('cada respuesta dice si está a la vista desde la misma lista de la bibliotec
     expect(hlpIn($this, fn () => HelpItems::find($this->ws, $this->k->size->publicId()))->visible())->toBeTrue();
 });
 
+it('sin publicar la página nadie da una dirección que no abre: ni la lista, ni la biblioteca, ni la ficha', function () {
+    hlpProfile($this, ['shipping' => 'Enviamos con dos transportadoras.']);
+    hlpShow($this, $this->k->size, 'profile:shipping');
+    $id = $this->k->size->publicId();
+    $api = "/api/w/{$this->ws->publicId()}/agent/knowledge";
+    $urls = function () use ($id, $api): array {
+        $knowledge = $this->getJson($api)->assertOk()->json();
+
+        return [collect($this->getJson("{$this->api}/items")->json('items'))->firstWhere('id', $id)['url'], collect($knowledge['sources'])->firstWhere('id', $id)['help']['url'], $knowledge['help_profile']['shipping']['url'],
+            $this->getJson("{$api}/sources/{$id}")->assertOk()->json('source.help.url')];
+    };
+    expect($urls())->toBe([null, null, null, null]);
+    hlpOn($this);
+    expect(array_filter($urls()))->toHaveCount(4);
+});
+
 it('al lado de la ficha se dice qué políticas están en la página', function () {
     hlpProfile($this, ['shipping' => 'Enviamos con dos transportadoras.', 'returns' => 'Treinta días.', 'about' => 'Vendemos velas.']);
+    hlpOn($this);
     $api = "/api/w/{$this->ws->publicId()}/agent/knowledge?view=draft";
     $this->getJson($api)->assertOk()->assertJsonPath('help_profile', []);
     hlpShow($this, 'profile:shipping');
