@@ -130,7 +130,7 @@ final class InboxLaterController
             'preset' => ['nullable', Rule::in(LaterTimes::PRESETS)],
             'at' => ['nullable', 'string', 'max:20'],
             'type' => ['required', Rule::in(['text', 'media', 'template'])],
-            'text' => ['nullable', 'string', 'max:'.ScheduledMessages::TEXT_MAX],
+            'text' => ['nullable', 'string'], // cuánto cabe lo dice `ScheduledMessages` (0.85.0)
             'upload_id' => ['required_if:type,media', 'nullable', 'string', 'max:40'],
             'template_id' => ['required_if:type,template', 'nullable', 'string', 'max:40'],
             'variables' => ['nullable', 'array', 'max:20'],
@@ -158,7 +158,7 @@ final class InboxLaterController
         $data = $request->validate([
             'preset' => ['nullable', Rule::in(LaterTimes::PRESETS)],
             'at' => ['nullable', 'string', 'max:20'],
-            'text' => ['sometimes', 'nullable', 'string', 'max:'.ScheduledMessages::TEXT_MAX],
+            'text' => ['sometimes', 'nullable', 'string'],
             'cancel_on_reply' => ['sometimes', 'boolean'],
         ]);
         $workspace = $this->workspace();

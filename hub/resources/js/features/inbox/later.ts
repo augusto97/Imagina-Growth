@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api, isApiError } from '@/lib/api';
 import { inboxKeys } from './api';
-import type { SendBody, SendResult } from './types';
+import type { InboxUpload, SendBody, SendResult } from './types';
 
 /**
  * «Recuérdame» y «Enviar más tarde» (0.32.0, revisión de módulos C7): tipos, consultas y la lógica pura. El hub decide
@@ -14,9 +14,8 @@ import type { SendBody, SendResult } from './types';
 export const LATER_PRESETS = ['in_1h', 'tomorrow_9', 'monday_9'] as const;
 export type LaterPresetKey = (typeof LATER_PRESETS)[number];
 
-/** El mismo tope de `ChatReminders::NOTE_MAX` y `ScheduledMessages::TEXT_MAX`. */
+/** El mismo tope de `ChatReminders::NOTE_MAX`. */
 export const REMINDER_NOTE_MAX = 200;
-export const SCHEDULE_TEXT_MAX = 4096;
 
 export interface LaterPreset {
     key: LaterPresetKey;
@@ -42,7 +41,7 @@ export interface LaterScheduled {
     /** Por qué se corrió la hora, en palabras («Los domingos no salen mensajes comerciales»), o null. */
     waiting: string | null;
     text: string;
-    file: { name: string; kind: string } | null;
+    file: { name: string; kind: InboxUpload['kind'] } | null;
     template: string | null;
     keep_ai: boolean;
     /** No sale si el cliente escribe antes (0.84.0). */
@@ -92,7 +91,7 @@ export function scheduleBody(draft: { text: string; uploadId: string | null; kee
     const text = draft.text.trim();
     const keep = draft.keepAi ? { keep_ai: true } : {};
     if (draft.uploadId) return { ...when, type: 'media', upload_id: draft.uploadId, ...(text !== '' ? { text } : {}), ...keep };
-    if (text === '' || text.length > SCHEDULE_TEXT_MAX) return null;
+    if (text === '') return null;
     return { ...when, type: 'text', text, ...keep };
 }
 

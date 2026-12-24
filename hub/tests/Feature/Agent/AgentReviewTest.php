@@ -9,8 +9,12 @@ use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Data\DispatchResult;
+use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Sending\DefaultMessageDispatcher;
 use App\Domain\Notices\Models\Notice;
 use App\Domain\Services\Leads\Jobs\ExtractLeadBrief;
 use App\Domain\Services\Leads\Jobs\QualifyLeadWithAi;
@@ -177,6 +181,48 @@ it('aprobar con cambios envía el texto de la persona y cuenta como respuesta de
         ->and(($this->in)(fn () => $turn->fresh()->approval_status))->toBe('edited');
     Queue::assertPushed(LearnFromTeam::class, fn ($job) => $job->turnId === $turn->id);
 });
+
+it('aprobar con un texto largo lo manda en varios mensajes, y con más de cinco no sale y sigue esperando (0.85.0)', function () {
+    $turn = refundHeld($this);
+    $c = reviewConversation($this);
+    $approve = fn (string $text) => $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$c->publicId()}/ai-review/approve", ['text' => $text]);
+
+    $approve(str_repeat('a', 4096 * 5 + 10))->assertUnprocessable()->assertJsonPath('message', 'Es muy largo: sobran 10 letras. Salen 5 mensajes seguidos como mucho.');
+    expect(reviewSent($this))->toHaveCount(1)->and(($this->in)(fn () => $turn->fresh()->approval_status))->toBe('pending');
+
+    $text = trim(str_repeat("Ana, así queda tu reembolso y esto es lo que sigue.\n", 100)); // 5.199 letras
+    $approve($text)->assertOk();
+    expect(implode("\n", array_slice(reviewSent($this), 1)))->toBe($text)->and(reviewSent($this))->toHaveCount(3)
+        ->and(($this->in)(fn () => $turn->fresh()->approval_status))->toBe('edited');
+});
+
+it('aprobada y salió a medias: lo que espera es lo que faltó, igual o corregido (0.85.0)', function (?string $fixed) {
+    $first = trim(str_repeat("Ana, así queda tu reembolso y esto es lo que sigue.\n", 78)); // 4.055 letras: no cabe nada más
+    $rest = 'El dinero llega a tu cuenta el lunes por la tarde, antes de las seis.';
+    $turn = refundHeld($this, 'Listo.');
+    ($this->in)(fn () => $turn->forceFill(['suggestion' => $first."\n\n".$rest])->save());
+    $c = reviewConversation($this);
+    $approve = fn (array $body = []) => $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$c->publicId()}/ai-review/approve", $body);
+    // El número queda en pausa entre los dos mensajes.
+    app()->instance(MessageDispatcher::class, new class(app(DefaultMessageDispatcher::class)) implements MessageDispatcher
+    {
+        public function __construct(private readonly MessageDispatcher $real) {}
+
+        public function dispatch(OutboundMessage $message): DispatchResult
+        {
+            return str_ends_with((string) $message->idempotencyKey, ':2') ? DispatchResult::denied('channel_unavailable') : $this->real->dispatch($message);
+        }
+    });
+    $approve()->assertUnprocessable()->assertJsonPath('rest', $rest);
+    expect(array_slice(reviewSent($this), 1))->toBe([$first]);
+    $review = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$c->publicId()}")->assertOk()->json('ai_review');
+    expect($review['text'])->toBe($rest);
+
+    app()->forgetInstance(MessageDispatcher::class);
+    $approve($fixed !== null ? ['text' => $fixed] : [])->assertOk();
+    expect(array_slice(reviewSent($this), 1))->toBe([$first, $fixed ?? $rest])
+        ->and(($this->in)(fn () => $turn->fresh()->approval_status))->toBe($fixed !== null ? 'edited' : 'approved');
+})->with(['igual' => [null], 'corregido' => ['El dinero llega a tu cuenta el martes.']]);
 
 it('descartar no envía nada y deja el chat con la persona', function () {
     $turn = refundHeld($this);

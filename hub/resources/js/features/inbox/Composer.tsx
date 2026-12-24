@@ -37,7 +37,6 @@ import {
     sellsOnline,
     sendsOnKey,
     settleAttempt,
-    textRoom,
 } from './lib';
 import { LaterDialog } from './Later';
 import { canScheduleDraft, type LaterWhen, type NotYet, notYetOf, refusalOf, templateScheduleBody, useLaterActions } from './later';
@@ -47,9 +46,11 @@ import { PendingPlace, useQuickReplyPicker } from './QuickReplies';
 import { QuickReplyMenu } from './QuickReplyMenu';
 import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazySellDialogs';
 import { pickMax, sendsPhotos } from './sellPhotos';
+import { SendsIn, SendsInStatus } from './SendsIn';
+import { sendPlan } from './textParts';
 import type { AiSuggestion, ConversationDetail, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
-import { dropUnsent, holdUnsent, joinText, putInComposer, tellUnsentElsewhere, unsentReason } from './unsent';
+import { dropUnsent, joinText, keepUnsent, putInComposer, restOf, tellUnsentElsewhere, unsentReason } from './unsent';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
 import { useVoiceRecorder, VoiceButton, VoiceRecordingBar } from './VoiceRecorder';
 
@@ -92,6 +93,9 @@ const ACTIONS = 'igr:shrink-0 igr:gap-1 igr:px-2 igr:text-caption igr:pointer-co
  *
  * 0.84.0: un texto que no sale se queda en su chat como «No salió», con «Reintentar», «Editar» y «Quitar» (`unsent.ts`),
  * aunque ya se haya abierto otro chat; con el dedo los botones miden 40 px y, en el celular, lo menos usado va en «Más».
+ *
+ * 0.85.0: un texto que no cabe en un mensaje del canal sale en varios, y se dice antes de enviarlo (`SendsIn`, `sendPlan`); si
+ * pasa de los que salen seguidos, no se envía y dice cuánto recortar.
  */
 export function Composer({
     c,
@@ -154,6 +158,7 @@ export function Composer({
     // La sugerencia de la IA que se descartó (por su id): no vuelve a aparecer para ese mensaje.
     const [dismissed, setDismissed] = useState<string | null>(null);
     const suggestion = picked ?? (c.ai_suggestion && c.ai_suggestion.id !== dismissed ? c.ai_suggestion : null);
+    const suggestionPlan = useMemo(() => (suggestion ? sendPlan(suggestion.text, c.account) : null), [suggestion, c.account]);
     const doneWith = (s: AiSuggestion) => (picked && s.id === picked.id ? onPickedDone?.() : setDismissed(s.id));
     // En pausa o desconectado no sale nada: el editor se cierra y dice por qué; las notas internas siguen (0.75.0).
     const block = accountBlock(c.account, composerMode(c) === 'template');
@@ -169,9 +174,6 @@ export function Composer({
     const voiceBrowser = useMemo(() => browserVoice(), []);
     const instruction = note && forAi && agentOn;
     const left = instruction ? instructionLeft(text) : INSTRUCTION_MAX;
-    // Cuánto le cabe al mensaje en este canal (0.84.0): sale cuando falta poco y, si se pasa, no se envía.
-    const room = note ? null : textRoom(text, c.account);
-    const tooLong = room !== null && room < 0;
     const submitLabel = instruction ? t('inbox.instructions.save') : note ? t('inbox.notes.add') : t('inbox.composer.send');
     // «La IA sigue» solo tiene sentido si la IA está respondiendo sola en este chat.
     const offerKeepAi = agentOn && c.ai_mode === 'auto' && !note;
@@ -193,6 +195,14 @@ export function Composer({
         setUpload: files.addStored,
         focus: () => window.requestAnimationFrame(() => textRef.current?.focus()),
     });
+    // En cuántos mensajes sale lo que hay en la caja, con la ubicación de una respuesta rápida, que va aparte.
+    const plan = useMemo(() => {
+        if (note || !canType) return null;
+        const written = sendPlan(text, c.account, files.files.map((f) => f.kind));
+        return quick.place ? { ...written, messages: written.messages + 1 } : written;
+    }, [note, canType, text, c.account, files.files, quick.place]);
+    const planId = `inbox-composer-sends-${c.id}`;
+    const tooLong = plan !== null && plan.over > 0;
     const slash = useSlashMenu(c, {
         id: `inbox-slash-${c.id}`,
         text,
@@ -245,7 +255,8 @@ export function Composer({
                 break;
             }
             files.patch(key, { status: 'sending' });
-            if (!(await send({ type: 'media', upload_id: upload.id, text: key === captioned ? written : undefined, ...quoted }))) {
+            const outcome = await send({ type: 'media', upload_id: upload.id, text: key === captioned ? written : undefined, ...quoted });
+            if (outcome === 'failed') {
                 files.patch(key, { status: 'failed' });
                 all = false;
                 break;
@@ -254,6 +265,11 @@ export function Composer({
             quoted = {};
             quote.clear();
             if (key === captioned) clearWritten();
+            // Salió sin su texto, que quedó en el chat (0.85.0): los demás esperan aquí.
+            if (outcome === 'partly') {
+                all = false;
+                break;
+            }
         }
         sendingRef.current = false;
         setSendingFiles(false);
@@ -271,7 +287,8 @@ export function Composer({
         }
     };
 
-    const send = async (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void, quoted: ComposerQuote | null = null): Promise<boolean> => {
+    /** `partly` (0.85.0): salió el primero de sus mensajes y otro no; lo que faltó queda en el chat. */
+    const send = async (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void, quoted: ComposerQuote | null = null): Promise<'sent' | 'partly' | 'failed'> => {
         const clientId = clientIdFor(c.id, body);
         const keep = offerKeepAi && keepAi;
         const isText = body.type === 'text';
@@ -284,9 +301,14 @@ export function Composer({
         } catch (e) {
             settleAttempt(c.id, body, clientId, e);
             const reason = unsentReason(e, t);
+            const partly = restOf(e) !== null;
             // El texto se queda en su chat como «No salió» (0.84.0), aunque ya se haya abierto otro.
-            if (isText) holdUnsent(c.id, { clientId, body, keepAi: keep, quote: quoted, reason, at: new Date().toISOString() });
+            if (isText || partly) keepUnsent(c.id, { clientId, body, keepAi: keep, quote: quoted }, e, reason);
             const elsewhere = tellUnsentElsewhere(c.id, { t, name, reason, open: () => void navigate(`/w/${workspace.id}/bandeja/${c.id}`) });
+            if (partly) {
+                setDialog(null);
+                return 'partly';
+            }
             const waits = elsewhere ? null : notYetOf(e, body);
             if (waits) {
                 setNotYet(waits);
@@ -300,11 +322,11 @@ export function Composer({
                 toast.info(t(`inbox.composer.kept.${body.type}`));
             }
             onFail?.();
-            return false;
+            return 'failed';
         }
         settleAttempt(c.id, body, clientId, null);
         onDone?.();
-        return true;
+        return 'sent';
     };
     const submit = () => {
         const value = text.trim();
@@ -441,7 +463,11 @@ export function Composer({
     // Las pestañas en una sola línea, sin cortes (0.25.1): «Solo la ve tu equipo» va en el texto del campo y, en el
     // escritorio, al final de la línea; ya no se parte en dos ni se pega a las pestañas en el celular.
     const tabs = (
-        <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:overflow-x-auto igr:px-1.5 igr:pt-1.5 igr:scrollbar-none" role="tablist" aria-label={t('inbox.composer.modeLabel')}>
+        <div
+            className={cn('igr:flex igr:items-center igr:gap-1 igr:overflow-x-auto igr:px-1.5 igr:pt-1.5 igr:scrollbar-none', plan?.split ? 'igr:shrink-0' : 'igr:min-w-0 igr:flex-1')}
+            role="tablist"
+            aria-label={t('inbox.composer.modeLabel')}
+        >
             <ModeTab active={!note} onClick={() => setNote(false)} icon={MessageSquareText} label={t('inbox.composer.reply')} />
             <ModeTab active={note} onClick={() => setNote(true)} icon={StickyNote} label={t('inbox.composer.note')} tone="note" />
             {note && agentOn ? (
@@ -554,13 +580,16 @@ export function Composer({
                         {t('inbox.composer.suggestionTitle')}
                         {suggestion.flagged ? <span className="igr:font-normal igr:text-warning">· {t('inbox.composer.suggestionFlagged')}</span> : null}
                     </p>
-                    <p className="igr:text-support igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
+                    {/* Una larga se desliza adentro: en el celular dejaba los botones y la caja fuera de la pantalla. */}
+                    <p className="igr:max-h-40 igr:overflow-y-auto igr:text-support igr:break-words igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
                     <SuggestionSources sources={suggestion.sources} />
+                    <SendsIn plan={suggestionPlan} className="igr:mt-1.5 igr:block" />
                     <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                         {suggestion.flagged ? null : (
                             <Button
                                 size="sm"
                                 className="igr:pointer-coarse:h-10"
+                                disabled={(suggestionPlan?.over ?? 0) > 0}
                                 onClick={() => {
                                     // Sale como cualquier texto: si no llega, se queda en el chat para reintentarlo.
                                     doneWith(suggestion);
@@ -615,7 +644,13 @@ export function Composer({
                     </div>
                 ) : null}
                 {slash.list}
-                {tabs}
+                {/* En cuántos mensajes sale va al final de las pestañas (0.85.0): aparece sin mover la caja ni las herramientas. En un
+                    celular angosto va en dos renglones, para no tapar «Nota interna». */}
+                <div className="igr:flex igr:items-center">
+                    {tabs}
+                    {recording ? null : <SendsIn plan={plan} id={planId} short={phone} className="igr:min-w-0 igr:flex-1 igr:pt-1.5 igr:pr-3 igr:text-right" />}
+                </div>
+                <SendsInStatus plan={recording ? null : plan} />
                 {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}
                 {!note ? <PendingFiles files={files.files} onRemove={files.remove} /> : null}
                 {quick.place && !note ? <PendingPlace place={quick.place} onRemove={quick.clearPlace} /> : null}
@@ -635,7 +670,7 @@ export function Composer({
                         'igr:block igr:max-h-48 igr:min-h-11 igr:w-full igr:resize-none igr:bg-transparent igr:px-3 igr:pt-2 igr:pb-1 igr:text-body igr:outline-none igr:max-sm:text-base igr:[field-sizing:content] igr:disabled:opacity-60',
                         recording && 'igr:hidden',
                     )}
-                    aria-describedby={instruction || room !== null ? `inbox-composer-left-${c.id}` : undefined}
+                    aria-describedby={instruction ? `inbox-composer-left-${c.id}` : plan?.split ? planId : undefined}
                     aria-invalid={tooLong || undefined}
                     {...slash.field}
                     placeholder={
@@ -669,16 +704,6 @@ export function Composer({
                         }
                     }}
                 />
-                {/* En su propio renglón: no le quita lugar a las herramientas en el celular. Con un lector de pantalla se oye al
-                    pasarse, no con cada letra. */}
-                {room !== null && !recording ? (
-                    <p id={`inbox-composer-left-${c.id}`} className={cn('igr:px-3 igr:pt-1.5 igr:pb-1 igr:text-right igr:text-caption igr:tabular-nums', tooLong ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')}>
-                        {tooLong ? t('inbox.composer.over', { count: -room }) : t('inbox.composer.left', { count: room })}
-                    </p>
-                ) : null}
-                <span role="status" className="igr:sr-only">
-                    {tooLong ? t('inbox.composer.tooLong') : ''}
-                </span>
                 {/* Siempre una sola línea (0.37.1 en el celular, 0.59.0 también en el escritorio): las herramientas son íconos
                     con su nombre en el tooltip y, si no caben, se deslizan de lado (con la rueda o arrastrando; el borde se
                     desvanece para que se note que hay más); las acciones («La IA sigue», el reloj, el micrófono y «Enviar»)
@@ -833,7 +858,7 @@ export function Composer({
                 <LaterDialog
                     c={c}
                     mode="schedule"
-                    draft={{ text, uploadId: firstFile?.upload?.id ?? null, fileName: firstFile?.name ?? null, keepAi: offerKeepAi && keepAi }}
+                    draft={{ text, uploadId: firstFile?.upload?.id ?? null, fileName: firstFile?.name ?? null, fileKind: firstFile?.kind ?? null, keepAi: offerKeepAi && keepAi }}
                     onClose={() => setLaterOpen(false)}
                     onScheduled={() => {
                         setText('');

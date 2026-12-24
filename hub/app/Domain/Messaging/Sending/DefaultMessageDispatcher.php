@@ -165,12 +165,15 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             $model = DB::transaction(function () use ($workspace, $message, $contact, $account, $rendered, $composed, $to, $id, $publicId, $now): Message {
                 $links = new LinkRewriter($workspace->id, $id, $contact?->id);
                 $marketing = $message->kind->isCommercial() && ! $message->isTest;
+                $caps = $this->drivers->capabilitiesOf($account);
                 $payload = [
                     'to' => $to,
                     'subject' => $rendered->subject,
                     'preheader' => $rendered->preheader,
                     'html' => $links->html($marketing && $message->channel === Channel::Email ? $this->complianceFooter($workspace, $rendered->html, $contact, $publicId) : $rendered->html),
-                    'text' => $links->text($rendered->text),
+                    // Lo que se escribe en un chat ya viene partido a la medida del canal: un enlace que crece no lo pasa del tope (0.85.0).
+                    'text' => $message->sourceType === 'inbox' && $message->templateId === null
+                        ? $links->textWithin($rendered->text, isset($message->context['media']) && $caps->maxCaption > 0 ? $caps->maxCaption : $caps->maxText, $caps->textBytes) : $links->text($rendered->text),
                     'wa' => $rendered->waTemplateName !== null ? [
                         'name' => $rendered->waTemplateName,
                         'language' => $rendered->waLanguage ?? 'es',
@@ -192,7 +195,6 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     $payload['push'] = $push;
                     $payload['text'] = $push['body'];
                 }
-                $caps = $this->drivers->capabilitiesOf($account);
                 // Botones o lista (mensaje de servicio, dentro de la ventana): de verdad si el proveedor los muestra
                 // (WhatsApp oficial); si no (no oficial, Messenger, Instagram), numerados en el texto, y la respuesta
                 // escrita vuelve como si los hubiera tocado (NumberedOptions, InboundHandler).

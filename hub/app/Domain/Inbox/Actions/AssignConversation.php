@@ -30,6 +30,9 @@ use InvalidArgumentException;
  *  3. las reglas en orden: la primera que cumple va a una persona o a un equipo;
  *  4. si ninguna, por turnos o a quien tiene menos chats abiertos entre quienes están disponibles y no llegaron al tope.
  * Sin nadie disponible, la conversación queda en «Sin asignar» (en la cola del equipo, si una regla la mandó a uno).
+ *
+ * Un chat que vuelve y cuya persona no está (`routing.reopen_offline`) busca a otra **sin quitárselo antes** (0.85.0): pasa
+ * directo de una a otra y, si nadie lo toma, sigue a su nombre. Antes se le quitaba primero y podía quedar sin dueño.
  */
 final class AssignConversation
 {
@@ -87,8 +90,11 @@ final class AssignConversation
     /**
      * Pasa el chat a un equipo (o lo saca de su equipo con null): sin dueño, el equipo lo reparte entre sus miembros
      * disponibles; si nadie está, queda en su cola y se avisa a todo el equipo. Devuelve a quién quedó.
+     *
+     * @param  bool  $away  quien lo tiene no está (un chat que vuelve, 0.85.0): lo toma otra persona del equipo o espera en su
+     *                      cola; si en el equipo no hay nadie más que lo vea, sigue a su nombre
      */
-    public function toTeam(Conversation $conversation, ?InboxTeam $team, string $actor): ?string
+    public function toTeam(Conversation $conversation, ?InboxTeam $team, string $actor, bool $away = false): ?string
     {
         if ($team !== null && $team->workspace_id !== $conversation->workspace_id) {
             throw new InvalidArgumentException(__('Ese equipo no es de este espacio de trabajo.'));
@@ -108,8 +114,10 @@ final class AssignConversation
             return null;
         }
         // Quien lo tenía y es del equipo se queda con él; si no, el equipo lo reparte.
-        if ($conversation->assignee_id !== null && in_array($conversation->assignee_id, $this->teamMembers($team), true)) {
-            return $conversation->assignee_id;
+        $owner = $conversation->assignee_id;
+        $members = $this->teamMembers($team);
+        if ($owner !== null && ($away ? array_diff($members, [$owner]) === [] : in_array($owner, $members, true))) {
+            return $owner;
         }
         $user = $this->pickFromTeam($workspace, $team);
         $this->assign($conversation, $user, $actor === 'system' ? 'system' : $actor, $user !== null ? ['team' => $team->publicId(), 'via' => 'team'] : []);
@@ -134,20 +142,22 @@ final class AssignConversation
             return $conversation->assignee_id;
         }
         $agents = self::agents($workspace->id);
-        if ($conversation->assignee_id !== null) {
+        $shares = $workspace->setting('inbox.auto_assign', true) !== false;
+        $options = InboxRouting::options($workspace);
+        $away = false;
+        if ($conversation->assignee_id !== null && ! in_array($conversation->assignee_id, $agents, true)) {
             // Quien lo tenía ya no atiende la bandeja (salió del equipo o cambió de rol): el chat vuelve al reparto.
-            $gone = ! in_array($conversation->assignee_id, $agents, true);
-            $away = $reopened && InboxRouting::options($workspace)['reopen_offline']
-                && ! $this->presence->isOnline($workspace->id, $conversation->assignee_id);
-            if (! $gone && ! $away) {
+            $this->assign($conversation, null, 'system');
+        } elseif ($conversation->assignee_id !== null) {
+            // Quien lo tiene no está: se busca a otra persona sin quitárselo antes. Si nadie lo toma, sigue a su nombre.
+            $away = $shares && $reopened && $options['reopen_offline'] && ! $this->presence->isOnline($workspace->id, $conversation->assignee_id);
+            if (! $away) {
                 return $conversation->assignee_id;
             }
-            $this->assign($conversation, null, 'system');
         }
-        if ($workspace->setting('inbox.auto_assign', true) === false) {
+        if (! $shares) {
             return null;
         }
-        $options = InboxRouting::options($workspace);
         if ($among !== []) {
             $chosen = array_values(array_filter(array_intersect($agents, $among), fn (string $u) => $this->presence->isOnline($workspace->id, $u)));
             if ($chosen !== []) {
@@ -179,7 +189,7 @@ final class AssignConversation
                     continue; // el equipo ya no existe: la regla no aplica
                 }
 
-                return $this->toTeam($conversation, $team, 'system');
+                return $this->toTeam($conversation, $team, 'system', $away);
             }
             $user = PrefixedId::decode(User::ID_PREFIX, (string) ($rule['to']['user'] ?? ''));
             if ($user !== null && in_array($user, $agents, true)) {
@@ -192,7 +202,7 @@ final class AssignConversation
         if ($conversation->team_id !== null) {
             $team = InboxTeam::query()->where('workspace_id', $workspace->id)->find($conversation->team_id);
             if ($team !== null) {
-                return $this->toTeam($conversation, $team, 'system');
+                return $this->toTeam($conversation, $team, 'system', $away);
             }
         }
         $user = $this->pick($workspace, $agents, $options['method'], $options['max_open'], 'inbox:rr');
@@ -200,7 +210,7 @@ final class AssignConversation
             $this->assign($conversation, $user, 'system', ['via' => $options['method'] === 'least_busy' ? 'least_busy' : 'turns']);
         }
 
-        return $user;
+        return $conversation->assignee_id;
     }
 
     /**

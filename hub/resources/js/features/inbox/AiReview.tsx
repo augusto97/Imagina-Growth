@@ -10,7 +10,10 @@ import { errorMessage } from '@/features/contacts/errors';
 import { AI_REVIEW_ID, dueLabel, reviewText, topicLabel } from './aiReview';
 import { useAiReviewActions } from './aiReviewApi';
 import { sendReviewToComposer, useReviewText } from './chatBus';
+import { SendsIn } from './SendsIn';
+import { sendPlan } from './textParts';
 import type { AiReview, ConversationDetail, ConversationSummary } from './types';
+import { restOf } from './unsent';
 
 /*
  * Aprobar las respuestas en temas delicados (0.22.0, docs/diseno/acciones-revisor.md §2): la tarjeta arriba del editor,
@@ -45,6 +48,7 @@ export function AiReviewCard({ c }: { c: ConversationDetail }) {
     const topic = useTopic(review ?? { topic: '', topic_title: null });
     if (!review) return null;
     const text = reviewText(c);
+    const plan = sendPlan(text ?? '', c.account);
     const due = dueLabel(review.due_at, now);
     const busy = actions.approve.isPending || actions.discard.isPending || actions.regenerate.isPending;
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
@@ -80,6 +84,7 @@ export function AiReviewCard({ c }: { c: ConversationDetail }) {
                 ) : (
                     <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('inbox.review.noText')}</p>
                 )}
+                <SendsIn plan={plan} className="igr:mt-1.5 igr:block" />
                 {review.stale ? (
                     <p role="status" className="igr:mt-2 igr:flex igr:items-start igr:gap-1.5 igr:rounded-lg igr:bg-card/80 igr:px-2.5 igr:py-1.5 igr:text-support igr:text-foreground">
                         <ShieldAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
@@ -95,7 +100,7 @@ export function AiReviewCard({ c }: { c: ConversationDetail }) {
                             {t('inbox.review.regenerate')}
                         </Button>
                     ) : null}
-                    <Button size="sm" className="igr:pointer-coarse:h-10" variant={review.stale ? 'outline' : 'default'} loading={actions.approve.isPending} disabled={busy || text === null} onClick={approve}>
+                    <Button size="sm" className="igr:pointer-coarse:h-10" variant={review.stale ? 'outline' : 'default'} loading={actions.approve.isPending} disabled={busy || text === null || plan.over > 0} onClick={approve}>
                         <Send aria-hidden />
                         {t('inbox.review.approve')}
                     </Button>
@@ -141,7 +146,12 @@ export function useComposerReview(c: ConversationDetail, editor: { setText: (tex
                 if (r?.stale) toast.info(t('inbox.review.staleAfterApprove'));
                 else toast.success(t('inbox.review.approvedEdited'));
             },
-            onError: (e) => toast.error(errorMessage(e, t)),
+            onError: (e) => {
+                // Alcanzó a salir una parte (0.85.0): en la caja queda lo que faltó.
+                const rest = restOf(e);
+                if (rest !== null) editor.setText(rest);
+                toast.error(errorMessage(e, t));
+            },
         });
         return true;
     };

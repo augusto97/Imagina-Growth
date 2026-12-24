@@ -287,6 +287,8 @@ export interface DeliveryProblem {
 
 export interface ChatMessage {
     id: string;
+    /** De qué envío del editor es (0.85.0): su `client_id` y, en los mensajes que siguen de un texto largo, `client_id:2`… */
+    client_id?: string | null;
     direction: 'in' | 'out';
     kind: string;
     source: string;
@@ -696,7 +698,7 @@ export interface ConversationAccount {
     /** Los tipos de archivo que manda el número (WhatsApp oficial e Imagina Whats: imagen, video, documento, audio). */
     media_types?: ('image' | 'video' | 'document' | 'audio')[];
     options_as: 'buttons' | 'numbered';
-    /** Cuánto cabe en un mensaje (0.84.0, `lib.textRoom`); con `text_bytes`, contado en bytes (Instagram). */
+    /** Cuánto cabe en un mensaje (0.84.0, `textParts.ts`); con `text_bytes`, contado en bytes (Instagram). */
     max_text?: number;
     text_bytes?: boolean;
     /** Cuánto cabe en el pie de un archivo: lo que pasa de ahí sale aparte. */
@@ -858,6 +860,9 @@ export interface PanelLead {
     won_at?: string | null;
     /** Pasó a ganado solo, porque pagó un pedido (0.41.0): la venta ya cuenta como pedido, no como lead. */
     won_order?: boolean;
+    /** Lo que ha pagado de este negocio y si lo ganó un pago (0.85.0). */
+    paid?: string | null;
+    won_by_payment?: boolean;
     /** Salió de ganado y ese pedido sigue siendo una venta: al devolverlo se pregunta si es la misma (0.84.0). */
     previous_order?: PreviousOrder | null;
 }
@@ -926,6 +931,8 @@ export interface SendResult {
     text: string | null;
     /** `products` (0.27.0): cuántos mensajes salieron. */
     sent?: number;
+    /** El texto que faltó (0.85.0): el primer mensaje salió y otro no. Lo que llegó no se vuelve a enviar. */
+    rest?: string;
     message?: string;
 }
 

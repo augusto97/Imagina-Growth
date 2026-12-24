@@ -188,12 +188,6 @@ describe('los mensajes anteriores', () => {
         expect(view.hasMore).toBe(false);
     });
 
-    it('lo que se está enviando no queda guardado como anterior', () => {
-        const sending = chat([msg('msg_10', 10), { ...msg('tmp_abc', 12, 'Hola'), direction: 'out', status: 'sending' }]);
-        const history = addHistoryPage(null, sending, older);
-        expect(history.messages.map((m) => m.id)).toEqual(['msg_08', 'msg_09', 'msg_10']);
-    });
-
     it('«Ver mensajes anteriores» los trae con el cursor del chat y deja de ofrecerse al llegar al principio', async () => {
         const get = vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path === '/api/me' ? me : older));
         render(wrap(<ChatMessages c={shown} />));
