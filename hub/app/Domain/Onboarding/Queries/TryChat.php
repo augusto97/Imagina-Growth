@@ -32,7 +32,7 @@ final class TryChat
     public function __construct(private readonly InboxQuery $inbox) {}
 
     /**
-     * @return array{id: string, name: string, messages: list<array{id: string, direction: string, author: string, type: string, text: string|null, at: string|null}>, waiting_reply: bool}|null
+     * @return array{id: string, name: string, messages: list<array{id: string, direction: string, author: string, type: string, text: string|null, at: string|null}>, waiting_reply: bool, other_assistant: bool}|null
      */
     public function handle(Workspace $workspace, string $userId, bool $seesAll, CarbonImmutable $since): ?array
     {
@@ -87,6 +87,7 @@ final class TryChat
             'name' => $contact instanceof Contact ? InboxQuery::name($contact, Channel::WhatsApp) : __('Sin nombre'),
             'messages' => $rows,
             'waiting_reply' => $last !== null && $last['direction'] === 'in',
+            'other_assistant' => OtherAssistant::holds($conversation), // lo contesta otra herramienta conectada al número (0.87.0)
         ];
     }
 }

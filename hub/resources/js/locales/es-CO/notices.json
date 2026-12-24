@@ -124,6 +124,7 @@
                 "outside_24h_window": "Fuera de la ventana de 24 h de WhatsApp: hace falta una plantilla aprobada.",
                 "driver_error": "Error inesperado al enviar.",
                 "billing_suspended": "La cuenta está suspendida por facturación.",
+                "other_assistant": "Otro asistente está contestando el chat de esa persona.",
                 "default": "No salió."
             },
             "fix": "Arreglarlo"

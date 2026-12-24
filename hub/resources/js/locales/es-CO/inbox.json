@@ -973,6 +973,7 @@
                     "too_long": "La acción se detuvo: tomó demasiados mensajes",
                     "send_failed": "La acción se detuvo: un mensaje no salió",
                     "channel_down": "La acción se detuvo: el número no está enviando mensajes",
+                    "other_assistant": "La acción se detuvo: otro asistente tiene este chat",
                     "team": "La acción se detuvo: siguió tu equipo",
                     "other": "La acción terminó"
                 }
@@ -1724,6 +1725,7 @@
                 "contact_blocked": "la bloqueaste en ese canal",
                 "open_complaint": "tiene una queja abierta",
                 "not_customer": "no está marcado como cliente",
+                "other_assistant": "otro asistente está contestando este chat",
                 "other": "ahora no se le puede escribir"
             },
             "stopped": {

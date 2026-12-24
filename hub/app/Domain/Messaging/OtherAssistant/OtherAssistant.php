@@ -126,7 +126,7 @@ final class OtherAssistant
     }
 
     /**
-     * Lo que ve el panel en Canales, Conexiones y el chat, o null si no pasa. `visible`: lo que escriben los clientes del otro
+     * Lo que ve el panel en la tarjeta del número (Conexiones) y en el chat, o null si no pasa. `visible`: lo que escriben los clientes del otro
      * asistente también llega aquí; en false, puede que esos chats no se vean. `quiet`: el negocio pidió no avisar más.
      *
      * @return array{level: string, since: string, visible: bool, quiet: bool}|null
@@ -145,8 +145,8 @@ final class OtherAssistant
     public static function message(ChannelAccount $account): string
     {
         return self::flag($account, 'visible')
-            ? __('Otro asistente, por ejemplo el agente de IA de Meta, está contestando chats de este número. Los ves en tu bandeja, pero tu agente y tus automatizaciones no los responden. En Canales están los pasos para que vuelvan.')
-            : __('Otro asistente, por ejemplo el agente de IA de Meta, está contestando chats de este número. Tu agente y tus automatizaciones no los responden, y puede que lo que escriben esos clientes no llegue a tu bandeja. En Canales están los pasos para que vuelvan.');
+            ? __('Otro asistente, por ejemplo el agente de IA de Meta, está contestando chats de este número. Los ves en tu bandeja, pero tu agente y tus automatizaciones no los responden. Se cambia en Meta en un par de minutos.')
+            : __('Otro asistente, por ejemplo el agente de IA de Meta, está contestando chats de este número. Tu agente y tus automatizaciones no los responden, y puede que lo que escriben esos clientes no llegue a tu bandeja. Se cambia en Meta en un par de minutos.');
     }
 
     /**
@@ -161,7 +161,7 @@ final class OtherAssistant
             __('Entra a Meta Business Suite (business.facebook.com) y abre «Configuración».'),
             __('Ve a «Cuentas» → «Cuentas de WhatsApp» y elige la de este número. A veces «Cuentas» se llama «Activos del negocio».'),
             __('Toca «Más» → «Enrutamiento de conversaciones» (en inglés, «Conversation routing»).'),
-            __('En «Enrutamiento de mensajes», toca «Administrar», elige a :brand para que reciba los mensajes y toca «Aplicar».', ['brand' => $brand]),
+            __('En «Enrutamiento de mensajes», toca «Administrar». Donde aparezca otro asistente, elige la app con la que conectaste este número (:brand) y toca «Aplicar».', ['brand' => $brand]),
         ];
     }
 

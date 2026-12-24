@@ -1,6 +1,7 @@
 import type { AdWindow } from './adWindow';
 import type { Charges } from '@/features/payments/api';
 import type { BookingHold, ServiceForContact } from '@/features/agenda/types';
+import type { OtherAssistantNow } from '@/features/channels/api';
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
@@ -83,7 +84,8 @@ export interface ConversationSummary {
         /** `ai` (0.23.2) cuando el último mensaje lo escribió la IA: la lista dice «IA:» en vez de «Tú:». */
         by?: 'ai' | null;
         /** Si no fue la IA, quién lo escribió (0.81.0): `me` es quien mira la lista; `auto`, una campaña o una automatización. */
-        author?: { kind: 'me' | 'user' | 'auto' | 'phone'; name: string | null } | null;
+        /** `other` (0.87.0): otro asistente conectado al mismo número. */
+        author?: { kind: 'me' | 'user' | 'auto' | 'phone' | 'other'; name: string | null } | null;
         at: string | null;
         /** Por qué no salió el último mensaje, en palabras (0.84.0). La fila dice «No salió». */
         undelivered?: string | null;
@@ -94,6 +96,8 @@ export interface ConversationSummary {
     ai_agent?: InboxAiAgent | null;
     /** Qué acción corre en el chat (0.79.0): la etiqueta «Agendando» o «Pidiendo datos» de la lista. */
     task_kind?: ChatTaskKind | null;
+    /** Desde cuándo se sabe que otro asistente tiene este chat en Meta (0.87.0): la IA y los flujos no lo contestan. */
+    other_assistant?: string | null;
 }
 
 /** Las acciones que corren dentro del chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §4 y §11). */
@@ -118,7 +122,8 @@ export type ChatTaskEnd =
     | 'no_answer'
     | 'too_long'
     | 'send_failed'
-    | 'channel_down';
+    | 'channel_down'
+    | 'other_assistant';
 
 /** La acción de un chat, para la barra. */
 export interface ChatTask {
@@ -143,7 +148,7 @@ export interface ChatTask {
 /** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`). */
 export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form';
 /** Por qué una acción no se puede ahora (sale en gris con su texto). */
-export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported';
+export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported' | 'other_assistant';
 
 export interface ChatAction {
     key: ChatActionKey;
@@ -281,8 +286,8 @@ export interface DeliveryProblem {
     detail: string | null;
     /** Sirve «Volver a enviar» (`useConversationActions().retry`). */
     retry: boolean;
-    /** Qué hacer cuando no: mandar una plantilla, cambiar el texto o revisar la conexión del canal. */
-    fix: 'template' | 'edit' | 'connection' | null;
+    /** Qué hacer cuando no: mandar una plantilla, cambiar el texto, revisar la conexión del canal o recuperar el chat que tiene otro asistente (0.87.0). */
+    fix: 'template' | 'edit' | 'connection' | 'other_assistant' | null;
 }
 
 export interface ChatMessage {
@@ -300,7 +305,8 @@ export interface ChatMessage {
     status: string;
     /** `phone`: lo escribió el negocio desde la app de WhatsApp Business del celular (coexistencia). */
     /** `auto`: la bienvenida o la ausencia que sale sola cuando la IA no responde (0.32.0). */
-    author: { kind: 'ai' | 'user' | 'phone' | 'auto'; name: string } | null;
+    /** `other`: lo contestó otro asistente conectado al mismo número (0.87.0). */
+    author: { kind: 'ai' | 'user' | 'phone' | 'auto' | 'other'; name: string } | null;
     /** Lo que se mandó con el mensaje; `ready`: el archivo está guardado y se ve en `inbox/attachments/{id}` (0.9.0). */
     attachments: ChatAttachment[];
     failed_reason: string | null;
@@ -596,7 +602,9 @@ export interface ChatEvent {
         | 'chat_task'
         // Bloquear (0.80.0): alguien bloqueó a la persona en este chat o la desbloqueó.
         | 'blocked'
-        | 'unblocked';
+        | 'unblocked'
+        // Otro asistente (0.87.0): se quedó con el chat (`state` taken), volvió a llegar aquí (returned) o nos lo pasó (passed).
+        | 'other_assistant';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -649,6 +657,8 @@ export interface ChatEvent {
         method?: string | null;
         /** 0.47.0 (`response_late`): el tiempo máximo de respuesta que pasó la espera, en minutos. */
         minutes?: number | null;
+        /** 0.87.0 (`other_assistant`, con `state` taken, returned o passed): el papel de la otra app en Meta. */
+        role?: string | null;
         /** 0.32.0 (`payment_confirmed`): el número del pedido. */
         number?: string | null;
         /** 0.32.0 (`scheduled`): cuándo sale el mensaje programado (ISO). */
@@ -689,6 +699,8 @@ export interface ConversationAccount {
     status?: InboxAccountStatus;
     /** 0.77.0: activo, pero no está enviando, con el motivo en palabras. `templates_only`: Meta no deja iniciar chats, responder sí. */
     problem?: { message: string; templates_only: boolean } | null;
+    /** 0.87.0: otro asistente contesta los chats de este número. */
+    other_assistant?: OtherAssistantNow | null;
     name: string;
     provider: string;
     official: boolean;

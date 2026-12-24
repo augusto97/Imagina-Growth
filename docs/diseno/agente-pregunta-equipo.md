@@ -131,10 +131,27 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
 - `MetaCloudDriver` lee los campos `standby` y `messaging_handovers` de WhatsApp. Lo que llega en espera se guarda y se ve en el chat, sin que responda la IA ni ningún flujo; lo
   que contestó el otro asistente se ve como «Otro asistente».
 - Si Meta rechaza un envío porque otra app tiene el chat (error 131070), el mensaje dice eso, no un código.
-- **En Canales y en el chat,** «Otro asistente está contestando en este número», con los pasos para que vuelva (Meta Business Suite → Configuración → Cuentas de WhatsApp →
-  Enrutamiento de conversaciones) y un aviso, una vez, a quienes administran. Se quita solo cuando los mensajes vuelven a llegar aquí.
+- **En Inicio, en Conexiones y en el chat,** «Otro asistente está contestando en este número», con los pasos para que vuelva (Meta Business Suite → Configuración → Cuentas de
+  WhatsApp → Enrutamiento de conversaciones) y un aviso, una vez, a quienes administran. Se quita solo cuando los mensajes vuelven a llegar aquí. («Canales» ya no es una pantalla: los
+  números están en Conexiones.)
 - La guía de la plataforma y `docs/guia-apps-oauth.md` §1.7 piden marcar los dos campos nuevos. Sin ellos, solo se detecta por el error al enviar.
 - Lo que diga esta parte sale de la documentación de Meta (leída el 24 de diciembre de 2026) y se prueba con avisos simulados.
+
+**Lo que se decidió al construirlo (0.87.0):**
+
+- **Meta reparte por entrada, no por número:** los anuncios pueden ir a un asistente y lo demás a otro. Por eso cada chat dice quién lo tiene, y el número está en «todos» (nada llega
+  aquí) o en «algunos». Solo «todos» sale en Inicio y en Conexiones, en amarillo: nada se cayó, pero el agente ya no atiende.
+- **Un chat es del otro** cuando su mensaje llega en espera, cuando el otro asistente responde, cuando Meta avisa que lo tomó o cuando nos rechaza un envío con 131070. **Vuelve** cuando un
+  mensaje llega directo, cuando Meta avisa que nos lo pasaron o cuando se entrega uno nuestro; y a las 24 horas sin que el cliente escriba, porque ahí Meta lo suelta. Un aviso que llega
+  tarde no cambia lo que se supo después.
+- **Ahí no contesta nada automático:** ni el agente, ni los flujos, ni las reglas automáticas, ni la API, ni una acción del chat. Un «sí» escrito tampoco confirma algo nuestro: se lo dice al otro.
+  Sí cuentan un toque a un botón nuestro, una respuesta que cita nuestro recordatorio y una baja («no me escriban más»). Una persona sí puede escribir; si Meta no lo deja salir, el
+  mensaje lo dice con «Cómo recuperarlo».
+- **No es una falla del canal:** 131070 no pausa campañas ni marca el número como dañado. Las plantillas de aviso siguen saliendo.
+- **Quien reparte los chats a propósito** toca «No avisarme más» en la tarjeta del número: se apagan el aviso, el correo e Inicio, y el chat lo sigue diciendo. Se olvida a los 30 días sin
+  otro asistente.
+- **La app de WhatsApp Business** (coexistencia) no es otro asistente: lo que el negocio contesta desde su celular sigue igual que antes.
+- **Límite de Meta:** nadie puede cambiar ese reparto desde afuera, tampoco nosotros. Por eso son pasos y no un botón que lo arregle.
 
 ## 9. Avisar cuando algo se dañó
 
