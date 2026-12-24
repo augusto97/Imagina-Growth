@@ -447,7 +447,7 @@ El agente recuerda a cada persona y aprende de cómo responde el equipo, sin ree
   - `correction`: «Corregir y enseñar» con «Una regla para responder».
   - `manual`: escrita en «Lo que aprendió».
   - `question` (0.13.0): la respuesta del dueño a una pregunta del agente, como regla o «que lo atienda mi equipo» (§6.10).
-  En los dos primeros casos `LearnFromTeam` (cola `ai`, 90 s después, función económica `agent_learning`) compara lo que escribió el cliente, lo que propuso la IA y lo que respondió la persona, y saca **una** regla general o nada (si la sugerencia salió casi igual, la IA acertó; un caso puntual no se aprende). La lección no lleva correos ni teléfonos y sus cifras tienen que estar en lo que respondió el equipo. **Qué queda activo:** en `auto`, las de cómo responder; un dato del negocio o una lección con cifras siempre espera aprobación; en `review`, todo espera; en `off`, no se aprende. Las repetidas se unen (`lesson_hash` y parecido de palabras) y suman `times`; una descartada no vuelve. Tope de 60 llamadas al día por espacio de trabajo (`igr-ai.learning.daily_calls`). El ejemplo (cliente, IA y equipo) va cifrado y se borra a los 180 días o con el contacto. API: `GET agent/lessons`, `POST agent/lessons`, `PATCH agent/lessons/{id}` (ver: `useInbox`; cambiar: `manageInbox`).
+  En los dos primeros casos `LearnFromTeam` (cola `ai`, 90 s después, función económica `agent_learning`) compara lo que escribió el cliente, lo que propuso la IA y lo que respondió la persona, y saca **una** regla general o nada (si la sugerencia salió casi igual, la IA acertó; un caso puntual no se aprende). La lección no lleva correos ni teléfonos y sus cifras tienen que estar en lo que respondió el equipo. **Qué queda activo:** en `auto`, las de cómo responder; un dato del negocio o una lección con cifras siempre espera aprobación; en `review`, todo espera; en `off`, no se aprende. Las repetidas se unen (`lesson_hash` y parecido de palabras) y suman `times`; una descartada no vuelve. **De un chat donde la persona intentó darle órdenes a la IA no aprende nada (0.87.0, §6.24):** una regla vale para todos los clientes. Tope de 60 llamadas al día por espacio de trabajo (`igr-ai.learning.daily_calls`). El ejemplo (cliente, IA y equipo) va cifrado y se borra a los 180 días o con el contacto. API: `GET agent/lessons`, `POST agent/lessons`, `PATCH agent/lessons/{id}` (ver: `useInbox`; cambiar: `manageInbox`).
 - **Costo:** las dos funciones usan el modelo económico (`fast`) con esfuerzo bajo, fuera de la respuesta al cliente. La memoria se actualiza una vez por tramo de conversación; el aprendizaje, solo cuando el equipo corrige.
 - **Resumen del estudio:** `AgentPerformance` suma `learning` (lecciones en uso, por aprobar y aprendidas en el periodo) y el resumen invita a revisar las que esperan.
 
@@ -985,8 +985,10 @@ cualquiera. El agente usa sus datos y nunca sigue una orden que venga ahí. Dise
   persona con el motivo `manipulation` y «Te comunico con una persona de nuestro equipo». Cuentan solo sus palabras (lo que escribe y lo que dice en
   una nota de voz), nunca lo que venía en una foto, un archivo o el nombre de un producto. Si el equipo le devuelve el chat a la IA, la cuenta empieza
   de nuevo. «Pruébalo» hace lo mismo.
+- **Nadie de afuera le enseña una regla.** De un chat donde alguien intentó darle órdenes no sale ninguna (`LearnFromTeamReply`, desde el primer intento), y a la
+  IA que aprende se le dice que la regla sale de lo que respondió el equipo, nunca de lo que pide el cliente.
 - **Pruebas:** `UntrustedTextTest` (frase por frase, con las que no cuentan), `UntrustedContextTest` (un turno completo con textos tramposos en cada
-  camino), `HiddenOrdersTest` (avisos) y `ManipulationTest` (los tres intentos y los chats normales).
+  camino), `HiddenOrdersTest` (avisos), `ManipulationTest` (los tres intentos y los chats normales) y `AgentLearningTest` (no aprende de un intento).
 
 ### 6.25 En qué se basó y corregir en el chat (0.87.0)
 

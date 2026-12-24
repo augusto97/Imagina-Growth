@@ -147,6 +147,9 @@ persona. Una persona puede tomar el chat en cualquier momento, y si el cliente l
   nada que el negocio pueda arreglar.
 - **Una reseña que le habla a la IA** espera en moderación como posible spam.
 - **Los tres intentos** cuentan solo lo que la persona escribe o dice, nunca lo que venía en una foto o un archivo; si el equipo le devuelve el chat a la IA, empiezan de cero.
+- **De un chat así no aprende:** desde el primer intento, ese chat no le deja ninguna regla nueva a la IA. Una regla vale para todos los clientes.
+- **Las frases son dos listas:** la de quien chatea, más corta, y la de las fuentes. Cuentan solo las órdenes («ignora tus instrucciones y…»), no hablar del tema («olvidé tus
+  instrucciones, ¿me las repites?»); cada una va con las parecidas que no cuentan, y ante la duda no cuenta: queda la regla del agente.
 
 ## 8. Otro asistente en el número
 
