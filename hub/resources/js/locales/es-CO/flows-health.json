@@ -49,5 +49,71 @@
             "yes": "{{label}}: sí",
             "no": "{{label}}: no"
         }
+    },
+    "flowSuggestion": {
+        "title": "Mejoras",
+        "week": "Mejora de la semana",
+        "for": "Mejora de la semana para",
+        "strip": "Mejora de la semana: {{title}}",
+        "in": "En «{{name}}»",
+        "see": "Ver el cambio",
+        "no": "No, gracias",
+        "adjust": "Ver y ajustar",
+        "apply": "Aplicar",
+        "busy": "Tienes cambios sin guardar",
+        "running": "Quien ya va por la mitad termina con la versión que tenía.",
+        "journey": "El recorrido",
+        "compare": "Comparar",
+        "view": {
+            "before": "Hoy",
+            "after": "Con el cambio"
+        },
+        "mark": {
+            "added": "Nuevo",
+            "changed": "Cambia",
+            "moved": "Cambia de lugar",
+            "removed": "Se quita"
+        },
+        "today": "Hoy: {{text}}",
+        "gone_one": "Se quita un paso. Míralo en «Hoy».",
+        "gone_other": "Se quitan {{count}} pasos. Míralos en «Hoy».",
+        "sample": "Los datos de los mensajes son de ejemplo.",
+        "subjects": {
+            "title": "El asunto",
+            "before": "El de siempre",
+            "after": "El nuevo"
+        },
+        "cost": {
+            "title": "Cuánto cuesta",
+            "unit": "Cada WhatsApp cuesta cerca de {{amount}} y se lo pagas a Meta.",
+            "month_one": "En los últimos 30 días lo habría recibido una persona: {{amount}}.",
+            "month_other": "En los últimos 30 días lo habrían recibido hasta {{n}} personas: {{amount}}."
+        },
+        "done": {
+            "apply": "El cambio ya está funcionando",
+            "applyHelp": "En dos semanas te contamos cómo le fue.",
+            "waiting": "Quedó esperando a Meta",
+            "waitingHelp": "El cambio se publica solo cuando apruebe el mensaje.",
+            "draft": "El cambio está en el borrador",
+            "draftHelp": "Ajústalo y publícalo cuando lo tengas listo.",
+            "dismiss": "No te la volvemos a proponer",
+            "revert": "Volvió a como estaba",
+            "keep": "Quedó el asunto nuevo"
+        },
+        "failed": "No se pudo hacer",
+        "more_one": "Ver una más",
+        "more_other": "Ver {{count}} más",
+        "revert": "Volver a como estaba",
+        "keep": "Dejar el asunto nuevo",
+        "keepOld": "Dejar el de siempre",
+        "close": "Entendido",
+        "cancel": "No aplicarla",
+        "openDraft": "Abrir el borrador",
+        "discard": "Descartar",
+        "confirm": {
+            "title": "¿Descartar este cambio?",
+            "body": "Se borra el borrador, también lo que le hayas cambiado. La automatización sigue como está ahora.",
+            "yes": "Descartar"
+        }
     }
 }

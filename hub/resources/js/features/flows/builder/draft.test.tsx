@@ -67,6 +67,7 @@ async function openBuilder() {
     vi.spyOn(api, 'get').mockImplementation(((path: string) => {
         if (path.endsWith('/options')) return Promise.resolve(options);
         if (path.endsWith('/entry')) return Promise.resolve(entry);
+        if (path.endsWith('/suggestion')) return Promise.resolve({ suggestion: null, notes: [] });
         return Promise.resolve(server);
     }));
     const router = createMemoryRouter(

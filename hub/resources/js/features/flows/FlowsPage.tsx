@@ -54,6 +54,7 @@ import { triggerText } from './catalog';
 import { LibraryCard, LibraryGallery, sortLibrary } from './LibraryGallery';
 import { LibraryPreviewSheet } from './LibraryPreviewSheet';
 import { byAttention, changeVs, conditionOf, filterFlows, hasTrend, isStatusFilter, lastDays, STATUS_FILTERS, type StatusFilter, statusCounts } from './listView';
+import { SuggestionBoard } from './Suggestion';
 import type { FlowListMeta, FlowSummary } from './types';
 import { WaitingForMetaBadge } from './WaitingForMeta';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
@@ -203,6 +204,7 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
     return (
         <div className="igr:space-y-6">
             <StaleLine query={flows} />
+            <SuggestionBoard />
             {quiet ? (
                 // Con todo en cero no van cifras (0.84.0): qué falta para que empiece. Si una dejó de enviar, lo dice su fila (0.89.0).
                 counts.stopped > 0 ? null : (

@@ -34,7 +34,7 @@ it('trae la de la semana con su cifra y lo que cambia, sin los recorridos', func
         'id' => $suggestion->publicId(), 'rule' => 'missing_channel', 'status' => 'open', 'flow' => ['id' => $flow->publicId(), 'name' => 'Carrito'],
         'title' => 'Escribe también por WhatsApp',
         'why' => 'En los últimos 30 días entraron 25 personas y 25 aceptaron que les escribas por WhatsApp. Hoy les llegan correos.',
-        'change' => 'El primer mensaje sale por WhatsApp. A quien no lo acepta le llega el correo de siempre: nadie recibe más mensajes que hoy.',
+        'change' => 'Con el cambio, el primer mensaje sale por WhatsApp. A quien no lo acepta le llega el correo de siempre: nadie recibe más mensajes que hoy.',
     ], 'notes' => []]);
 });
 
@@ -156,7 +156,12 @@ it('cuando se mide lo cuenta, ofrece volver a como estaba y se puede cerrar', fu
         'id' => $suggestion->publicId(), 'status' => 'applied', 'flow' => ['id' => $flow->publicId(), 'name' => 'Carrito'], 'title' => 'Escribe también por WhatsApp',
     ]]);
 
+    // Si funcionó no hay nada que deshacer.
+    $told('better');
+    expect(($this->api)('GET', 'suggestion')->json('notes.0'))->toMatchArray(['verdict' => 'better', 'actions' => []]);
+
     // Si alguien la está cambiando, ya no se ofrece: pisaría ese trabajo.
+    $told('worse');
     $this->in(fn () => app(SaveFlow::class)->saveDraft($flow->refresh(), $flow->currentVersion()->graph));
     expect(($this->api)('GET', 'suggestion')->json('notes.0.actions'))->toBe([]);
 

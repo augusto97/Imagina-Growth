@@ -153,12 +153,16 @@ final class DecideSuggestion
         });
     }
 
-    /** Ya vio cómo le fue, o por qué no se publicó. */
+    /**
+     * Ya vio cómo le fue, o por qué no se publicó.
+     *
+     * @throws InvalidFlow
+     */
     public function close(FlowSuggestion $suggestion): FlowSuggestion
     {
-        $suggestion->fill(['closed_at' => now()])->save();
-
-        return $suggestion;
+        return $this->once($suggestion, [FlowSuggestion::APPLIED, FlowSuggestion::EXPIRED], function (FlowSuggestion $suggestion): void {
+            $suggestion->fill(['closed_at' => now()])->save();
+        });
     }
 
     /**

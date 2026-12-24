@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { Select } from '@/components/ui/input';
@@ -21,6 +22,7 @@ import { useActivateFlow } from '../EntryDialog';
 import { failingTexts } from '../filterText';
 import { QUICK_HOLDOUT_PCT } from '../FlowsPage';
 import { calmText, HealthBadge, HealthStrip } from '../Health';
+import { SuggestionStrips } from '../Suggestion';
 import type { FlowAnalytics, FlowDetail, FlowOptions, Goal, Graph, GraphNode, Trigger } from '../types';
 import { WaitingForMetaBadge } from '../WaitingForMeta';
 import { branchText, describeNode } from './describe';
@@ -35,6 +37,12 @@ const ARRIVALS = ['paso', 'probar', 'personas', 'resultados'] as const;
 /** Periodos de los resultados en el celular (los mismos del constructor); 0 = desde el inicio. */
 export const MOBILE_PERIODS = [7, 30, 90, 0] as const;
 
+/** Lo que le pasa a un paso con la mejora de la semana (0.89.0) y, si cambia, lo que decía antes. */
+export interface StepMark {
+    kind: 'added' | 'changed' | 'moved' | 'removed';
+    was?: string | undefined;
+}
+
 interface ListProps {
     graph: Graph;
     options: FlowOptions | undefined;
@@ -43,6 +51,8 @@ interface ListProps {
     issues: Record<string, string[]>;
     /** Algo debajo de un paso (la vista previa del mensaje en la galería de la biblioteca). */
     renderExtra?: ((node: GraphNode) => ReactNode) | undefined;
+    /** Los pasos que cambian, por su ID: se ven resaltados y con la palabra. */
+    marks?: Record<string, StepMark> | undefined;
 }
 
 /**
@@ -100,6 +110,7 @@ export function MobileFlowView({ flow, options }: { flow: FlowDetail; options: F
                 </div>
             </div>
             <HealthStrip flow={flow} card />
+            <SuggestionStrips flow={flow} card />
             <MobileStatus flow={flow} options={options} />
             {flow.current_version !== null ? <MobileResults flow={flow} /> : null}
             <section className="igr:space-y-3">
@@ -329,17 +340,17 @@ function ControlLine({ data, flow }: { data: FlowAnalytics; flow: FlowDetail }) 
 }
 
 /** Los pasos numerados; las ramas abren una sublista con su nombre. */
-export function FlowOutlineList({ graph, options, trigger, goal, issues, renderExtra }: ListProps) {
+export function FlowOutlineList(props: ListProps) {
     const { t } = useTranslation();
-    const { items, orphans } = outline(graph);
+    const { items, orphans } = outline(props.graph);
     return (
         <div className="igr:space-y-4">
-            <Items items={items} props={{ graph, options, trigger, goal, issues, renderExtra }} />
+            <Items items={items} props={props} />
             {orphans.length > 0 ? (
                 <section className="igr:space-y-2">
                     <h2 className="igr:text-support igr:font-semibold">{t('flows.canvas.orphans')}</h2>
                     <p className="igr:text-caption igr:text-muted-foreground">{t('flows.canvas.orphansHelp')}</p>
-                    <Items items={orphans} props={{ graph, options, trigger, goal, issues, renderExtra }} />
+                    <Items items={orphans} props={props} />
                 </section>
             ) : null}
         </div>
@@ -364,18 +375,27 @@ function Items({ items, props }: { items: OutlineItem[]; props: ListProps }) {
                 const Icon = meta.icon;
                 const info = describeNode(t, step.node, { options: props.options, trigger: props.trigger, goal: props.goal });
                 const problems = props.issues[step.id] ?? [];
+                const mark = props.marks?.[step.id];
+                const extra = props.renderExtra?.(step.node);
                 return (
                     <li key={step.id} data-step={step.id}>
-                        <div className={cn('igr:flex igr:gap-3 igr:rounded-lg igr:border igr:bg-card igr:p-3', problems.length > 0 && 'igr:border-destructive')}>
+                        <div className={cn('igr:flex igr:gap-3 igr:rounded-lg igr:border igr:bg-card igr:p-3', problems.length > 0 && 'igr:border-destructive', mark && 'igr:border-primary/50 igr:bg-brand-soft/50')}>
                             <span className={cn('igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-lg', CATEGORY_TONE[meta.category])}>
                                 <Icon className="igr:size-4" aria-hidden />
                             </span>
                             <div className="igr:min-w-0 igr:flex-1">
                                 <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">
                                     {t('flows.canvas.stepNumber', { number: step.number })} · {info.title}
+                                    {mark ? (
+                                        <Badge variant={mark.kind === 'removed' ? 'outline' : 'brand'} className="igr:ml-2">
+                                            {t(`flowSuggestion.mark.${mark.kind}`)}
+                                        </Badge>
+                                    ) : null}
                                 </p>
-                                <p className={cn('igr:text-body igr:font-medium igr:leading-snug', info.incomplete && 'igr:text-warning')}>{info.summary}</p>
-                                {info.message ? (
+                                <p className={cn('igr:text-body igr:font-medium igr:leading-snug', info.incomplete && 'igr:text-warning', mark?.kind === 'removed' && 'igr:text-muted-foreground igr:line-through')}>{info.summary}</p>
+                                {mark?.was !== undefined ? <p className="igr:text-support igr:text-muted-foreground">{t('flowSuggestion.today', { text: mark.was })}</p> : null}
+                                {/* Con el mensaje completo debajo, el comienzo sobra. */}
+                                {info.message && !(mark && extra) ? (
                                     <p className="igr:mt-1 igr:line-clamp-3 igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1 igr:text-support igr:leading-snug igr:text-foreground/80" data-step-message="">
                                         {info.message}
                                     </p>
@@ -387,7 +407,7 @@ function Items({ items, props }: { items: OutlineItem[]; props: ListProps }) {
                                         {p}
                                     </p>
                                 ))}
-                                {props.renderExtra?.(step.node)}
+                                {extra}
                             </div>
                         </div>
                         {step.branches.length > 0 ? (

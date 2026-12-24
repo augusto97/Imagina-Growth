@@ -46,6 +46,7 @@ import { EntryDialog, useActivateFlow } from '../EntryDialog';
 import { useDuplicate } from '../FlowsPage';
 import { calmText, HealthBadge, HealthStrip } from '../Health';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
+import { SuggestionStrips } from '../Suggestion';
 import type { FlowDetail, FlowEntry, FlowOptions, GraphNode } from '../types';
 import { WaitingForMetaBadge } from '../WaitingForMeta';
 import { CanvasToolbar, MOD } from './CanvasToolbar';
@@ -436,7 +437,8 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         },
         [readOnly, update, settings, nodes, edges, handleError, markSaved, t],
     );
-    const reload = () => {
+    /** El lienzo, como está guardado ahora; con `step`, en ese paso. */
+    const reload = (step?: string) => {
         setBusy(true);
         fetchFlow(workspace.id, flow.id)
             .then(
@@ -444,6 +446,9 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                     qc.setQueryData(flowKeys.one(workspace.id, flow.id), next);
                     applyFlow(next);
                     setConflict(null);
+                    if (step !== undefined) {
+                        setPanel(step);
+                    }
                 },
                 (e: unknown) => handleError(e, t('errors.title')),
             )
@@ -1100,6 +1105,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                 </div>
             </header>
             <HealthStrip flow={flow} />
+            <SuggestionStrips flow={flow} busy={dirty} onChanged={reload} />
             {showResults ? <ResultsBar data={analytics.data} days={days} onDays={setDays} loading={analytics.isFetching} /> : null}
             {readOnly && !canManage ? (
                 <p className="igr:border-b igr:bg-muted/50 igr:px-3 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('flows.builder.readOnly')}</p>
@@ -1330,7 +1336,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             <EditConflictDialog
                 open={conflict !== null}
                 loading={busy || update.isPending}
-                onReload={reload}
+                onReload={() => reload()}
                 onOverwrite={() => conflict?.overwrite()}
                 onClose={() => setConflict(null)}
             />

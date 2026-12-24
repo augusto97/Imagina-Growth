@@ -163,6 +163,68 @@ export interface FlowHealth {
     can_accept: boolean;
 }
 
+export type SuggestionStatus = 'open' | 'drafted' | 'waiting' | 'applied' | 'dismissed' | 'expired' | 'reverted';
+
+/** Aplicar, «Ver y ajustar», «No, gracias», volver a como estaba, dejar el asunto nuevo o «Entendido». */
+export type SuggestionDecision = 'apply' | 'draft' | 'dismiss' | 'revert' | 'keep' | 'close';
+
+/** La mejora de la semana (0.89.0, docs/diseno/se-mantiene-solo.md §4). Los textos llegan escritos, con cifras que salen de los datos. */
+export interface FlowSuggestion {
+    id: string;
+    rule: string;
+    status: SuggestionStatus;
+    flow: { id: string; name: string };
+    title: string;
+    why: string;
+    change: string;
+}
+
+/** Una que ya se decidió y tiene algo que contar: cómo le fue, que espera a Meta, que está en el borrador o que ya no aplica. */
+export interface SuggestionNote {
+    id: string;
+    status: SuggestionStatus;
+    flow: { id: string; name: string };
+    title: string;
+    verdict: 'better' | 'same' | 'worse' | 'told' | 'few' | 'problem' | null;
+    text: string;
+    advice: string | null;
+    span: string | null;
+    actions: ('revert' | 'keep' | 'dismiss')[];
+}
+
+export interface SuggestionOverview {
+    suggestion: FlowSuggestion | null;
+    notes: SuggestionNote[];
+}
+
+/** Un mensaje que la mejora pone o cambia, con datos de ejemplo. */
+export interface SuggestionMessage {
+    channel: 'whatsapp' | 'email' | 'sms';
+    subject: string | null;
+    preheader: string | null;
+    html: string | null;
+    text: string;
+    footer: string | null;
+    buttons: { text: string; url: boolean; call: boolean }[];
+}
+
+/** El antes y después. Si ya no se puede aplicar, `note` dice por qué y no hay recorridos. */
+export interface SuggestionDetail extends FlowSuggestion {
+    note: string | null;
+    graph: { before: Graph; after: Graph } | null;
+    marks?: { added: string[]; changed: string[]; removed: string[] };
+    trigger?: Trigger;
+    goal?: Goal | null;
+    /** Los mensajes que todavía no existen en el negocio, para decir su nombre en el recorrido. */
+    templates?: TemplateOption[];
+    messages?: Record<string, SuggestionMessage>;
+    subjects?: { before: string; after: string } | null;
+    /** Lo que cobraría Meta por los WhatsApp nuevos; null si no cobra. */
+    cost?: { people: number; unit: { usd: number; local: number | null }; month: { usd: number; local: number | null }; currency: string; fx: FxMeta | null } | null;
+    /** Meta tiene que aprobar un mensaje antes. */
+    approval?: string | null;
+}
+
 export interface FlowVersionRef {
     id: string;
     version: number;

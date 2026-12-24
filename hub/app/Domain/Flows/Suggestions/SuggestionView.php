@@ -122,11 +122,12 @@ final class SuggestionView
         if ($suggestion->status === FlowSuggestion::APPLIED) {
             $verdict = (string) ($suggestion->result['verdict'] ?? '');
             $can = $flow->current_version_id === $suggestion->applied_version_id && ! $hasDraft;
-            $subject = $suggestion->rule === 'no_opens' && $verdict !== MeasureSuggestion::FEW;
 
             return ['verdict' => $verdict, 'actions' => ! $can ? [] : match (true) {
-                $subject => $verdict === MeasureSuggestion::WORSE ? ['revert', 'keep'] : ['keep', 'revert'],
-                default => ['revert'],
+                // La prueba de asuntos termina con uno de los dos.
+                $suggestion->rule === 'no_opens' => $verdict === MeasureSuggestion::WORSE ? ['revert', 'keep'] : ['keep', 'revert'],
+                in_array($verdict, [MeasureSuggestion::WORSE, MeasureSuggestion::SAME, MeasureSuggestion::FEW], true) => ['revert'],
+                default => [], // funcionó: se queda
             }] + SuggestionText::result($suggestion) + $note;
         }
         $problem = $suggestion->problem;

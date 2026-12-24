@@ -284,6 +284,20 @@ describe('dentro de la automatización', () => {
         await waitFor(() => expect(router.state.location.search).toBe(''));
     });
 
+    it.each([
+        ['paso=trigger', () => document.querySelector('[data-step="trigger"]')],
+        ['resultados=1', () => screen.getByRole('region', { name: 'Resultados' })],
+    ])('en el celular lleva a ese lugar de la pantalla: %s', async (search, place) => {
+        phone = true;
+        const shown: Element[] = [];
+        vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+            shown.push(this);
+        });
+        const router = open(`flujos/fl_1?${search}`);
+        await waitFor(() => expect(shown).toEqual([place()]));
+        await waitFor(() => expect(router.state.location.search).toBe(''));
+    });
+
     it('en el celular también se ve, se dice que es normal y se abre la prueba', async () => {
         const user = userEvent.setup();
         phone = true;
