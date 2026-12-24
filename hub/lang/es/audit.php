@@ -146,7 +146,7 @@ return [
         'agent.file_shared' => 'Dejó que el agente les mande un archivo a los clientes',
         // La página de ayuda (0.91.0).
         'agent.help_published' => 'Publicó la página de ayuda',
-        'agent.help_unpublished' => 'Apagó la página de ayuda',
+        'agent.help_unpublished' => 'Despublicó la página de ayuda',
         'agent.help_settings' => 'Cambió la página de ayuda',
         'agent.help_shown' => 'Mostró respuestas en la página de ayuda',
         'agent.help_hidden' => 'Quitó respuestas de la página de ayuda',
