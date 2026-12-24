@@ -8,6 +8,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { MoreMenu } from '@/components/ui/more-menu';
 import { SheetBody, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { errorMessage } from '@/features/contacts/errors';
+import { useStepFocus } from '@/hooks/useStepFocus';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
@@ -73,6 +74,7 @@ export function QuoteWork({ target, start, quote: opened, memo, guard, onRisk, o
     const [dialog, setDialog] = useState<'template' | 'delete' | null>(null);
     const [recovered, setRecovered] = useState(draft.restored);
     const body = useRef<HTMLDivElement>(null);
+    const heading = useStepFocus<HTMLHeadingElement>(step);
     const money = (value: string) => formatMoney(value, currency, workspace.locale);
 
     useImperativeHandle(guard, () => ({ discard: draft.discard }), [draft.discard]);
@@ -87,7 +89,7 @@ export function QuoteWork({ target, start, quote: opened, memo, guard, onRisk, o
         return (
             <>
                 <SheetHeader>
-                    <SheetTitle>{t('salesQuotes.send.title')}</SheetTitle>
+                    <SheetTitle ref={heading}>{t('salesQuotes.send.title')}</SheetTitle>
                     <SheetDescription>{name !== null ? t('salesQuotes.send.help', { name }) : t('salesQuotes.send.helpNoName')}</SheetDescription>
                 </SheetHeader>
                 <SendStep quote={quote} onBack={() => setStep('write')} onSent={onSent} onShared={onShared} />
@@ -164,7 +166,7 @@ export function QuoteWork({ target, start, quote: opened, memo, guard, onRisk, o
     return (
         <>
             <SheetHeader>
-                <SheetTitle>{title}</SheetTitle>
+                <SheetTitle ref={heading}>{title}</SheetTitle>
                 <SheetDescription>
                     <SaveLine state={draft.state} dirty={draft.dirty} explicit={explicit} touched={draft.touched} conflict={draft.conflict !== null} />
                 </SheetDescription>

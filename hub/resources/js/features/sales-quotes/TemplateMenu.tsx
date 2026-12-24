@@ -36,7 +36,7 @@ export function TemplateMenu({ draft, currency, known }: { draft: QuoteDraft; cu
     const apply = async (row: QuoteRow) => {
         setBusy(true);
         try {
-            const template = fromTemplate(await qc.fetchQuery({ ...quoteQuery(workspace.id, row.id), staleTime: 0 }), currency);
+            const template = fromTemplate(await qc.query({ ...quoteQuery(workspace.id, row.id), staleTime: 0 }), currency);
             const before = draft.form;
             // Lo que se propuso solo no es algo que se haya escrito: la plantilla lo reemplaza, y se puede deshacer.
             if (filled(before).length === 0 || !draft.touched) {

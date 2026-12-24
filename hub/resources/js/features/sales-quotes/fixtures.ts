@@ -1,5 +1,5 @@
 import type { Me, Workspace } from '@/api/types';
-import type { QuoteCan, QuoteDetail, QuoteFormData, QuoteLineData, QuoteRow } from './types';
+import type { QuoteCan, QuoteDetail, QuoteFormData, QuoteLineData, QuoteRow, QuoteSettings, QuoteSettingsState, TemplateStatus } from './types';
 
 /** Datos de las pruebas de las cotizaciones. */
 
@@ -32,3 +32,10 @@ export const detail = (more: Partial<QuoteDetail> = {}): QuoteDetail => {
         totals: { subtotal: '100000.00', saved: '0.00', tax: '0.00', total: '100000.00', deposit: '0.00', balance: '100000.00', missing: 0 }, url: null, accepted: null, payments: [], history: [], ...more,
     };
 };
+
+export const template = (more: Partial<TemplateStatus> = {}): TemplateStatus => ({ status: 'approved', number: '300 555 0000', template: { id: 'tpl_1', name: 'tu_cotizacion_esta_lista' }, reason: null, advice: null, ...more });
+
+/** Embudo → Ajustes → Cotizaciones. La necesita toda prueba que pinte los ajustes del embudo. */
+export const settingsState = (settings: Partial<QuoteSettings> = {}, more: Partial<QuoteSettingsState> = {}): QuoteSettingsState => ({
+    settings: { taxes: 'none', tax_rate: null, first_number: 1001, verify: false, win_on_accept: false, pay_by_hand: null, terms: null, ...settings }, next_number: 1001, last_number: null, template: template(), gateway: null, can_edit: true, ...more,
+});

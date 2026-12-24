@@ -155,7 +155,7 @@ export function ChargeQuoteDialog({ quote, chat, onPay, onClose }: Props & { cha
                     {due.blocked !== null ? null : link !== null ? (
                         <CopyButton value={link}>{t('salesQuotes.charge.copy')}</CopyButton>
                     ) : (
-                        <Button type="button" variant="outline" loading={charge.isPending && charge.variables?.send === false} onClick={() => charge.mutate({ send: false }, { onSuccess: setMade })}>
+                        <Button type="button" variant="outline" loading={charge.isPending && !charge.variables.send} onClick={() => charge.mutate({ send: false }, { onSuccess: setMade })}>
                             {t('salesQuotes.charge.make')}
                         </Button>
                     )}

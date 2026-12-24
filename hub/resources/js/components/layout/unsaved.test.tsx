@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createMemoryRouter, Link, Outlet, RouterProvider, useNavigate, useSearchParams } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useUnsaved } from '@/hooks/useUnsaved';
@@ -213,7 +213,10 @@ describe('cerrar o recargar la pestaña del navegador', () => {
         let sheet: () => void = () => undefined;
         function Both() {
             useUnsaved(true);
-            sheet = useUnsaved(true);
+            const free = useUnsaved(true);
+            useEffect(() => {
+                sheet = free;
+            }, [free]);
             return null;
         }
         const view = render(<Both />);
@@ -223,7 +226,10 @@ describe('cerrar o recargar la pestaña del navegador', () => {
         expect(hasUnsaved()).toBe(false);
         // Con una sola cosa escrita, soltarla deja salir.
         function Only() {
-            sheet = useUnsaved(true);
+            const free = useUnsaved(true);
+            useEffect(() => {
+                sheet = free;
+            }, [free]);
             return null;
         }
         render(<Only />);

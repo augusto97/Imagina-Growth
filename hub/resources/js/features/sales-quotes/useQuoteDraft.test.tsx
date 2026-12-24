@@ -42,8 +42,8 @@ beforeEach(() => {
         const reply = answer(s, sent.length);
         return reply instanceof Error ? Promise.reject(reply) : Promise.resolve({ quote: reply });
     };
-    vi.spyOn(http.api, 'post').mockImplementation(((path: string, body: unknown, o?: { keepalive?: boolean }) => run('POST', path, body, o?.keepalive)) as typeof http.api.post);
-    vi.spyOn(http, 'apiRequest').mockImplementation(((path: string, o: http.RequestOptions = {}) => run(o.method ?? 'GET', path, o.body, o.keepalive)) as typeof http.apiRequest);
+    vi.spyOn(http.api, 'post').mockImplementation((path: string, body: unknown, o?: { keepalive?: boolean }) => run('POST', path, body, o?.keepalive));
+    vi.spyOn(http, 'apiRequest').mockImplementation((path: string, o: http.RequestOptions = {}) => run(o.method ?? 'GET', path, o.body, o.keepalive));
 });
 
 afterEach(() => {
@@ -81,19 +81,21 @@ describe('guardar mientras se escribe', () => {
         await wait(5000);
         expect(sent).toHaveLength(0);
         expect(result.current.dirty).toBe(false);
-        await act(async () => void (await result.current.save()));
+        await act(async () => {
+            await result.current.save();
+        });
         expect(sent).toHaveLength(1);
         expect(result.current.quote?.id).toBe('sqt_1');
     });
 
     it('lo que se escribe mientras guarda va en la siguiente, de a una', async () => {
         let done: (() => void) | null = null;
-        vi.spyOn(http.api, 'post').mockImplementation((async (path: string, body: unknown) => {
+        vi.spyOn(http.api, 'post').mockImplementation(async (path: string, body: unknown) => {
             const s = { method: 'POST', path, body: body as Sent['body'], keepalive: false };
             sent.push(s);
             await new Promise<void>((r) => (done = r));
             return { quote: kept(s) };
-        }) as typeof http.api.post);
+        });
         const { result } = start();
         write(result, { name: 'Uno', price: '1000' });
         await wait(900);
@@ -101,7 +103,7 @@ describe('guardar mientras se escribe', () => {
         act(() => result.current.edit({ type: 'add', lines: [blankLine({ name: 'Dos', price: '2000' })] }));
         await wait(3000);
         expect(sent).toHaveLength(1);
-        await act(async () => done?.());
+        await act(() => Promise.resolve(done?.()));
         await wait(900);
         expect(sent).toHaveLength(2);
         expect(sent[1]?.body.lines.map((l) => [l.name, l.id])).toEqual([['Uno', 'sqi_1'], ['Dos', null]]);
@@ -210,7 +212,10 @@ describe('dos personas con la misma', () => {
         await wait(60_000);
         expect(sent).toHaveLength(1);
         answer = (s) => kept(s);
-        await act(async () => void result.current.resolve('mine'));
+        await act(() => {
+            result.current.resolve('mine');
+            return Promise.resolve();
+        });
         expect(sent[1]?.body).toMatchObject({ revision: 7, lines: [{ price: '120000' }] });
         expect(result.current.conflict).toBeNull();
     });

@@ -34,11 +34,11 @@ export function fakeHub(answers: Record<string, Answer>): { calls: Call[]; of: (
         const said = answer(call);
         return said instanceof Error ? Promise.reject(said) : Promise.resolve(said);
     };
-    vi.spyOn(http.api, 'get').mockImplementation(((url: string) => run('GET', url, null)) as typeof http.api.get);
-    vi.spyOn(http.api, 'post').mockImplementation(((url: string, body: unknown) => run('POST', url, body)) as typeof http.api.post);
-    vi.spyOn(http.api, 'put').mockImplementation(((url: string, body: unknown) => run('PUT', url, body)) as typeof http.api.put);
-    vi.spyOn(http.api, 'delete').mockImplementation(((url: string) => run('DELETE', url, null)) as typeof http.api.delete);
-    vi.spyOn(http, 'apiRequest').mockImplementation(((url: string, o: http.RequestOptions = {}) => run(o.method ?? 'GET', url, o.body)) as typeof http.apiRequest);
+    vi.spyOn(http.api, 'get').mockImplementation((url: string) => run('GET', url, null));
+    vi.spyOn(http.api, 'post').mockImplementation((url: string, body: unknown) => run('POST', url, body));
+    vi.spyOn(http.api, 'put').mockImplementation((url: string, body: unknown) => run('PUT', url, body));
+    vi.spyOn(http.api, 'delete').mockImplementation((url: string) => run('DELETE', url, null));
+    vi.spyOn(http, 'apiRequest').mockImplementation((url: string, o: http.RequestOptions = {}) => run(o.method ?? 'GET', url, o.body));
     return {
         calls,
         of: (key) => calls.filter((c) => `${c.method} ${c.path}` === key),
@@ -59,7 +59,7 @@ export function onPhone(): void {
 /** Una pantalla del negocio. `at`: en qué dirección. Devuelve el enrutador para mirar a dónde llevó algo. */
 export function show(node: ReactNode, { at = '/w/ws_1/leads', ws = {}, routes = [] }: { at?: string; ws?: Partial<Workspace>; routes?: RouteObject[] } = {}) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    const here = { ...workspace, ...ws } as Workspace;
+    const here = { ...workspace, ...ws };
     const page = (
         <QueryClientProvider client={client}>
             <TooltipProvider>

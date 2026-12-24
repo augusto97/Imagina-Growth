@@ -126,6 +126,8 @@ describe('hacerla', () => {
         await user.type(lineAt(2, 'Precio'), '$ 350.000');
         await user.click(screen.getByRole('button', { name: 'Revisar y enviar' }));
         expect(await screen.findByRole('dialog', { name: 'Así la va a ver' })).toBeInTheDocument();
+        // El botón que se tocó ya no está: el foco sigue en el título de lo que se ve, y al volver, en el del editor.
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Así la va a ver' })).toHaveFocus());
     });
 
     it('había una a medias: se sigue con ella o se empieza otra', async () => {
@@ -289,7 +291,7 @@ describe('la que el cliente ya tiene', () => {
         // Lo que se había escrito se puede traer de vuelta.
         const undo = useToasts.getState().toasts.at(-1);
         expect(undo?.title).toBe('Estás viendo la que ya estaba guardada');
-        hub.set('PUT sales-quotes/sqt_1', (c) => ({ quote: detail({ revision: 6, input: input(c.body as unknown as QuoteFormData) }) }));
+        hub.set('PUT sales-quotes/sqt_1', (c) => ({ quote: detail({ revision: 6, input: input(c.body) }) }));
         act(() => undo?.action?.onClick());
         await waitFor(() => expect(lineAt(1, 'Precio')).toHaveValue('110.000'));
     });

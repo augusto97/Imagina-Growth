@@ -51,7 +51,7 @@ describe('qué se puede crear desde ⌘K', () => {
 
     it('«Abrir un caso» sale en un negocio que ya los usa (0.91.0)', () => {
         const cases = { site: 'connected', channels: ['whatsapp'], payments: true, charges: true, cases: true } as Workspace['connections'];
-        expect(options({ connections: cases })).toEqual(['contact', 'booking', 'chat', 'charge', 'case', 'campaign']);
+        expect(options({ connections: cases })).toEqual(['contact', 'booking', 'chat', 'charge', 'quote', 'case', 'campaign']);
         expect(options({ connections: cases, modules: ['services', 'bookings'] })).not.toContain('case');
         expect(options({ connections: cases, abilities: ['viewWorkspace', 'viewDashboards'] })).toEqual([]);
     });

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useReducer } from 'react';
+import { useEffect, useReducer } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useToasts } from '@/stores/toast';
@@ -22,7 +22,9 @@ vi.mock('./lineParts', async (original) => {
 
 function Editor({ start, currency = 'COP', point = null }: { start: QuoteForm; currency?: string; point?: { key: string; col: string } | null }) {
     const [now, edit] = useReducer(formReducer, formReducer(start, { type: 'set', patch: {} }));
-    form = now;
+    useEffect(() => {
+        form = now;
+    }, [now]);
     return <LinesEditor form={now} edit={edit} totals={totalsOf(now, currency)} wrong={problems(now)} server={{ fields: {}, lines: {} }} currency={currency} point={point} />;
 }
 
@@ -262,7 +264,9 @@ describe('lo que hay que mirar', () => {
 describe('los impuestos', () => {
     function Taxes({ start }: { start: QuoteForm }) {
         const [now, edit] = useReducer(formReducer, start);
-        form = now;
+        useEffect(() => {
+            form = now;
+        }, [now]);
         return <TaxFold form={now} edit={edit} wrong={problems(now)} server={{ fields: {}, lines: {} }} />;
     }
 

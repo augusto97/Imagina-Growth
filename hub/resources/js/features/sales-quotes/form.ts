@@ -248,7 +248,7 @@ export const filled = (form: QuoteForm): LineDraft[] => form.lines.filter((l) =>
 /** Para saber si cambió algo: lo que se manda, sin los identificadores que pone el hub. */
 export function signature(form: QuoteForm): string {
     const data = toData(form);
-    return JSON.stringify({ ...data, lines: data.lines.map(({ id: _, ...rest }) => rest) });
+    return JSON.stringify({ ...data, lines: data.lines.map((line) => ({ ...line, id: null })) });
 }
 
 /** Lo que se ve al escribir. Un número que no se entiende cuenta como si faltara; un renglón en blanco no cuenta. */
