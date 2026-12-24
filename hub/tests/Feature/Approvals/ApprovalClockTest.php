@@ -97,6 +97,20 @@ it('retoma la que quedó aprobada sin programar', function () {
     expect($campaign->refresh()->status)->toBe(Campaign::SCHEDULED);
 });
 
+it('si al programarla ya no es lo que aprobó, el aviso pide otra aprobación y no dice lo contrario', function () {
+    $campaign = $this->apqCampaign();
+    $request = $this->apqAsk([$campaign]);
+    $this->inWs(fn () => $request->items[0]->forceFill(['status' => 'approved', 'answered_at' => now(), 'answered_name' => 'Laura'])->save());
+    DB::table('templates')->where('campaign_id', $campaign->id)->update(['subject' => 'Cambiado por fuera']);
+    $this->travel(6)->minutes();
+    $this->artisan('igr:approvals:tick')->assertSuccessful();
+
+    expect($campaign->refresh()->status)->toBe(Campaign::DRAFT)->and($this->apqState($campaign)->status)->toBe(ApprovalItem::OUTDATED);
+    Queue::assertPushed(TellRequester::class, fn (TellRequester $j) => $j->notice['kind'] === 'campaign.approval_outdated'
+        && $j->notice['body'] === 'Después de que Laura la aprobó cambió el asunto. Pídela otra vez.');
+    Queue::assertNotPushed(TellRequester::class, fn (TellRequester $j) => str_contains((string) $j->notice['body'], 'no hace falta pedirla otra vez'));
+});
+
 it('si el trabajo se cae todas las veces, quien la pidió se entera', function () {
     $campaign = $this->apqCampaign();
     $request = $this->apqAsk([$campaign]);

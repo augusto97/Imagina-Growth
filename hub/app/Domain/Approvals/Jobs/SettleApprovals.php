@@ -102,6 +102,11 @@ final class SettleApprovals implements ShouldQueue, WorkspaceAware
                     continue;
                 }
                 [$outcome, $note] = $settle($workspace, $item, $item->request, $item->campaign);
+                if ($outcome === ApprovalItem::HELD && $item->refresh()->status !== ApprovalItem::APPROVED) {
+                    ApprovalNotices::outdated($workspace, $item->campaign, $item); // ya no era lo que aprobó: hay que pedirla otra vez
+
+                    continue;
+                }
                 $item->forceFill(['outcome' => $outcome, 'outcome_note' => $note])->save();
                 $done[] = $item;
             }

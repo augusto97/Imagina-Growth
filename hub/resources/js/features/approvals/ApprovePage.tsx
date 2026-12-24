@@ -212,7 +212,7 @@ function Item({ item, request: r, place, actions }: { item: SeenCopy; request: A
     const waiting = item.status === 'waiting';
     const seen = <SeenCampaign copy={item} business={workspace.name} wide />;
     return (
-        <Card as="section" className="igr:overflow-hidden" aria-label={nameOf(item)}>
+        <Card role="region" className="igr:overflow-hidden" aria-labelledby={headingOf(item.id)}>
             <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-x-4 igr:gap-y-1 igr:px-4 igr:pt-4 igr:sm:px-5">
                 <div className="igr:min-w-0">
                     {place ? <p className="igr:text-caption igr:text-muted-foreground">{place}</p> : null}

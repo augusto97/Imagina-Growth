@@ -117,13 +117,14 @@ final class CampaignFacts
 
     /**
      * Lo que ya no es igual a lo que se vio. Si hoy no hay por dónde enviar, eso no cuenta como un cambio: la campaña no sale y se dice aparte.
+     * Tampoco una parte que la copia no trae porque la agregó una versión nueva de la app: actualizar no tumba lo que ya se aprobó.
      *
      * @param  array<string, string>  $seen  las partes de la copia guardada
      * @return list<string>
      */
     public function changedFrom(array $seen): array
     {
-        return array_values(array_filter(array_keys($this->parts), fn (string $part): bool => ($seen[$part] ?? null) !== $this->parts[$part]
+        return array_values(array_filter(array_keys($this->parts), fn (string $part): bool => ($seen === [] || isset($seen[$part])) && ($seen[$part] ?? null) !== $this->parts[$part]
             && ! ($part === self::SENDER && $this->sender === null)));
     }
 

@@ -87,6 +87,17 @@ it('el mensaje sin cupón también se manda a Meta antes de pedir la aprobación
     expect($problem())->toContain('todavía no lo mandas a Meta');
 });
 
+it('al actualizar la app, algo que antes no se guardaba no tumba lo que ya se aprobó', function () {
+    $campaign = $this->apqCampaign();
+    $this->inWs(function () use ($campaign) {
+        $facts = CampaignFacts::of($campaign);
+        expect($facts->changedFrom(array_diff_key($facts->parts, ['coupon' => true])))->toBe([])
+            ->and($facts->changedFrom(['coupon' => 'otra'] + $facts->parts))->toBe(['coupon'])
+            // Una copia vacía no es de una versión de antes: nada de lo que hay se aprobó.
+            ->and($facts->changedFrom([]))->toBe(array_keys($facts->parts));
+    });
+});
+
 it('una prueba con dos versiones las nombra por su letra, y una sola no lleva nombre', function () {
     $seen = fn (array $keys): array => ['versions' => array_map(fn (string $k): array => ['key' => $k, 'weight' => 1, 'message' => []], $keys)];
     expect(SeenWords::version($seen(['A']), 'A'))->toBeNull()

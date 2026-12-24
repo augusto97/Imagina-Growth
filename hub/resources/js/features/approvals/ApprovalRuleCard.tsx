@@ -28,7 +28,6 @@ const FEW = 6;
 
 /** «Toda campaña necesita aprobación», y de quién (0.94.0). Apagada de fábrica; la cambia quien administra el negocio. */
 export function ApprovalRuleCard() {
-    const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const rule = useApprovalRule(workspace.id);
     const { hash } = useLocation();
