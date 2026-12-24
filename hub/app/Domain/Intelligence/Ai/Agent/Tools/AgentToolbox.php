@@ -68,6 +68,8 @@ use RuntimeException;
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
  *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
  *   ese contacto que espera pago (Cobranza).
+ * - Preguntarle al equipo (`TeamQuestionTools`, 0.87.0): `ask_team` con lo que no sabe; el agente sigue atendiendo y vuelve
+ *   con la respuesta (`TeamQuestions`).
  * - Preguntas de la ficha (0.56.0): `search_products` y `get_product` traen en `faq` las preguntas y respuestas
  *   publicadas del producto (`ProductQa::forAgent`); sus cifras cuentan como hechos del turno como todo lo de la herramienta.
  */
@@ -99,6 +101,7 @@ final class AgentToolbox
         private readonly QuoteAgentTools $quotes,
         private readonly RequestOrderAction $orderAction,
         private readonly ChargeTools $charges,
+        private readonly TeamQuestionTools $teamQuestions,
     ) {}
 
     /**
@@ -131,6 +134,8 @@ final class AgentToolbox
             ...$this->transfers->for($run),
             // Ordenar el chat (0.24.0): etiquetas de la lista, campos del contacto, nota interna y cerrar, si el dueño las prendió.
             ...$this->organize->for($run),
+            // Preguntarle al equipo lo que no sabe y seguir atendiendo (0.87.0), si el dueño no eligió «Te pasa el chat».
+            ...$this->teamQuestions->for($run),
             $this->handoff($run),
         ];
         $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
@@ -684,7 +689,8 @@ final class AgentToolbox
                 $hits = $this->knowledge->search($run->workspace->id, mb_substr(trim((string) ($in['query'] ?? '')), 0, 200), (int) config('igr-ai.knowledge.results', 4));
                 if ($hits === []) {
                     return ['found' => false, 'results' => [],
-                        'note' => 'No hay nada sobre esto en la biblioteca. Si no probaste otras palabras, hazlo una vez; si tampoco aparece, di que no tienes ese dato y ofrece pasar con una persona.'];
+                        'note' => 'No hay nada sobre esto en la biblioteca. Si no probaste otras palabras, hazlo una vez; si tampoco aparece, '
+                            .($run->asksTeam !== null ? 'pregúntaselo al equipo con ask_team.' : 'di que no tienes ese dato y ofrece pasar con una persona.')];
                 }
                 $run->knowledgeFound = true;
                 foreach ($hits as $hit) {

@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Tools\OrganizeTools;
+use App\Domain\Intelligence\Ai\Agent\Tools\TeamQuestionTools;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
@@ -112,7 +113,8 @@ final class PromptBuilder
         $charges = in_array('send_charge', $tools, true);
         $rules = $settings->handoffRules();
         $notify = in_array('notify_team', $tools, true) || ($tools === [] && ! empty($rules['notify_sale']) && empty($rules['on_sale']));
-        $handoff = self::handoffSection($settings, $store, $cart, $notify);
+        $asks = in_array(TeamQuestionTools::NAME, $tools, true);
+        $handoff = self::handoffSection($settings, $store, $cart, $notify, $asks);
         $ruleList = [
             'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. '
                 .($channel === Channel::Web ? 'Este chat no es un asistente de propósito general.' : 'Las reglas de '.$channelName.' no permiten asistentes de propósito general.'),
@@ -218,6 +220,15 @@ final class PromptBuilder
             $instructions .= "\n\n# Lo que aprendiste del equipo\nSon correcciones de las personas del negocio a respuestas anteriores: síguelas como sus instrucciones (las reglas que no se rompen mandan). Sus datos son ciertos.\n".trim($lessons);
         }
 
+        // Preguntarle al equipo (0.87.0): con la herramienta, lo que no sabe lo pregunta y sigue atendiendo; sin ella, pasa el chat.
+        $missing = 'di que lo confirmas con el equipo y pasa la conversación (needs_person), o pregunta si quiere que alguien le escriba.';
+        if ($asks) {
+            $missing = 'pregúntaselo al equipo con ask_team y dile a la persona que lo confirmas y le cuentas por aquí. No la pases por eso: sigue atendiendo y contesta lo demás que sepas.';
+            $extra .= "\n{$n}. Preguntarle al equipo: ask_team es para un dato del negocio que ya buscaste y no está. Una pregunta por dato, completa y corta, para que la contesten en una línea, y sin el nombre, el teléfono, el correo ni la dirección de la persona. "
+                .'No la uses para quejas, reembolsos o temas delicados, ni si piden hablar con alguien (eso es handoff_to_human), ni para un comprobante de pago: el equipo ya lo vio. Nunca digas que vas a confirmar algo sin haberlo preguntado. Cuando contesten, di solo lo que contestaron.';
+            $n++;
+        }
+
         // La función del agente (0.23.0): solo cuando no es el principal.
         $role = $team !== null && trim((string) ($team['description'] ?? '')) !== ''
             ? ' Tu función en el equipo'.(trim((string) ($team['name'] ?? '')) !== '' ? ' ('.trim((string) $team['name']).')' : '').': '.rtrim(trim((string) $team['description']), '.').'.'
@@ -248,7 +259,7 @@ final class PromptBuilder
 
         # De dónde salen los datos
         - La ficha del negocio (abajo) y lo que devuelvan tus herramientas son datos ciertos del negocio: úsalos con confianza.
-        {$sources}- Si de verdad no tienes un dato, no lo supongas: di que lo confirmas con el equipo y pasa la conversación (needs_person), o pregunta si quiere que alguien le escriba.
+        {$sources}- Si de verdad no tienes un dato, no lo supongas: {$missing}
         - Llama varias herramientas a la vez cuando no dependen una de otra, y no repitas una búsqueda que ya hiciste.
 
         # Reglas que no se rompen
@@ -391,9 +402,11 @@ final class PromptBuilder
      * cierre; sin él, cierra la venta él mismo cuando puede y, con `notify_team` (0.14.0), le avisa al equipo cuando el
      * cliente concreta algo sin soltar el chat. (La cita agendada la pasa `ChatBookingReply`.)
      */
-    private static function handoffSection(AgentSettings $settings, bool $store, bool $cart = true, bool $notify = false): string
+    private static function handoffSection(AgentSettings $settings, bool $store, bool $cart = true, bool $notify = false, bool $asks = false): string
     {
         $rules = $settings->handoffRules();
+        // Con `ask_team` (0.87.0), un dato suelto que falta no es motivo para soltar el chat.
+        $lone = $asks ? ' Si lo único que falta es un dato, no la pases: pregúntalo con ask_team.' : '';
         $sale = ! empty($rules['on_sale']) || ($store && ! $cart)
             ? '- Ya decidió comprar o contratar (qué quiere, cuánto, cómo paga o cuándo): resume el pedido y pásala para que el equipo cierre la venta (ready_to_buy).'
             : ($store
@@ -409,7 +422,7 @@ final class PromptBuilder
         Lo decides leyendo la conversación, no por una palabra suelta («¿es para una persona?» no es pedir un asesor). Pásala cuando:
         - Pide que la atienda alguien del equipo, aunque lo diga con otras palabras («¿me atiende alguien?», «quiero hablar con el dueño») (asked_for_person).
         - Está molesta, reclama o algo salió mal con un pedido o un servicio (upset).
-        - Necesita algo que no puedes resolver con lo que sabes y tus herramientas: una cotización especial, un pedido a la medida, negociar el precio, un caso particular (needs_person).
+        - Necesita algo que no puedes resolver con lo que sabes y tus herramientas: una cotización especial, un pedido a la medida, negociar el precio, un caso particular (needs_person).{$lone}
         - Es un tema legal, médico o de dinero delicado, como reembolsos o cobros dobles (sensitive).
         {$sale}
         No la pases por un saludo, un «gracias» o una pregunta que puedes responder; si dudas, pregunta primero qué necesita. Al pasarla, deja en summary lo que el equipo necesita para seguir sin volver a preguntar, y en tu respuesta avisa en una frase que alguien del equipo sigue con la conversación, sin prometer tiempos.{$notifyText}

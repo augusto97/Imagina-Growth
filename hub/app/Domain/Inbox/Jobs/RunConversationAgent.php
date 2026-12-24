@@ -145,7 +145,7 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
             $latest = $conversation !== null ? $this->latest($conversation) : null;
             // Con un mensaje más nuevo, lo atiende el trabajo de ese mensaje. Un chat ya pasado no se avisa dos veces.
             if ($conversation === null || $latest === null || $latest->id !== $this->messageId || $conversation->ai_mode !== 'auto' || $conversation->ai_hold === 'handoff'
-                || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || $this->attended($latest)) {
+                || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || self::attended($latest)) {
                 return;
             }
             app(UpdateConversation::class)->handoff($conversation, self::GAVE_UP, 'ai', keepAi: true);
@@ -167,7 +167,7 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         }
         $latest = $this->latest($conversation);
         // Un intento anterior se cayó a mitad (0.77.0): si su respuesta alcanzó a salir, se cierra; si no, se vuelve a responder.
-        if ($latest === null || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || $this->attended($latest)) {
+        if ($latest === null || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || self::attended($latest)) {
             return null;
         }
         if ($this->atClosing && ! $this->closed($conversation, $latest)) {
@@ -228,6 +228,14 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         return false;
     }
 
+    /** El último mensaje del cliente si todavía espera un turno: nadie lo respondió ni lo atendió (0.87.0, `TellTeamAnswer`). */
+    public static function waiting(Conversation $conversation): ?Message
+    {
+        $latest = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+
+        return $latest === null || self::answered($conversation, $latest) || self::attended($latest) ? null : $latest;
+    }
+
     private function latest(Conversation $conversation): ?Message
     {
         return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first()
@@ -239,7 +247,7 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
      * chat a otro agente (0.23.0, `transferred`) no responde: si el proceso se cayó antes de que el agente nuevo contestara,
      * el mensaje todavía espera respuesta.
      */
-    private function attended(Message $inbound): bool
+    private static function attended(Message $inbound): bool
     {
         return DB::table('ai_agent_turns')->where('workspace_id', $inbound->workspace_id)->where('inbound_message_id', $inbound->id)->where('status', '!=', 'transferred')
             ->where(fn ($q) => $q->whereNull('handoff_reason')->orWhereNotIn('handoff_reason', self::NOT_ATTENDED))->exists();

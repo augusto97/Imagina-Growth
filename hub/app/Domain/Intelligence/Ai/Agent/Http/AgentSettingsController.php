@@ -128,6 +128,9 @@ final class AgentSettingsController
             'handoff_rules.on_booking' => ['sometimes', 'boolean'],
             'handoff_rules.notify_sale' => ['sometimes', 'boolean'],
             'handoff_rules.unreadable_media' => ['sometimes', Rule::in(['ask', 'handoff'])],
+            // Cuando no sabe algo (0.87.0): le pregunta al equipo o pasa el chat, y cuánto espera la respuesta.
+            'handoff_rules.unknown_answer' => ['sometimes', Rule::in(AgentSettings::UNKNOWN_ANSWER)],
+            'handoff_rules.team_wait_minutes' => ['sometimes', 'integer', Rule::in(AgentSettings::TEAM_WAIT_MINUTES)],
             // Cuándo y a quién atiende (0.8.0). Las pantallas de antes mandaban el horario dentro de handoff_rules.hours.
             'attention' => ['sometimes', 'array'],
             'attention.when' => [$draft ? 'sometimes' : 'required_with:attention', Rule::in(AgentSettings::WHEN)],
@@ -481,6 +484,8 @@ final class AgentSettingsController
             'on_booking' => array_key_exists('on_booking', $input) ? (bool) $input['on_booking'] : (bool) $current['on_booking'],
             'notify_sale' => array_key_exists('notify_sale', $input) ? (bool) $input['notify_sale'] : (bool) $current['notify_sale'],
             'unreadable_media' => in_array($input['unreadable_media'] ?? null, ['ask', 'handoff'], true) ? (string) $input['unreadable_media'] : (string) $current['unreadable_media'],
+            'unknown_answer' => in_array($input['unknown_answer'] ?? null, AgentSettings::UNKNOWN_ANSWER, true) ? (string) $input['unknown_answer'] : (string) $current['unknown_answer'],
+            'team_wait_minutes' => in_array((int) ($input['team_wait_minutes'] ?? 0), AgentSettings::TEAM_WAIT_MINUTES, true) ? (int) $input['team_wait_minutes'] : (int) $current['team_wait_minutes'],
         ];
     }
 

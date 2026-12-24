@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRoute;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -175,6 +176,27 @@ final class AgentRun
      * @var list<array<string, mixed>>
      */
     public array $productPhotos = [];
+
+    /**
+     * El agente le pregunta al equipo (0.87.0, `TeamQuestions::prepare`): `live` si en este turno puede preguntar, `preview` si solo
+     * se ve qué preguntaría (una sugerencia o «Pruébalo») y null si no pregunta.
+     */
+    public ?string $asksTeam = null;
+
+    /** Con el negocio cerrado, cuándo contesta el equipo («mañana desde las 8:00 a. m.»); abierto o sin horario guardado, null. */
+    public ?string $teamBack = null;
+
+    /** @var list<array{question: string, context: string|null, options: list<string>, reusable: bool}> lo que pregunta en este turno (`ask_team`) */
+    public array $teamAsks = [];
+
+    /** @var list<TeamQuestion> lo que ya preguntó en el chat: sin contestar, sin decirle al cliente o contestado hace poco */
+    public array $teamQuestions = [];
+
+    /** La novedad con la que vuelve al chat sin que el cliente escriba (0.87.0, `SalesAgent::comeBack`). */
+    public ?AgentNews $news = null;
+
+    /** El último mensaje que leyó el turno (para saber si alguien escribió mientras preparaba la respuesta). */
+    public ?string $seenUntil = null;
 
     /** La clave del agente del turno (`main` para el principal). */
     public function agentKey(): string

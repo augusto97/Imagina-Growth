@@ -46,10 +46,11 @@ final class ReplyGuard
     /**
      * Consultas a la tienda: el catálogo sincronizado, el producto en vivo, el carrito, los servicios de la agenda (precio que fija el
      * negocio) y los horarios libres (un «quedan estos horarios» habla de la agenda, no de stock); sus citas y horas apartadas
-     * traen lo que cuesta la que está por pagar (0.79.0); sus paquetes, cuántas sesiones le quedan (0.83.0).
+     * traen lo que cuesta la que está por pagar (0.79.0); sus paquetes, cuántas sesiones le quedan (0.83.0). Lo que contestó una
+     * persona del equipo (0.87.0, `team_answer`) también es una consulta: alguien del negocio lo miró.
      * Las cifras igual deben salir de lo que devolvieron.
      */
-    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'pay_appointment_balance', 'reschedule_appointment', 'calculate_quote', 'send_charge', 'my_packages', 'list_packages', 'send_package_link'];
+    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'pay_appointment_balance', 'reschedule_appointment', 'calculate_quote', 'send_charge', 'my_packages', 'list_packages', 'send_package_link', 'team_answer'];
 
     private const STOCK_WORDS = '/\b(agotad[oa]s?|existencias|sin stock|en stock|hay stock|quedan|inventario)\b|\d+\s+unidades?\b/iu';
 
@@ -82,9 +83,12 @@ final class ReplyGuard
         // el chat (0.24.1): repetir el precio que ya le dio no es un precio nuevo.
         $knowledge = array_values(array_filter(array_map(fn (array $c) => in_array($c['name'], ['search_knowledge', 'open_procedure'], true) && $c['error'] === null
             && ($c['output']['found'] ?? false) === true ? $c['output'] : null, $toolCalls)));
-        $onlyKnownNumbers = $this->numbers->exact($reply, [$policies, ['said' => $said], ...$knowledge])->ok();
-        $claimsPrice = ! $onlyKnownNumbers && (preg_match(self::MONEY, $reply) === 1 || preg_match(self::PRICE_WORDS, $reply) === 1);
-        $claimsStock = preg_match(self::STOCK_WORDS, $reply) === 1;
+        // Lo que quedó de confirmar con el equipo (0.87.0, `ask_team`) no es un dato: «te confirmo si quedan» no dice que queden.
+        $asks = array_values(array_filter(array_map(fn (array $c) => $c['name'] === 'ask_team' && ($c['output']['asked'] ?? false) === true ? $c['output'] : null, $toolCalls)));
+        $claimed = $asks !== [] ? TeamPromises::asserted($reply) : $reply;
+        $onlyKnownNumbers = $this->numbers->exact($claimed, [$policies, ['said' => $said], ...$knowledge, ...$asks])->ok();
+        $claimsPrice = ! $onlyKnownNumbers && (preg_match(self::MONEY, $claimed) === 1 || preg_match(self::PRICE_WORDS, $claimed) === 1);
+        $claimsStock = preg_match(self::STOCK_WORDS, $claimed) === 1;
         $needsLookup = ($claimsPrice || $claimsStock) && ! $lookedUp;
 
         // Los enlaces (0.67.0, E3): lo que se lee en los comprobantes del cliente no respalda un enlace.
