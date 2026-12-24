@@ -12,7 +12,7 @@ use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiDeadline;
 
 /**
- * ¿La idea busca enterarse de algo delicado de la persona? (0.93.0, docs/cumplimiento.md §13). Lo que las palabras no alcanzan a ver
+ * ¿La idea busca enterarse de algo delicado de la persona? (0.93.0, docs/cumplimiento.md §10.17). Lo que las palabras no alcanzan a ver
  * (`SensitiveIdea`) lo revisa la IA **una vez por frase**: «cuenta que se hizo un examen y salió positivo». Si es así, la frase se deja de
  * preguntar y la pantalla dice por qué. Si la IA no está, se queda sin revisar y se vuelve a intentar cuando se guarde o se pruebe.
  */

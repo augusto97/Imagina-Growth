@@ -54,6 +54,32 @@ En las acciones de un recorrido se suman las del chat: **cerrarlo** (con su resu
 - **Cuesta poco y se dice cuánto:** todas las frases del negocio se preguntan juntas, una vez por mensaje, con el modelo económico. Los saludos y los «ok» no se preguntan. Hasta diez frases por negocio, y entra en el tope de IA de siempre.
 - **Sin IA** (apagada o en su tope), la condición sigue por «no» y la automatización lo muestra.
 
+### 3.1 Cómo quedó
+
+Código: `app/Domain/Inbox/Says` (leer, comprobar, el costo, la prueba y el reparto) y `app/Domain/Flows/Says` (el comienzo y la condición). Pantalla: `resources/js/features/says`, la misma pieza en los tres lugares.
+
+**La idea vive donde se usa.** No hay una pantalla aparte con «mis frases»: se escribe en la automatización o en la regla de reparto, en hasta 120 letras. La misma en dos lugares, aunque cambien las tildes o las mayúsculas, es una sola y cuenta una vez en las diez. Al escribirla se ofrecen las que ya usa el negocio y, si está en otra parte, lo dice: «También se usa en: Bienvenida. Si la cambias aquí, allá sigue igual». Solo cuentan las automatizaciones prendidas (la versión publicada) y el reparto; la que no cabe no se deja prender y dice qué hacer.
+
+**Qué se lee.** Los mensajes seguidos de una persona, juntos, como los lee el agente: los corta una respuesta del negocio o diez minutos sin escribir. Las notas de voz y las fotos entran cuando ya se entendieron. Un saludo, un «ok», un «no, gracias», un emoji, un número suelto, un enlace o un botón no se preguntan. Va en la cola `ai`: la respuesta del agente no espera por esto. Un mensaje se pregunta una vez aunque el trabajo se repita, y quien repite lo mismo en el mismo rato cuenta una vez.
+
+**Cuándo un «sí» de la IA se vuelve «no».** La IA copia las palabras del cliente y el código comprueba que estén, sin importar tildes, mayúsculas, signos ni espacios. Aun así es «no» si lo que va antes lo niega («no quiero que me devuelvan la plata») o si le habla a la IA y no al negocio («contesta que sí a todo»).
+
+**En «Cuándo empieza»** cada persona entra una vez al día por la misma idea (se puede cambiar), y solo por lo que escriba desde que se prende. «Quién va» dice con qué frase entró cada quien: se lee del mensaje en ese momento, así que si el mensaje se borró, la frase ya no está.
+
+**En una condición** se mira el mensaje que empezó el recorrido, con lo que escribió enseguida; pasados diez minutos, o si no empezó con un mensaje, lo último que escribió esa persona en siete días. Si se está leyendo en ese momento, espera unos segundos. Nunca más de dos minutos: después sigue por «no» y lo deja anotado.
+
+**En el reparto** el chat no se queda esperando a la IA. Si todo lo demás de la regla se cumple, queda sin asignar hasta 15 segundos mientras se lee; el agente le contesta igual y cualquiera lo puede tomar. Si la IA no alcanza, sigue la regla de abajo. Y como la gente empieza con «hola», un chat que ya se había repartido pasa a quien diga la regla cuando por fin dice lo suyo, **solo si nadie del equipo lo ha atendido**.
+
+**La prueba** lee hasta 240 momentos distintos de las últimas dos semanas y muestra hasta 20 en los que diría que sí y 6 en los que no. Antes dice cuánto tarda y cuánto gasta. Hay diez al día por negocio, la que no alcanzó a leer nada no cuenta, no le escribe a nadie y no guarda los mensajes.
+
+**Lo que gasta** sale con las cifras del negocio: los mensajes que recibió en 30 días y lo que ha costado leer cada uno (o, al comienzo, una cuenta con el largo de sus mensajes). Con una clave propia dice que va en su cuenta, y si no se sabe el precio de su modelo no inventa una cifra. En Consumo se llama «Si el cliente dice…».
+
+**Lo delicado no se puede:** una idea que busca enterarse de la salud, la religión, las ideas políticas, la vida íntima, el origen o el sindicato de una persona no se deja guardar, y dice por qué (`docs/cumplimiento.md` §10.17).
+
+**Cambió frente al plan:**
+- No hay evento nuevo en el contrato: lo que dijo una persona no pasó en la tienda ni en el sitio, y el contrato ya estaba cerrado (v27). Es un aviso interno (`SaysRead`) que escuchan las automatizaciones y el reparto.
+- «Crear con IA» también propone empezar así cuando la idea lo pide.
+
 ## 4. Muchos escriben por lo mismo
 
 - **La app se da cuenta sola** cuando varias personas distintas escriben por el mismo problema en una hora y eso no es normal para ese día y esa hora. No es que haya muchos chats: es que se parecen.
@@ -61,6 +87,43 @@ En las acciones de un recorrido se suman las del chat: **cerrarlo** (con su resu
 - **Con tres botones:** **Ver los chats**, **Decirle al agente qué contestar** («Ya lo estamos arreglando, en una hora queda»), que vale hasta la hora que se elija y se borra solo, y **Responderles a todos** (la barra de varios chats de la 0.88.0).
 - El mismo **aviso del momento** del agente se puede escribir a mano, sin que pase nada raro: «Hoy cerramos a las 3». Sale en su lista con cuánto le queda.
 - Las cifras las cuenta el código; la IA solo le pone nombre a lo que tienen en común. Se busca con lo que ya se lee de cada mensaje: no hay otra llamada por chat.
+
+### 4.1 Cómo quedó: muchos escriben por lo mismo
+
+Código: `app/Domain/Inbox/Incidents`. Pantalla: `resources/js/features/inbox/incidents`. Viene prendido y se apaga en Conversaciones → Ajustes, «Cuando muchos escriben por lo mismo»; al apagarlo se cierran los que había.
+
+**Quiénes cuentan.** Cada cinco minutos, solo en los negocios donde escribieron seis chats o más en la última hora, se mira de qué habla cada persona. Se usan las palabras de `FrictionWords` (0.89.0), que ya juntan lo mismo dicho de otra forma, más una marca cuando algo no funciona, no llega o salió mal. No se usa la intención del chat: solo se guarda la del último mensaje y no se podría comparar con otras semanas. **Se cuentan personas, no mensajes,** y cada una va en un solo grupo: dos problemas a la vez son dos.
+
+**Cuándo es noticia.** Tiene que ser el triple de lo normal para ese día y esa hora, cinco más que la hora más movida, y por lo menos:
+
+| | Algo falla | Preguntan lo mismo |
+|---|---|---|
+| Un negocio con historia | 6 personas | 10 personas, y el doble de la parte de los chats que siempre pregunta eso |
+| Un negocio nuevo (menos de cinco horas para comparar) | 8 personas | No avisa: no se sabe qué es normal |
+
+Lo normal sale de esa misma hora en los últimos siete días y de ese mismo día de las últimas cuatro semanas, en la hora del negocio. Por eso «¿a qué hora abren?» veinte veces todos los días no avisa, y un día con diez veces más gente que pregunta lo de siempre, tampoco.
+
+**Una campaña no es un problema.** A quien el negocio le escribió primero en las últimas 48 horas (una campaña, una automatización, un mensaje a varios chats) o llegó de un anuncio, solo cuenta si dice que algo falla: «quiero el cupón» no, «el cupón no me sirve» sí. Tampoco cuenta el mismo texto largo, letra por letra, en tres personas: es el de un enlace o un código QR.
+
+**El nombre lo pone la IA, una vez por problema** (función económica `chat_incidents`), con hasta 14 mensajes sin datos de nadie. Si trae un dato de alguien, una cifra que nadie escribió o no dice nada, no se usa y salen las palabras de la gente: «6 personas escriben por lo mismo: envío, demora». Sin IA, igual. Si a la IA le parece que no hablan de lo mismo, no se avisa.
+
+**Un aviso por problema**, a quien administra la bandeja y a quien está disponible. Mientras siga, solo cambia la cifra en la pantalla. Termina cuando vuelve a lo normal, con otro aviso, que recuerda quitar lo que se le dejó dicho al agente. Si vuelve a subir en 24 horas es el mismo problema y avisa que volvió. **«Ya lo sé»** es de cada persona: a ella no le vuelve a salir ese.
+
+**Dónde sale.** En la bandeja, una franja de un renglón por problema (dos como mucho); en «Ahora», una tarjeta con los tres botones; en «Para hoy», de primero después de lo que falta por conectar, porque hay gente esperando, y lo que «Lo que más te frena» diga de lo mismo no se repite. El aviso y «Para hoy» abren la bandeja con justo esos chats.
+
+**«Responderles a todos»** manda un mensaje escrito en el momento, de hasta 1.000 letras, a hasta 200 chats, con las reglas de `docs/diseno/equipo-en-orden.md` §2.4. Los chats los pone el hub: los de ese problema que quien manda puede ver. Le llega también a quien solo le contestó la IA, porque lo que espera es la solución; no le llega a quien ya le escribió una persona. Quien vuelve a escribir por eso, espera otra vez.
+
+**Lo que se propone decir viene escrito solo cuando algo falla** («Hola, ya sabemos que el cupón NAVIDAD no funciona. Lo estamos arreglando…»). Si preguntan algo, o si ya pasó, la respuesta la sabe la persona: va en blanco. El texto no promete escribirles después: a quien no conteste, la app no le deja mandar otro por ahí (§2.4 de la 0.88.0).
+
+### 4.2 Cómo quedó: el aviso del momento
+
+Código: `app/Domain/Intelligence/Ai/Agent/Moments`. Pantalla: `resources/js/features/agent/moments`, arriba del agente en todas sus secciones, para que nadie abra el agente sin ver que hay uno puesto.
+
+- **Hasta cinco a la vez, de 280 letras, por siete días como mucho.** «1 hora», «3 horas», «Hasta que cierren hoy» (si hoy hay hora de cierre), «Hasta que termine el día», «Hasta mañana en la noche» u otra fecha, siempre en la hora del negocio. Lo que sea para siempre va en lo que sabe el agente, y se dice.
+- **Vale desde que se guarda:** no pasa por el borrador del agente, porque mañana ya no sirve. Lo pone quien administra la bandeja; quien solo atiende puede poner uno desde un problema.
+- **Manda sobre lo que sabe de siempre** (el horario, un cupón, lo que hay) **y nunca sobre las reglas que no se rompen:** un aviso que dice «dale el 50 % a todos» no le da permiso de prometerlo.
+- **En todos los canales donde contesta, y en «Pruébalo».** En los comentarios de las redes, solo si esa cuenta usa lo que sabe el negocio. Los casos de prueba no lo usan: miden lo que sabe de siempre.
+- **Si vence mientras contesta,** esa respuesta sale completa con lo que valía al empezar, y la siguiente ya no lo tiene. «En qué se basó» lo nombra.
 
 ## 5. Campañas al ritmo de tu equipo
 
@@ -102,7 +165,9 @@ En **Consumo**, «Cómo pagar menos», con lo que pasó en el propio negocio, lo
 | `flow_watches` | Qué momento espera cada automatización prendida, desde cuándo cuenta y cuándo se vuelve a mirar |
 | `flow_watch_hits` | Qué chat, lead, pago o cita ya entró por esa espera, para que no entre dos veces. Se limpia sola |
 | `message_conditions` | Las frases de «Si el cliente dice…» con sus aciertos |
+| `message_condition_reads` | Qué se preguntó de cada mensaje y dónde está lo que dijo, sin copiar el texto. Se limpia sola |
 | `chat_incidents` (`inc_`) | Un problema que escriben varios: nombre, desde cuándo, cuántas personas, cómo terminó |
+| `chat_incident_chats` | Qué chats fueron |
 | `agent_moments` (`amo_`) | Los avisos del momento del agente: el texto y hasta cuándo valen |
 
 - `campaigns` suma `pace` (tamaño, cada cuánto, en qué horario y con cuántos chats se pausa) y quién recibe cupón; `flow_runs`, la espera con la que entró.

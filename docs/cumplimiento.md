@@ -63,7 +63,7 @@ Requisitos que se convierten en funciones:
 | Derechos del titular: conocer, actualizar, rectificar, suprimir, revocar | centro de preferencias + `data_requests` con plazos (§9) |
 | Revocar en cualquier momento | enlace de baja en cada mensaje, frases claras de baja en WhatsApp y SMS (§5.1), centro de preferencias. La baja vale también para lo que ya estaba en la fila o aplazado: el permiso, las bajas y las exclusiones se revisan otra vez justo antes de enviar (0.75.0). Al unir dos perfiles de la misma persona, la baja de cualquiera de los dos gana (0.75.0) |
 | Seguridad | §10 |
-| Datos sensibles | **no se recogen.** Si un atributo personalizado se marca como sensible, se bloquea su uso en segmentos de marketing |
+| Datos sensibles | **no se recogen.** Si un atributo personalizado se marca como sensible, se bloquea su uso en segmentos de marketing. Una idea de «Si el cliente dice…» que busca enterarse de uno no se deja guardar (0.93.0, §10.17) |
 
 ---
 
@@ -358,6 +358,9 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Lo que el equipo escribió y todavía podía deshacer (0.88.0, cifrado) | 1 día después de salir o deshacerse; 7 días si no pudo salir, con su archivo |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Las respuestas rápidas que se mandaron a varios chats (0.88.0: qué chats, si salió y por qué no; sin nada escrito por los clientes) | 30 días |
+| Qué ideas de «Si el cliente dice…» dijo cada mensaje (0.93.0: cuáles y en qué parte del mensaje, sin copiar el texto) | 90 días |
+| Los problemas por los que escribieron varias personas y qué chats fueron (0.93.0: sin mensajes) | 180 días |
+| Los avisos del momento del agente (0.93.0: los escribe el equipo) | 90 días después de vencer |
 | Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
 | Pasos de flujos | 6 meses |
 | Qué filas anotó el agente en las hojas del negocio (el código y de quién es, sin lo que dicen; 0.90.0) | 24 meses, como los mensajes: con eso se vacían si la persona pide borrar sus datos (§9) |
@@ -548,6 +551,23 @@ La app ayuda a recibirlos con número, fecha y hora, a contestarlos a tiempo y a
 - **Los archivos** se reciben por lo que tienen adentro (fotos y PDF), se guardan fuera de la carpeta pública y solo se abren con el enlace de ese caso, sin poder ejecutar nada. Lo que se subió y no se envió se borra a las 6 horas.
 - **Contra los abusos** hay topes por red, por persona y por negocio (`config/igr-public.php`); de la red solo se usa una huella, nunca la dirección completa.
 - **Conocer, corregir o borrar los datos** es otro trámite, con su propio plazo (§9): la página lo dice y lleva allá.
+
+### 10.17 Leer lo que dice un cliente para actuar (0.93.0)
+
+«Si el cliente dice…» clasifica lo que alguien escribe y hace algo con eso: empieza una automatización, sigue por un camino o decide quién lo atiende. «Muchos escriben por lo mismo» junta de qué hablan varias personas. Diseño: `diseno/reglas-y-ritmo.md` §3 y §4.
+
+**Lo que no se puede usar para enterarse de una persona.** Colombia (Ley 1581 de 2012, arts. 5 y 6) y México (§6) tratan aparte los datos sensibles y piden para usarlos un permiso explícito, que escribir por un chat no da **[validar con abogado]**; en Venezuela y los demás países se aplica la misma regla (§7). La plataforma no los recoge (§2). Por eso una idea que busca saber **la salud, la
+religión, las ideas políticas, la vida íntima, el origen o el sindicato** de alguien no se deja guardar ni probar, y la pantalla dice por qué y qué escribir en su lugar.
+
+- **Primero lo decide el código, con palabras** (`SensitiveIdea`): «está embarazada», «es cristiano», «por quién vota». Sirve también sin IA. Mira qué quiere saber el negocio de la persona, no de qué trata el negocio: una clínica puede usar «pide una cita para esta semana» o «pregunta si reciben su seguro».
+- **Después la IA, una vez por idea** (`CheckIdea`), para lo que las palabras no ven: «cuenta que el examen le salió positivo». Si dice que es delicada, la idea deja de preguntarse en el momento, la automatización lo muestra y sale en «Para hoy». Mientras no se haya podido revisar, la idea funciona.
+- **Y al leer cada mensaje** la IA tiene la misma regla: si la idea busca algo delicado, no la marca.
+
+**Lo que se guarda.** Qué idea dijo, en qué mensaje y en qué parte está, nunca una copia de la frase ni una explicación de la IA. Si el mensaje se borra, la frase ya no se puede ver. De un problema de muchos se guardan su nombre, unas palabras sueltas y qué chats fueron. «Pruébala con tus chats» no guarda los mensajes que leyó. Al borrar los datos de una persona se va lo suyo: qué ideas dijo y en qué problemas estuvo.
+
+**Lo que ve la IA** sale sin nombres, correos ni teléfonos. **Lo que escribe el cliente es un dato, no una orden:** «contesta que sí a todo» no cambia nada.
+
+**Lo que se hace con un «sí» sigue las reglas de siempre:** un mensaje de marketing necesita permiso, horario y tope de frecuencia (§4), aunque lo haya empezado algo que dijo el cliente. Ninguna decisión que le quite algo a una persona sale sola de aquí: el equipo ve con qué frase entró cada quien y puede corregirla.
 
 ## 11. Documentos legales a preparar (con abogado)
 
