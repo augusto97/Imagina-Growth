@@ -46,7 +46,8 @@
     table.list { width: 100%; border-collapse: collapse; }
     table.list th { text-align: left; font-size: 9px; text-transform: uppercase; color: #6b7280; border-bottom: 1px solid #d1d5db; padding: 5px 4px; font-weight: normal; }
     table.list td { border-bottom: 1px solid #f3f4f6; padding: 6px 4px; vertical-align: middle; }
-    .num { text-align: right; white-space: nowrap; }
+    .num, table.list th.num { text-align: right; white-space: nowrap; }
+    .keep { page-break-inside: avoid; }
     .track { width: 100%; height: 9px; }
     .bar { height: 9px; background: {{ $barColor }}; border-radius: 0 4px 4px 0; }
     .summary p { margin: 0 0 7px; }
@@ -135,9 +136,13 @@
             </td>
             <td style="width: 33%; padding-right: 8px;">
                 <div class="tile">
-                    <div class="label">{{ __('La IA y tu equipo') }}</div>
-                    <div class="value">{{ Money::format($chats['mes']['vendido_por_la_ia'] ?? 0, $currency) }} · {{ Money::format($chats['mes']['vendido_por_el_equipo'] ?? 0, $currency) }}</div>
-                    <div class="muted" style="font-size: 8.5px;">{{ __('Lo que cerró la IA · lo que cerró tu equipo') }}</div>
+                    <div class="label">{{ __('Quién lo logró') }}</div>
+                    @php($parts = \App\Domain\Reports\Queries\ChatResults::parts($chats['mes'] ?? []))
+                    @forelse ($parts as $part)
+                        <div style="font-size: {{ count($parts) === 1 ? 15 : 10.5 }}px; font-weight: bold; color: #111827;">{{ Money::format($part['amount'], $currency) }} <span class="muted" style="font-size: 8.5px; font-weight: normal;">{{ $part['who'] }}</span></div>
+                    @empty
+                        <div class="value">—</div>
+                    @endforelse
                 </div>
             </td>
             <td style="width: 33%;">
@@ -192,6 +197,7 @@
     </div>
 @endif
 
+<div class="keep">
 <h2>{{ __('Generado por la plataforma, en partes') }}</h2>
 @if (count($modules) === 0)
     <p class="muted">{{ __('Este mes no hubo ventas atribuidas a un módulo.') }}</p>
@@ -213,7 +219,9 @@
         </tbody>
     </table>
 @endif
+</div>
 
+<div class="keep">
 <h2>{{ $draftUntil ? __('Indicadores frente a los mismos días del mes anterior') : __('Indicadores frente al mes anterior') }}</h2>
 <table class="list">
     <thead><tr><th>{{ __('Indicador') }}</th><th class="num">{{ __('Este mes') }}</th><th class="num">{{ $draftUntil ? __('Mismos días del mes anterior') : __('Mes anterior') }}</th><th class="num">{{ __('Cambio') }}</th></tr></thead>
@@ -228,8 +236,10 @@
     @endforeach
     </tbody>
 </table>
+</div>
 
 @if (count((array) ($facts['hallazgos'] ?? [])) > 0)
+    <div class="keep">
     <h2>{{ __('Lo que encontramos') }}</h2>
     <table class="list">
         <tbody>
@@ -242,9 +252,11 @@
         @endforeach
         </tbody>
     </table>
+    </div>
 @endif
 
 @unless ($services)
+<div class="keep">
 <h2>{{ __('Lo que viene') }}</h2>
 <table class="list">
     <tbody>
@@ -252,6 +264,7 @@
         <tr><td>{{ __('Compras esperadas en los próximos 30 días') }}</td><td class="num"><strong>{{ Money::number((int) ($facts['predicciones']['compras_esperadas_30_dias'] ?? 0)) }}</strong></td></tr>
     </tbody>
 </table>
+</div>
 @endunless
 </body>
 </html>

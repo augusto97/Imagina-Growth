@@ -7,6 +7,7 @@
     $ads = (array) ($visits['anuncios'] ?? []);
     $cost = fn ($v) => $v === null ? '—' : Money::format($v, $currency);
 @endphp
+<div class="keep">
 <h2>{{ __('Tus citas del mes') }}</h2>
 <table class="hero" style="margin-top: 0;">
     <tr>
@@ -52,3 +53,4 @@
         </tbody>
     </table>
 @endif
+</div>

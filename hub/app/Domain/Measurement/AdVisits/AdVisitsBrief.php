@@ -49,7 +49,7 @@ final class AdVisitsBrief
         ];
 
         return $brief + ['sentence' => $r['conclusion']['text'] ?? self::sentence($brief), 'ads' => array_map(fn (array $c): array => [
-            'name' => AdVisitsConclusion::name($c), 'platform' => $c['platform'], 'spend' => $c['spend'], 'visits' => $c['visits'], 'arrived' => $c['arrived'], 'cost_per_arrival' => $c['cost_per_arrival'],
+            'name' => AdVisitsConclusion::name($c), 'platform' => $c['platform'], 'spend' => (float) $c['spend'] > 0 ? $c['spend'] : null, 'visits' => $c['visits'], 'arrived' => $c['arrived'], 'cost_per_arrival' => $c['cost_per_arrival'],
         ], array_slice(array_values(array_filter($r['campaigns'], fn (array $c): bool => $c['visits'] > 0 && ($c['id'] !== null || $c['name'] !== null))), 0, self::ADS))];
     }
 

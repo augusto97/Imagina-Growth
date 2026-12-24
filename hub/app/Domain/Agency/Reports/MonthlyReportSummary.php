@@ -8,7 +8,9 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Data\NarrativeResult;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Insights\Money;
+use App\Domain\Reports\Queries\ChatResults;
 use App\Support\Money\NumberStyle;
+use Illuminate\Support\Arr;
 
 /**
  * El resumen del reporte mensual (M22). La IA solo redacta a partir de los
@@ -47,7 +49,7 @@ final class MonthlyReportSummary
         3. «destacados»: 2 o 3 frases cortas sobre lo que más aportó (módulos, KPI o hallazgos).
         4. «siguiente_paso»: una recomendación concreta para el próximo mes, respaldada por los hallazgos o las predicciones.
         5. {$money} Sin datos personales.
-        6. Si los hechos traen «conversaciones», di en el resumen lo vendido por los chats (vendido, por la IA y por el equipo) frente al mes anterior; puedes citar los chats atendidos y resueltos por la IA y el tiempo ahorrado (minutos_ahorrados u horas_ahorradas). Sin «conversaciones», no hables de chats.
+        6. Si los hechos traen «conversaciones», di en el resumen lo vendido por los chats (vendido: por la IA, por el equipo y en «negocios_cerrados_por_chat», que son los clientes ganados por un chat; nombra solo las partes que no están en cero) frente al mes anterior; puedes citar los chats atendidos y resueltos por la IA y el tiempo ahorrado (minutos_ahorrados u horas_ahorradas). Sin «conversaciones», no hables de chats.
         7. Si los hechos traen «retorno» con «veces», puedes decir que la plataforma generó esas veces lo que cuesta el plan (precio_plan). Sin «veces», no hables del precio del plan.
         8. Si los hechos traen «citas», di cuántas se agendaron y cuántas personas llegaron. «frase» ya compara los anuncios con su costo: puedes decirla tal cual o con otras palabras, sin cambiar sus cifras ni sus nombres. «por_venir» son citas que todavía no llegan a su fecha: nunca digas que esas personas faltaron.
         TXT;
@@ -143,11 +145,15 @@ final class MonthlyReportSummary
         $chats = $facts['conversaciones']['mes'] ?? null;
         if (is_array($chats) && (float) $chats['vendido'] > 0) {
             // La métrica que guía (0.29.0, R3): lo vendido desde los chats y quién lo cerró.
-            $lines[] = '• '.__('Por tus chats se vendieron :amount: la IA :ai y el equipo :team.', [
-                'amount' => Money::format((float) $chats['vendido'], $currency),
-                'ai' => Money::format((float) $chats['vendido_por_la_ia'], $currency),
-                'team' => Money::format((float) $chats['vendido_por_el_equipo'], $currency),
-            ]);
+            $parts = ChatResults::parts($chats);
+            $amount = ['amount' => Money::format((float) $chats['vendido'], $currency)];
+            $lines[] = '• '.match (count($parts) === 1 ? $parts[0]['key'] : null) {
+                'vendido_por_la_ia' => __('Por tus chats se vendieron :amount: todo lo cerró la IA.', $amount),
+                'vendido_por_el_equipo' => __('Por tus chats se vendieron :amount: todo lo cerró tu equipo.', $amount),
+                'negocios_cerrados_por_chat' => __('Por tus chats se vendieron :amount, en clientes ganados.', $amount),
+                default => __('Por tus chats se vendieron :amount: :parts.', $amount + ['parts' => Arr::join(array_map(
+                    fn (array $p): string => mb_strtolower(mb_substr($p['who'], 0, 1)).mb_substr($p['who'], 1).' '.Money::format($p['amount'], $currency), $parts), ', ', ' '.__('y').' ')]),
+            };
         }
         $return = $facts['retorno'] ?? null;
         if (is_array($return) && is_numeric($return['veces'] ?? null) && is_numeric($return['precio_plan'] ?? null)) {
