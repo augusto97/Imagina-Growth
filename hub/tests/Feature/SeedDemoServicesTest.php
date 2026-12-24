@@ -2,7 +2,7 @@
 
 use App\Analytics\Semantic\Period;
 use App\Domain\Bookings\Models\Appointment;
-use App\Domain\Bookings\Queries\UnmarkedVisits;
+use App\Domain\Bookings\Support\VisitOutcome;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Outcomes\OutcomeStats;
@@ -109,7 +109,7 @@ it('la clínica de prueba sabe de qué anuncio vinieron sus citas, cuál rinde m
     $r = app(CurrentWorkspace::class)->run($ws, fn () => app(AdVisitsReport::class)->handle($ws, $to->subDays(90), $to));
     expect($r['notes'])->toBe([])->and($r['conclusion'])->not->toBeNull()
         ->and($r['conclusion']['best']['name'])->toBe('Valoración gratis')->and($r['conclusion']['worst']['name'])->toBe('Promo de temporada')
-        ->and(app(CurrentWorkspace::class)->run($ws, fn () => UnmarkedVisits::query($ws)->count()))->toBeGreaterThan(0);
+        ->and(VisitOutcome::onlyUnmarked(DB::table('appointments')->where('workspace_id', $ws->id), $ws->id, now()->utc()->format('Y-m-d H:i:s'))->count())->toBeGreaterThanOrEqual(4);
     // Repetirla no agrega nada.
     $before = DB::table('ad_chat_arrivals')->count();
     $this->artisan('igr:seed-demo', ['--tipo' => 'servicios', '--vertical' => 'health', '--contacts' => 300])->assertSuccessful();

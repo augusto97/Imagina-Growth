@@ -88,6 +88,9 @@ final class DemoAdVisits
             }
         }
 
+        // Las cuatro últimas que se cumplieron siguen sin marcar: son las que se prueban en «Citas sin marcar».
+        Appointment::query()->where('status', 'completed')->orderByDesc('starts_at')->limit(4)->update(['status' => 'confirmed']);
+
         return $known;
     }
 }
