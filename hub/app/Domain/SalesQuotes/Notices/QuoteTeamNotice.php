@@ -129,7 +129,7 @@ final class QuoteTeamNotice
 
     private static function why(SalesQuote $q): ?string
     {
-        $label = DeclineReasons::forClient()[(string) $q->decline_reason] ?? null;
+        $label = DeclineReasons::all()[(string) $q->decline_reason] ?? null;
 
         return $label !== null ? '«'.$label.'».' : null;
     }

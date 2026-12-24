@@ -131,7 +131,7 @@ final class QuotePageController
     {
         return $this->open($request, $publicKey, $token, 'decline', 12, function (Workspace $ws, SalesQuote $q) use ($request, $publicKey): Response {
             $reason = $request->input('motivo');
-            $this->quietly(fn () => $this->desk->decline($q, 'contact', is_string($reason) && isset(DeclineReasons::forClient()[$reason]) ? $reason : null));
+            $this->quietly(fn () => $this->desk->decline($q, 'contact', is_string($reason) && isset(DeclineReasons::forClient($ws->id)[$reason]) ? $reason : null));
 
             return $this->to($publicKey, $q, 'no');
         });

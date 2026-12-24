@@ -5,6 +5,7 @@ use App\Domain\SalesQuotes\Models\SalesQuoteEvent;
 use App\Domain\SalesQuotes\QuoteDesk;
 use App\Domain\SalesQuotes\Support\DeclineReasons;
 use App\Domain\SalesQuotes\Support\QuoteContent;
+use App\Domain\Services\Leads\Close\LostReasons;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__.'/QuotePageFixtures.php';
@@ -160,9 +161,9 @@ it('si todo es opcional y no marca nada, le pide marcar algo', function () {
 it('«No por ahora» guarda el motivo si lo dice, y todavía puede cambiar de idea', function () {
     $quote = sqtSent($this);
     // Las claves de fábrica de la lista del embudo (§4), sin «no volvió a contestar»: al perder el lead ya viene marcado el que dijo.
-    expect(array_keys(DeclineReasons::forClient()))->toBe(['price', 'competitor', 'timing', 'not_offered', 'too_far', 'other']);
-    $reason = array_key_first(DeclineReasons::forClient());
-    expect(sqpText(sqpOpen($this, $quote)))->toContain('No por ahora')->toContain(DeclineReasons::forClient()[$reason]);
+    expect(array_keys(DeclineReasons::all()))->toBe(['price', 'competitor', 'timing', 'not_offered', 'too_far', 'other']);
+    $reason = array_key_first(DeclineReasons::all());
+    expect(sqpText(sqpOpen($this, $quote)))->toContain('No por ahora')->toContain(DeclineReasons::all()[$reason]);
 
     sqpPost($this, $quote, 'ahora-no', ['motivo' => $reason])->assertRedirect(sqpPath($this, $quote, '?listo=no'));
     $now = sqtNow($this, $quote);
@@ -178,6 +179,15 @@ it('«No por ahora» guarda el motivo si lo dice, y todavía puede cambiar de id
     sqpPost($this, $other, 'ahora-no', ['motivo' => 'lo_que_sea'])->assertRedirect();
     sqpPost($this, $quote, 'ahora-no')->assertRedirect();
     expect(sqtNow($this, $other)->decline_reason)->toBeNull()->and(sqtNow($this, $quote)->status)->toBe('accepted');
+});
+
+it('en «No por ahora» salen los motivos que el negocio tiene en su lista, dichos por el cliente, y no los que escribió para sí', function () {
+    sqtDo($this, fn () => LostReasons::for($this->ws->id)->with([['key' => 'price', 'label' => 'Se fue por precio'], ['key' => 'timing', 'label' => 'Más adelante'], ['label' => 'Regateó demasiado']], [])->switched(true)->save($this->ws->id));
+    $quote = sqtSent($this);
+    expect(sqpText(sqpOpen($this, $quote)))->toContain('Es más de lo que quiero gastar')->toContain('Ahora no es el momento')->toContain('Otro motivo')
+        ->not->toContain('Me queda lejos')->not->toContain('Regateó')->not->toContain('Se fue por precio');
+    sqpPost($this, $quote, 'ahora-no', ['motivo' => 'too_far'])->assertRedirect();
+    expect(sqtNow($this, $quote)->status)->toBe('declined')->and(sqtNow($this, $quote)->decline_reason)->toBeNull();
 });
 
 it('«Tengo una pregunta» abre el WhatsApp del chat con el número de la cotización ya escrito, y avisa una vez', function () {

@@ -187,7 +187,7 @@ final class QuotePage
             'money' => $this->payment->view($ws, $q, $state),
             'accepted' => $state === 'accepted' ? $this->accepted($q, $tz) : null,
             'changes' => $state === 'open' ? self::sinceLast($q, $content, $tz) : [],
-            'reasons' => DeclineReasons::forClient(),
+            'reasons' => DeclineReasons::forClient($ws->id),
             'question' => $this->payment->talk($ws, $q),
             'renewAsked' => $state === 'expired' && self::askedToday($q, 'renew', $tz),
             'ways' => $q->verify && ! $with['preview'] && in_array($state, ['open', 'declined'], true) ? $this->code->ways($ws, $q) : null,
