@@ -58,6 +58,8 @@ export function basisKey({ kind, name, count, state }: BasisItem): string | null
             return named ? (state === 'missing' ? 'slotsMissing' : 'slots') : null;
         case 'system':
             return named ? (state === 'confirm' ? 'systemConfirm' : state === 'failed' ? 'systemFailed' : 'system') : null;
+        case 'identity':
+            return state === 'missing' ? 'identityMissing' : 'identity';
         case 'reviews':
             return state === 'failed' ? 'reviewsFailed' : state === 'missing' ? 'reviewsMissing' : named ? 'reviews' : 'reviewsAll';
         case 'balance':

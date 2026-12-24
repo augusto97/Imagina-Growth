@@ -395,6 +395,7 @@ final class UpdateConversation
             'manipulation' => __('el cliente intentó varias veces darle órdenes a la IA'),
             'no_team_answer' => __('nadie contestó a tiempo lo que la IA le preguntó al equipo'),
             'answer_not_sent' => __('la respuesta del equipo está lista y falta enviársela'),
+            'identity_answer' => __('ya comprobó quién es y falta contestarle'),
             'promise_pending' => __('la IA quedó de avisarle algo de su pedido'),
             default => __('necesita a una persona'),
         };

@@ -152,6 +152,8 @@ describe('la lógica', () => {
         expect(say({ kind: 'reviews', state: 'missing' })).toBe('Buscó reseñas publicadas y no había');
         expect(say({ kind: 'later', name: '10683' })).toBe('Quedó de avisarle cuando haya novedad del pedido 10683');
         expect(say({ kind: 'team_answer', name: '¿Hay tallas grandes?' })).toBe('Tuvo en cuenta lo que tu equipo contestó a: ¿Hay tallas grandes?');
+        expect(say({ kind: 'identity', state: 'missing' })).toBe('Le pidió comprobar quién es antes de darle sus datos');
+        expect(say({ kind: 'identity' })).toBe('Ya había comprobado quién es');
     });
 
     it('lo que este panel todavía no conoce, o llega sin nombre, no se muestra', () => {
@@ -162,7 +164,7 @@ describe('la lógica', () => {
 
     it('cada tipo que manda el hub tiene su frase, en singular y en plural', () => {
         const kinds = ['follow_up', 'source', 'not_found', 'search', 'product', 'photos', 'order', 'order_change', 'cart', 'points', 'system', 'services', 'slots', 'appointments', 'appointment_cancelled', 'balance',
-            'packages', 'packages_for_sale', 'package_link', 'quote', 'charge', 'qualification', 'reviews', 'file', 'asked_team', 'team_answer', 'later', 'procedure', 'team', 'forms', 'catalog_order', 'media', 'ad'];
+            'packages', 'packages_for_sale', 'package_link', 'quote', 'charge', 'qualification', 'reviews', 'file', 'asked_team', 'team_answer', 'later', 'identity', 'procedure', 'team', 'forms', 'catalog_order', 'media', 'ad'];
         for (const kind of kinds) {
             for (const state of [undefined, 'ok', 'failed', 'missing', 'confirm'] as const) {
                 for (const count of [undefined, 0, 1, 2]) {

@@ -7,15 +7,19 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Push\FakePushNotifier;
+use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
+use App\Domain\Intelligence\Ai\Agent\Tools\IdentityGate;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WebChatCheck;
 use App\Domain\Notices\Models\Notice;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Symfony\Component\Finder\Finder;
 
 require_once __DIR__.'/../Messaging/Support/WebChatCheckFixtures.php';
 require_once __DIR__.'/../Bookings/BookingFixtures.php';
@@ -334,4 +338,120 @@ it('si con el código o el correo pide algo más, eso también se contesta', fun
     $said = json_encode(end($ai->requests)['request']->messages, JSON_UNESCAPED_UNICODE);
     $seen = wciSees($this, $mine);
     expect($said)->toContain('•••••• cancélala de una vez')->and(array_slice($seen, -2))->toBe(['•••••• cancélala de una vez', 'Ana, no tienes citas pendientes por cancelar.'])->and($ai->pending())->toBe(0);
+});
+
+/** @param  array<string, mixed>  $overrides */
+function wciAction($test, array $overrides = []): AgentAction
+{
+    return ($test->in)(fn () => AgentAction::query()->create($overrides + [
+        'workspace_id' => $test->ws->id, 'key' => 'mi_plan', 'name' => 'Consultar el plan', 'kind' => 'read', 'when' => 'Cuando pregunte por su plan.', 'fields' => [],
+        'request' => ['method' => 'GET', 'url' => 'https://erp.test/planes?correo={{contacto.correo}}', 'headers' => [], 'body' => null],
+        'response_fields' => [['path' => 'plan', 'label' => 'plan']], 'status' => 'active', 'version_hash' => 'v1', 'uses_count' => 0,
+    ]));
+}
+
+/** Un chat que ya era de Ana cuando el negocio prendió «Comprobar quién es»: escribió con su cuenta de la tienda abierta. */
+function wciOldChat($test, FakeAiGateway $ai): string
+{
+    checkSwitch($test, $test->widget, false);
+    $test->travel(1)->minutes();
+    $ai->reply('¡Hola, Ana!');
+    $token = checkSay($test, 'Hola', null, ['user_token' => checkSession($test, $test->ana)])->assertCreated()->json('chat_token');
+    expect(checkChat($test, $token)->contact_id)->toBe($test->ana->id);
+    checkSwitch($test, $test->widget, true);
+
+    return $token;
+}
+
+it('las acciones propias preguntan por la misma regla: lo que consulta con la ficha y lo que marcó el negocio esperan el código', function () {
+    $erp = [];
+    Http::fake(['erp.test/*' => function (HttpRequest $request) use (&$erp) {
+        $erp[] = $request->url();
+
+        return Http::response(['plan' => 'Oro', 'precio' => 90000]);
+    }]);
+    wciAction($this);
+    wciAction($this, ['key' => 'horario_clase', 'name' => 'Consultar la clase', 'request' => ['method' => 'GET', 'url' => 'https://erp.test/clase', 'headers' => [], 'body' => null]]);
+    wciAction($this, ['key' => 'precio', 'name' => 'Consultar un precio', 'request' => ['method' => 'GET', 'url' => 'https://erp.test/precios', 'headers' => [], 'body' => null]]);
+    $variants = $this->actingAs($this->owner)->getJson("{$this->api}/onsite/widgets/{$this->widget}")->json('variants');
+    $variants[0]['content']['verify_actions'] = ['horario_clase'];
+    $this->actingAs($this->owner)->patchJson("{$this->api}/onsite/widgets/{$this->widget}", ['variants' => $variants])->assertOk()->assertJsonPath('variants.0.content.verify_actions', ['horario_clase']);
+
+    $ai = FakeAiGateway::install()->callTool('action_mi_plan', [])->callTool('action_horario_clase', [])->callTool('action_precio', [])->reply('Comprueba que eres tú en la tarjeta y te cuento.');
+    $token = checkSay($this, '¿Qué plan tengo?')->assertCreated()->assertJsonPath('check.step', 'to')->json('chat_token');
+    $turn = wciTurn($this);
+    expect(wciOut($turn))->toMatchArray(['needs_identity' => true])->and(wciOut($turn, 1))->toMatchArray(['needs_identity' => true])->and(wciOut($turn, 2))->toMatchArray(['ok' => true])
+        ->and($erp)->toBe(['https://erp.test/precios'])
+        // «En qué se basó»: no consultó el plan ni la clase, le pidió comprobar quién es (una sola vez en la lista).
+        ->and(array_map(fn (array $i): array => array_intersect_key($i, ['kind' => 1, 'state' => 1]), $turn->basis['items']))->toBe([['kind' => 'identity', 'state' => 'missing'], ['kind' => 'system', 'state' => 'ok']]);
+
+    // Ya comprobado, consulta con el correo de ella.
+    checkPost($this, 'chat/check', ['chat_token' => $token, 'to' => 'ana@correo.co'])->assertOk();
+    $this->travel(20)->seconds();
+    $ai->callTool('action_mi_plan', [])->reply('Ana, tienes el plan Oro.');
+    checkPost($this, 'chat/check/code', ['chat_token' => $token, 'code' => checkLastCode()])->assertOk();
+    expect(wciOut(wciTurn($this)))->toMatchArray(['ok' => true])->and(end($erp))->toBe('https://erp.test/planes?correo=ana%40correo.co');
+});
+
+it('una acción que cambia algo con la ficha de otra persona espera el código, y su resumen no la muestra', function () {
+    ($this->in)(fn () => $this->ana->forceFill(['phone' => '+573001112233'])->save()); // sin índice: que no dependa de eso
+    wciAction($this, ['key' => 'cancelar_plan', 'name' => 'Cancelar el plan', 'kind' => 'write', 'request' => ['method' => 'POST', 'url' => 'https://erp.test/cancelar', 'headers' => [], 'body' => '{"tel": "{{contacto.telefono}}"}'],
+        'confirm_template' => 'Voy a cancelar el plan de {{contacto.nombre}}, {{contacto.telefono}}. ¿Confirmas?']);
+    $ai = FakeAiGateway::install();
+    $token = wciOldChat($this, $ai);
+    $ai->callTool('action_cancelar_plan', [])->reply('Comprueba que eres tú en la tarjeta de abajo.');
+    checkSay($this, 'Cancela mi plan', $token)->assertCreated()->assertJsonPath('check.step', 'to');
+    expect(wciOut(wciTurn($this)))->toMatchArray(['needs_identity' => true])->and(json_encode(checkPoll($this, $token)->json()))->not->toContain('3001112233');
+});
+
+it('quien deja sus datos en ese mismo chat no tiene que comprobarlos para lo que no es consultar lo de alguien', function () {
+    wciAction($this, ['key' => 'pedir_llamada', 'name' => 'Pedir una llamada', 'kind' => 'write', 'request' => ['method' => 'POST', 'url' => 'https://erp.test/llamadas', 'headers' => [], 'body' => '{"tel": "{{contacto.telefono}}"}'],
+        'confirm_template' => 'Te llamamos al {{contacto.telefono}}. ¿Confirmas?']);
+    $ai = FakeAiGateway::install()->reply('¡Hola! ¿A qué número te llamamos?');
+    $token = checkSay($this, 'Quiero que me llamen')->assertCreated()->json('chat_token');
+    checkPost($this, 'chat/contact', ['chat_token' => $token, 'aid' => 'aid-visita-0001', 'name' => 'Marta Gómez', 'phone' => '3109998877'])->assertOk();
+    ($this->in)(fn () => ContactMemory::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => checkChat($this, $token)->contact_id, 'facts' => [['key' => 'hora', 'text' => 'Prefiere en la tarde']], 'pending' => null]));
+
+    $ai->callTool('action_pedir_llamada', [])->reply('Toca «Sí, confirmar» y te llamamos.');
+    checkSay($this, 'Ya te lo dejé', $token)->assertCreated()->assertJsonPath('check', null);
+    $request = collect($ai->requests)->filter(fn ($r) => $r['request']->feature === 'sales_agent')->last();
+    expect(wciOut(wciTurn($this)))->toMatchArray(['needs_confirmation' => true, 'summary' => 'Te llamamos al +573109998877. ¿Confirmas?'])
+        ->and(json_encode($request['request']->messages, JSON_UNESCAPED_UNICODE))->toContain('La persona se llama Marta.')->toContain('Prefiere en la tarde');
+
+    // Consultar con ese teléfono sigue pidiendo el código: cualquiera pudo escribir el de otro.
+    wciAction($this, ['request' => ['method' => 'GET', 'url' => 'https://erp.test/planes?tel={{contacto.telefono}}', 'headers' => [], 'body' => null]]);
+    $ai->callTool('action_mi_plan', [])->reply('Comprueba que eres tú en la tarjeta.');
+    checkSay($this, '¿Y qué plan tengo?', $token)->assertCreated()->assertJsonPath('check.step', 'to');
+
+    // Días después, en ese navegador puede haber otra persona.
+    $this->travel(2)->days();
+    $ai->callTool('action_pedir_llamada', [])->reply('Comprueba que eres tú en la tarjeta.');
+    checkSay($this, 'Hola, llámenme otra vez', $token)->assertCreated();
+    expect(wciOut(wciTurn($this)))->toMatchArray(['needs_identity' => true]);
+});
+
+it('si a una acción se le olvida decir que toma algo de la ficha, no lo recibe', function () {
+    $action = wciAction($this, ['kind' => 'write']);
+    $chat = checkChat($this, checkAsked($this));
+    $vars = fn (bool $profile): array => array_slice(($this->in)(fn () => ActionCall::for($action, ['dia' => 'lunes'], $this->ana, $chat, profile: $profile))->vars, 0, 4);
+    expect($vars(true))->toMatchArray(['dia' => 'lunes', 'contacto.nombre' => 'Ana', 'contacto.correo' => 'ana@correo.co'])->and($vars(false))->toMatchArray(['dia' => 'lunes', 'contacto.nombre' => '', 'contacto.correo' => '']);
+});
+
+it('cada herramienta del agente está en una de las dos listas: lo que es de alguien o lo de todos', function () {
+    $names = [];
+    foreach (['Domain/Intelligence/Ai/Agent/Tools', 'Domain/Bookings/Chat', 'Domain/Quotes/Chat', 'Domain/Services/Leads/Qualification'] as $folder) {
+        foreach (Finder::create()->files()->in(app_path($folder))->name('*.php') as $file) {
+            $code = $file->getContents();
+            preg_match_all('/new AiTool\(\s*(?:\'([a-z_]+)\'|(\w+)::([A-Z_]+))/', $code, $m, PREG_SET_ORDER);
+            foreach ($m as $hit) {
+                $own = 'App\\'.str_replace(['/', '.php'], ['\\', ''], $folder.'/'.$file->getRelativePathname());
+                $class = $hit[1] !== '' || $hit[2] === 'self' || preg_match('/^use ([\w\\\\]+\\\\'.$hit[2].');$/m', $code, $use) !== 1 ? $own : $use[1];
+                $names[] = $hit[1] !== '' ? $hit[1] : constant($class.'::'.$hit[3]);
+            }
+        }
+    }
+    $names = array_values(array_unique($names));
+    expect(count($names))->toBeGreaterThan(30)
+        ->and(array_values(array_diff($names, IdentityGate::PERSONAL, IdentityGate::OPEN)))->toBe([], 'Una herramienta nueva va en IdentityGate::PERSONAL (da o cambia lo de una persona) o en IdentityGate::OPEN.')
+        ->and(array_values(array_diff([...IdentityGate::PERSONAL, ...IdentityGate::OPEN], $names)))->toBe([])->and(array_intersect(IdentityGate::PERSONAL, IdentityGate::OPEN))->toBe([]);
 });

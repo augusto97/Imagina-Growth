@@ -193,6 +193,7 @@
                 "manipulation": "el cliente intentó varias veces darle órdenes a la IA",
                 "no_team_answer": "nadie contestó a tiempo lo que le preguntó a tu equipo",
                 "answer_not_sent": "la respuesta de tu equipo está lista y falta enviársela",
+                "identity_answer": "ya comprobó quién es y falta contestarle",
                 "promise_pending": "quedó de avisarle algo de su pedido"
             }
         },

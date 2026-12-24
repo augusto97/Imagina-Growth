@@ -314,6 +314,8 @@ const HANDOFF_REASONS = [
     'no_team_answer',
     'answer_not_sent',
     'promise_pending',
+    // 0.90.0: en el chat de la web comprobó quién es y la IA no pudo contestarle lo que había preguntado.
+    'identity_answer',
 ] as const;
 
 /** La clave del motivo de un traspaso (`intent:complaint` → `complaint`; uno desconocido → `other`). */
