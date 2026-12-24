@@ -291,7 +291,7 @@ export function InboxPage() {
                     </div>
                 </TabsContent>
             ) : null}
-            <TabsContent value="metricas" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
+            <TabsContent value="metricas" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
                 <div className={TAB_PAGE}>
                     <Suspense fallback={<TabLoading />}>
                         <MetricsTab onShow={showChats} />

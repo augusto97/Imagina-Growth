@@ -99,6 +99,7 @@ function Team({ data, me, picker, onOpen }: { data: TeamQuality; me: string; pic
             {data.comments.open > 0 ? (
                 <Callout
                     tone="brand"
+                    className="igr:items-center"
                     icon={MessageSquareText}
                     title={t('inboxQuality.mine.open', { count: data.comments.open })}
                     action={
