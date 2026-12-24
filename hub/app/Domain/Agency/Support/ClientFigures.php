@@ -11,10 +11,12 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Commerce\Support\CurrencyChange;
 use App\Domain\Home\Queries\HomeConversations;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Measurement\AdVisits\AdVisitsBrief;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\SetupStatus;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -28,8 +30,11 @@ use Throwable;
  * cola no corre, cada vuelta calcula otros cuantos. Mientras tanto ese cliente va como «calculando»: nunca con ceros. Un panel
  * abierto desde antes de la 0.84.0 no sabe leer eso: a ese se le calculan todos, como siempre (`$wait`).
  *
+ * Desde la 0.94.0 trae también las citas del mes (`visits`, `AdVisitsBrief`): lo guardado antes no las tiene y se lee con `?? null`.
+ *
+ * @phpstan-type Visits array{currency: string, visits: int, arrived: int, upcoming: int, unmarked: int, spend: string|null, cost_per_arrival: string|null}
  * @phpstan-type Figures array{money: array<string, mixed>, sales: array{currency: string, total: string, orders: int}, inbox: bool, agent: bool, ai_reason: string|null,
- *     setup: array{finished: bool, completed: int, total: int}|null, plan: string|null, limits: array{orders: int|null, contacts: int|null}}
+ *     setup: array{finished: bool, completed: int, total: int}|null, plan: string|null, limits: array{orders: int|null, contacts: int|null}, visits?: Visits|null}
  */
 final class ClientFigures
 {
@@ -56,6 +61,7 @@ final class ClientFigures
         private readonly SetupStatus $setup,
         private readonly Entitlements $entitlements,
         private readonly CurrentWorkspace $current,
+        private readonly AdVisitsBrief $visits,
     ) {}
 
     /**
@@ -189,6 +195,16 @@ final class ClientFigures
             'setup' => $setup !== null ? ['finished' => (bool) $setup['finished'], 'completed' => (int) $setup['completed'], 'total' => (int) $setup['total']] : null,
             'plan' => $this->entitlements->planFor($ws),
             'limits' => ['orders' => $this->entitlements->limit($ws, 'orders'), 'contacts' => $this->entitlements->limit($ws, 'contacts')],
+            'visits' => $this->visits($ws, $from, $to),
         ];
+    }
+
+    /** @return Visits|null null: no tiene agenda o no se ha agendado nada este mes */
+    private function visits(Workspace $ws, CarbonImmutable $from, CarbonImmutable $to): ?array
+    {
+        $v = $this->visits->of($ws, $from, $to);
+
+        return $v === null ? null : ['currency' => $v['currency'], 'visits' => $v['visits'], 'arrived' => $v['arrived'], 'upcoming' => $v['upcoming'], 'unmarked' => $v['unmarked'],
+            'spend' => $v['spend'], 'cost_per_arrival' => $v['cost_per_arrival']];
     }
 }

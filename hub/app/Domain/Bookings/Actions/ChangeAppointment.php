@@ -261,8 +261,9 @@ final class ChangeAppointment
     /**
      * @param  'confirmed'|'completed'|'no_show'  $status
      * @param  'contact'|'staff'|'system'  $by  quién confirmó (`appointment.confirmed`, v8)
+     * @param  bool  $announce  false (0.94.0): el evento lo manda después quien llama (`MarkVisits`), porque todavía se puede deshacer
      */
-    public function mark(Workspace $workspace, Appointment $appointment, string $status, string $by = 'staff'): Appointment
+    public function mark(Workspace $workspace, Appointment $appointment, string $status, string $by = 'staff', bool $announce = true): Appointment
     {
         $marked = $this->balance->update($workspace, $appointment, function () use ($appointment, $status): bool {
             if ($appointment->status === $status) {
@@ -278,7 +279,7 @@ final class ChangeAppointment
 
             return true;
         });
-        if (! $marked) {
+        if (! $marked || ! $announce) {
             return $appointment;
         }
         if ($status === 'confirmed') {
@@ -288,5 +289,22 @@ final class ChangeAppointment
         }
 
         return $appointment;
+    }
+
+    /**
+     * Deshace lo que se marcó hace un momento (0.94.0, `MarkVisits`): vuelve al estado que tenía, con su saldo, si nadie la cambió después.
+     *
+     * @return bool false si ya no está como se marcó
+     */
+    public function unmark(Workspace $workspace, Appointment $appointment, string $marked, string $before): bool
+    {
+        return $this->balance->update($workspace, $appointment, function () use ($appointment, $marked, $before): bool {
+            if ($appointment->status !== $marked) {
+                return false;
+            }
+            $appointment->status = $before;
+
+            return true;
+        });
     }
 }

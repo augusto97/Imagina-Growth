@@ -64,7 +64,8 @@
             "ai_handoff_topics": "Temas que la IA pasa a tu equipo",
             "chat_links_unpaid": "Enlaces de pago del chat sin pagar",
             "ad_chats_unanswered": "Chats de anuncios sin respuesta",
-            "calls_missed": "Llamadas de WhatsApp perdidas"
+            "calls_missed": "Llamadas de WhatsApp perdidas",
+            "ad_cost_per_visit": "Lo que cuesta cada persona que llega a su cita"
         },
         "back": "Recomendaciones",
         "period": "Con datos del {{from}} al {{to}}",
@@ -226,6 +227,11 @@
             "unpaid_chats": "Chats con un enlace sin pagar",
             "chat_link_recovery_rate": "Recuperación con un seguimiento",
             "ad_chats": "Chats que llegaron de anuncios",
+            "campaigns": "Tus anuncios",
+            "spend": "Gasto",
+            "visits": "Citas",
+            "arrived": "Llegaron",
+            "cost_per_arrival": "Costo por persona que llegó",
             "unanswered": "Sin respuesta",
             "answered_late": "Respondidos después de una hora",
             "missed_share": "Parte sin respuesta a tiempo",

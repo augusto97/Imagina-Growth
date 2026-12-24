@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Notices\Http;
 
 use App\Domain\Agency\Alerts\AgencyNotices;
+use App\Domain\Agency\Earnings\ChargeNotices;
+use App\Domain\Agency\Earnings\EarningsDoor;
+use App\Domain\Agency\Earnings\TellCharges;
 use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Support\BookingNoticeSetup;
@@ -15,6 +18,7 @@ use App\Domain\Notices\Models\NoticeLog;
 use App\Domain\Notices\Models\NoticePreference;
 use App\Domain\Notices\Support\NoticeLogPresenter;
 use App\Domain\Notices\Support\NoticePreferences;
+use App\Domain\Platform\Support\CurrentImpersonation;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
@@ -23,6 +27,7 @@ use App\Http\Controllers\Controller;
 use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -40,7 +45,7 @@ final class NoticeController extends Controller
     {
         Gate::authorize('ws.viewWorkspace');
         $limit = max(1, min(100, (int) $request->query('limit', 30)));
-        $mine = Notice::query()->where('user_id', $this->userId($request));
+        $mine = $this->mine($request);
         $rows = (clone $mine)->orderByDesc('created_at')->orderByDesc('id')->limit($limit)->get();
 
         return response()->json([
@@ -57,7 +62,7 @@ final class NoticeController extends Controller
     {
         Gate::authorize('ws.viewWorkspace');
 
-        return response()->json(['unread' => Notice::query()->where('user_id', $this->userId($request))->whereNull('read_at')->count()]);
+        return response()->json(['unread' => $this->mine($request)->whereNull('read_at')->count()]);
     }
 
     /** POST notices/read {ids?: string[]} — marca leídos esos avisos, o todos sin `ids`. */
@@ -65,7 +70,7 @@ final class NoticeController extends Controller
     {
         Gate::authorize('ws.viewWorkspace');
         $data = $request->validate(['ids' => ['sometimes', 'array', 'max:200'], 'ids.*' => ['string', 'max:40']]);
-        $query = Notice::query()->where('user_id', $this->userId($request))->whereNull('read_at');
+        $query = $this->mine($request)->whereNull('read_at');
         if (isset($data['ids'])) {
             $query->whereIn('id', array_values(array_filter(array_map(fn ($id) => PrefixedId::decode(Notice::ID_PREFIX, (string) $id), $data['ids']))));
         }
@@ -81,7 +86,7 @@ final class NoticeController extends Controller
         $userId = $this->userId($request);
         $saved = NoticePreference::query()->where('user_id', $userId)->first();
 
-        return response()->json($this->presentPreferences($userId, $saved, $this->agency($request)));
+        return response()->json($this->presentPreferences($userId, $saved, $this->agency($request), $this->charges($request)));
     }
 
     /**
@@ -114,8 +119,13 @@ final class NoticeController extends Controller
         if ($agency !== null && is_array($data['settings'][AgencyNotices::GROUP] ?? null)) {
             AgencyNotices::save($agency, $userId, $data['settings'][AgencyNotices::GROUP]);
         }
+        // «Cobros a tus clientes» (0.94.0), solo de quien es dueño de la agencia.
+        $charges = $this->charges($request);
+        if ($charges !== null && is_array($data['settings'][ChargeNotices::GROUP] ?? null)) {
+            ChargeNotices::save($charges, $userId, $data['settings'][ChargeNotices::GROUP]);
+        }
 
-        return response()->json($this->presentPreferences($userId, $row, $agency));
+        return response()->json($this->presentPreferences($userId, $row, $agency, $charges));
     }
 
     /** GET bookings/appointments/{appointment}/notices — qué se le avisó al cliente y al equipo de esta cita. */
@@ -158,16 +168,19 @@ final class NoticeController extends Controller
 
     /**
      * @param  string|null  $agency  la cuenta de la agencia, si quien pide es de ella (0.87.0)
+     * @param  string|null  $charges  la misma, si es su dueño (0.94.0)
      * @return array<string, mixed>
      */
-    private function presentPreferences(string $userId, ?NoticePreference $saved, ?string $agency): array
+    private function presentPreferences(string $userId, ?NoticePreference $saved, ?string $agency, ?string $charges): array
     {
         $role = $this->current->role();
         $phone = NoticePreferences::phone($userId, $saved);
 
         return [
-            'settings' => NoticePreferences::for($userId, $role, $saved) + ($agency !== null ? [AgencyNotices::GROUP => AgencyNotices::for($agency, $userId)] : []),
-            'channels' => NoticePreferences::CHANNELS + ($agency !== null ? [AgencyNotices::GROUP => AgencyNotices::CHANNELS] : []),
+            'settings' => NoticePreferences::for($userId, $role, $saved) + ($agency !== null ? [AgencyNotices::GROUP => AgencyNotices::for($agency, $userId)] : [])
+                + ($charges !== null ? [ChargeNotices::GROUP => ChargeNotices::for($charges, $userId)] : []),
+            'channels' => NoticePreferences::CHANNELS + ($agency !== null ? [AgencyNotices::GROUP => AgencyNotices::CHANNELS] : [])
+                + ($charges !== null ? [ChargeNotices::GROUP => ChargeNotices::CHANNELS] : []),
             'hours' => range(NoticePreferences::FIRST_HOUR, NoticePreferences::LAST_HOUR),
             'can_choose_scope' => NoticePreferences::manager($role),
             'phone' => $saved?->phone,
@@ -183,6 +196,27 @@ final class NoticeController extends Controller
         $workspace = $this->current->get();
 
         return $user instanceof User && AgencyAccess::canView($user, $workspace) ? (string) $workspace->account_id : null;
+    }
+
+    /** La misma cuenta, si quien pide es su dueño (0.94.0). */
+    private function charges(Request $request): ?string
+    {
+        $user = $request->user();
+        $agency = $this->agency($request);
+
+        return $agency !== null && $user instanceof User && EarningsDoor::opens($user, $agency) ? $agency : null;
+    }
+
+    /**
+     * Los avisos de quien pide. A quien entra como esa persona desde la plataforma no le salen los de lo que cobra su agencia (0.94.0): eso solo lo
+     * ve ella (`EarningsDoor`).
+     *
+     * @return Builder<Notice>
+     */
+    private function mine(Request $request): Builder
+    {
+        return Notice::query()->where('user_id', $this->userId($request))
+            ->when(CurrentImpersonation::active(), fn (Builder $q) => $q->where('kind', '!=', TellCharges::KIND));
     }
 
     private function userId(Request $request): string

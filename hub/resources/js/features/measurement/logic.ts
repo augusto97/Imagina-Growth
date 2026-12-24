@@ -105,13 +105,14 @@ export type MeasurementTab = (typeof MEASUREMENT_TABS)[number];
 
 /**
  * Las pestañas que tienen algo que mostrar (0.33.0, R13: sin pestañas vacías). «Plataformas» y «Audiencias» siempre
- * (ahí se conecta y se crea); «Chats y ventas» si llegaron chats de anuncios en el periodo (o aún no se sabe) o Meta trae
- * el gasto; «Envíos» y «Calidad de los datos» cuando alguna plataforma ya envió algo (o falló al hacerlo); «Gasto en
- * anuncios» si alguna importa el gasto.
+ * (ahí se conecta y se crea); «Chats y ventas» si llegaron chats de anuncios en el periodo (o aún no se sabe), Meta trae
+ * el gasto o, en un negocio con agenda, se agendaron citas (0.94.0, `visits`); «Envíos» y «Calidad de los datos» cuando
+ * alguna plataforma ya envió algo (o falló al hacerlo); «Gasto en anuncios» si alguna importa el gasto.
  */
 export function visibleMeasurementTabs(
     destinations: readonly (Pick<Destination, 'platform' | 'last_delivered_at' | 'last_error' | 'spend_import'> & Partial<Pick<Destination, 'parts'>>)[],
     adChats: number | undefined,
+    visits = false,
 ): MeasurementTab[] {
     const metaSpend = destinations.some((d) => d.platform === 'meta' && d.spend_import);
     const sent = destinations.some((d) => d.last_delivered_at !== null || d.last_error !== null || d.parts?.some((p) => p.sent_at) === true);
@@ -119,7 +120,7 @@ export function visibleMeasurementTabs(
     return MEASUREMENT_TABS.filter((tab) => {
         switch (tab) {
             case 'ventas':
-                return adChats === undefined || adChats > 0 || metaSpend;
+                return adChats === undefined || adChats > 0 || metaSpend || visits;
             case 'entregas':
             case 'calidad':
                 return sent;

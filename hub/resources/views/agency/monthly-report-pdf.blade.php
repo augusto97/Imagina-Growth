@@ -166,6 +166,10 @@
     </div>
 @endif
 
+@if (is_array($facts['citas'] ?? null))
+    @include('agency.monthly-report-visits', ['visits' => $facts['citas']])
+@endif
+
 @if (trim((string) $report->summary) !== '')
     <h2>{{ __('Resumen del mes') }}</h2>
     <div class="summary">

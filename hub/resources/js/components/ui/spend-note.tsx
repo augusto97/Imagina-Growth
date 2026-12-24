@@ -16,7 +16,7 @@ export interface SpendNote {
     filling: boolean;
 }
 
-const NAMES: Record<string, string> = { meta: 'Meta', google: 'Google Ads', tiktok: 'TikTok' };
+const NAMES: Record<string, string> = { meta: 'Meta', google: 'Google Ads', tiktok: 'TikTok', linkedin: 'LinkedIn' };
 
 /** «12 de diciembre», con el año si no es el actual. */
 export function spendDay(date: string, locale: string, now: Date = new Date()): string {

@@ -35,6 +35,17 @@ export interface ClientConversations {
     sales: { currency: string; total: string; orders: number } | null;
 }
 
+/** Las citas que se agendaron este mes y cuánto costó en anuncios cada persona que llegó (`AdVisitsBrief` en el hub). */
+export interface ClientVisits {
+    currency: string;
+    visits: number;
+    arrived: number;
+    upcoming: number;
+    unmarked: number;
+    spend: string | null;
+    cost_per_arrival: string | null;
+}
+
 export interface ClientState {
     level: ClientLevel;
     reason: ClientSignal | null;
@@ -65,6 +76,8 @@ export interface AgencyClient {
         delta_pct: number | null;
         top_module: string | null;
     } | null;
+    /** Sus citas del mes (0.94.0); null sin agenda o sin citas. Lo que se guardó antes de esa versión no las trae. */
+    visits?: ClientVisits | null;
     critical_insights: number;
     usage: { plan: string | null; metric: 'orders' | 'contacts'; used: number | null; limit: number | null; pct: number | null };
     billing: { status: string | null; trial_ends_at: string | null; grace_ends_at: string | null };
@@ -75,7 +88,8 @@ export interface AgencyClient {
 }
 
 export interface AgencyOverview {
-    accounts: { id: string; name: string; billing_status: string | null; can_manage: boolean }[];
+    /** `earnings`: quien mira ve lo que gana la agencia (0.94.0); las cifras van aparte, en `earnings/api.ts`. */
+    accounts: { id: string; name: string; billing_status: string | null; can_manage: boolean; earnings?: boolean }[];
     clients: AgencyClient[];
     totals: {
         clients: number;
@@ -102,6 +116,10 @@ export interface AgencyTemplate {
     warnings: string[];
     created_at: string | null;
     updated_at: string | null;
+    /** La última «Guardar esta mejora», en cuántos clientes está y a cuántos les falta esa versión (0.94.0). */
+    version: number;
+    clients: number;
+    behind: number;
 }
 
 export interface ApplyResult {
@@ -237,6 +255,10 @@ export interface AgencyKit {
     warnings: string[];
     source_workspace: string | null;
     created_at: string | null;
+    /** Como en una plantilla (0.94.0). */
+    version: number;
+    clients: number;
+    behind: number;
 }
 
 /** Lo que el kit dejó en el cliente nuevo, todo en borrador. */
@@ -335,13 +357,6 @@ export function useSaveTemplate(ws: string) {
         mutationFn: (body: { source_workspace: string; kind: PortableKind; id: string; name?: string; description?: string }) =>
             api.post<{ template: AgencyTemplate }>(`${base(ws)}/templates`, body),
         onSuccess: () => void qc.invalidateQueries({ queryKey: keys.templates(ws) }),
-    });
-}
-
-export function useApplyTemplate(ws: string) {
-    return useMutation({
-        mutationFn: ({ template, workspaces, name }: { template: string; workspaces: string[]; name?: string }) =>
-            api.post<{ results: ApplyResult[] }>(`${base(ws)}/templates/${encodeURIComponent(template)}/apply`, { workspaces, name }),
     });
 }
 

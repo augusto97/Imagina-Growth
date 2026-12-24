@@ -30,7 +30,8 @@ type Tab = (typeof TABS)[number];
 
 /**
  * Agenda de citas (modulos.md M18). Desde la 0.59.0 el encabezado es solo el título y el enlace a la página de reservas:
- * las cifras pasan a un resumen discreto en la columna del calendario. `?paquete=pku_…` abre esa compra (0.83.0).
+ * las cifras pasan a un resumen discreto en la columna del calendario. `?paquete=pku_…` abre esa compra (0.83.0) y
+ * `?sin-marcar=1`, la lista de las citas que ya pasaron y nadie marcó (0.94.0, `UnmarkedNotice`).
  */
 export function AgendaPage() {
     const { t } = useTranslation();
@@ -52,6 +53,7 @@ export function AgendaPage() {
         else p.set('pestana', next);
         // Los filtros de Paquetes son de esa pestaña.
         if (next !== 'paquetes') ['paquete', 'ver', 'estado', 'de', 'q'].forEach((k) => p.delete(k));
+        p.delete('sin-marcar');
         // El servicio que se quedó sin espacio es de «Horarios».
         if (tab === 'personas') p.delete('servicio');
         p.delete('google');
