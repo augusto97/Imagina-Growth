@@ -8,6 +8,7 @@ use App\Domain\Api\Http\Middleware\ThrottleApiClient;
 use App\Domain\Api\Http\V1\AnalyticsController;
 use App\Domain\Api\Http\V1\AppointmentsController;
 use App\Domain\Api\Http\V1\CampaignsController;
+use App\Domain\Api\Http\V1\CasesController;
 use App\Domain\Api\Http\V1\ContactsController;
 use App\Domain\Api\Http\V1\ConversationsController;
 use App\Domain\Api\Http\V1\EventsController;
@@ -84,6 +85,11 @@ Route::prefix('api/v1')
         Route::get('payment-links', [PaymentLinksController::class, 'index'])->middleware($scope('payments:read'))->name('payment-links.index');
         Route::post('payment-links', [PaymentLinksController::class, 'store'])->middleware([$scope('payments:write'), Idempotent::class])->name('payment-links.store');
         Route::get('payment-links/{link}', [PaymentLinksController::class, 'show'])->middleware($scope('payments:read'))->name('payment-links.show');
+
+        // Los casos (0.94.0): se leen con lo que el cliente también ve y se abren por la misma puerta que en el panel.
+        Route::get('cases', [CasesController::class, 'index'])->middleware($scope('cases:read'))->name('cases.index');
+        Route::post('cases', [CasesController::class, 'store'])->middleware([$scope('cases:write'), Idempotent::class])->name('cases.store');
+        Route::get('cases/{case}', [CasesController::class, 'show'])->middleware($scope('cases:read'))->name('cases.show');
 
         Route::get('analytics/catalog', [AnalyticsController::class, 'catalog'])->middleware($scope('analytics:read'))->name('analytics.catalog');
         Route::post('analytics/query', [AnalyticsController::class, 'query'])->middleware($scope('analytics:read'))->name('analytics.query');

@@ -6,6 +6,7 @@ namespace App\Domain\Segments\Http;
 
 use App\Domain\Bookings\Packages\PackageCatalog;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Cases\Support\CaseMenu;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Contacts\Support\ContactRelationship;
@@ -74,6 +75,9 @@ final class SegmentOptionsController
             // Las de paquetes de sesiones (0.83.0), solo si el negocio los usa.
             'service_fields' => collect(Fields::SERVICE_FIELDS)->except(PackageCatalog::used() ? [] : array_keys(Fields::PACKAGE_FIELDS))->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => $def['values'] ?? null])->values(),
             'loyalty_fields' => collect(Fields::LOYALTY_FIELDS)->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => null])->values(),
+            // Casos (0.94.0): el constructor los ofrece solo si el negocio los usa (`cases`), y los entiende siempre.
+            'cases' => CaseMenu::used([$ws]) !== [],
+            'case_fields' => collect(Fields::CASE_FIELDS)->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => null])->values(),
             // Grupos según los chats (0.32.0, K5): los datos, los canales, los temas vivos y las etiquetas en uso.
             'chat_fields' => collect(Fields::CHAT_FIELDS)->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => $def['values'] ?? null])->values(),
             'chat_channels' => Fields::CHAT_CHANNELS,

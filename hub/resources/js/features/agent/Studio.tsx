@@ -40,7 +40,7 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
@@ -61,6 +61,7 @@ import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card'
 import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { TOUCH_TALL } from '@/components/ui/touch';
+import { DetailSheet } from '@/features/home/DetailSheet';
 import { formatDuration } from '@/features/inbox/lib';
 import { exampleFacts, speaksServices } from '@/features/onboarding/flow';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
@@ -303,7 +304,10 @@ export function Overview({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const perf = useAgentPerformance(workspace.id, days);
+    const [casesOpen, setCasesOpen] = useState(false);
     const manages = workspace.abilities.includes('manageInbox');
+    // La lista trae los chats de todos: la abre quien ve los tableros y la bandeja (0.94.0). A los demás les queda la cifra.
+    const seesCases = workspace.abilities.includes('viewDashboards') && workspace.abilities.includes('useInbox');
     const base = `/w/${workspace.id}/`;
     if (blockedByError(perf)) {
         return <ErrorState error={perf.error} onRetry={() => void perf.refetch()} />;
@@ -321,7 +325,7 @@ export function Overview({
     const prev = p.previous;
     const quiet = p.conversations === 0 && p.handoffs === 0 && p.sales.orders === 0;
     const todo = improvements(t, p, review, manages, told, onGo);
-    const facts = periodFacts(t, p, workspace.locale, manages, onGo);
+    const facts = periodFacts(t, p, workspace.locale, manages, onGo, seesCases ? () => setCasesOpen(true) : undefined);
     const vs = t('agent.studio.overview.vs');
     // Sin un periodo anterior con qué comparar, debajo va lo que explica la cifra.
     const compared = (current: number, previous: number | null | undefined, hint: string) => {
@@ -381,7 +385,7 @@ export function Overview({
                         change={points}
                         changeLabel={points === null ? undefined : t('common.changePoints', { points: formatPoints(points * 100, workspace.locale, 0) })}
                         compareLabel={vs}
-                        hint={points === null ? t('agent.studio.overview.resolvedHint', { count: p.conversations, alone: formatNumber(p.resolved_alone, workspace.locale) }) : undefined}
+                        hint={points === null ? t('agent.studio.overview.resolvedHint', { count: p.conversations - (p.ended_in_case ?? 0), alone: formatNumber(p.resolved_alone, workspace.locale) }) : undefined}
                     />
                     <StatLink to={base + agentInboxLink('sales')}>
                         <StatCard
@@ -416,6 +420,14 @@ export function Overview({
                     ) : null}
                 </div>
             )}
+            <DetailSheet
+                ws={workspace.id}
+                base={`/w/${workspace.id}`}
+                metric={casesOpen ? 'ended_in_case' : null}
+                period={`last${days}`}
+                can={{ open_chats: true, open_sales: false, see_names: false, manage_agent: manages }}
+                onClose={() => setCasesOpen(false)}
+            />
             {p.team_questions && p.team_questions.asked > 0 ? <TeamQuestions q={p.team_questions} onSetUp={manages ? () => onGo('atiende', 'avisos') : undefined} /> : null}
             {p.procedures && p.procedures.length > 0 ? (
                 <Card className="igr:mt-4 igr:overflow-hidden">
@@ -484,8 +496,18 @@ function improvements(t: TFunction, p: AgentPerformance, review: ReviewCounts | 
 }
 
 /** Lo que hizo en el periodo además de responder: aprendió del equipo y retomó chats. */
-function periodFacts(t: TFunction, p: AgentPerformance, locale: string, manages: boolean, onGo: (s: StudioSection, sub?: string) => void): ImproveItem[] {
+function periodFacts(t: TFunction, p: AgentPerformance, locale: string, manages: boolean, onGo: (s: StudioSection, sub?: string) => void, onCases?: () => void): ImproveItem[] {
     const facts: ImproveItem[] = [];
+    const cases = p.ended_in_case ?? 0;
+    if (cases > 0) {
+        facts.push({
+            key: 'cases',
+            icon: LifeBuoy,
+            label: t('agent.studio.overview.endedInCase', { count: cases }),
+            fact: true,
+            ...(onCases ? { action: t('agent.studio.overview.see'), onClick: onCases } : {}),
+        });
+    }
     const learned = p.learning?.learned ?? 0;
     if (learned > 0) {
         facts.push({

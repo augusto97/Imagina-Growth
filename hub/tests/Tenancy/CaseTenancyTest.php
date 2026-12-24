@@ -11,11 +11,14 @@ use App\Domain\Cases\Support\CaseLink;
 use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Cases\Support\CaseSettings;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Conversation;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
 require_once __DIR__.'/../Feature/Cases/CaseFixtures.php';
@@ -76,4 +79,47 @@ it('el reloj manda lo de cada negocio por sus canales, no por los del otro', fun
     $this->artisan('igr:cases:tick')->assertSuccessful();
     expect(array_map(fn ($m) => [$m->workspaceId, $m->contactId], $this->mailer->dispatched))->toBe([[$this->ws->id, $this->contact->id]])
         ->and(casLast($theirs, 'opened')->sent_by)->toBe('email')->and(casLast($own, 'opened')->sent_by)->toBe('page');
+});
+
+it('los grupos por casos (0.94.0) solo miran los de su negocio', function () {
+    casSetup($this);
+    $case = casOpen($this, ['tell' => false]);
+    $boss = $this->userWith2fa();
+    $mine = $this->workspaceFor($boss, 'Mi negocio');
+    $luz = app(CurrentWorkspace::class)->run($mine, fn () => Contact::query()->create(['workspace_id' => $mine->id, 'first_name' => 'Luz']));
+    // Aunque el caso de ellos dijera que es de Luz, para mi negocio no existe.
+    DB::table('support_cases')->where('id', $case->id)->update(['contact_id' => $luz->id]);
+    $count = fn (string $field, string $operator, ?int $days = null): int => (int) $this->actingAs($boss)->postJson("/api/w/{$mine->publicId()}/segments/preview",
+        ['definition' => ['op' => 'and', 'conditions' => [['type' => 'case', 'field' => $field, 'operator' => $operator, 'value' => $days]]]])->assertOk()->json('count');
+    expect($count('has_open', 'is_true'))->toBe(0)->and($count('has_open', 'is_false'))->toBe(1)->and($count('opened_at', 'within_last_days', 30))->toBe(0)
+        ->and($this->getJson("/api/w/{$mine->publicId()}/segments/options")->assertOk()->json('cases'))->toBeFalse();
+});
+
+it('el informe del agente (0.94.0) no cuenta ni muestra casos de otro negocio', function () {
+    casSetup($this);
+    $boss = $this->userWith2fa();
+    $mine = $this->workspaceFor($boss, 'Mi negocio');
+    // Los dos con un chat que atendió la IA; el caso es de ellos.
+    $chats = [];
+    foreach ([$this->ws, $mine] as $ws) {
+        $chats[] = $chat = app(CurrentWorkspace::class)->run($ws, function () use ($ws): Conversation {
+            $account = ChannelAccount::query()->firstOrCreate(['workspace_id' => $ws->id, 'channel' => 'whatsapp'], ['provider' => 'meta_cloud', 'display_name' => 'WA', 'status' => 'active']);
+            $person = Contact::query()->create(['workspace_id' => $ws->id, 'first_name' => 'Luz']);
+
+            return Conversation::query()->create(['workspace_id' => $ws->id, 'channel_account_id' => $account->id, 'contact_id' => $person->id, 'status' => 'open', 'last_message_at' => now()]);
+        });
+        DB::table('ai_agent_turns')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $ws->id, 'conversation_id' => $chat->id, 'mode' => 'auto', 'status' => 'replied', 'is_test' => false,
+            'created_at' => now(), 'updated_at' => now()]);
+    }
+    $case = casOpen($this, ['tell' => false, 'via' => 'chat', 'chat' => $chats[0], 'contact' => casIn($this, fn () => Contact::query()->findOrFail($chats[0]->contact_id))]);
+    $report = fn ($who, $ws) => [
+        $this->actingAs($who)->getJson("/api/w/{$ws->publicId()}/agent/performance?days=7")->assertOk()->json('ended_in_case'),
+        $this->getJson("/api/w/{$ws->publicId()}/home/detail?metric=ended_in_case&period=last7")->assertOk()->json('rows.*.id'),
+    ];
+
+    expect($report($this->owner, $this->ws))->toBe([1, [$chats[0]->publicId()]]);
+    // Aunque el caso de ellos dijera que nació en mi chat, para mi negocio no existe.
+    DB::table('support_cases')->where('id', $case->id)->update(['conversation_id' => $chats[1]->id]);
+    expect($report($boss, $mine))->toBe([0, []]);
+    $this->actingAs($boss)->getJson("/api/w/{$this->ws->publicId()}/home/detail?metric=ended_in_case&period=last7")->assertNotFound();
 });

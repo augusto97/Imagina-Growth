@@ -1,4 +1,4 @@
-import { CalendarDays, Gift, MessageSquare, MessagesSquare, MousePointerClick, Plus, Shapes, ShieldCheck, ShoppingBag, ShoppingCart, Sparkles, Target, Trash2, UserRound, X } from 'lucide-react';
+import { CalendarDays, Gift, LifeBuoy, MessageSquare, MessagesSquare, MousePointerClick, Plus, Shapes, ShieldCheck, ShoppingBag, ShoppingCart, Sparkles, Target, Trash2, UserRound, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import type { LucideIcon } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
@@ -10,6 +10,7 @@ import { chatCondition, type Path } from '../ast';
 import type {
     AttributeCondition,
     CartCondition,
+    CaseCondition,
     ChatCondition,
     Condition,
     ConditionType,
@@ -48,6 +49,7 @@ export const TYPE_ICONS: Record<ConditionType, LucideIcon> = {
     loyalty: Gift,
     lead: Target,
     service: CalendarDays,
+    case: LifeBuoy,
     chat: MessagesSquare,
 };
 
@@ -114,6 +116,8 @@ function Body({ condition: c, onChange }: { condition: Condition; onChange: (c: 
             return <LeadEditor c={c} onChange={onChange} />;
         case 'service':
             return <ServiceEditor c={c} onChange={onChange} />;
+        case 'case':
+            return <CaseEditor c={c} onChange={onChange} />;
         case 'chat':
             return <ChatEditor c={c} onChange={onChange} />;
     }
@@ -633,6 +637,29 @@ function ServiceEditor({ c, onChange }: { c: ServiceCondition; onChange: (c: Con
     return (
         <>
             <SimpleSelect value={c.field} label={t('segments.builder.field')} disabled={readOnly} onChange={changeField} options={fields.map((f) => ({ value: f.key, label: t(`segments.serviceFields.${f.key}`) }))} />
+            {option ? <OperatorValue field={c.field} option={option} operator={c.operator} value={c.value} onChange={(next) => onChange({ ...c, ...next })} /> : null}
+        </>
+    );
+}
+
+/** Casos (0.94.0): si tiene uno abierto, o si abrió uno en los últimos días. */
+function CaseEditor({ c, onChange }: { c: CaseCondition; onChange: (c: Condition) => void }) {
+    const { t } = useTranslation();
+    const { options, readOnly } = useBuilder();
+    const fields = options.case_fields ?? [];
+    const option = fields.find((f) => f.key === c.field);
+
+    const changeField = (key: string) => {
+        const next = fields.find((f) => f.key === key);
+        if (next) {
+            const op = firstOperator(next);
+            onChange({ type: 'case', field: key, operator: op, value: defaultValue(next.type, op) });
+        }
+    };
+
+    return (
+        <>
+            <SimpleSelect value={c.field} label={t('segments.builder.field')} disabled={readOnly} onChange={changeField} options={fields.map((f) => ({ value: f.key, label: t(`segments.caseFields.${f.key}`) }))} />
             {option ? <OperatorValue field={c.field} option={option} operator={c.operator} value={c.value} onChange={(next) => onChange({ ...c, ...next })} /> : null}
         </>
     );

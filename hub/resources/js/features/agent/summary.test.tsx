@@ -165,6 +165,33 @@ describe('«Resumen»: lo general y el desempeño con un solo periodo', () => {
         expect(screen.queryByText('Todo está al día.')).not.toBeInTheDocument();
     });
 
+    it('los chats que terminaron en un caso van aparte y se abren; sin permiso para ver los de todos, queda la cifra (0.94.0)', async () => {
+        const rows = [{ id: 'cnv_9', name: 'Luz Marina', channel: 'whatsapp', status: 'open', handoff: false, at: '2026-12-10T15:00:00Z', waiting_since: null }];
+        const get = vi.spyOn(api, 'get').mockImplementation((path: string) =>
+            Promise.resolve(
+                path.includes('/home/detail')
+                    ? { metric: 'ended_in_case', period: 'last30', from: '2026-11-11T00:00:00Z', currency: 'COP', total: 1, kind: 'conversations', rows }
+                    : path.includes('/agent/performance')
+                      ? performance({ ended_in_case: 1, resolved_rate: 0.8182, previous: undefined })
+                      : { days: 30, data: [], results: [] },
+            ),
+        );
+        const text = '1 chat terminó en un caso: no cuenta como resuelto ni en contra de tu agente';
+        const first = render(wrap(<SummarySection params={new URLSearchParams()} onGo={vi.fn()} review={none} />, [...workspace.abilities, 'viewDashboards']));
+        // 9 de los 11 que no terminaron en un caso.
+        expect(await screen.findByText('9 de 11 chats')).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: new RegExp(text) }));
+        const sheet = await screen.findByRole('dialog', { name: 'Chats que terminaron en un caso' });
+        expect(within(sheet).getByText(/Últimos 30 días/)).toBeInTheDocument();
+        expect(await within(sheet).findByRole('link', { name: /Luz Marina/ })).toHaveAttribute('href', expect.stringContaining('/w/ws_1/bandeja/cnv_9'));
+        expect(get).toHaveBeenCalledWith('/api/w/ws_1/home/detail?metric=ended_in_case&period=last30', expect.anything());
+        first.unmount();
+
+        render(wrap(<SummarySection params={new URLSearchParams()} onGo={vi.fn()} review={none} />));
+        expect(await screen.findByText(text)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: new RegExp(text) })).not.toBeInTheDocument();
+    });
+
     it('por qué pasó chats: con un solo motivo basta una frase, con varios salen contados y sin traspasos no sale', async () => {
         only({ handoffs: 3, handoff_reasons: [{ reason: 'asked_for_person', count: 3 }] });
         const first = render(wrap(<SummarySection params={new URLSearchParams()} onGo={vi.fn()} review={none} />));

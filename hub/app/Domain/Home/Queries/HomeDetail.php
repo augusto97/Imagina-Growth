@@ -28,8 +28,8 @@ use Illuminate\Support\Facades\DB;
  * hasta 100, de lo más reciente a lo más viejo, con el total real. Las cifras de chats se abren con la bandeja y las de
  * dinero con el perfil del cliente (y su último chat, si tiene).
  *
- * - Chats: `waiting` (esperan a una persona), `chats` (escribieron este mes), `attended` y `resolved_alone` (de la IA);
- *   `replied` y `linked`, los pasos del embudo de Resultados (con respuesta y con enlace o carrito, 0.33.0).
+ * - Chats: `waiting` (esperan a una persona), `chats` (escribieron este mes), `attended`, `resolved_alone` y `ended_in_case` (0.94.0, los que
+ *   terminaron en un caso) (de la IA); `replied` y `linked`, los pasos del embudo de Resultados (con respuesta y con enlace o carrito, 0.33.0).
  * - Ventas: `conversation_sales`, `ai_sales`, `team_sales` y `lead_sales` (desde conversaciones) y `generated` (todo el
  *   dinero que generó la plataforma). `strategy_sales` con `strategy` (0.34.0, A7): las que forman el dinero de una
  *   estrategia («Ver los pedidos» de «Tus estrategias»), con la misma regla de dueño que su cifra.
@@ -38,18 +38,19 @@ use Illuminate\Support\Facades\DB;
  * - Periodo: `month` (el mes en curso), `today`, `away` («Mientras no estabas», desde la visita anterior), `night`
  *   («Mientras dormías», el último tramo fuera del horario del equipo, 0.33.0, R10) o `range` (0.33.0, R6: las fechas de
  *   Resultados, `from` y `to` en Y-m-d con el día final incluido). Con `range` los chats salen del embudo de Resultados
- *   (`ConversationResults::funnelChats`) para que la hoja cuente lo mismo que la cifra.
+ *   (`ConversationResults::funnelChats`) para que la hoja cuente lo mismo que la cifra. `last7`, `last30` y `last90` (0.94.0): lo del informe
+ *   del agente, desde donde él cuenta (`AgentPerformance::since`).
  */
 final class HomeDetail
 {
     public const LIMIT = 100;
 
-    public const CHAT_METRICS = ['waiting', 'chats', 'attended', 'resolved_alone', 'replied', 'linked'];
+    public const CHAT_METRICS = ['waiting', 'chats', 'attended', 'resolved_alone', 'ended_in_case', 'replied', 'linked'];
 
     /** Desde la 0.29.0 (R2) también cada parte de «Tu dinero del mes»: automatizaciones, campañas y lo demás. */
     public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated', 'flow_sales', 'campaign_sales', 'other_sales', 'strategy_sales', 'sales'];
 
-    public const PERIODS = ['month', 'today', 'away', 'night', 'range'];
+    public const PERIODS = ['month', 'today', 'away', 'night', 'range', 'last7', 'last30', 'last90'];
 
     private const SALES_SCOPE = ['conversation_sales' => 'conversations', 'ai_sales' => 'ai', 'team_sales' => 'team', 'lead_sales' => 'leads', 'generated' => 'generated',
         'flow_sales' => 'flows', 'campaign_sales' => 'campaigns', 'other_sales' => 'other', 'sales' => 'sales'];
@@ -137,6 +138,9 @@ final class HomeDetail
         if ($period === 'today') {
             return [$now->startOfDay(), $now->addSecond()];
         }
+        if (str_starts_with($period, 'last')) {
+            return [AgentPerformance::since((int) substr($period, 4)), $now->addSecond()];
+        }
         if ($period === 'night') {
             $window = NightShift::window($workspace, $now);
 
@@ -162,7 +166,7 @@ final class HomeDetail
             'chats' => $results
                 ? $chats()->whereIn('conversations.id', ConversationResults::funnelChats($workspace->id, $from, $to)['chats'])
                 : $chats()->where('conversations.last_inbound_at', '>=', $from->utc()),
-            default => $chats()->whereIn('conversations.id', $this->performance->conversations($from, $to)[$metric === 'attended' ? 'attended' : 'alone']),
+            default => $chats()->whereIn('conversations.id', $this->performance->conversations($from, $to)[['attended' => 'attended', 'resolved_alone' => 'alone', 'ended_in_case' => 'cases'][$metric]]),
         };
         $total = (clone $query)->count();
         // Lo que la IA le pregunta al equipo (0.87.0) se dice en su fila; entre los que esperan, va primero.

@@ -12,6 +12,10 @@ use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\WebChat\Verify\ChatChecks;
+use App\Domain\Segments\Actions\RecomputeSegment;
+use App\Domain\Segments\Models\Segment;
+use App\Domain\Segments\Support\DependencyIndex;
+use Illuminate\Support\Facades\DB;
 
 require_once __DIR__.'/../Messaging/Support/WebChatCheckFixtures.php';
 
@@ -65,11 +69,19 @@ it('un visitante abre su caso, lo consulta ahí mismo y, cuando comprueba quién
     checkSay($this, '¿Y en qué va?', $token);
     expect(cwcOut($this)['cases'][0])->toMatchArray(['number' => $case->number, 'state' => 'Recibido'])->toHaveKey('url');
 
+    // Un grupo de «Tiene un caso abierto» (0.94.0) también cambia de persona, sin esperar a la noche.
+    $group = ($this->in)(fn () => tap(Segment::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Con un caso', 'kind' => Segment::KIND_DYNAMIC,
+        'definition' => ['op' => 'and', 'conditions' => [['type' => 'case', 'field' => 'has_open', 'operator' => 'is_true']]]]), fn (Segment $s) => app(RecomputeSegment::class)->handle($s, false)));
+    DependencyIndex::forget($this->ws->id);
+    $inside = fn (): array => DB::table('segment_memberships')->where('segment_id', $group->id)->pluck('contact_id')->all();
+    expect($inside())->toBe([$case->contact_id]);
+
     ($this->in)(fn () => app(ChatChecks::class)->ask($this->ws->fresh(), checkChat($this, $token)));
     checkPost($this, 'chat/check', ['chat_token' => $token, 'to' => 'ana@correo.co'])->assertOk();
     $this->travel(20)->seconds();
     $this->ai->reply('Gracias, Ana.');
     checkPost($this, 'chat/check/code', ['chat_token' => $token, 'code' => checkLastCode()])->assertOk();
+    expect($inside())->toBe([$this->ana->id]);
     expect($case->fresh())->toMatchArray(['contact_id' => $this->ana->id, 'known' => true])
         ->and(($this->in)(fn () => CaseMark::of(Contact::query()->findOrFail($this->ana->id))))->toBe(CaseMark::UPSET)
         ->and(($this->in)(fn () => Contact::query()->where('case_open', '>', 0)->count()))->toBe(1);

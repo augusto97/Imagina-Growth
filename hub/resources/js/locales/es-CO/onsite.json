@@ -980,7 +980,7 @@
             "chatsHelp": "Conversaciones en las que el visitante escribió al menos un mensaje en el periodo.",
             "aiOnly": "Los resolvió la IA",
             "aiOnlyHint": "{{value}} de {{total}} chats sin tu equipo",
-            "aiOnlyHelp": "Chats que nadie de tu equipo respondió ni se pasaron a una persona.",
+            "aiOnlyHelp": "Chats que nadie de tu equipo respondió, no se pasaron a una persona y no terminaron en un caso.",
             "withTeam": "Con tu equipo",
             "withTeamHelp": "Chats en los que alguien de tu equipo escribió.",
             "handoffs_one": "{{value}} pasó a una persona",

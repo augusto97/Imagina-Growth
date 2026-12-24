@@ -10,6 +10,9 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Cases\Models\SupportCase;
+use App\Domain\Cases\Models\SupportCaseEvent;
+use App\Domain\Cases\Support\CaseLink;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\OrderItem;
 use App\Domain\Contacts\Models\Contact;
@@ -322,8 +325,58 @@ final class Presenters
         ];
     }
 
-    /** @return array<string, mixed> */
-    public static function campaign(Campaign $c): array
+    /**
+     * Un caso (0.94.0), con lo que ese cliente también puede ver: lo que el equipo anota para sí no sale de la app.
+     *
+     * @param  string|null  $page  `CaseLink::base`. Con ese enlace se ve el caso sin una cuenta: null si el token no puede ver datos personales
+     * @return array<string, mixed>
+     */
+    public static function supportCase(SupportCase $c, bool $pii, ?string $page): array
+    {
+        $text = fn (?string $value): ?string => $value === null || $pii ? $value : Pii::scrub($value);
+
+        return [
+            'id' => $c->publicId(),
+            'number' => $c->number,
+            'kind' => $c->kind,
+            'status' => $c->status,
+            'waiting_on' => $c->waiting_on,
+            'subject' => $text($c->subject),
+            'what' => $text($c->what),
+            'contact_id' => $c->contact_id !== null ? PrefixedId::encode('ct', $c->contact_id) : null,
+            'conversation_id' => $c->conversation_id !== null ? PrefixedId::encode('cnv', $c->conversation_id) : null,
+            'order_id' => $c->order_id !== null ? PrefixedId::encode(Order::ID_PREFIX, $c->order_id) : null,
+            'appointment_id' => $c->appointment_id !== null ? PrefixedId::encode(Appointment::ID_PREFIX, $c->appointment_id) : null,
+            'reference' => $text($c->reference),
+            'via' => $c->created_via,
+            'assigned_to' => $c->owner_id !== null ? PrefixedId::encode('usr', $c->owner_id) : null,
+            'received_at' => self::date($c->received_at),
+            'due_at' => self::date($c->due_at),
+            'answer' => $text($c->answer),
+            'resolved_at' => self::date($c->resolved_at),
+            'on_time' => $c->onTime(),
+            'business_days' => $c->took,
+            'cancel_reason' => $text($c->cancel_reason),
+            'reopened' => $c->reopened,
+            'rating' => $c->rating,
+            // Si la persona pidió borrar sus datos, su página ya no existe.
+            'url' => $page !== null && $c->contact_id !== null ? $page.CaseLink::token($c) : null,
+            'created_at' => self::date($c->created_at),
+            'updated_at' => self::date($c->updated_at),
+        ];
+    }
+
+    /** @return array<string, mixed> algo que pasó en un caso, de lo que ese cliente ve en su página */
+    public static function caseEvent(SupportCaseEvent $e, bool $pii): array
+    {
+        return ['id' => $e->publicId(), 'kind' => $e->kind, 'by' => $e->actor, 'text' => $e->body === null || $pii ? $e->body : Pii::scrub($e->body), 'at' => self::date($e->created_at)];
+    }
+
+    /**
+     * @param  bool  $needsApproval  en ese negocio toda campaña necesita aprobación antes de salir (0.94.0, `ApprovalRule`)
+     * @return array<string, mixed>
+     */
+    public static function campaign(Campaign $c, bool $needsApproval): array
     {
         return [
             'id' => $c->publicId(),
@@ -331,6 +384,7 @@ final class Presenters
             'channel' => $c->channel,
             'status' => $c->status,
             'audience' => $c->getAttribute('audience'),
+            'needs_approval' => $needsApproval,
             'created_at' => self::date($c->getAttribute('created_at')),
         ];
     }

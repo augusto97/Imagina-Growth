@@ -135,6 +135,7 @@ final class DefinitionValidator
             'lead' => $this->lead($c, $path),
             'service' => $this->service($c, $path),
             'chat' => $this->chat($c, $path),
+            'case' => $this->case($c, $path),
             default => $this->later($this->join($path, 'type'), __('Tipo de condición desconocido.')),
         };
     }
@@ -517,6 +518,31 @@ final class DefinitionValidator
         }
 
         return ['type' => 'service', 'field' => $field] + $this->operatorValue($c, $path, $def['type'], $def['values'] ?? null);
+    }
+
+    /**
+     * Casos (0.94.0, M19): tiene uno abierto o abrió uno en los últimos N días.
+     *
+     * @param  array<mixed>  $c
+     * @return array<string, mixed>
+     */
+    private function case(array $c, string $path): array
+    {
+        $field = is_string($c['field'] ?? null) ? $c['field'] : '';
+        $def = Fields::CASE_FIELDS[$field] ?? null;
+        if ($def === null) {
+            $this->fail($this->join($path, 'field'), __('Dato de los casos desconocido.'));
+
+            return ['type' => 'case'];
+        }
+        $op = $c['operator'] ?? null;
+        if (! is_string($op) || ! in_array($op, $def['operators'], true)) {
+            $this->fail($this->join($path, 'operator'), __('Operador inválido para este campo.'));
+
+            return ['type' => 'case', 'field' => $field, 'operator' => $def['operators'][0]];
+        }
+
+        return ['type' => 'case', 'field' => $field] + $this->operatorValue($c, $path, $def['type'], null);
     }
 
     /**

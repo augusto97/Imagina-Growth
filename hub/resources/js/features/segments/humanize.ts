@@ -104,6 +104,8 @@ export function describeCondition(t: TFunction, c: Condition, names: Record<stri
             const values = Array.isArray(c.value) ? c.value.map(word) : typeof c.value === 'string' ? word(c.value) : c.value;
             return t('segments.describe.serviceWith', { condition: t(`segments.op.${c.operator}`, { field, value: list(values, c.operator === 'between' ? t('segments.join.between') : ', ') }) });
         }
+        case 'case':
+            return c.field === 'has_open' ? t(`segments.describe.case_open_${c.operator}`) : t('segments.describe.case_opened', { count: Number(c.value ?? 0) });
         case 'chat':
             return describeChat(t, c, names);
     }

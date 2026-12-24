@@ -325,6 +325,7 @@
             "loyalty": "Fidelización",
             "lead": "Leads",
             "service": "Citas",
+            "case": "Casos",
             "chat": "Chats"
         },
         "typeHelp": {
@@ -339,6 +340,7 @@
             "loyalty": "Nivel VIP, puntos, saldo y referidos",
             "lead": "Tiene un lead abierto, etapa, temperatura, puntaje, servicio o fuente",
             "service": "Citas próximas, cumplidas, canceladas o sin asistencia, por servicio o fecha, y paquetes de sesiones.",
+            "case": "Tiene un caso abierto o abrió uno hace poco",
             "chat": "Escribió por un canal, intención, tema, etiqueta, si lo atendió la IA, calificación o «preguntó y no compró»"
         },
         "fields": {
@@ -548,6 +550,10 @@
             "package_expires_other": "Su paquete vence en {{count}} días o menos",
             "package_finished_is_true": "Ya terminó su paquete",
             "package_finished_is_false": "No ha terminado su paquete",
+            "case_open_is_true": "Tiene un caso abierto",
+            "case_open_is_false": "No tiene un caso abierto",
+            "case_opened_one": "Abrió un caso en el último día",
+            "case_opened_other": "Abrió un caso en los últimos {{count}} días",
             "chat_wrote": "Escribió",
             "chat_never": "Nunca escribió",
             "chat_intent_in": "Su chat es de: {{value}}",
@@ -765,6 +771,10 @@
             "lost_at": "Fecha en que se perdió",
             "lost_reason": "Por qué se perdió",
             "open_temperature": "Temperatura del lead abierto"
+        },
+        "caseFields": {
+            "has_open": "Tiene un caso abierto",
+            "opened_at": "Abrió un caso"
         },
         "serviceFields": {
             "has_upcoming": "Tiene una cita próxima",

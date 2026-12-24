@@ -38,6 +38,8 @@ export function defaultCondition(type: ConditionType): Condition {
             return { type: 'lead', field: 'has_open_lead', operator: 'is_true' };
         case 'service':
             return { type: 'service', field: 'has_upcoming', operator: 'is_true' };
+        case 'case':
+            return { type: 'case', field: 'has_open', operator: 'is_true' };
         case 'chat':
             return { type: 'chat', field: 'wrote', channel: 'any', operator: 'ever', window: { kind: 'last_days', days: 30 } };
     }
@@ -147,6 +149,7 @@ export function isComplete(c: Condition): boolean {
         case 'loyalty':
         case 'lead':
         case 'service':
+        case 'case':
             return hasValue(c.operator, c.value);
         case 'chat':
             if (c.field === 'wrote' || c.field === 'ai_attended') {

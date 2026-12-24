@@ -182,6 +182,8 @@ export type DetailMetric =
     | 'chats'
     | 'attended'
     | 'resolved_alone'
+    // Los que terminaron en un caso (0.94.0): los abre el resumen del agente.
+    | 'ended_in_case'
     // Los pasos del embudo de Resultados (0.33.0, R6): con respuesta y con enlace o carrito.
     | 'replied'
     | 'linked'
@@ -197,8 +199,8 @@ export type DetailMetric =
     | 'other_sales'
     // Las ventas de una estrategia (0.34.0, A7: «Ver los pedidos»), con `strategy`.
     | 'strategy_sales';
-/** `range` (0.33.0, R6): las fechas de Resultados, con `DetailRange`. */
-export type DetailPeriod = 'month' | 'today' | 'away' | 'night' | 'range';
+/** `range` (0.33.0, R6): las fechas de Resultados, con `DetailRange`. `last7|30|90` (0.94.0): el periodo del resumen del agente. */
+export type DetailPeriod = 'month' | 'today' | 'away' | 'night' | 'range' | `last${7 | 30 | 90}`;
 
 /** Las fechas de Resultados (Y-m-d, la final incluida). */
 export interface DetailRange {

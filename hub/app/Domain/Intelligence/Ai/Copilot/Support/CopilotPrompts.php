@@ -22,6 +22,8 @@ Condiciones disponibles (usa solo estas):
 - {"type":"prediction","field":"rfm_segment","operator":"in","value":["champions","loyal","cant_lose","at_risk","potential_loyal","new","promising","need_attention","about_to_sleep","hibernating","lost"]}
 - {"type":"prediction","field":"churn_band","operator":"eq","value":"low|medium|high"} y "predicted_clv_12m" o "engagement_score" con operadores numéricos.
 - {"type":"consent","channel":"email|whatsapp|sms","purpose":"marketing","status":"granted"}
+- {"type":"case","field":"has_open","operator":"is_true|is_false"} (tiene un caso abierto: una petición, queja, reclamo, devolución o garantía sin resolver)
+- {"type":"case","field":"opened_at","operator":"within_last_days","value":días} (abrió un caso en esos días, ya resuelto o no)
 Prefiere un segmento existente cuando sirve (los del sistema rfm_* ya existen).
 TXT;
 

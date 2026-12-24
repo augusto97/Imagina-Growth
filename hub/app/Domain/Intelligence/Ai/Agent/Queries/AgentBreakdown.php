@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Queries;
 
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -18,9 +19,10 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Resultados por agente (0.23.0, docs/diseno/varios-agentes.md §3.6): lo que suman «Desempeño» (`AgentPerformance`) y la
  * calidad (`ConversationQuality`) en `by_agent`. Por agente (el principal primero, `main`): chats atendidos (con turnos
- * del agente en el periodo), resueltos sin persona (atendidos y nunca pasados a una persona), pasados al equipo, pasados
- * a otro agente, recibidos de otro agente, la nota media y las ventas (`MoneyGenerated::fromConversations`, **la**
- * consulta del dinero). Una consulta agrupada por dato, nunca una por agente; sin agentes además del principal, vacío.
+ * del agente en el periodo), resueltos sin persona (atendidos y nunca pasados a una persona), los que terminaron en un caso (0.94.0: ni
+ * resueltos ni en contra), pasados al equipo, pasados a otro agente, recibidos de otro agente, la nota media y las ventas
+ * (`MoneyGenerated::fromConversations`, **la** consulta del dinero). Una consulta agrupada por dato, nunca una por agente; sin agentes
+ * además del principal, vacío.
  *
  * `resolve()` y `filter()` son el filtro `agent` (clave o `main`) de las dos pantallas sobre una consulta con `ai_agent_id`.
  */
@@ -32,7 +34,7 @@ final class AgentBreakdown
     public function __construct(private readonly MoneyGenerated $money) {}
 
     /**
-     * @return list<array{key: string, name: string, avatar: string|null, chats: int, resolved: int, handoffs: int, transfers_out: int,
+     * @return list<array{key: string, name: string, avatar: string|null, chats: int, resolved: int, cases: int, handoffs: int, transfers_out: int,
      *     transfers_in: int, avg_score: float|null, revenue: string, orders: int}>
      */
     public function rows(Workspace $workspace, CarbonImmutable $from): array
@@ -50,6 +52,7 @@ final class AgentBreakdown
                 ->pluck('conversation_id')->all(),
             $live()->where('status', 'handoff')->whereNotNull('conversation_id')->distinct()->pluck('conversation_id')->all(),
         )));
+        $cases = array_flip(SupportCase::query()->where('workspace_id', $workspace->id)->endedChat($from)->pluck('conversation_id')->all());
         $count = [];
         $add = function (?string $k, string $field, int $n = 1) use (&$count): void {
             if ($k !== null) {
@@ -59,7 +62,9 @@ final class AgentBreakdown
         foreach ($live()->whereNotNull('conversation_id')->whereIn('status', self::ATTENDED)->toBase()->distinct()->get(['ai_agent_id', 'conversation_id']) as $r) {
             $k = $key($r->ai_agent_id);
             $add($k, 'chats');
-            if (! isset($handed[(string) $r->conversation_id])) {
+            if (isset($cases[(string) $r->conversation_id])) {
+                $add($k, 'cases');
+            } elseif (! isset($handed[(string) $r->conversation_id])) {
                 $add($k, 'resolved');
             }
         }
@@ -87,6 +92,7 @@ final class AgentBreakdown
         return array_map(fn (array $b) => $b + [
             'chats' => $count[$b['key']]['chats'] ?? 0,
             'resolved' => $count[$b['key']]['resolved'] ?? 0,
+            'cases' => $count[$b['key']]['cases'] ?? 0,
             'handoffs' => $count[$b['key']]['handoffs'] ?? 0,
             'transfers_out' => $count[$b['key']]['transfers_out'] ?? 0,
             'transfers_in' => $count[$b['key']]['transfers_in'] ?? 0,

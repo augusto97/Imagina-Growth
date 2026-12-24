@@ -8,7 +8,7 @@ import type { DetailMetric, DetailPeriod } from './types';
  * sin ese permiso, o fuera del Inicio, la cifra es solo texto.
  */
 
-export const CHAT_METRICS: readonly DetailMetric[] = ['waiting', 'chats', 'attended', 'resolved_alone'];
+export const CHAT_METRICS: readonly DetailMetric[] = ['waiting', 'chats', 'attended', 'resolved_alone', 'ended_in_case'];
 
 export type OpenDetail = (metric: DetailMetric, period: DetailPeriod) => void;
 

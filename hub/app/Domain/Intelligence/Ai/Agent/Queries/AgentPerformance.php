@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Queries;
 
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpResults;
@@ -45,20 +46,29 @@ use Illuminate\Support\Facades\DB;
  *
  * Desde la 0.87.0, `team_questions` cuenta lo que le preguntó al equipo (`TeamQuestionResults`) y `actions_failing`, las acciones que
  * fallan porque el sistema del negocio no contesta bien (`ActionHealth`).
+ *
+ * Desde la 0.94.0, un chat que terminó en un caso (`SupportCase::endedChat`) va aparte, en `ended_in_case`: no lo resolvió la IA y tampoco
+ * cuenta en su contra, aunque además lo haya pasado a una persona. `resolved_rate` es sobre los demás.
  */
 final class AgentPerformance
 {
     public function __construct(private readonly AgentBreakdown $breakdown, private readonly MoneyGenerated $money, private readonly FollowUpResults $followUps,
         private readonly TeamQuestionResults $teamQuestions) {}
 
+    /** Desde cuándo cuenta el informe de los últimos `$days` días. La hoja que abre una de sus cifras mira desde ahí mismo (0.94.0). */
+    public static function since(int $days): CarbonImmutable
+    {
+        return CarbonImmutable::now()->subDays($days)->startOfDay();
+    }
+
     /**
      * Los chats que atendió la IA en el periodo (respondió, sugirió o pasó a una persona; sin «Pruébalo»), los que pasó
-     * a una persona y los que resolvió sola (atendidos y nunca pasados). Lo usan el «Resumen» del estudio y el Inicio
-     * (0.15.0: hoy, «Mientras no estabas» y el embudo del mes). Dentro del espacio de trabajo actual.
+     * a una persona, los que resolvió sola (atendidos, nunca pasados y sin un caso) y los que terminaron en un caso. Lo usan el
+     * «Resumen» del estudio y el Inicio (0.15.0: hoy, «Mientras no estabas» y el embudo del mes). Dentro del espacio de trabajo actual.
      *
      * Con `$agent` (0.23.0: clave o `main`), solo los turnos de ese agente y los traspasos a una persona que hizo él.
      *
-     * @return array{attended: list<string>, handed: list<string>, alone: list<string>, replies: int}
+     * @return array{attended: list<string>, handed: list<string>, alone: list<string>, cases: list<string>, replies: int}
      */
     public function conversations(CarbonImmutable $from, ?CarbonImmutable $to = null, ?string $agent = null, string|false|null $agentId = false): array
     {
@@ -78,21 +88,23 @@ final class AgentPerformance
             : $events->get(['conversation_id', 'data'])->filter(fn ($e) => (string) (((array) $e->data)['agent'] ?? 'main') === $agent)->map(fn ($e) => (string) $e->conversation_id)->values()->all();
         $handed = array_values(array_unique(array_merge($handedEvents,
             $live()->where('status', 'handoff')->whereNotNull('conversation_id')->distinct()->pluck('conversation_id')->map(fn ($v) => (string) $v)->all())));
+        $cases = array_values(array_intersect($attended, SupportCase::query()->endedChat($from, $to)->pluck('conversation_id')->all()));
 
         return [
             'attended' => $attended,
             'handed' => $handed,
-            'alone' => array_values(array_diff($attended, $handed)),
+            'alone' => array_values(array_diff($attended, $handed, $cases)),
+            'cases' => $cases,
             'replies' => $live()->where('status', 'replied')->count(),
         ];
     }
 
     /**
      * Las mismas cifras de `conversations` contadas en SQL, sin traer los IDs (el Inicio, el resumen diario, los informes
-     * y el estudio solo muestran cuántos): `attended` y `handed` son chats distintos y `alone` los atendidos que nunca se
-     * pasaron. Usa `conversations` solo cuando hacen falta los IDs (la hoja de detalle del Inicio).
+     * y el estudio solo muestran cuántos): `attended` y `handed` son chats distintos, `cases` los atendidos que terminaron en un
+     * caso y `alone` los que ni eso ni se pasaron. Usa `conversations` solo cuando hacen falta los IDs (la hoja de detalle del Inicio).
      *
-     * @return array{attended: int, handed: int, alone: int, replies: int}
+     * @return array{attended: int, handed: int, alone: int, cases: int, replies: int}
      */
     public function counts(CarbonImmutable $from, ?CarbonImmutable $to = null, ?string $agent = null, string|false|null $agentId = false): array
     {
@@ -110,13 +122,16 @@ final class AgentPerformance
         // UNION quita los repetidos: cada chat pasado a una persona una vez.
         $handed = $events->union($live()->where('status', 'handoff')->whereNotNull('conversation_id')->select('conversation_id')->toBase());
         $row = DB::query()->fromSub($attended, 'a')->leftJoinSub($handed, 'h', 'h.conversation_id', '=', 'a.conversation_id')
-            ->selectRaw('COUNT(DISTINCT a.conversation_id) AS attended, COUNT(DISTINCT CASE WHEN h.conversation_id IS NULL THEN a.conversation_id END) AS alone')
+            ->leftJoinSub(SupportCase::query()->endedChat($from, $to)->toBase(), 'k', 'k.conversation_id', '=', 'a.conversation_id')
+            ->selectRaw('COUNT(DISTINCT a.conversation_id) AS attended, COUNT(DISTINCT k.conversation_id) AS cases,
+                COUNT(DISTINCT CASE WHEN h.conversation_id IS NULL AND k.conversation_id IS NULL THEN a.conversation_id END) AS alone')
             ->first();
 
         return [
             'attended' => (int) ($row->attended ?? 0),
             'handed' => DB::query()->fromSub($handed, 'h')->count(),
             'alone' => (int) ($row->alone ?? 0),
+            'cases' => (int) ($row->cases ?? 0),
             'replies' => $live()->where('status', 'replied')->count(),
         ];
     }
@@ -127,12 +142,11 @@ final class AgentPerformance
      */
     public function handle(Workspace $workspace, int $days, ?string $agent = null): array
     {
-        $from = now()->subDays($days)->startOfDay();
+        $from = self::since($days);
         $agentId = AgentBreakdown::resolve($agent, $workspace->id);
         $live = fn () => AgentBreakdown::filter(AgentTurn::query()->where('is_test', false)->where('created_at', '>=', $from), $agentId);
         $byStatus = $live()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status')->map(fn ($v) => (int) $v)->all();
-        $chats = $this->counts(CarbonImmutable::instance($from), null, $agent, $agentId);
-        $alone = $chats['alone'];
+        $chats = $this->counts($from, null, $agent, $agentId);
         $handed = ConversationEvent::query()->where('kind', 'handoff')->where('actor', 'ai')->where('created_at', '>=', $from)->get(['data']);
         $reasons = [];
         foreach ($handed as $e) {
@@ -144,7 +158,7 @@ final class AgentPerformance
         }
         arsort($reasons);
         // Lo que vendió la IA (0.26.1, E10): la misma cifra del Inicio y de la bandeja, nunca otra cuenta con los carritos.
-        $sales = $this->money->aiSales($workspace, CarbonImmutable::instance($from), CarbonImmutable::now()->addSecond(), $agent);
+        $sales = $this->money->aiSales($workspace, $from, CarbonImmutable::now()->addSecond(), $agent);
         $stats = $live()->toBase()->selectRaw('coalesce(sum(cost_usd), 0) as cost, avg(case when status = \'replied\' then latency_ms end) as latency, sum(flagged) as flagged')->first();
         $reviews = $live()->whereNotNull('review_status')->selectRaw('review_status, count(*) as c')->groupBy('review_status')->pluck('c', 'review_status')->map(fn ($v) => (int) $v)->all();
         // El revisor (0.22.0): las respuestas que esperaron la aprobación de una persona y cómo terminaron.
@@ -152,22 +166,23 @@ final class AgentPerformance
         $daily = $live()->toBase()->selectRaw("DATE(created_at) as d, sum(status = 'replied') as replied, sum(status = 'handoff') as handoffs")
             ->groupBy('d')->orderBy('d')->get()->map(fn ($r) => ['date' => (string) $r->d, 'replied' => (int) $r->replied, 'handoffs' => (int) $r->handoffs])->values()->all();
         $personal = ContactRelationship::nonBusinessIds();
-        $previous = $this->previous($workspace, CarbonImmutable::instance($from), $days, $agent, $agentId);
+        $previous = $this->previous($workspace, $from, $days, $agent, $agentId);
         $followUps = ConversationEvent::query()->where('kind', 'follow_up')->where('created_at', '>=', $from)
             ->whereNotIn('conversation_id', Conversation::query()->whereIn('contact_id', $personal)->select('id'))->count();
 
         return [
             'days' => $days,
             'conversations' => $chats['attended'],
-            'resolved_alone' => $alone,
-            'resolved_rate' => $chats['attended'] > 0 ? round($alone / $chats['attended'], 4) : null,
+            'ended_in_case' => $chats['cases'],
+            'resolved_alone' => $chats['alone'],
+            'resolved_rate' => self::rate($chats),
             'handoffs' => $chats['handed'],
             'handoff_reasons' => array_map(fn (string $reason, int $count) => ['reason' => $reason, 'count' => $count], array_keys($reasons), array_values($reasons)),
             'replies' => $byStatus['replied'] ?? 0,
             'suggestions' => $byStatus['suggested'] ?? 0,
             'failed' => ($byStatus['failed'] ?? 0) + ($byStatus['blocked'] ?? 0),
             'follow_ups' => $followUps,
-            'follow_up' => $this->followUp($workspace, CarbonImmutable::instance($from), $followUps > 0),
+            'follow_up' => $this->followUp($workspace, $from, $followUps > 0),
             'sales' => ['orders' => $sales['orders'], 'revenue' => $sales['revenue'], 'currency' => $workspace->currency],
             'avg_latency_ms' => $stats?->latency !== null ? (int) round((float) $stats->latency) : null,
             'cost_usd' => round((float) ($stats->cost ?? 0), 4),
@@ -176,7 +191,7 @@ final class AgentPerformance
                 'requested' => array_sum($approvals), 'approved' => $approvals['approved'] ?? 0, 'edited' => $approvals['edited'] ?? 0,
                 'discarded' => $approvals['discarded'] ?? 0, 'expired' => $approvals['expired'] ?? 0, 'median_minutes' => self::approvalMinutes($from)],
             'gaps_open' => KnowledgeGap::query()->where('status', 'open')->count(),
-            'team_questions' => $this->teamQuestions->handle($workspace, CarbonImmutable::instance($from), $agentId),
+            'team_questions' => $this->teamQuestions->handle($workspace, $from, $agentId),
             // Las acciones que fallan porque el sistema del negocio no contesta bien (0.87.0).
             'actions_failing' => ActionHealth::failing(),
             'learning' => [
@@ -188,7 +203,7 @@ final class AgentPerformance
             'procedures' => self::procedures($workspace->id, $days),
             'daily' => $daily,
             'agent' => $agent,
-            'by_agent' => $this->breakdown->rows($workspace, CarbonImmutable::instance($from)),
+            'by_agent' => $this->breakdown->rows($workspace, $from),
             'previous' => $previous,
         ];
     }
@@ -197,22 +212,34 @@ final class AgentPerformance
      * El periodo anterior del mismo largo (`[$from - $days días, $from)`), con las reglas del actual: los chats de
      * `conversations` y las ventas de `MoneyGenerated::aiSales`.
      *
-     * @return array{conversations: int, resolved_alone: int, resolved_rate: float|null, handoffs: int, sales: array{orders: int, revenue: string}}
+     * @return array{conversations: int, ended_in_case: int, resolved_alone: int, resolved_rate: float|null, handoffs: int, sales: array{orders: int, revenue: string}}
      */
     private function previous(Workspace $workspace, CarbonImmutable $from, int $days, ?string $agent, string|false|null $agentId): array
     {
         $prevFrom = $from->subDays($days);
         $chats = $this->counts($prevFrom, $from, $agent, $agentId);
         $sales = $this->money->aiSales($workspace, $prevFrom, $from, $agent);
-        $attended = $chats['attended'];
 
         return [
-            'conversations' => $attended,
+            'conversations' => $chats['attended'],
+            'ended_in_case' => $chats['cases'],
             'resolved_alone' => $chats['alone'],
-            'resolved_rate' => $attended > 0 ? round($chats['alone'] / $attended, 4) : null,
+            'resolved_rate' => self::rate($chats),
             'handoffs' => $chats['handed'],
             'sales' => ['orders' => $sales['orders'], 'revenue' => $sales['revenue']],
         ];
+    }
+
+    /**
+     * Qué parte resolvió sola, de los chats que no terminaron en un caso. Vacío si no hubo ninguno.
+     *
+     * @param  array{attended: int, alone: int, cases: int, ...}  $chats
+     */
+    private static function rate(array $chats): ?float
+    {
+        $rest = $chats['attended'] - $chats['cases'];
+
+        return $rest > 0 ? round($chats['alone'] / $rest, 4) : null;
     }
 
     /** @return array{enabled: bool, waiting: int|null, results: array{sent: int, chats: int, replied: int, reply_rate: float|null, orders: int, revenue: string, currency: string}|null} */

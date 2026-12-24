@@ -301,8 +301,9 @@ final class CaseDesk
 
         return $this->locked($case, function (SupportCase $c, array $taken) use ($ws, $actor, $text, $clientId): void {
             $this->mustBeOpen($c);
-            // Desde lo primero que nadie ha visto: así se sabe qué es nuevo, y el equipo recibe un aviso y no uno por foto.
-            $c->forceFill(['news_at' => $c->news_at ?? now()])->save();
+            // Desde lo primero que nadie ha visto: así se sabe qué es nuevo, y el equipo recibe un aviso y no uno por foto. Con cada cosa el caso
+            // cambia (0.94.0): quien lo lee por la API pide lo que cambió desde una hora.
+            $c->forceFill(['news_at' => $c->news_at ?? now(), 'updated_at' => now()])->save();
             $event = $this->log($c, 'added', $actor, null, visible: true, body: $text, data: self::count($taken), clientId: $clientId);
             CaseFiles::keep($c, $event, $taken, $actor, null, visible: true);
             CaseEvents::updated($ws, $c, $event);

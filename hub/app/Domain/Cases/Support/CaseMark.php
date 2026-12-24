@@ -6,6 +6,7 @@ namespace App\Domain\Cases\Support;
 
 use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 
@@ -72,6 +73,9 @@ final class CaseMark
         if ($cases()->exists()) {
             $cases()->where('known', false)->whereIn('created_via', ['agent', 'chat'])->update(['known' => true, 'updated_at' => now()]);
             self::refresh($workspaceId, [$visitorId, $personId]);
+            foreach ([$visitorId, $personId] as $id) {
+                DB::afterCommit(fn () => rescue(fn () => SegmentSignals::contact($workspaceId, $id, SegmentSignals::CASE_MOVED))); // sus grupos (0.94.0)
+            }
         }
     }
 

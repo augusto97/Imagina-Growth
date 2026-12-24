@@ -128,7 +128,8 @@ final class OpenCaseFromForm
         return array_values(array_filter([$data['email'] !== null ? BlindIndex::email($workspace->id, $data['email']) : null, $data['phone'] !== null ? BlindIndex::phone($workspace->id, $data['phone']) : null]));
     }
 
-    private static function order(Contact $contact, string $number): ?string
+    /** El pedido de esa persona con ese número; null si no tiene ninguno así. */
+    public static function order(Contact $contact, string $number): ?string
     {
         // Primero por el número que ve el cliente: con un plugin de numeración no es el ID de la tienda.
         $id = Order::query()->where('contact_id', $contact->id)->where(fn ($q) => $q->where('number', $number)->orWhere('external_id', $number))

@@ -351,6 +351,9 @@ describe('plan, prueba, desempeño y publicar', () => {
         expect(byAgentRows(null)).toEqual([]);
         expect(resolvedShare({ chats: 4, resolved: 3 })).toBe(0.75);
         expect(resolvedShare({ chats: 0, resolved: 0 })).toBeNull();
+        // Uno que terminó en un caso no cuenta ni a favor ni en contra (0.94.0).
+        expect(resolvedShare({ chats: 5, resolved: 3, cases: 1 })).toBe(0.75);
+        expect(resolvedShare({ chats: 1, resolved: 0, cases: 1 })).toBeNull();
     });
 
     it('publicar: las reglas en frases numeradas y un agente por partes', () => {

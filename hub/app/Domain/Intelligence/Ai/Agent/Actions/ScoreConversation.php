@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Cases\Models\SupportCase;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -24,6 +25,7 @@ use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -185,12 +187,13 @@ final class ScoreConversation
             $reason = '';
         }
         $resolution = self::RESOLUTIONS[(string) ($json['resolucion'] ?? '')] ?? 'unresolved';
-        // Lo que dice la IA se ajusta a quién respondió de verdad.
+        // Lo que dice la IA se ajusta a quién respondió de verdad. Lo que quedó en un caso (0.94.0) está en manos del equipo, como un chat que le pasó.
+        $toTeam = $handoff || SupportCase::query()->where('conversation_id', $conversation->id)->endedChat(CarbonImmutable::instance($rows->first()->created_at ?? Carbon::now()))->exists();
         if ($resolution === 'ai' && ! $aiInvolved) {
             $resolution = 'team';
-        } elseif ($resolution === 'team' && ! $teamInvolved && ! $handoff) {
+        } elseif ($resolution === 'team' && ! $teamInvolved && ! $toTeam) {
             $resolution = 'ai';
-        } elseif ($resolution === 'ai' && $handoff) {
+        } elseif ($resolution === 'ai' && $toTeam) {
             $resolution = 'team';
         }
         $flagged = is_numeric($json['mensaje'] ?? null) ? ($numbered[(int) $json['mensaje']] ?? null) : null;

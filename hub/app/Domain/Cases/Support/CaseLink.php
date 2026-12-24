@@ -29,7 +29,13 @@ final class CaseLink
 
     public static function url(Workspace $ws, SupportCase $case): string
     {
-        return BookingSettings::origin($ws).'/p/'.BookingSettings::publicKey($ws).'/caso/'.self::token($case);
+        return self::base($ws).self::token($case);
+    }
+
+    /** Lo que va antes de la clave. Es igual en todos los casos del negocio: para una lista se busca una sola vez. */
+    public static function base(Workspace $ws): string
+    {
+        return BookingSettings::origin($ws).'/p/'.BookingSettings::publicKey($ws).'/caso/';
     }
 
     public static function token(SupportCase $case): string
