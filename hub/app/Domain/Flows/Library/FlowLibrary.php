@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Library;
 
 /**
- * Los 35 flujos listos de modulos.md M09 en español (del 21 al 35, los de
- * negocios sin tienda y los nuevos de tienda: rediseño v2 §11.4). Los que hace su propio
+ * Los 43 flujos listos de modulos.md M09 en español (del 21 al 35, los de
+ * negocios sin tienda y los nuevos de tienda: rediseño v2 §11.4; del 39 al 43, los que
+ * empiezan porque algo no pasa, 0.93.0, que siempre quedan en borrador). Los que hace su propio
  * módulo (pedir reseña, NPS y avisos de stock de la Fase 3; recordatorio de cita
  * de la Fase 5, que envía la agenda) llevan a la configuración de ese módulo,
  * para no escribirle dos veces a nadie por lo mismo.
@@ -45,6 +46,8 @@ final class FlowLibrary
         'wa_shipment_shipped', 'wa_shipment_out_for_delivery', 'wa_shipment_delivered', 'wa_shipment_exception',
         // Flujo 38 (0.80.0).
         'wa_subscription_retention',
+        // Flujos 39 a 42: cuando algo no pasa (0.93.0).
+        'wa_payment_link_unpaid', 'wa_appointment_unconfirmed', 'wa_order_delay', 'wa_subscription_renews',
     ];
 
     /** Plantillas de correo de la biblioteca de M08 (TemplateLibrary) que usan los flujos listos. */
@@ -66,6 +69,8 @@ final class FlowLibrary
         'shipment_update',
         // Flujo 38 (0.80.0).
         'subscription_retention',
+        // Flujos 39 a 42: cuando algo no pasa (0.93.0).
+        'payment_link_unpaid', 'appointment_unconfirmed', 'order_delay', 'subscription_renews',
     ];
 
     /** Todas las claves de plantilla que usan los flujos listos. */
@@ -73,6 +78,15 @@ final class FlowLibrary
 
     /** Los orígenes de lead con los que arranca el flujo 18 «Lead de servicios» (0.45.0: también los anuncios de formulario). */
     public const SERVICE_LEAD_ORIGINS = ['form', 'whatsapp', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
+
+    /**
+     * Los listos que ya le escriben a la misma persona por lo mismo que un momento de «Cuando algo no pasa» (0.93.0): si están prendidos, se dice al
+     * armar la regla.
+     */
+    public const SAME_AS = [
+        'quote_unanswered' => ['quote_followup'], 'appointment_unconfirmed' => ['appointment_confirmation'], 'subscription_renews' => ['renewal'],
+        'lead_in_stage' => ['service_lead', 'lead_nurture'],
+    ];
 
     /** @return list<array<string, mixed>> */
     public static function all(): array
@@ -117,6 +131,12 @@ final class FlowLibrary
             self::renewalFailed(),
             self::shipmentUpdates(),
             self::subscriptionRetention(),
+            // Cuando algo no pasa (0.93.0, docs/diseno/reglas-y-ritmo.md §2).
+            self::paymentLinkUnpaid(),
+            self::appointmentUnconfirmed(),
+            self::orderNotShipped(),
+            self::subscriptionRenews(),
+            self::chatUnanswered(),
         ];
     }
 
@@ -1027,6 +1047,118 @@ final class FlowLibrary
     }
 
     /**
+     * 39 Enlace de pago sin pagar (0.93.0): al día se lo recuerda una sola vez y, si al otro día sigue igual, deja la tarea de llamar (un enlace
+     * dura tres días si no se elige otra cosa al cobrar). De utilidad: es un pago que la persona ya pidió.
+     *
+     * Las de «Cuando algo no pasa» (39 a 43) vuelven a mirar antes de cada cosa que hacen y terminan solas si ya pasó: por eso no preguntan
+     * «¿ya pagó?» en el camino, y las que no tienen un evento que las logre no llevan meta.
+     *
+     * @return array<string, mixed>
+     */
+    private static function paymentLinkUnpaid(): array
+    {
+        $reason = 'Le recuerda a la persona el pago de algo que pidió y que el negocio le cobró con un enlace: estado de su transacción, sin oferta (Ley 2300, art. 8).';
+        $g = (new LibraryGraph)
+            ->node('wa', 'send_whatsapp', ['template_key' => 'wa_payment_link_unpaid', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('mail', 'send_email', ['template_key' => 'payment_link_unpaid', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('w1', 'wait', self::wait(1, 'days'))
+            ->node('task', 'crm_task', ['title' => 'No ha pagado el enlace que le mandaron: llámalo.', 'kind' => 'call', 'due_in' => ['value' => 1, 'unit' => 'days'], 'assign' => 'lead_owner'])
+            ->chain('trigger', 'wa')
+            ->edge('wa', 'mail', 'failed')->edge('wa', 'w1')->edge('mail', 'w1')
+            ->chain('w1', 'task');
+
+        return self::flow(39, 'payment_link_unpaid', 'Enlace de pago sin pagar', 'Le mandaste un enlace y pasa un día sin pagar: se lo recuerda por WhatsApp o correo. Si al otro día sigue igual, te deja la tarea de llamarlo. Si paga antes, no le llega nada más.',
+            self::watch('payment_link_unpaid', 1, 'days'), ['event' => 'payment_link.paid'], ['mode' => 'always'], $g, 5);
+    }
+
+    /**
+     * 40 Cita sin confirmar (0.93.0): 22 horas antes le pregunta otra vez y, si en 3 horas no confirma, deja la tarea de llamar. Son 22 y no 24
+     * porque la agenda ya le recuerda la cita un día antes: así van dos horas entre uno y otro, y una cita de 8 a 6 se pregunta entre las 10 de
+     * la mañana y las 8 de la noche. La 23 pide confirmar dos días antes; esta es para quien sigue sin hacerlo.
+     *
+     * @return array<string, mixed>
+     */
+    private static function appointmentUnconfirmed(): array
+    {
+        $reason = 'Pide confirmar la cita que la persona agendó: es información de su propia cita, sin oferta (Ley 2300, art. 8).';
+        $g = (new LibraryGraph)
+            ->node('ask', 'send_whatsapp', ['template_key' => 'wa_appointment_unconfirmed', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('mail', 'send_email', ['template_key' => 'appointment_unconfirmed', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('w1', 'wait', self::wait(3, 'hours'))
+            ->node('task', 'crm_task', ['title' => 'Tiene una cita y no ha confirmado: llámalo para confirmarla o liberar el horario.', 'kind' => 'call', 'due_in' => ['value' => 2, 'unit' => 'hours'], 'assign' => 'lead_owner'])
+            ->chain('trigger', 'ask')
+            ->edge('ask', 'mail', 'failed')->edge('ask', 'w1')->edge('mail', 'w1')
+            ->chain('w1', 'task');
+
+        return self::flow(40, 'appointment_unconfirmed', 'Cita sin confirmar', 'Falta menos de un día para la cita y no ha confirmado: le pregunta otra vez si viene, con «Confirmo» y «Reprogramar». Si en 3 horas no contesta, te deja la tarea de llamarlo para no perder el horario.',
+            self::watch('appointment_unconfirmed', 22, 'hours'), ['event' => 'appointment.confirmed'], ['mode' => 'always'], $g, 5);
+    }
+
+    /**
+     * 41 Pedido que no sale (0.93.0): primero el equipo, que puede arreglarlo; el cliente se entera dos días después, una mañana de lunes a
+     * sábado, si nadie lo despachó.
+     *
+     * @return array<string, mixed>
+     */
+    private static function orderNotShipped(): array
+    {
+        $reason = 'Le cuenta a la persona que el pedido que pagó está tardando en salir: estado de su transacción, sin oferta (Ley 2300, art. 8).';
+        $g = (new LibraryGraph)
+            ->node('team', 'notify_team', ['channel' => 'email', 'to_owners' => true, 'message' => 'Un pedido pagado lleva 2 días sin salir. Despáchalo o cuéntale al cliente qué pasa antes de que pregunte.', 'template_key' => 'team_alert'])
+            ->node('w1', 'wait', self::wait(2, 'days'))
+            ->node('w2', 'wait', ['mode' => 'until_time', 'hour' => 10, 'minute' => 0, 'weekdays' => [1, 2, 3, 4, 5, 6]])
+            ->node('wa', 'send_whatsapp', ['template_key' => 'wa_order_delay', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('mail', 'send_email', ['template_key' => 'order_delay', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->chain('trigger', 'team', 'w1', 'w2', 'wa')
+            ->edge('wa', 'mail', 'failed');
+
+        return self::flow(41, 'order_not_shipped', 'Pedido que no sale', 'Un pedido pagado lleva 2 días sin salir: te avisa para que lo despachen antes de que el cliente pregunte. Si pasan otros 2 días, a la mañana siguiente le cuenta al cliente que lo están preparando.',
+            self::watch('order_not_shipped', 2, 'days', settings: ['cod' => false]), null, ['mode' => 'always'], $g, 5);
+    }
+
+    /**
+     * 42 Suscripción por renovarse (0.93.0): cinco días antes de cobrarla, cuándo y cuánto. En México es obligatorio avisar por lo menos cinco
+     * días naturales antes (Ley Federal de Protección al Consumidor, art. 76 bis; cumplimiento.md): el momento nunca avisa con menos. Si no hay
+     * por dónde escribirle, lo sabe el dueño, que es quien debe avisarle.
+     *
+     * @return array<string, mixed>
+     */
+    private static function subscriptionRenews(): array
+    {
+        $reason = 'Avisa la fecha y el valor del próximo cobro de una suscripción que la persona tiene, antes de cobrarle: estado de su transacción, sin oferta (Ley 2300, art. 8).';
+        $g = (new LibraryGraph)
+            ->node('wa', 'send_whatsapp', ['template_key' => 'wa_subscription_renews', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('mail', 'send_email', ['template_key' => 'subscription_renews', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('team', 'notify_team', ['channel' => 'email', 'to_owners' => true, 'message' => 'No pudimos avisarle a un cliente que su suscripción se renueva en unos días. Escríbele o llámalo antes de cobrarle: en México la ley pide avisarle por lo menos 5 días antes.', 'template_key' => 'team_alert'])
+            ->chain('trigger', 'wa')
+            ->edge('wa', 'mail', 'failed')->edge('mail', 'team', 'failed');
+
+        return self::flow(42, 'subscription_renews', 'Suscripción por renovarse', 'Cinco días antes de renovarle la suscripción le dice qué día y cuánto se le cobra, para que decida con tiempo. En México la ley pide ese aviso. Es para tiendas con WooCommerce Subscriptions.',
+            self::watch('subscription_renews', 5, 'days'), null, ['mode' => 'always'], $g, 5);
+    }
+
+    /**
+     * 43 Chat que nadie ha contestado (0.93.0): a los 30 minutos del horario lo marca y se lo pasa a otra persona que esté; si en una hora nadie
+     * contesta, se disculpa en el chat y avisa. La disculpa no dice que el chat ya lo tiene alguien: puede que no hubiera a quién pasarlo.
+     *
+     * @return array<string, mixed>
+     */
+    private static function chatUnanswered(): array
+    {
+        $g = (new LibraryGraph)
+            ->node('label', 'chat_label', ['add' => ['Demorado'], 'remove' => []])
+            ->node('other', 'assign_agent', ['mode' => 'other'])
+            ->node('w1', 'wait', self::wait(1, 'hours'))
+            ->node('sorry', 'chat_reply', ['text' => "{{ contacto.nombre | default: 'Hola' }}, perdona la demora. Tu mensaje no se ha perdido: una persona del equipo te va a responder por aquí."])
+            ->node('team', 'notify_team', ['channel' => 'email', 'to_owners' => true, 'message' => 'Un cliente lleva más de una hora y media esperando y nadie le ha respondido. Contéstale o pásale el chat a quien pueda.', 'template_key' => 'team_alert'])
+            ->chain('trigger', 'label', 'other', 'w1', 'sorry', 'team')
+            ->edge('sorry', 'team', 'failed');
+
+        return self::flow(43, 'chat_unanswered', 'Chat que nadie ha contestado', 'Un cliente lleva 30 minutos de tu horario sin respuesta: marca el chat como «Demorado» y se lo pasa a otra persona que esté disponible. Si en una hora nadie contesta, le pide disculpas y te avisa.',
+            self::watch('chat_unanswered', 30, 'minutes', hours: true), null, ['mode' => 'always'], $g, 5);
+    }
+
+    /**
      * «Tiene un lead abierto» (condición de segmento evaluada para el contacto).
      *
      * @return array{op: string, conditions: list<array<string, mixed>>}
@@ -1085,6 +1217,17 @@ final class FlowLibrary
     private static function wait(int $value, string $unit): array
     {
         return ['mode' => 'duration', 'duration' => ['value' => $value, 'unit' => $unit]];
+    }
+
+    /**
+     * «Cuando algo no pasa» (0.93.0): el momento y su tiempo, sin nada elegido (todos los canales, todos los servicios).
+     *
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    private static function watch(string $moment, int $value, string $unit, bool $hours = false, array $settings = []): array
+    {
+        return ['type' => 'watch', 'moment' => $moment, 'for' => ['value' => $value, 'unit' => $unit], 'business_hours' => $hours, 'settings' => $settings];
     }
 
     /**

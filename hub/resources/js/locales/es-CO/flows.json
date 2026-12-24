@@ -502,7 +502,7 @@
             "exit": "Terminar",
             "give_points": "Dar puntos",
             "give_wallet": "Dar saldo a favor",
-            "assign_agent": "Asignar a una persona",
+            "assign_agent": "Asignar a una persona o equipo",
             "lead_stage": "Mover etapa del lead",
             "crm_task": "Crear tarea",
             "lead_followup": "Seguimiento con IA",
@@ -637,6 +637,14 @@
             "manual": "Inscripción manual o por API",
             "webhook": "Cuando otro sistema avisa (webhook)",
             "pick": "Elige cuándo empieza"
+        },
+        "watch": {
+            "chat_unanswered": {
+                "name": "Nadie de tu equipo contesta un chat"
+            },
+            "appointment_unconfirmed": {
+                "name": "Una cita sigue sin confirmar"
+            }
         },
         "offset": {
             "same": "el mismo día",
@@ -1059,7 +1067,8 @@
             "taskDue": "Vence después de",
             "taskDueToday": "Vence hoy",
             "taskAssign": "Para",
-            "taskLeadOwner": "El vendedor del lead (si no tiene, la ven los dueños)",
+            "taskLeadOwner": "A quien le toca",
+            "taskLeadOwnerHelp": "El vendedor del lead o, si no tiene, quien atiende eso: quien tiene el chat o el caso, quien mandó el cobro o la cotización, o con quien es la cita. Si no hay nadie, la ven los dueños.",
             "taskHelp": "La tarea sale en «Hoy» del vendedor el día que vence.",
             "followUpChannels": "Canales",
             "followUpStep": "Número de seguimiento",
@@ -1183,6 +1192,7 @@
                 "plan_no_platform_email": "Tu plan no incluye enviar correos por la plataforma",
                 "order_closed": "El pedido se canceló o se borró",
                 "quote_closed": "La cotización ya tuvo respuesta o venció",
+                "not_needed": "Ya no hacía falta",
                 "no_consent": "No aceptó recibir promociones por ese canal",
                 "no_address": "No tiene WhatsApp o correo",
                 "other": "No se pudo enviar"
@@ -1257,6 +1267,7 @@
                 "order_closed": "El pedido se canceló o se borró",
                 "quote_closed": "La cotización ya tuvo respuesta o venció",
                 "replaced": "Sigue con la cotización que le mandaste",
+                "not_needed": "Ya no hacía falta",
                 "failed": "Error",
                 "unsubscribed": "Se dio de baja",
                 "merged": "Se unió con otro perfil que ya la recibía"
@@ -1312,6 +1323,10 @@
             "wa_shipment_delivered": "Envío · entregado",
             "wa_shipment_exception": "Envío · con novedad",
             "wa_subscription_retention": "Suscripción · ¿qué pasó?",
+            "wa_payment_link_unpaid": "Enlace de pago · sigue sin pagar",
+            "wa_appointment_unconfirmed": "Cita · falta que confirme",
+            "wa_order_delay": "Pedido · está tardando en salir",
+            "wa_subscription_renews": "Suscripción · se renueva pronto",
             "welcome_1": "Bienvenida · regalo inmediato",
             "welcome_2": "Bienvenida · quiénes somos",
             "welcome_3": "Bienvenida · más vendidos",
@@ -1365,7 +1380,11 @@
             "first_purchase_anniversary": "Aniversario · un detalle (correo)",
             "renewal_failed": "Suscripción · el cobro no pasó (correo)",
             "shipment_update": "Envío · cómo va (correo)",
-            "subscription_retention": "Suscripción · ¿qué pasó? (correo)"
+            "subscription_retention": "Suscripción · ¿qué pasó? (correo)",
+            "payment_link_unpaid": "Enlace de pago · sigue sin pagar (correo)",
+            "appointment_unconfirmed": "Cita · falta que confirme (correo)",
+            "order_delay": "Pedido · está tardando en salir (correo)",
+            "subscription_renews": "Suscripción · se renueva pronto (correo)"
         },
         "description_services": "Mensajes que salen solos: responden al instante a cada contacto, hacen seguimiento y recuerdan las citas, respetando el consentimiento y el horario legal.",
         "descriptionPlaceholder": "Ej.: Agradece la segunda compra y regala puntos.",
@@ -1399,7 +1418,7 @@
             "exit": "La persona termina aquí.",
             "give_points": "Suma puntos del programa de fidelización.",
             "give_wallet": "Suma saldo a favor para su próxima compra.",
-            "assign_agent": "Asigna la conversación y la solicitud a una persona del equipo.",
+            "assign_agent": "Le pasa el chat y el lead a una persona o a un equipo.",
             "lead_stage": "Mueve la solicitud del cliente a otra etapa, como si lo hiciera alguien del equipo.",
             "crm_task": "Le deja una tarea o una llamada al vendedor en «Hoy».",
             "lead_followup": "La IA escribe un seguimiento con lo que pidió la persona, sin inventar datos, y lo envía por el primer canal que pueda.",
@@ -1475,7 +1494,7 @@
             "titlePublish": "Antes de publicar"
         },
         "activate": {
-            "help": "Revisa qué va a salir antes de activarla.",
+            "help": "Revisa qué va a pasar antes de activarla.",
             "publish": "Publicar y activar",
             "review": "Revisar y activar",
             "gives": "Un {{coupon}}.",

@@ -106,6 +106,23 @@ final class BroughtLeads
     }
 
     /**
+     * Los que llegaron a su etapa aquí. De uno que vino en un archivo no se sabe desde cuándo está en ella: empieza a contar cuando alguien lo
+     * mueve. Es lo que mira «un lead lleva N días en la misma etapa» (0.93.0): sin esto, traer 500 y tener prendida esa automatización les
+     * escribiría a todos a los pocos días.
+     *
+     * @template T of Builder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function movedHere(Builder $query, string $table = 'leads'): Builder
+    {
+        $query->where(fn (Builder $q) => $q->whereNull($table.'.imported_at')->orWhereColumn($table.'.stage_changed_at', '>', $table.'.imported_at'));
+
+        return $query;
+    }
+
+    /**
      * Cómo se llamaba la venta en el otro programa, si no trae el servicio: por ese nombre la reconoce el equipo en el tablero y en la
      * lista. Queda en «Qué necesita» de su ficha y ahí se cambia.
      */

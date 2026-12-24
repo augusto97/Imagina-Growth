@@ -4,6 +4,7 @@ import { api, isApiError } from '@/lib/api';
 import { isRealtimeConnected, usePollInterval } from '@/lib/realtime';
 import { useEffect } from 'react';
 import { beingSaved } from './held';
+import { labelsKey } from './labels';
 import { eventTouchesList, type ListPages, mergeListPages, withFirstPage } from './lib';
 import type { StartChatBody } from './newChat';
 import { confirmSending, endSending, startSending } from './sending';
@@ -102,6 +103,8 @@ export interface ListFilters {
     closedByName?: string;
     closed_from?: string;
     closed_to?: string;
+    /** «Ver los chats» de un problema por el que escriben muchos (0.93.0, `inc_…`): lo dice `incidents/IncidentHead`. */
+    incident?: string;
 }
 
 export const inboxKeys = {
@@ -121,7 +124,7 @@ export const inboxKeys = {
     productOptions: (ws: string, conversation: string, product: string) => ['ws', ws, 'inbox', 'product-options', conversation, product] as const,
     directPayment: (ws: string, conversation: string, items: string) => ['ws', ws, 'inbox', 'direct-payment', conversation, items] as const,
     badge: (ws: string) => ['ws', ws, 'inbox', 'badge'] as const,
-    labels: (ws: string) => ['ws', ws, 'inbox', 'labels'] as const,
+    labels: labelsKey,
     // Debajo del chat: lo que cambia en él (llegó un mensaje, terminó una acción) también cambia qué se puede hacer.
     chatActions: (ws: string, id: string) => ['ws', ws, 'inbox', 'conversation', id, 'actions'] as const,
     /** Lo programado y los recordatorios del chat. */
@@ -132,6 +135,9 @@ export const inboxKeys = {
     /** Mi estado (0.88.0, `myStatus.ts`) y la pestaña «Ahora» (`now/api.ts`). */
     status: (ws: string) => ['ws', ws, 'inbox', 'status'] as const,
     now: (ws: string) => ['ws', ws, 'inbox', 'now'] as const,
+    /** Muchos escriben por lo mismo (0.93.0, `incidents/api.ts`). */
+    incidents: (ws: string) => ['ws', ws, 'inbox', 'incidents'] as const,
+    incident: (ws: string, id: string) => ['ws', ws, 'inbox', 'incidents', id] as const,
 };
 
 /** Lo que va en «Tomar el chat»: a quién se veía asignado; sin el chat en la caché, nada (el hub no lo compara). */
@@ -139,16 +145,7 @@ function seenAssignee(c: ConversationDetail | undefined): { seen?: string | null
     return c ? { seen: c.assignee?.id ?? null } : {};
 }
 
-/** Las etiquetas de los chats que la persona ve, las más usadas primero (el filtro de la lista, C8 0.27.0). */
-export function useInboxLabels(ws: string, enabled: boolean) {
-    return useQuery({
-        queryKey: inboxKeys.labels(ws),
-        queryFn: ({ signal }) => api.get<{ data: string[] }>(`${wsPath(ws)}/inbox/labels`, signal),
-        enabled,
-        staleTime: 60_000,
-        select: (r) => r.data,
-    });
-}
+export { useInboxLabels } from './labels';
 
 /** El archivo de un mensaje del chat (lo sirve el hub con los permisos del chat). */
 export function attachmentUrl(ws: string, id: string, download = false): string {
@@ -198,6 +195,7 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.waited) p.set('waited', String(f.waited));
     if (f.ai_alone) p.set('ai_alone', '1');
     if (f.outcome) p.set('outcome', f.outcome);
+    if (f.incident) p.set('incident', f.incident);
     if (f.closed_by) p.set('closed_by', f.closed_by);
     if (f.closed_from) p.set('closed_from', f.closed_from);
     if (f.closed_to) p.set('closed_to', f.closed_to);

@@ -10,6 +10,7 @@ use App\Domain\Contacts\Support\ContactTables;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Support\LiveRunHint;
 use App\Domain\Flows\Support\RunSubject;
+use App\Domain\Flows\Watches\MovedChat;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Messaging\Models\Conversation;
@@ -114,6 +115,12 @@ final class MoveContactData
                 DB::table('referrals')->where('workspace_id', $workspaceId)->whereIn('id', (array) $ids)->update(['referrer_contact_id' => $loserId]);
             } elseif ($table === 'conversations' || in_array($table, ContactTables::MOVE, true) || isset(ContactTables::MOVE_UNLESS[$table])) {
                 $this->repoint((string) $table, array_values(array_map('strval', (array) $ids)), $loserId);
+            }
+        }
+        foreach ((array) ($snapshot['chats'] ?? []) as $chat) {
+            // Con cada recorrido otra vez en su persona, el que venía del chat absorbido vuelve a él (0.93.0).
+            if (isset($chat['kept'], $chat['dropped']['id'], $chat['dropped']['contact_id'])) {
+                MovedChat::follow($workspaceId, (string) $chat['kept'], (string) $chat['dropped']['id'], [(string) $chat['dropped']['contact_id']]);
             }
         }
         DB::table('referrals')->where('workspace_id', $workspaceId)->whereIn('id', (array) ($snapshot['friend_of'] ?? []))->update(['friend_contact_id' => $loserId]);

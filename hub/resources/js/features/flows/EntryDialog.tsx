@@ -1,14 +1,18 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FxNote } from '@/components/ui/fx-note';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatMoney, formatNumber } from '@/lib/format';
+import { AlreadyList } from './AlreadyList';
 import { fetchFlowEntry, useFlowStatus } from './api';
 import { isStale } from './entryRules';
 import type { FlowDetail, FlowEntry } from './types';
+import { droppedText } from './watchText';
 
 /** Lo que eligió la persona: `waiting` con quienes quedaron a medias en la pausa y `only_new` con quienes ya cumplen la cifra. */
 export interface EntryChoice {
@@ -18,11 +22,12 @@ export interface EntryChoice {
 
 /**
  * Antes de activar (0.78.0): cuántas personas quedaron esperando en la pausa y cuántas ya cumplen la cifra y entrarían de
- * una vez, con lo que costaría. Propone lo que no manda mensajes de más; la persona decide.
+ * una vez, con lo que costaría. En «Cuando algo no pasa» (0.93.0), cuántos ya están así. Propone lo que no manda mensajes de más; la
+ * persona decide.
  */
-export function EntryDialog({ entry, title, confirmLabel, loading, onConfirm, onClose }: { entry: FlowEntry; title: string; confirmLabel: string; loading: boolean; onConfirm: (choice: EntryChoice) => void; onClose: () => void }) {
+export function EntryDialog({ flowId, entry, title, confirmLabel, loading, onConfirm, onClose }: { flowId: string; entry: FlowEntry; title: string; confirmLabel: string; loading: boolean; onConfirm: (choice: EntryChoice) => void; onClose: () => void }) {
     const { t } = useTranslation();
-    const { waiting, threshold } = entry;
+    const { waiting } = entry;
     const [stale] = useState(() => isStale(entry));
     const [finish, setFinish] = useState(stale);
     const [onlyNew, setOnlyNew] = useState(true);
@@ -34,7 +39,7 @@ export function EntryDialog({ entry, title, confirmLabel, loading, onConfirm, on
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>{t('flows.entry.help')}</DialogDescription>
                 </DialogHeader>
-                <EntryQuestions entry={entry} finish={finish} onlyNew={onlyNew} onFinish={setFinish} onOnlyNew={setOnlyNew} />
+                <EntryQuestions flowId={flowId} entry={entry} finish={finish} onlyNew={onlyNew} onFinish={setFinish} onOnlyNew={setOnlyNew} onLeave={onClose} />
                 <DialogFooter>
                     <Button type="button" variant="ghost" onClick={onClose}>
                         {t('common.cancel')}
@@ -42,7 +47,7 @@ export function EntryDialog({ entry, title, confirmLabel, loading, onConfirm, on
                     <Button
                         type="button"
                         loading={loading}
-                        onClick={() => onConfirm({ ...(waiting && finish ? { waiting: 'finish' as const } : {}), ...(threshold ? { only_new: onlyNew } : {}) })}
+                        onClick={() => onConfirm({ ...(waiting && finish ? { waiting: 'finish' as const } : {}), ...(asksWho(entry) ? { only_new: onlyNew } : {}) })}
                     >
                         {confirmLabel}
                     </Button>
@@ -52,11 +57,41 @@ export function EntryDialog({ entry, title, confirmLabel, loading, onConfirm, on
     );
 }
 
+/** ¿Hay quienes ya cumplen y hay que elegir si entran? */
+export function asksWho(entry: FlowEntry): boolean {
+    return entry.threshold !== null || (entry.watch?.already ?? 0) > 0;
+}
+
+/** ¿Hay algo que decir o preguntar antes de prenderla? También que una copia de otro negocio quedó mirando todo (0.93.0). */
+export function asksFirst(entry: FlowEntry): boolean {
+    return entry.waiting !== null || asksWho(entry) || (entry.watch?.dropped ?? []).length > 0;
+}
+
 /** A quién le escribiría ya: quienes quedaron a medias en la pausa y quienes ya cumplen la cifra, con lo que costaría. */
-export function EntryQuestions({ entry, finish, onlyNew, onFinish, onOnlyNew }: { entry: FlowEntry; finish: boolean; onlyNew: boolean; onFinish: (finish: boolean) => void; onOnlyNew: (onlyNew: boolean) => void }) {
+export function EntryQuestions({
+    flowId,
+    entry,
+    finish,
+    onlyNew,
+    alone = false,
+    onFinish,
+    onOnlyNew,
+    onLeave,
+}: {
+    flowId: string;
+    entry: FlowEntry;
+    finish: boolean;
+    onlyNew: boolean;
+    /** Meta todavía revisa sus mensajes y se activa sola después (0.93.0): los que ya están así no entran, así que no se pregunta. */
+    alone?: boolean;
+    onFinish: (finish: boolean) => void;
+    onOnlyNew: (onlyNew: boolean) => void;
+    /** Al irse a elegir lo suyo (0.93.0): cierra lo que tape los ajustes de la automatización. */
+    onLeave: () => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { waiting, threshold } = entry;
+    const { waiting, threshold, watch } = entry;
     const n = (value: number) => formatNumber(value, workspace.locale);
     const cost = threshold?.whatsapp_cost ?? null;
     const inLocal = cost !== null && cost.local !== null && cost.currency !== 'USD';
@@ -96,6 +131,43 @@ export function EntryQuestions({ entry, finish, onlyNew, onFinish, onOnlyNew }: 
                     />
                 </fieldset>
             ) : null}
+            {watch?.dropped && watch.dropped.length > 0 ? (
+                <Callout
+                    tone="warning"
+                    title={t('flowsWaiting.dropped.title')}
+                    action={
+                        <Button asChild size="sm" variant="outline">
+                            <Link to={`/w/${workspace.id}/flujos/${flowId}?paso=trigger`} onClick={onLeave}>
+                                {t('flowsWaiting.dropped.choose')}
+                            </Link>
+                        </Button>
+                    }
+                >
+                    {t('flowsWaiting.dropped.before', { what: droppedText(t, watch.dropped) })}
+                </Callout>
+            ) : null}
+            {watch && watch.already > 0 ? (
+                <fieldset className="igr:space-y-2">
+                    <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('flowsWaiting.already.title', { count: watch.already, n: n(watch.already) })}</legend>
+                    <AlreadyList flowId={flowId} count={watch.already} />
+                    {alone ? (
+                        <p className="igr:text-support igr:text-muted-foreground">{t('flowsWaiting.already.alone')}</p>
+                    ) : (
+                        <>
+                            <ChoiceCard name="entry-watch" value="new" size="sm" checked={onlyNew} onChange={() => onOnlyNew(true)} title={t('flowsWaiting.already.new')} description={t('flowsWaiting.already.newHelp')} />
+                            <ChoiceCard
+                                name="entry-watch"
+                                value="all"
+                                size="sm"
+                                checked={!onlyNew}
+                                onChange={() => onOnlyNew(false)}
+                                title={t('flowsWaiting.already.all', { count: watch.already, n: n(watch.already) })}
+                                description={t('flowsWaiting.already.allHelp', { count: watch.already })}
+                            />
+                        </>
+                    )}
+                </fieldset>
+            ) : null}
         </>
     );
 }
@@ -124,10 +196,10 @@ export function useActivateFlow(flowId: string, { onDone, onError }: { onDone: (
     const start = () => {
         setChecking(true);
         fetchFlowEntry(workspace.id, flowId)
-            .then((found) => (found.waiting || found.threshold ? setEntry(found) : activate({})), onError)
+            .then((found) => (asksFirst(found) ? setEntry(found) : activate({})), onError)
             .finally(() => setChecking(false));
     };
-    const dialog = entry ? <EntryDialog entry={entry} title={t('flows.entry.title')} confirmLabel={t('flows.builder.activate')} loading={status.isPending} onConfirm={activate} onClose={() => setEntry(null)} /> : null;
+    const dialog = entry ? <EntryDialog flowId={flowId} entry={entry} title={t('flows.entry.title')} confirmLabel={t('flows.builder.activate')} loading={status.isPending} onConfirm={activate} onClose={() => setEntry(null)} /> : null;
 
     return { start, pending: checking || status.isPending, dialog };
 }

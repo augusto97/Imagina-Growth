@@ -6,6 +6,7 @@ use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
+use App\Domain\Flows\Support\RunOver;
 use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -138,7 +139,9 @@ it('una cotización mandada por el chat, sin lead: el seguimiento sale solo, con
     expect(qfuTold($this))->toHaveCount(1);
     $vars = qfuTold($this)[0]->context['cotizacion'];
     expect($vars)->toBe(['servicio' => 'Pintar la casa', 'valor' => '1200000.00', 'moneda' => 'COP', 'numero' => (string) $quote->number,
-        'enlace' => $vars['enlace'], 'vence' => '1 de febrero'])
+        'enlace' => $vars['enlace'], 'vence' => '1 de febrero', 'rango' => $vars['rango']])
+        // Un mensaje escrito para el cotizador («está entre {{ cotizacion.rango }}») también sirve para esta: no queda en blanco (0.93.0).
+        ->and($vars['rango'])->toContain('1.200.000')
         ->and($vars['enlace'])->toContain('/cotizacion/'.strtoupper($quote->id));
 
     // Cambió el valor y le dieron más tiempo: el siguiente mensaje lleva lo de hoy.
@@ -215,9 +218,9 @@ it('un mensaje que ya estaba en la fila no sale si la aceptó mientras tanto', f
     $sent = qfuTold($this)[0];
     $row = qfuIn($this, fn () => Message::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel' => 'whatsapp', 'direction' => 'out', 'kind' => 'marketing',
         'source_type' => 'flow', 'source_id' => $sent->sourceId, 'flow_id' => $sent->flowId, 'idempotency_key' => $sent->idempotencyKey, 'status' => 'queued']));
-    expect(qfuIn($this, fn () => TriggerQuote::silencesMessage($row)))->toBeFalse();
+    expect(qfuIn($this, fn () => RunOver::silencesMessage($row)))->toBeNull();
     sqtDo($this, fn (QuoteDesk $d) => $d->accept(sqtNow($this, $quote), QuoteAcceptance::contact($quote->version, [], 'Ana Ruiz')));
-    expect(qfuIn($this, fn () => TriggerQuote::silencesMessage($row)))->toBeTrue();
+    expect(qfuIn($this, fn () => RunOver::silencesMessage($row)))->toBe(TriggerQuote::REASON);
 });
 
 it('la última es una llamada para quien la mandó, que no tiene lead', function () {

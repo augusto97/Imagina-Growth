@@ -9,11 +9,11 @@ use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Support\MoneyReminder;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
+use App\Domain\Flows\Support\RunOver;
 use App\Domain\Flows\Support\TemplateContext;
 use App\Domain\Flows\Support\TemplateRef;
-use App\Domain\Flows\Support\TriggerOrder;
-use App\Domain\Flows\Support\TriggerQuote;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -43,6 +43,8 @@ use Carbon\CarbonImmutable;
  *
  * Un mensaje que muestra un cupón no sale con el código en blanco (0.84.0): si la tienda no lo creó, o el recorrido no tiene el paso
  * que lo crea, este paso falla con `no_coupon` y el recorrido sigue.
+ *
+ * Lo que recuerda un pago (0.93.0) sale una vez al día por lo que se cobra, en horario legal y nunca a quien se dio de baja (`MoneyReminder`).
  */
 final class SendHandler implements NodeHandler
 {
@@ -55,13 +57,11 @@ final class SendHandler implements NodeHandler
         if (! $state->isTest() && PurchaseSinceTrigger::orderClosed($state->run)) {
             return Outcome::exit();
         }
-        // Cualquier otra que empezó por un pedido cancelado, reembolsado o borrado desde entonces (0.78.0).
-        if (TriggerOrder::silences($state->run)) {
-            return Outcome::exit(TriggerOrder::REASON);
-        }
-        // O por una cotización que ya aceptó, rechazó o venció (0.92.0).
-        if (TriggerQuote::closed($state->run)) {
-            return Outcome::exit(TriggerQuote::REASON);
+        // Cualquier otra que ya no hace falta: el pedido por el que empezó se cerró (0.78.0), la cotización ya tuvo respuesta (0.92.0) o ya
+        // pasó lo que no pasaba (0.93.0).
+        $over = RunOver::silences($state->run);
+        if ($over !== null) {
+            return Outcome::exit($over);
         }
         $channel = Channel::from((string) NodeTypes::channelOf($node['type']));
         $config = $node['config'];
@@ -92,7 +92,8 @@ final class SendHandler implements NodeHandler
         }
 
         try {
-            $result = app(MessageDispatcher::class)->dispatch(new OutboundMessage(
+            $key = $state->idempotencyKey($node['id']);
+            $result = MoneyReminder::send($state, $key, fn (bool $reminder): DispatchResult => app(MessageDispatcher::class)->dispatch(new OutboundMessage(
                 workspaceId: $state->workspace->id,
                 contactId: $state->run->contact_id,
                 channel: $channel,
@@ -101,12 +102,13 @@ final class SendHandler implements NodeHandler
                 sourceId: $state->flow->id,
                 templateId: $templateId,
                 context: $context,
-                idempotencyKey: $state->idempotencyKey($node['id']),
+                idempotencyKey: $key,
                 flowId: $state->flow->id,
                 to: $to,
                 isTest: $state->isTest(),
                 channelAccountId: self::number($channel, $config['channel_account_id'] ?? null),
-            ));
+                reminder: $reminder,
+            )));
         } catch (TemplateRenderException $e) {
             // La plantilla no sirve: no se arregla reintentando. Cualquier otro error
             // sube y el job se reintenta con la misma clave (sin reenviar).

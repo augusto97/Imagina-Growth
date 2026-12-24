@@ -32,6 +32,7 @@ final class SmsEstimate
         'paquete.sesiones' => 3, 'paquete.quedan' => 3, 'paquete.vence' => 22,
         'caso.numero' => 6, 'caso.novedad' => 28, 'caso.fecha' => 16,
         'lead.servicio' => 30, 'lead.etapa' => 20, 'cotizacion.servicio' => 30, 'cotizacion.valor' => 14, 'cotizacion.numero' => 6, 'cotizacion.vence' => 22, 'cobro.concepto' => 40,
+        'suscripcion.fecha' => 22,
         'evento.nombre' => 30, 'evento.fecha' => 28, 'evento.hora' => 8,
         'envio.estado' => 16, 'envio.transportadora' => 20, 'envio.guia' => 20, 'envio.novedad' => 60,
     ];
@@ -58,7 +59,7 @@ final class SmsEstimate
     /** Un enlace rastreado lleva un código de 8 caracteres (LinkCode). */
     private const LINK_CODE = 8;
 
-    /** El de un caso (0.91.0) sale con su propia clave, de 64 (`Cases\Support\CaseLink`). */
+    /** El de un caso (0.91.0) y el de una cotización (0.93.0) salen con su propia clave, de 64 (`Cases\Support\CaseLink`, `SalesQuotes\Support\QuoteLink`). */
     private const CASE_KEY = 64;
 
     /**
@@ -165,7 +166,7 @@ final class SmsEstimate
             return $limits['unsubscribe_length'];
         }
         $last = substr($path, (int) strrpos('.'.$path, '.'));
-        if ($path === 'caso.enlace') {
+        if ($path === 'caso.enlace' || $path === 'cotizacion.enlace') {
             return $limits['link_length'] + self::CASE_KEY - self::LINK_CODE;
         }
         // `cita.reunion` es el enlace de Meet o Teams (0.60.0): también sale rastreado.

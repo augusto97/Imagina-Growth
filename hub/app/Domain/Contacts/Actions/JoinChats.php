@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Contacts\Actions;
 
 use App\Domain\Contacts\Support\ContactTables;
+use App\Domain\Flows\Watches\MovedChat;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Inbox\Tasks\EndChatTask;
@@ -49,6 +50,8 @@ final class JoinChats
         }
         DB::table('conversations')->where('id', $drop->id)->delete();
         DB::table('conversations')->where('id', $keep->id)->update(self::joined($keep, $drop) + $set + ['updated_at' => now()]);
+        // Lo que «Cuando algo no pasa» ya había empezado por el que desaparece sigue en este (0.93.0).
+        MovedChat::follow($workspaceId, (string) $drop->id, (string) $keep->id, array_values(array_filter([$keep->contact_id, $drop->contact_id, $set['contact_id'] ?? null])), $set['contact_id'] ?? null);
         event(new InboxUpdated($workspaceId, $prefix.$drop->id, 'merged', $drop->assignee_id));
         event(new InboxUpdated($workspaceId, $prefix.$keep->id, 'merged', $keep->assignee_id));
 
@@ -99,6 +102,8 @@ final class JoinChats
             'window_expires_at' => $latest('window_expires_at'),
             'last_inbound_at' => $latest('last_inbound_at'),
             'last_outbound_at' => $latest('last_outbound_at'),
+            'answered_at' => $latest('answered_at'),
+            'pending_since' => $status === 'pending' ? $latest('pending_since') : null,
             'last_message_at' => $latest('last_message_at'),
             'ad_entry_at' => $latest('ad_entry_at'),
             'ad_free_until' => $latest('ad_free_until'),

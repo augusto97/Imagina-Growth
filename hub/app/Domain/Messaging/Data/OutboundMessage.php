@@ -44,6 +44,7 @@ final class OutboundMessage
         public readonly bool $humanAgent = false, // Fase 5: respuesta escrita por una persona de la bandeja (HUMAN_AGENT de Messenger e Instagram)
         public readonly ?string $secret = null,
         public readonly int $secretSeconds = 600,
+        public readonly bool $reminder = false, // 0.93.0: una automatización recuerda un pago; aunque sea un aviso, sin baja y en horario legal (`Flows\Support\MoneyReminder`)
         public readonly ?CarbonImmutable $writtenAt = null, // 0.88.0: la hora del clic, si esperó unos segundos por si lo deshacían (`HeldSends`); con ella queda en el chat
     ) {}
 }

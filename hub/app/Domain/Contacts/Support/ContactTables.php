@@ -40,7 +40,7 @@ final class ContactTables
         // La agenda con reglas y pago (0.79.0): las horas apartadas y los enlaces personales.
         'booking_holds', 'booking_access_links', 'package_purchases',
         // Ventas y fidelización. Las filas del libro de puntos pasan enteras: así no se pierden ni lo pendiente ni el vencimiento.
-        'carts', 'coupons_issued', 'payment_links', 'loyalty_ledger', 'affiliates', 'product_watches', 'reviews', 'review_requests',
+        'carts', 'store_subscriptions', 'coupons_issued', 'payment_links', 'loyalty_ledger', 'affiliates', 'product_watches', 'reviews', 'review_requests',
         // Captación y automatizaciones.
         'flow_runs', 'whatsapp_link_hits', 'widget_wa_claims', 'shopper_push_subscriptions', 'data_requests',
         // Los avisos enviados a otros sistemas (0.80.0): si la persona pide borrar sus datos, se borran también los del perfil absorbido.
@@ -93,6 +93,8 @@ final class ContactTables
         'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'ai_team_questions' => 'conversation_id',
         'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id', 'inbox_held_sends' => 'conversation_id', 'ai_agent_sheet_rows' => 'conversation_id', 'web_chat_checks' => 'conversation_id',
         'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id', 'lead_files' => 'conversation_id',
+        // Por qué problema escribió (0.93.0): el chat que queda sigue en su lista.
+        'chat_incident_chats' => 'conversation_id',
     ];
 
     /**

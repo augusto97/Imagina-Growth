@@ -12,11 +12,20 @@ export interface Filter {
     value?: string | number | (string | number)[] | null;
 }
 
+export type WatchUnit = 'minutes' | 'hours' | 'days';
+
+/** Lo propio de cada momento: en qué canales, equipos, servicios, etapas o tipos (vacío: todos) y si cuenta los de contraentrega (`cod`). */
+export type WatchSettings = Record<string, string[] | boolean>;
+
 export type Trigger =
     | { type: 'event'; event: string | null; filters: Filter[] }
     | { type: 'segment'; segment_id: string | null; on: 'entered' | 'exited'; filters?: Filter[] }
     | { type: 'date'; attribute: string | null; offset_days: number; hour: number }
     | { type: 'threshold'; metric: string | null; operator: string; value: number | null }
+    /** «Cuando algo no pasa» (0.93.0): qué no pasa, cuánto tiempo y lo propio de cada momento (`WatchOption`). `dropped`: lo que quedó mirando todo al copiarla. */
+    | { type: 'watch'; moment: string | null; for: { value: number | null; unit: WatchUnit }; business_hours: boolean; settings: WatchSettings; dropped?: string[] }
+    /** «Si el cliente dice…» (0.93.0): la idea, con las palabras del negocio. */
+    | { type: 'says'; phrase: string }
     | { type: 'manual' }
     | { type: 'webhook' }
     | { type: null };
@@ -53,6 +62,8 @@ export interface FlowStats {
     entered: number;
     live: number;
     converted: number;
+    /** En «Cuando algo no pasa» (0.93.0), cuántas veces terminó antes porque ya no hacía falta. */
+    not_needed?: number;
 }
 
 /** El resultado del mes de una automatización (GET flows, FlowListResults). */
@@ -136,7 +147,7 @@ export interface FlowSummary {
     /** La estrategia que la usa (si viene de la biblioteca). */
     strategy?: string | null;
     /** Solo en la lista (0.61.0): los canales de sus envíos y cuántos pasos tiene (sin el disparador). */
-    channels?: ('whatsapp' | 'email' | 'sms' | 'push')[];
+    channels?: ('whatsapp' | 'email' | 'sms' | 'push' | 'chat')[];
     /** Los canales que le faltan por conectar a una sin activar (0.84.0), en el detalle. */
     missing_channels?: ('whatsapp' | 'email' | 'sms' | 'messenger' | 'instagram')[];
     /** Cómo está la activa (0.89.0): funcionando, por revisar, sin enviar o esperando, con la causa y dónde se arregla; null si no está activa. */
@@ -231,10 +242,67 @@ export interface FlowVersionRef {
     published_at: string | null;
 }
 
-/** Antes de activar o publicar (0.78.0): quienes quedaron a medias en la pausa y quienes ya cumplen la cifra. */
+/**
+ * Algo que se puede esperar «Cuando algo no pasa» (0.93.0, `WatchedMoment`). `direction`: lleva ese tiempo (`after`) o falta ese tiempo
+ * (`before`). `min` y `max` en segundos. `available`: este negocio lo puede usar (sin agenda no hay citas). Sus palabras: `flows.watch.<key>`.
+ */
+export interface WatchOption {
+    key: string;
+    subject: string;
+    direction: 'after' | 'before';
+    units: WatchUnit[];
+    min: number;
+    max: number;
+    default: { value: number; unit: WatchUnit };
+    /** Se puede contar solo el tiempo en que el negocio está abierto. */
+    business_hours: boolean;
+    data: string[];
+    /** El evento con la misma forma que lo que trae: con él se ofrecen sus condiciones. */
+    like: string | null;
+    available: boolean;
+    /** Lo que se puede elegir en cada ajuste; sin nada que elegir, la frase no lo pregunta. */
+    choices?: Record<string, { value: string; label: string }[]>;
+    /** Lo que la app ya hace sola con lo mismo («Cerrar los chats quietos»…) y dónde se cambia; el camino es dentro del negocio. */
+    alongside?: { text: string; action: string | null; path: string | null }[];
+    /** Las otras automatizaciones activas que empiezan por lo mismo. */
+    flows?: { id: string; name: string }[];
+}
+
+/** Lo que se le puede hacer al chat (0.93.0): `outcome_mode`, si al cerrar se pregunta cómo terminó; `promo_waits`, las horas que espera una promoción a quien está chateando. */
+export interface FlowChatOptions {
+    teams: { id: string; name: string }[];
+    outcomes: { key: string; name: string; color: string }[];
+    outcome_mode: string;
+    ai: boolean;
+    promo_waits: number | null;
+}
+
+/**
+ * Antes de activar o publicar (0.78.0): quienes quedaron a medias en la pausa, quienes ya cumplen la cifra y, en «Cuando algo no pasa»
+ * (0.93.0), cuántos ya están así. Esos últimos no entran salvo que la persona lo pida (`only_new` en false).
+ */
 export interface FlowEntry {
     waiting: { people: number; since: string | null } | null;
     threshold: { people: number; whatsapp: number; whatsapp_cost: { usd: number; local: number | null; currency: string; fx: FxMeta | null } | null } | null;
+    watch?: { already: number; dropped?: string[] } | null;
+}
+
+/** Algo que ya está así antes de prenderla (GET flows/{id}/already, 0.93.0): quién es, desde cuándo y dónde se abre. */
+export interface AlreadyRow {
+    id: string;
+    contact: { id: string; name: string } | null;
+    since: string;
+    /** El pedido, la cotización, el caso o el servicio, con su nombre. */
+    what: string | null;
+    amount: string | null;
+    currency: string | null;
+    path: string | null;
+}
+
+export interface AlreadyPage {
+    data: AlreadyRow[];
+    /** `direction`: lleva desde `since` (`after`) o pasa en `since` (`before`). */
+    meta: { total: number; page: number; last_page: number; moment: string | null; direction: 'after' | 'before' | null };
 }
 
 /** Los ajustes que esperan en el borrador hasta publicar (0.78.0). */
@@ -304,6 +372,8 @@ export interface FlowOptions {
     /** Lo normal en la tienda entre la primera y la segunda compra (`measured` = false: 45 días, pocos datos). */
     second_purchase?: { days: number; measured: boolean };
     threshold_metrics: string[];
+    watches?: WatchOption[];
+    chat?: FlowChatOptions;
     /** Para asignar, crear tareas y mover la etapa del lead. */
     team?: { id: string; name: string }[];
     lead_stages?: { key: string; label: string; kind: 'open' | 'won' | 'lost'; pipeline: string }[];
@@ -344,13 +414,23 @@ export interface LibraryFlow {
     rank: number | null;
     /** La estrategia que la usa. */
     strategy: string | null;
-    /** `push`: el aviso del navegador del «Carrito abandonado» (0.57.0). */
-    channels: ('whatsapp' | 'email' | 'sms' | 'push')[];
+    /** `push`: el aviso del navegador del «Carrito abandonado» (0.57.0). `chat`: contesta en el chat donde la persona escribió (0.93.0). */
+    channels: ('whatsapp' | 'email' | 'sms' | 'push' | 'chat')[];
     messages: number;
     /** El descuento que da a cada persona, en porcentaje (0.84.0); null si no da ninguno. */
     discount: number | null;
     /** La forma del recorrido para la miniatura (0.61.0); null en los que hace su módulo. */
     shape?: FlowShape | null;
+    /** Lo que hace falta para que sirva y si el negocio ya lo tiene: las de «Cuando algo no pasa» (0.93.0). */
+    needs?: LibraryNeed[];
+}
+
+/** Algo que hace falta para que una automatización sirva, dónde se resuelve (`path`, dentro del negocio) y con qué palabras (`action`). */
+export interface LibraryNeed {
+    text: string;
+    ready: boolean;
+    action: string;
+    path: string;
 }
 
 /** Los pasos y las conexiones de un recorrido, sin su configuración (la miniatura de la galería). */
@@ -359,7 +439,7 @@ export interface FlowShape {
     edges: { from: string; to: string; branch: string | null }[];
 }
 
-export type LibraryGoal = 'recover_sales' | 'sell_again' | 'loyalty' | 'capture' | 'reputation' | 'convert_leads' | 'appointments';
+export type LibraryGoal = 'recover_sales' | 'sell_again' | 'loyalty' | 'capture' | 'reputation' | 'convert_leads' | 'appointments' | 'attention';
 
 export interface LibraryMeta {
     whatsapp_connected: boolean;
@@ -371,8 +451,8 @@ export interface LibraryMeta {
 /** Un mensaje del recorrido de un flujo listo, con los datos de ejemplo (GET flows/library/{key}). */
 export interface LibraryMessage {
     node_id: string;
-    /** `push`: un aviso del navegador; su vista previa sale del paso (título y texto), no de una plantilla. */
-    channel: 'whatsapp' | 'email' | 'sms' | 'push';
+    /** `push`: un aviso del navegador; su vista previa sale del paso (título y texto), no de una plantilla. `chat`: la respuesta en el chat (0.93.0). */
+    channel: 'whatsapp' | 'email' | 'sms' | 'push' | 'chat';
     template_key: string;
     name: string | null;
     kind: string;
@@ -404,6 +484,7 @@ export interface LibraryFlowPreview {
     whatsapp_connected: boolean;
     /** Meta tiene que revisar algún mensaje antes de que empiece. */
     needs_approval: boolean;
+    needs?: LibraryNeed[];
 }
 
 export interface GroupStats {
@@ -412,6 +493,8 @@ export interface GroupStats {
     converted: number;
     finished: number;
     filtered: number;
+    /** Terminaron antes porque ya no hacía falta (0.93.0). */
+    not_needed?: number;
     rate: number | null;
     revenue: string;
     revenue_per_contact: string | null;
@@ -443,6 +526,7 @@ export interface FlowAnalytics {
         entered: number;
         live: number;
         converted: number;
+        not_needed?: number;
         conversion_rate: number | null;
         goal_revenue: string;
         attributed_orders: number;
@@ -471,9 +555,15 @@ export interface FlowRunRow {
     current_node_id: string | null;
     is_holdout: boolean;
     exit_reason: string | null;
+    /** «Si el cliente dice…» (0.93.0): con qué frase entró. Un hub anterior no lo manda. */
+    said?: string | null;
     next_run_at: string | null;
     started_at: string;
     ended_at: string | null;
+    /** Por qué entró («Llevaba 32 minutos sin respuesta») y, si terminó antes, qué había pasado (0.93.0). Los textos llegan escritos. */
+    watch?: { why: string | null; ended: { text: string; at: string | null } | null } | null;
+    /** Los pasos que no se hicieron y por qué (0.93.0); `by`, quién se adelantó (`usr_…`). */
+    undone?: { node_id: string; reason: string; by: string | null }[];
 }
 
 export interface TestStep {

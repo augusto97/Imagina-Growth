@@ -9,6 +9,7 @@ use App\Domain\Flows\Engine\Handlers\AiReactivateHandler;
 use App\Domain\Flows\Engine\Handlers\AssignAgentHandler;
 use App\Domain\Flows\Engine\Handlers\ChannelSplitHandler;
 use App\Domain\Flows\Engine\Handlers\ChatReplyHandler;
+use App\Domain\Flows\Engine\Handlers\ChatStepHandler;
 use App\Domain\Flows\Engine\Handlers\ConditionHandler;
 use App\Domain\Flows\Engine\Handlers\CouponHandler;
 use App\Domain\Flows\Engine\Handlers\CrmTaskHandler;
@@ -56,6 +57,11 @@ final class NodeHandlers
         NodeTypes::CHAT_REPLY => ChatReplyHandler::class,
         NodeTypes::CHAT_FORM => ChatReplyHandler::class,
         NodeTypes::SEND_PUSH => SendPushHandler::class,
+        NodeTypes::CHAT_CLOSE => ChatStepHandler::class,
+        NodeTypes::CHAT_PENDING => ChatStepHandler::class,
+        NodeTypes::CHAT_LABEL => ChatStepHandler::class,
+        NodeTypes::CHAT_NOTE => ChatStepHandler::class,
+        NodeTypes::CHAT_AI => ChatStepHandler::class,
     ];
 
     public function for(string $type): ?NodeHandler

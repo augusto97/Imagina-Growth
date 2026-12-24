@@ -78,7 +78,7 @@ final class RecordOtherAssistant
                         $chat->forceFill([$key => $chat->{$key} !== null && $chat->{$key}->greaterThan($reply->at) ? $chat->{$key} : $reply->at]);
                     }
                     if (! $reply->isTemplate() && ($chat->last_inbound_at === null || $reply->at->greaterThanOrEqualTo($chat->last_inbound_at))) {
-                        $chat->forceFill(['awaiting_since' => null]);
+                        $chat->forceFill(['awaiting_since' => null, 'answered_at' => $reply->at]);
                     }
                     $chat->save();
                     ConversationEvent::record($chat->workspace_id, $chat->id, 'message', OtherAssistant::ACTOR, ['message' => $message->publicId(), 'type' => $reply->type]);

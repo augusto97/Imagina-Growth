@@ -12,8 +12,11 @@ use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\LiveRunHint;
 use App\Domain\Flows\Support\RunSubject;
 use App\Domain\Flows\Support\TriggerQuote;
+use App\Domain\Flows\Watches\WatchedRun;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
+use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -30,13 +33,43 @@ use Throwable;
  * 4. Sorteo del grupo de control (`holdout_pct`).
  * 5. `trigger_key` única por flujo: el mismo evento nunca crea dos runs.
  *
- * Emite flow.entered (salvo en las pruebas). Devuelve null si no entra.
+ * Emite flow.entered (salvo en las pruebas). Devuelve null si no entra. Quien mete a muchos de una vez los mete con `together`.
  */
 final class EnterFlow
 {
     private const LOCK_SECONDS = 10;
 
+    /** @var list<array{event: string, properties: array<string, mixed>, contact_id: string|null, at?: CarbonInterface|null}>|null los `flow.entered` que salen juntos */
+    private ?array $held = null;
+
     public function __construct(private readonly HubEvents $events) {}
+
+    /**
+     * Varias entradas seguidas (0.93.0): sus `flow.entered` salen juntos al final, en una sola escritura. Cada escritura suelta espera a la base
+     * de los eventos casi una décima de segundo, y con cien personas eran diez.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $entries
+     * @return T
+     */
+    public function together(Workspace $workspace, Closure $entries): mixed
+    {
+        $this->held = [];
+        try {
+            return $entries();
+        } finally {
+            $items = $this->held ?? [];
+            $this->held = null;
+            if ($items !== []) {
+                try {
+                    $this->events->emitMany($workspace, $items);
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
+        }
+    }
 
     /** @param array<string, mixed> $context */
     public function handle(Flow $flow, string $contactId, string $triggerKey, array $context, bool $test = false, ?FlowVersion $version = null): ?FlowRun
@@ -57,7 +90,7 @@ final class EnterFlow
             $contactId = (string) $contact->getAttribute('merged_into_id');
         }
 
-        $subject = RunSubject::of((string) ($context['trigger'] ?? ''), (array) ($context['props'] ?? []), is_string($context['site_id'] ?? null) ? $context['site_id'] : null);
+        $subject = RunSubject::ofContext($context);
         // Espera más de lo que dura el candado: el de un proceso que murió vence y esta persona entra (0.84.0; antes, a los 5 s se
         // perdía su entrada sin decirlo). Si Redis falla, el error sale: el trabajo de la cola lo vuelve a intentar.
         $lock = Cache::lock('flowenter:'.$flow->id.':'.$contactId, self::LOCK_SECONDS);
@@ -96,18 +129,24 @@ final class EnterFlow
         }
         if (! $test) {
             FlowHealth::entered($flow, $triggerKey);
+            $properties = array_filter([
+                'flow_id' => $flow->publicId(),
+                'flow_name' => mb_substr($flow->name, 0, 200),
+                'version' => $version->version,
+                'run_id' => $run->publicId(),
+                'is_holdout' => $holdout,
+                'trigger' => isset($context['trigger']) ? mb_substr((string) $context['trigger'], 0, 64) : null,
+                'template_key' => $flow->template_key,
+            ], fn ($v) => $v !== null);
+            if ($this->held !== null) {
+                $this->held[] = ['event' => 'flow.entered', 'properties' => $properties, 'contact_id' => $contactId, 'at' => now()];
+
+                return $run;
+            }
             $workspace = Workspace::query()->find($flow->workspace_id);
             if ($workspace !== null) {
                 try {
-                    $this->events->emit($workspace, 'flow.entered', array_filter([
-                        'flow_id' => $flow->publicId(),
-                        'flow_name' => mb_substr($flow->name, 0, 200),
-                        'version' => $version->version,
-                        'run_id' => $run->publicId(),
-                        'is_holdout' => $holdout,
-                        'trigger' => isset($context['trigger']) ? mb_substr((string) $context['trigger'], 0, 64) : null,
-                        'template_key' => $flow->template_key,
-                    ], fn ($v) => $v !== null), $contactId);
+                    $this->events->emit($workspace, 'flow.entered', $properties, $contactId);
                 } catch (Throwable $e) {
                     report($e);
                 }
@@ -119,10 +158,12 @@ final class EnterFlow
 
     private function allowed(Flow $flow, string $contactId, ?RunSubject $subject): bool
     {
-        // Las pruebas y las salidas por el filtro de entrada no cuentan para la reentrada.
+        // Las pruebas y las salidas por el filtro de entrada no cuentan para la reentrada. Tampoco la que ya no hacía falta antes del primer
+        // paso (0.93.0): le contestaron mientras entraba, y a esa persona no se le hizo nada.
         $previous = FlowRun::query()->where('flow_id', $flow->id)->where('contact_id', $contactId)
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
-            ->where(fn ($q) => $q->whereNull('exit_reason')->orWhere('exit_reason', '!=', 'filter'));
+            ->where(fn ($q) => $q->whereNull('exit_reason')->orWhereNotIn('exit_reason', ['filter', WatchedRun::REASON])
+                ->orWhere(fn ($q) => $q->where('exit_reason', WatchedRun::REASON)->whereExists(fn ($s) => $s->selectRaw('1')->from('flow_run_steps')->whereColumn('flow_run_steps.run_id', 'flow_runs.id'))));
         // Con dos citas, dos pedidos o dos envíos a la vez, cada uno tiene su recorrido (0.84.0).
         foreach ((clone $previous)->whereIn('status', FlowRun::LIVE)->get(['id', 'context']) as $live) {
             if (RunSubject::clash($subject, RunSubject::ofRun($live)) && ! TriggerQuote::takesOver($subject, $live)) {

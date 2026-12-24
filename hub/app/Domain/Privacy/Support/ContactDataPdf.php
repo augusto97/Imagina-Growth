@@ -78,6 +78,9 @@ final class ContactDataPdf
                 self::plain($o['number'] ?? ''), $day($o['created_at'] ?? null), self::label('order_status', $o['status'] ?? ''),
                 implode("\n", array_map(fn (array $i) => (float) ($i['qty'] ?? 0).' × '.self::plain($i['name'] ?? ''), self::rows($o['items'] ?? []))), $money($o['total'] ?? null, $o['currency'] ?? null),
             ], $list('orders'))),
+            self::section(__('Suscripciones'), [__('Suscripción'), __('Estado'), __('Valor'), __('Próximo pago')], array_map(fn (array $u) => [
+                self::plain($u['external_id'] ?? ''), self::subscription($u['status'] ?? ''), $money($u['total'] ?? null, $u['currency'] ?? null), ($u['status'] ?? '') === 'active' ? $day($u['next_payment_at'] ?? null) : '',
+            ], $list('subscriptions'))),
             self::section(__('Pagos'), [__('Fecha'), __('Concepto'), __('Valor'), __('Pagado el')], array_map(fn (array $p) => [
                 $day($p['created_at'] ?? null), self::plain($p['concept'] ?? ''), $money($p['amount'] ?? null, $p['currency'] ?? null), $day($p['paid_at'] ?? null) ?: (string) __('Sin pagar'),
             ], $list('payment_links'))),
@@ -304,6 +307,19 @@ final class ContactDataPdf
             in_array($source, ['unsubscribe', 'preference_center'], true) => __('En el enlace de un mensaje'),
             $source === 'import' => __('En una lista del negocio'),
             default => __('Registrado por el negocio'),
+        };
+    }
+
+    /** El estado de una suscripción de la tienda, en palabras (los de WooCommerce). */
+    private static function subscription(mixed $status): string
+    {
+        return (string) match ($status) {
+            'active' => __('Activa'),
+            'on-hold' => __('En pausa'),
+            'pending-cancel' => __('Cancelada: termina con lo que ya pagaste'),
+            'cancelled' => __('Cancelada'),
+            'expired' => __('Terminada'),
+            default => self::plain($status),
         };
     }
 

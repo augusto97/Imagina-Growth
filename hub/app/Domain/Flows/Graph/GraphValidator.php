@@ -7,9 +7,14 @@ namespace App\Domain\Flows\Graph;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Flows\Engine\Handlers\ChatReplyHandler;
 use App\Domain\Flows\Engine\Handlers\SendPushHandler;
+use App\Domain\Flows\Says\FlowPhrases;
 use App\Domain\Flows\Support\FlowDates;
+use App\Domain\Flows\Support\FlowGone;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\TriggerData;
+use App\Domain\Flows\Watches\WatchRule;
+use App\Domain\Inbox\Says\Phrase;
+use App\Domain\Inbox\Says\PhraseList;
 use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Messaging\Push\PushPayload;
 use App\Domain\Quotes\Models\QuoteCalculator;
@@ -50,6 +55,7 @@ final class GraphValidator
     public function __construct(
         private readonly SchemaRegistry $schemas,
         private readonly DefinitionValidator $definitions,
+        private readonly PhraseList $phrases,
     ) {}
 
     /**
@@ -89,6 +95,12 @@ final class GraphValidator
         if ($trigger !== null) {
             if (($trigger['type'] ?? null) === null) {
                 $this->add((string) ($triggers[0]['id'] ?? ''), __('Elige cuándo empieza.'));
+            }
+            // «Cuando algo no pasa» (0.93.0) con un equipo, un servicio o una etapa que borraron después: no entraría nadie.
+            $workspace = ($trigger['type'] ?? null) === WatchRule::TYPE ? Workspace::query()->find($workspaceId) : null;
+            $gone = $workspace !== null ? FlowGone::problem($workspace, $trigger) : null;
+            if ($gone !== null) {
+                $this->add((string) ($triggers[0]['id'] ?? ''), $gone);
             }
             $this->messageData($graph, $workspaceId, $trigger);
         }
@@ -230,7 +242,7 @@ final class GraphValidator
         match ($type) {
             NodeTypes::WAIT => $this->waitConfig($id, $c),
             NodeTypes::WAIT_EVENT => $this->waitEventConfig($id, $c),
-            NodeTypes::CONDITION => $this->conditionConfig($id, $c),
+            NodeTypes::CONDITION => $this->conditionConfig($id, $c, $workspaceId),
             NodeTypes::AB_SPLIT => $this->abConfig($id, $c),
             NodeTypes::CHANNEL_SPLIT => $this->channelSplitConfig($id, $c),
             NodeTypes::SEND_WHATSAPP, NodeTypes::SEND_EMAIL, NodeTypes::SEND_SMS => $this->sendConfig($id, (string) NodeTypes::channelOf($type), $c, $workspaceId),
@@ -249,6 +261,7 @@ final class GraphValidator
             NodeTypes::CHAT_REPLY => $this->chatReplyConfig($id, $c),
             NodeTypes::CHAT_FORM => $this->chatFormConfig($id, $c, $workspaceId),
             NodeTypes::SEND_PUSH => $this->pushConfig($id, $c),
+            NodeTypes::CHAT_CLOSE, NodeTypes::CHAT_PENDING, NodeTypes::CHAT_LABEL, NodeTypes::CHAT_NOTE, NodeTypes::CHAT_AI => $this->chatStepConfig($id, $type, $c, $workspaceId),
             default => null,
         };
     }
@@ -269,6 +282,15 @@ final class GraphValidator
         $unknown = QuickReplyContent::unknown($text);
         if ($unknown !== []) {
             $this->add($id, __('La respuesta usa datos que no existen aquí: :vars.', ['vars' => implode(', ', $unknown)]));
+        }
+    }
+
+    /** @param array<string, mixed> $c */
+    private function chatStepConfig(string $id, string $type, array $c, string $workspaceId): void
+    {
+        $problem = ChatStepRules::problem($type, $c, $workspaceId);
+        if ($problem !== null) {
+            $this->add($id, $problem);
         }
     }
 
@@ -354,7 +376,11 @@ final class GraphValidator
     /** @param array<string, mixed> $c */
     private function assignConfig(string $id, array $c, string $workspaceId): void
     {
-        $this->assigneeConfig($id, (string) ($c['mode'] ?? 'auto'), ['auto', 'user'], $c['user_id'] ?? null, $workspaceId);
+        // «team» y «other» (0.93.0): a un equipo de la bandeja y a otra persona disponible.
+        $this->assigneeConfig($id, (string) ($c['mode'] ?? 'auto'), ['auto', 'user', 'team', 'other'], $c['user_id'] ?? null, $workspaceId);
+        if (($c['mode'] ?? 'auto') === 'team' && ChatStepRules::team($c['team_id'] ?? null, $workspaceId) === null) {
+            $this->add($id, __('Elige un equipo de tu bandeja.'));
+        }
     }
 
     /** @param list<string> $modes */
@@ -512,8 +538,16 @@ final class GraphValidator
     }
 
     /** @param array<string, mixed> $c */
-    private function conditionConfig(string $id, array $c): void
+    private function conditionConfig(string $id, array $c, string $workspaceId): void
     {
+        if (($c['mode'] ?? 'segment') === FlowPhrases::TYPE) {
+            $problem = $this->phrases->problem($workspaceId, Phrase::clean($c['phrase'] ?? null));
+            if ($problem !== null) {
+                $this->add($id, $problem);
+            }
+
+            return;
+        }
         if (($c['mode'] ?? 'segment') === 'date') {
             $problem = FlowDates::invalid($c + ['direction' => 'before']);
             if ($problem !== null) {

@@ -193,6 +193,50 @@ describe('Automatizaciones (M8)', () => {
         expect(funnel).toHaveTextContent('1 compró');
     });
 
+    it('una que espera a que algo no pase dice cuántas veces actuó y cuántas ya no hacía falta (0.93.0)', async () => {
+        const base = flow().month;
+        if (!base) throw new Error('sin mes');
+        const watch = { type: 'watch', moment: 'chat_unanswered', for: { value: 30, unit: 'minutes' }, business_hours: true, settings: {} } as FlowSummary['trigger'];
+        const none = { ...base, conversions: 0, messages: 0, received: 0, converted: 0 };
+        mockHub([
+            flow({ id: 'flw_a', name: 'Al equipo de Ventas', trigger: watch, stats: { entered: 41, live: 0, converted: 0, not_needed: 12 }, month: { ...none, entered: 29 } }),
+            flow({ id: 'flw_b', name: 'Se recuerda el pago', trigger: watch, stats: { entered: 1, live: 0, converted: 0, not_needed: 1 }, month: base }),
+            flow({ id: 'flw_c', name: 'Todavía nadie', trigger: watch, stats: { entered: 0, live: 0, converted: 0, not_needed: 0 }, month: { ...none, entered: 0 } }),
+        ]);
+        render(wrap(<FlowsPage />));
+        const row = async (name: string) => (await screen.findByText(name)).closest('li') as HTMLElement;
+        // Pasa chats y no le escribe a nadie: sus cifras son las personas a las que les tocó, no mensajes en cero.
+        expect(await row('Al equipo de Ventas')).toHaveTextContent('41 veces en los últimos 30 días · en 12 ya no hacía falta');
+        expect(await row('Al equipo de Ventas')).toHaveTextContent('29 personas este mes');
+        expect(await row('Al equipo de Ventas')).not.toHaveTextContent(/recibi|Sin movimiento/);
+        expect(await row('Se recuerda el pago')).toHaveTextContent('Una vez en los últimos 30 días · en una ya no hacía falta');
+        expect(await row('Se recuerda el pago')).toHaveTextContent('2 recibieron');
+        expect(await row('Todavía nadie')).toHaveTextContent('Sin movimiento este mes');
+    });
+
+    it('una que contesta en el chat lo dice con su ícono, y la que no le escribe a nadie no ofrece medir con grupo de control (0.93.0)', async () => {
+        const user = userEvent.setup();
+        const watch = { type: 'watch', moment: 'chat_unanswered', for: { value: 30, unit: 'minutes' }, business_hours: true, settings: {} } as FlowSummary['trigger'];
+        mockHub([
+            flow({ id: 'flw_a', name: 'Contesta en el chat', channels: ['chat', 'email'] }),
+            flow({ id: 'flw_b', name: 'Al equipo de Ventas', trigger: watch, goal: null, channels: [] }),
+            flow({ id: 'flw_c', name: 'Se recuerda el pago', trigger: watch, goal: null, channels: ['whatsapp'] }),
+        ]);
+        render(wrap(<FlowsPage />));
+        const row = (await screen.findByText('Contesta en el chat')).closest('li') as HTMLElement;
+        expect(within(row).getByRole('img', { name: 'Respuesta en el chat' })).toBeInTheDocument();
+        const offers = async (name: string) => {
+            await user.click(screen.getByRole('button', { name: `Más acciones de «${name}»` }));
+            await screen.findByRole('menuitem', { name: 'Pausar' });
+            const there = screen.queryByRole('menuitem', { name: 'Medir con grupo de control' }) !== null;
+            await user.keyboard('{Escape}');
+            return there;
+        };
+        expect(await offers('Contesta en el chat')).toBe(true);
+        expect(await offers('Se recuerda el pago')).toBe(true);
+        expect(await offers('Al equipo de Ventas')).toBe(false);
+    });
+
     it('sin nadie que entrara este mes no pinta el recorrido', async () => {
         const base = flow().month;
         if (!base) throw new Error('sin mes');

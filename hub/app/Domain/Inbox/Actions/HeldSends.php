@@ -27,6 +27,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -292,6 +293,13 @@ final class HeldSends
     public static function pendingAmong(array $conversationIds): array
     {
         return $conversationIds === [] ? [] : array_values(array_map(strval(...), self::open($conversationIds)->distinct()->pluck('conversation_id')->all()));
+    }
+
+    /** Lo mismo dentro de una consulta de chats (0.93.0): deja por fuera los que alguien ya está contestando. */
+    public static function without(QueryBuilder $chats, string $workspaceId, string $column = 'conversations.id'): QueryBuilder
+    {
+        return $chats->whereNotExists(fn (QueryBuilder $q) => $q->select(DB::raw(1))->from('inbox_held_sends as held')->where('held.workspace_id', $workspaceId)->whereColumn('held.conversation_id', $column)
+            ->whereIn('held.status', ['held', 'releasing'])->where('held.release_at', '>', self::stamp(CarbonImmutable::now()->subSeconds(self::STUCK_SECONDS))));
     }
 
     /**

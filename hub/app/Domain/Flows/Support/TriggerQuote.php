@@ -11,7 +11,6 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Triggers\FlowSignals;
 use App\Domain\Messaging\Models\Conversation;
-use App\Domain\Messaging\Models\Message;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Models\Workspace;
@@ -21,8 +20,8 @@ use Illuminate\Support\Facades\Cache;
 /**
  * Una automatización que empezó por una cotización mandada por el chat termina cuando esa cotización ya no espera respuesta (0.92.0): la
  * aceptó, dijo que no, venció, el negocio la retiró o el lead se cerró. Nadie quiere «¿pudiste ver tu cotización?» de una que ya aceptó.
- * Se mira en los mismos lugares que un pedido cancelado (`TriggerOrder`): al llegar el aviso (`stopRuns`), al retomar una espera, antes
- * de armar cada mensaje y antes de mandarlo.
+ * Se mira en los mismos lugares que un pedido cancelado (`RunOver`): al llegar el aviso (`stopRuns`), al retomar una espera, antes de armar
+ * cada mensaje y antes de mandarlo.
  *
  * «Cotización sin respuesta» también termina si la persona escribe por cualquier canal: ya la atiende quien vende. Las demás no, porque
  * un «gracias» no cambia lo que el negocio quería contarle. Y es la única que entra una vez por cotización aunque diga «cada 30 días»:
@@ -72,14 +71,6 @@ final class TriggerQuote
         $quote = $id !== null ? SalesQuote::findByPublicId($id) : null;
 
         return $quote !== null ? $quote->owner_id ?? $quote->created_by : null;
-    }
-
-    /** ¿Este mensaje, que esperaba en la fila, es de una automatización de una cotización que ya no espera respuesta? */
-    public static function silencesMessage(Message $message): bool
-    {
-        $run = PurchaseSinceTrigger::run($message);
-
-        return $run !== null && self::closed($run);
     }
 
     /** ¿En esta automatización cada cotización tiene su recorrido, sin contar los días desde el anterior? */

@@ -99,6 +99,12 @@ final class PolicyDecision
     /** La cotización por la que empezó la automatización ya tuvo respuesta, venció o la retiraron (0.92.0, `TriggerQuote`). */
     public const QUOTE_CLOSED = 'quote_closed';
 
+    /** Ya pasó lo que no pasaba cuando empezó la automatización: le contestaron, confirmó la cita (0.93.0, `WatchedRun`). */
+    public const NOT_NEEDED = 'not_needed';
+
+    /** Ya se le recordó hoy ese pago, a mano o con otra automatización (0.93.0): espera a mañana. */
+    public const REMINDED_TODAY = 'already_today';
+
     /** Esperó más de lo que vale (un aviso del navegador, o un día entero en la fila). */
     public const EXPIRED = 'expired';
 
@@ -204,6 +210,8 @@ final class PolicyDecision
             self::ALREADY_BOUGHT => __('Ya compró'),
             self::ORDER_CLOSED => __('El pedido se canceló o se borró'),
             self::QUOTE_CLOSED => __('La cotización ya tuvo respuesta o venció'),
+            self::NOT_NEEDED => __('Ya no hacía falta'),
+            self::REMINDED_TODAY => __('Hoy ya se le recordó ese pago: sale mañana'),
             self::EXPIRED => __('Venció antes de poder salir'),
             self::CANCELLED => __('Se canceló la campaña'),
             self::TOO_LATE => __('No alcanzó a salir antes de la hora límite que pusiste'),
