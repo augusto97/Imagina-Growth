@@ -77,12 +77,13 @@ it('lo que se responde con toques queda bien escrito en la ficha y en las respue
 it('lo que respondió en «Por revisar» también cuenta', function () {
     $this->applyKit();
     $this->inWs(function () {
-        $question = AgentQuestion::query()->where('question_hash', AgentLessons::hash('¿Atiendes con EPS, seguros o prepagada? ¿Con cuáles?'))->sole();
+        $question = AgentQuestion::query()->where('question_hash', AgentLessons::hash($this->kit()->blank('seguros')['question']))->sole();
         app(AnswerAgentQuestion::class)->answer($this->ws, $question, 'Solo particular', 'profile', null, 'other', $this->owner->id);
     });
     expect(kitBlanks($this)['seguros']['value'])->toBe('Solo particular');
     $this->applyKit();
-    expect($this->inWs(fn () => KnowledgeSource::query()->where('question', '¿Atienden con mi EPS o mi seguro?')->value('body')))->toStartWith('Así trabajamos: Solo particular.');
+    $asked = collect($this->kit()->faqs)->first(fn (array $f): bool => str_contains((string) $f['answer'], '[seguros]'))['question'];
+    expect($this->inWs(fn () => KnowledgeSource::query()->where('question', $asked)->value('body')))->toStartWith('Así trabajamos: Solo particular.');
 });
 
 it('responder en «Por revisar» no borra del borrador lo que ya había escrito', function () {
@@ -106,7 +107,7 @@ it('un dato que cambia pone al día lo que nadie tocó, y respeta lo que el nego
     $this->applyKit(['direccion' => 'Avenida 5 número 8', 'precios' => 'Limpieza desde 100 mil'], null, 'clinica_dental', $shown);
     $this->inWs(function () {
         expect(QuickReply::query()->where('shortcut', 'llegar')->value('body'))->toBe('Estamos en la plaza, te esperamos')
-            ->and(KnowledgeSource::query()->where('question', '¿Cuánto cuesta una limpieza?')->value('body'))->toStartWith('Estos son los precios desde: Limpieza desde 100 mil.');
+            ->and(KnowledgeSource::query()->where('question', '¿Cuánto cuesta una limpieza?')->value('body'))->toStartWith('Estos son nuestros precios: Limpieza desde 100 mil.');
     });
     $profile = $this->agentDraft()->profileTexts();
     expect($profile['contact'])->toBe('Avenida 5 número 8')->and($profile['offer'])->toBe("Cómo es la primera cita: Es una valoración, dura media hora y entregan el plan\nPrecios desde: Limpieza desde 100 mil");

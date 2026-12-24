@@ -135,7 +135,7 @@
                 "Cuéntale cómo es la prueba, según la ficha.",
                 "Pregunta si tiene una lesión o una condición de salud. Si la tiene, pasa el chat antes de darle un día.",
                 "Mira las horas libres con offer_appointment_slots y propón dos que caigan en el momento del día que le sirve.",
-                "Apúntala con book_appointment y dile que en la entrada ya saben que viene.",
+                "Apúntala con book_appointment y dile que al llegar dé su nombre en la entrada.",
                 "Recuérdale qué traer: ropa cómoda, tenis, una toalla y agua."
             ],
             "cautions": "No digas que la prueba no cuesta si la ficha no lo dice.",

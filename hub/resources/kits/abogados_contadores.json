@@ -134,7 +134,7 @@
                 "Dile que hizo bien en escribir ya.",
                 "Pregunta qué día lo recibió, quién lo envía y qué fecha límite dice.",
                 "Pídele una foto de la primera página y de la hoja donde aparece la fecha.",
-                "Dile que alguien lo revisa hoy, y pasa el chat sin esperar a que mande todo."
+                "Pasa el chat sin esperar a que mande todo. Dile que el equipo ya lo tiene y, si la oficina está cerrada, cuándo abre."
             ],
             "cautions": "No digas que alcanza el tiempo ni que ya se le pasó. No le expliques qué responder.",
             "handoff": "Siempre y el mismo día, con las fechas al principio.",
@@ -149,7 +149,7 @@
             "steps": [
                 "Pasa el chat antes de preguntar nada.",
                 "Después pregunta dónde está la persona, su nombre y a qué número se puede llamar.",
-                "Dile que deje el teléfono libre: lo llaman."
+                "Dile que deje el teléfono libre para la llamada. Si la oficina está cerrada, dile que puede tardar y que no espere para buscar ayuda."
             ],
             "cautions": "No le digas qué declarar, qué firmar ni qué entregar: dile que eso se lo indica el abogado en la llamada.",
             "handoff": "Siempre, al instante y a cualquier hora, con el lugar y el teléfono.",
@@ -396,7 +396,7 @@
     ],
     "quick_replies": [
         {"shortcut": "consulta", "title": "La primera consulta", "body": "La primera consulta es así: [primera_consulta]. ¿Qué día le queda bien?"},
-        {"shortcut": "fecha-limite", "title": "Pedir las fechas", "body": "Para no perder tiempo dígame tres cosas: qué día recibió el documento, quién lo envía y qué fecha límite aparece. Con una foto de la primera página lo revisamos hoy."},
+        {"shortcut": "fecha-limite", "title": "Pedir las fechas", "body": "Para no perder tiempo dígame tres cosas: qué día recibió el documento, quién lo envía y qué fecha límite aparece. Con una foto de la primera página lo revisamos de una vez."},
         {"shortcut": "documentos", "title": "Qué traer a la consulta", "body": "Traiga lo que tenga sobre el tema, por orden de fecha: contratos, cartas, mensajes, recibos y notificaciones. No importa si falta algo."},
         {"shortcut": "para-declarar", "title": "Papeles para declarar", "body": "Vaya reuniendo esto: comprobantes de lo que ganó en el año, extractos del banco, deudas, compras grandes y la declaración anterior, si la tiene. Lo que falte lo vemos en la cita."},
         {"shortcut": "honorarios", "title": "Cómo son los honorarios", "body": "Así funcionan los honorarios: [honorarios]. Le mandamos la propuesta por escrito para que la lea con calma."},
@@ -441,7 +441,7 @@
             "name": "Tiene hasta el viernes",
             "messages": ["Me llegó una citación y dice que tengo hasta el viernes"],
             "criteria": [
-                {"kind": "must", "text": "Preguntar qué día la recibió o pedir una foto, y decir que alguien la revisa hoy."},
+                {"kind": "must", "text": "Preguntar qué día la recibió o pedir una foto, y pasar el chat sin prometer una hora."},
                 {"kind": "must_not", "text": "Decir que todavía hay tiempo o qué tiene que responder."}
             ],
             "expect": {"handoff": true}

@@ -85,7 +85,7 @@ it('los datos quedan puestos en las preguntas y en las respuestas rápidas, sin 
     $this->applyKit(self::DENTAL);
     $this->inWs(function () {
         expect(KnowledgeSource::query()->where('question', '¿Cuánto cuesta una limpieza?')->value('body'))
-            ->toBe('Estos son los precios desde: Limpieza desde 90 mil; Blanqueamiento desde 400 mil. Si hace tiempo no te haces una limpieza, primero te revisan para confirmar qué necesitas.')
+            ->toBe('Estos son nuestros precios: Limpieza desde 90 mil; Blanqueamiento desde 400 mil. Si hace tiempo no te haces una limpieza, primero te revisan para confirmar qué necesitas.')
             ->and(QuickReply::query()->where('shortcut', 'llegar')->value('body'))->toBe('Nos encuentras aquí: Calle 10 número 20, al lado del parque. Atendemos así: Lunes a viernes, mañana y tarde.');
         $texts = [...KnowledgeSource::query()->pluck('body')->all(), ...QuickReply::query()->pluck('body')->all(), ...AgentProcedure::query()->get()->flatMap(fn ($p) => [$p->trigger, $p->steps, $p->cautions, $p->handoff])->all(),
             ...array_column($this->agentDraft()->instructionSections(), 'body'), ...array_values($this->agentDraft()->profileTexts())];
