@@ -34,6 +34,7 @@ import {
     useLaterActions,
     whenBody,
 } from './later';
+import { useNamesInMessage } from './mentions/useNamesInMessage';
 import { SendsIn, SendsInStatus } from './SendsIn';
 import { sendPlan } from './textParts';
 import type { ConversationDetail, InboxUpload } from './types';
@@ -224,7 +225,9 @@ export function LaterDialog({
     const written = draft ? draft.text : text;
     const file = draft ? draft.fileKind : (editing?.file?.kind ?? null);
     const plan = useMemo(() => sendPlan(written, c.account, file ? [file] : []), [written, c.account, file]);
-    const ready = when !== null && (mode === 'remind' || (plan.over === 0 && (body !== null || changes !== null)));
+    // Un nombre del equipo no le llega al cliente (0.88.0): el del editor ya se preguntó; el de uno programado se quita aquí.
+    const names = useNamesInMessage(mode === 'edit' ? text : '', setText);
+    const ready = when !== null && (mode === 'remind' || (plan.over === 0 && !names.named && (body !== null || changes !== null)));
 
     const fail = (e: unknown) => {
         const r = refusalOf(e);
@@ -308,6 +311,7 @@ export function LaterDialog({
                                 onChange={(e) => setText(e.target.value)}
                             />
                             <SendsInStatus plan={plan} />
+                            {names.line}
                         </div>
                     ) : null}
                     <fieldset className="igr:space-y-1.5">

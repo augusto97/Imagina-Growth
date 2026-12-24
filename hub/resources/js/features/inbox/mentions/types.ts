@@ -19,6 +19,13 @@ export interface NoteMention {
     me: boolean;
 }
 
+/** Lo que contesta el hub al guardar una nota: a quiénes les avisó y los nombres que tienen dos personas (no se supo a cuál). */
+export interface SavedNote {
+    id: string;
+    told?: string[];
+    which?: string[];
+}
+
 /** El panel al lado del chat para quien solo nombraron en él: lo que hace falta para responder, y nada más de esa persona. */
 export interface GuestPanel {
     guest: true;

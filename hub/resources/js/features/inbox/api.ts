@@ -8,6 +8,7 @@ import type { StartChatBody } from './newChat';
 import { confirmSending, endSending, startSending } from './sending';
 import type { AutoReplyBody } from './autoReply';
 import type { ConfirmPaymentBody, ConfirmPaymentResult } from './chatPayment';
+import type { SavedNote } from './mentions/types';
 import type { AccessLink } from '@/features/agenda/types';
 import type {
     AiMode,
@@ -655,9 +656,9 @@ export function useConversationActions(ws: string, id: string) {
                 lists();
             },
         }),
-        /** Nota interna o, con `for_ai`, instrucción para la IA en este chat (0.16.0, hasta 500 caracteres). */
+        /** Nota interna o, con `for_ai`, instrucción para la IA en este chat (0.16.0, hasta 500 caracteres). `mentions` (0.88.0): a quién se eligió con «@». */
         note: useMutation({
-            mutationFn: (note: string | { body: string; for_ai?: boolean }) => api.post<{ id: string }>(`${base}/notes`, typeof note === 'string' ? { body: note } : note),
+            mutationFn: (note: string | { body: string; for_ai?: boolean; mentions?: string[] }) => api.post<SavedNote>(`${base}/notes`, typeof note === 'string' ? { body: note } : note),
             onSuccess: chat,
         }),
         /** «Quitar» una instrucción para la IA: deja de regir en este chat (la nota queda en la historia). */

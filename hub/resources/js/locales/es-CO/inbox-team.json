@@ -115,5 +115,59 @@
             "changed": "{{name}} cambió cómo terminó: {{result}}",
             "cleared": "{{name}} dejó el chat sin resultado"
         }
+    },
+    "named": {
+        "button": "Nombrar a alguien de tu equipo",
+        "placeholder": "Escribe una nota para tu equipo: el cliente no la ve (@ para avisarle a alguien)",
+        "placeholderShort": "Nota para tu equipo: el cliente no la ve",
+        "list": "Avisarle a",
+        "listHelp": "Le llega el aviso y puede abrir este chat durante 30 días.",
+        "members_one": "{{count}} persona",
+        "members_other": "{{count}} personas",
+        "will_one": "Le llegará el aviso a {{names}}.",
+        "will_other": "Les llegará el aviso a {{names}}.",
+        "which": "Hay más de una persona que se llama «{{name}}»: elígela en la lista.",
+        "forAi": "Lo que le dices a la IA no le avisa a nadie de tu equipo.",
+        "saved": "Nota guardada",
+        "told_one": "Le avisamos a {{names}}.",
+        "told_other": "Les avisamos a {{names}}.",
+        "notTold": "No le avisamos a «{{name}}»",
+        "notToldHelp": "Hay más de una persona con ese nombre: nómbrala en otra nota y elígela en la lista.",
+        "removed_one": "Quitamos el nombre de tu equipo",
+        "removed_other": "Quitamos los nombres de tu equipo",
+        "removedHelp": "Lo que escribes en «Responder» le llega al cliente.",
+        "backToNote": "Volver a la nota",
+        "toCustomer": "Esto le llega al cliente. ¿Era para tu equipo?",
+        "makeNote": "Pasarlo a nota",
+        "ask": {
+            "title": "¿Esto era para tu equipo?",
+            "body": "Escribiste {{names}} en un mensaje para {{name}}.",
+            "without": "Sin el nombre, le llegaría:",
+            "asNote": "Dejarlo como nota",
+            "send": "Enviar sin el nombre",
+            "later": "Programarlo sin el nombre",
+            "keep": "Seguir escribiendo"
+        },
+        "inLater_one": "{{names}} es de tu equipo: ese nombre no le puede llegar al cliente.",
+        "inLater_other": "{{names}} son de tu equipo: esos nombres no le pueden llegar al cliente.",
+        "takeOut_one": "Quitar el nombre",
+        "takeOut_other": "Quitar los nombres",
+        "view": "Te nombraron",
+        "row": "{{name}} te nombró",
+        "someone": "Te nombraron",
+        "goToNote": "Ver la nota",
+        "noteNotLoaded": "Esa nota es de hace tiempo: búscala más arriba en el chat.",
+        "guest": {
+            "label": "Te nombraron en este chat",
+            "carries": "Lo lleva {{name}}",
+            "queue": "Está en la cola de {{name}}",
+            "nobody": "Todavía no lo lleva nadie",
+            "helpLabel": "Qué puedes hacer en este chat",
+            "help": "Hasta el {{until}} puedes leerlo, dejar notas y responder. Asignarlo, cerrarlo, cobrar o llamar le toca a quien lo lleva."
+        },
+        "panel": {
+            "note": "Aquí ves lo que sirve para responderle. El perfil completo lo ve quien lleva el chat.",
+            "none": "Todavía no ha comprado."
+        }
     }
 }

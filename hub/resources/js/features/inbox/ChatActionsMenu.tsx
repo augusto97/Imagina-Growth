@@ -122,14 +122,15 @@ function keepInView(el: HTMLElement | null) {
 
 /**
  * `/` en el editor. Al principio salen «Acciones» y «Respuestas rápidas»; en medio de una frase, solo las respuestas
- * rápidas, como siempre. Escape cierra la lista y deja lo escrito.
+ * rápidas, como siempre. Escape cierra la lista y deja lo escrito. Sin `onAction` (a quien solo nombraron en el chat, 0.88.0), solo
+ * salen las respuestas rápidas.
  */
-export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, onAction, onReply }: { id: string; text: string; note: boolean; replies: QuickReply[]; onAction: (action: OpenAction) => void; onReply: (reply: QuickReply) => void }) {
+export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, onAction, onReply }: { id: string; text: string; note: boolean; replies: QuickReply[]; onAction?: (action: OpenAction) => void; onReply: (reply: QuickReply) => void }) {
     const { t } = useTranslation();
     const [moved, setMoved] = useState<{ text: string; to: string } | null>(null);
     const [closed, setClosed] = useState<string | null>(null);
     const navigate = useNavigate();
-    const start = note ? null : actionQuery(text);
+    const start = note || !onAction ? null : actionQuery(text);
     const query = note ? null : quickReplyQuery(text);
     const { items, sets, loading } = useActionItems(c, start !== null);
     const label = (item: ActionItem) => item.set?.name ?? t(`chatActions.names.${item.key}`);
@@ -142,7 +143,7 @@ export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, o
     const pick = (at: number) => {
         const entry = entries[at];
         if (entry?.type === 'reply') onReply(entry.reply);
-        else if (entry?.item.available) onAction({ key: entry.item.key, set: entry.item.set?.id ?? null });
+        else if (entry?.item.available) onAction?.({ key: entry.item.key, set: entry.item.set?.id ?? null });
         else if (entry?.item.fix) void navigate(entry.item.fix);
     };
 
