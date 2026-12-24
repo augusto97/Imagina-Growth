@@ -590,7 +590,11 @@ export function Composer({
         const list = templates.data?.data ?? [];
         return (
             <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-1.5 igr:pb-2.5 igr:md:px-4">
-                <div className="igr:-mx-1.5 igr:mb-1.5">{tabs}</div>
+                <div className="igr:-mx-1.5 igr:mb-1.5 igr:flex igr:items-end">
+                    {tabs}
+                    {/* 0.88.0: las respuestas rápidas que no llevan mensaje sirven igual. Aquí arriba, para no quitarle sitio al aviso. */}
+                    {usableReplies.length > 0 ? <QuickReplyMenu replies={usableReplies} disabled={quick.loading} hint={t('inboxBulk.reply.closedHint')} className={cn(TOOL, 'igr:mr-3')} onPick={quick.pick} /> : null}
+                </div>
                 {/* Ventana cerrada (0.59.0): una sola línea con qué pasa, el porqué en el «?» y las plantillas a un clic; antes,
                     un recuadro de tres renglones que le quitaba unos 150 px a los mensajes. */}
                 <div className="igr:flex igr:min-h-11 igr:items-center igr:gap-2 igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft igr:py-1.5 igr:pr-1.5 igr:pl-3">
@@ -625,7 +629,6 @@ export function Composer({
                     ) : null}
                     {/* 0.79.0: aquí las acciones salen en gris y dicen qué hacer primero. */}
                     <ChatActionsMenu c={c} className={ACTIONS} onPick={setAction} />
-                    {usableReplies.length > 0 ? <QuickReplyMenu replies={usableReplies} disabled={quick.loading} className={TOOL} onPick={quick.pick} /> : null}
                 </div>
                 {templateDialog}
                 <ChatActionDialogs c={c} action={action} onChange={setAction} />

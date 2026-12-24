@@ -146,7 +146,8 @@
         "reply": {
             "also": "Y además: {{does}}",
             "noMessage": "Sin mensaje: {{does}}",
-            "review": "Revisa esta respuesta: {{why}}"
+            "review": "Revisa esta respuesta: {{why}}",
+            "closedHint": "Estas no le escriben al cliente: sirven aunque pasaron las 24 horas"
         },
         "after": {
             "line": "Al enviar: {{does}}",

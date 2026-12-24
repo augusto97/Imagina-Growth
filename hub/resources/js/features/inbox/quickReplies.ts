@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { quickReplyQuery } from './lib';
 import type { InboxUpload, QuickReply, QuickReplyPlace, QuickReplyUse } from './types';
 
@@ -92,6 +93,11 @@ export function previewBody(body: string, sample: Record<string, string> = SAMPL
         const fallback = /default:\s*(?:"([^"]*)"|'([^']*)')/.exec(filters);
         return fallback ? (fallback[1] ?? fallback[2] ?? '') : '';
     });
+}
+
+/** El texto para leerlo en una lista, con el nombre de cada dato: «Hola [Nombre], tu pedido…» (0.88.0). */
+export function namedBody(body: string, t: TFunction): string {
+    return body.replace(/\{\{\s*([a-z_]+(?:\.[a-z_]+)*)\s*(?:\|[^}]*)?\}\}/g, (_m, path: string) => `[${t(variableLabelKey(path), { defaultValue: path.split('.').pop() ?? path })}]`);
 }
 
 /** ¿El texto usa datos de la persona? (para el aviso «Cada cliente ve su nombre»). */

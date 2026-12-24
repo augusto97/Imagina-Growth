@@ -278,6 +278,17 @@ describe('cómo va', () => {
         expect(strip()).toBeNull();
     });
 
+    it('con muchos nombres se ven los primeros y los demás al pedirlos', async () => {
+        const people = Array.from({ length: 30 }, (_, i) => ({ id: `cnv_${i}`, name: `Cliente ${i}` }));
+        last = over({ to: 40, sent: 10, not: [{ reason: 'late', text: 'el envío se interrumpió antes', count: 30, people }] });
+        showList({ at: '/w/ws_1/bandeja?envio=ibs_1' });
+        const dialog = await screen.findByRole('dialog');
+        const names = () => within(dialog).getAllByRole('button', { name: /^Abrir el chat de/ }).length;
+        expect(names()).toBe(12);
+        await user.click(within(dialog).getByRole('button', { name: 'Ver los 18 que faltan' }));
+        expect(names()).toBe(30);
+    });
+
     it('un aviso abre su envío, y si ya no está lo dice', async () => {
         last = over({ sent: 1, not: [{ reason: 'late', text: 'el envío se interrumpió antes', count: 1, people: [{ id: 'cnv_b', name: 'Beto Díaz' }] }] });
         showList({ at: '/w/ws_1/bandeja?envio=ibs_1' });

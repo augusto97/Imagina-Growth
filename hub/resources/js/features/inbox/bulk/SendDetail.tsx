@@ -10,8 +10,9 @@ import { useStatusClock } from '../statusClock';
 import { clockText } from '../teamStatus';
 import { endText, type SendGroup, useOneSend } from './sends';
 
-/** Cuántos nombres se ven de una vez por motivo. */
+/** Cuántos nombres se ven de una vez por motivo. Si son apenas unos más, se ven todos. */
 const PEOPLE_SHOWN = 12;
+const A_FEW_MORE = 3;
 
 /** A quién no le llegó una respuesta que se mandó a varios chats, por qué, y lo que no se pudo hacer después (0.88.0). Cada nombre abre su chat. */
 export function SendDetail({ open, id, onClose, onOpenChat }: { open: boolean; id: string | null; onClose: () => void; onOpenChat: (id: string) => void }) {
@@ -71,7 +72,7 @@ export function SendDetail({ open, id, onClose, onOpenChat }: { open: boolean; i
 function Group({ group, onOpenChat }: { group: SendGroup; onOpenChat: (id: string) => void }) {
     const { t } = useTranslation();
     const [all, setAll] = useState(false);
-    const people = all ? group.people : group.people.slice(0, PEOPLE_SHOWN);
+    const people = all || group.people.length <= PEOPLE_SHOWN + A_FEW_MORE ? group.people : group.people.slice(0, PEOPLE_SHOWN);
     const rest = group.people.length - people.length;
     return (
         <div>

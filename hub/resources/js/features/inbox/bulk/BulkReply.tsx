@@ -20,7 +20,7 @@ import { BubbleText } from '../Bubble';
 import { BUBBLE_CLASS, messageTextStyle, searchQuickReplies } from '../lib';
 import { LoadFailed } from '../LoadFailed';
 import { useChatPrefs } from '../prefs';
-import { placeLabel, usesVariables } from '../quickReplies';
+import { namedBody, placeLabel, usesVariables } from '../quickReplies';
 import { ReplyExtras } from '../QuickReplies';
 import type { QuickReply } from '../types';
 import { actionOnly, doesText, problemsText } from './steps';
@@ -113,7 +113,7 @@ function Choose({ bulk, onPick }: { bulk: PicksControl; onPick: (reply: QuickRep
                                 <span className="igr:block igr:text-support igr:font-medium igr:break-words">
                                     {r.title} <span className="igr:font-normal igr:text-muted-foreground">/{r.shortcut}</span>
                                 </span>
-                                {r.body !== '' ? <span className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{r.body}</span> : null}
+                                {r.body !== '' ? <span className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{namedBody(r.body, t)}</span> : null}
                                 <ReplyExtras reply={r} />
                             </button>
                         </li>

@@ -314,7 +314,8 @@ describe('una respuesta sin mensaje', () => {
     it('también sirve con la ventana de WhatsApp cerrada, donde no se puede escribir', async () => {
         const { user } = mount(detail({ window_state: 'closed', window_open: false }));
         await user.click(await screen.findByRole('button', { name: 'Respuestas rápidas' }));
-        // Las que llevan mensaje no: no saldría.
+        // Las que llevan mensaje no: no saldría. Y dice por qué salen esas.
+        expect(screen.getByText('Estas no le escriben al cliente: sirven aunque pasaron las 24 horas')).toBeInTheDocument();
         expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([expect.stringContaining('/logistica'), expect.any(String)]);
         await user.click(screen.getByRole('menuitem', { name: /logistica/ }));
         await waitFor(() => expect(to('/run')).toHaveLength(1));
