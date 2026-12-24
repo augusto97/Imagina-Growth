@@ -193,11 +193,10 @@ final class LeadPresenter
             'external_crm_id' => $l->external_crm_id,
             'activities' => $activities->map(function (LeadActivity $a) use ($actors): array {
                 $data = array_diff_key((array) ($a->data ?? []), ['before' => true]); // cómo estaba, para «Deshacer»
-                if ($a->kind === 'note' && is_string($data['body'] ?? null)) {
-                    try {
-                        $data['body'] = decrypt($data['body']);
-                    } catch (\Throwable) {
-                        $data['body'] = null;
+                // Lo que escribió una persona va cifrado: la nota, y de «¿Cómo te fue?» (0.92.0) el nombre de la tarea y lo que contó.
+                foreach (['note' => ['body'], 'outcome' => ['title', 'note']][$a->kind] ?? [] as $key) {
+                    if (is_string($data[$key] ?? null)) {
+                        $data[$key] = rescue(fn () => decrypt($data[$key]), null, false);
                     }
                 }
                 $actor = $actors->get($a->actor);
