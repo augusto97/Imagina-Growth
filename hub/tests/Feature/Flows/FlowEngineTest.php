@@ -50,7 +50,7 @@ function flowGraph(array $nodes, array $edges): array
 
 function flowTick($test): void
 {
-    $test->artisan('igr:flows:tick')->assertSuccessful();
+    $test->flowTick();
 }
 
 /** Corre dentro del contexto del espacio de trabajo de la prueba. */
