@@ -32,6 +32,8 @@ import type {
     InboxTemplate,
     InboxUpload,
     InboxView,
+    LibraryFile,
+    LibraryFileUse,
     QuickReply,
     QuickRepliesMeta,
     QuickReplyPlace,
@@ -41,6 +43,7 @@ import type {
     ServiceLevelData,
     ServiceSettings,
     StartChatTask,
+    SuggestedFile,
     SuggestionSource,
     ShippingAddress,
     ShippingQuote,
@@ -103,6 +106,7 @@ export const inboxKeys = {
     later: (ws: string, id: string) => ['ws', ws, 'inbox', 'later', id] as const,
     questionSets: (ws: string) => ['ws', ws, 'inbox', 'question-sets'] as const,
     blocked: (ws: string) => ['ws', ws, 'inbox', 'blocked'] as const,
+    libraryFiles: (ws: string) => ['ws', ws, 'inbox', 'library-files'] as const,
 };
 
 /** Lo que va en «Tomar el chat»: a quién se veía asignado; sin el chat en la caché, nada (el hub no lo compara). */
@@ -661,7 +665,7 @@ export function useConversationActions(ws: string, id: string) {
         /** Sugerencia de la IA para el último mensaje o, con su id, para uno del cliente (0.16.0), con lo que leyó. */
         suggest: useMutation({
             mutationFn: (messageId?: string) =>
-                api.post<{ suggestion: string | null; sources?: SuggestionSource[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
+                api.post<{ suggestion: string | null; sources?: SuggestionSource[]; files?: SuggestedFile[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
         }),
         /**
          * «Cambiar de agente» (0.23.0, `main` = el principal). Si la respuesta es el chat, queda en la caché; si no, se
@@ -749,6 +753,24 @@ export function useQuickReplyUse(ws: string, conversationId: string) {
     return useMutation({
         mutationFn: (replyId: string) =>
             api.post<{ data: QuickReplyUse }>(`${wsPath(ws)}/inbox/conversations/${conversationId}/quick-replies/${replyId}/use`).then((r) => r.data),
+    });
+}
+
+/** Los archivos de la biblioteca que se pueden mandar («@», 0.87.0). Llegan con el chat: la lista abre al instante. */
+export function useLibraryFiles(ws: string, enabled: boolean) {
+    return useQuery({
+        queryKey: inboxKeys.libraryFiles(ws),
+        queryFn: ({ signal }) => api.get<{ data: LibraryFile[] }>(`${wsPath(ws)}/inbox/library-files`, signal),
+        staleTime: 5 * 60_000,
+        enabled,
+    });
+}
+
+/** Deja uno listo en este chat: el adjunto o, con `link` y donde el canal no recibe archivos, el texto con su enlace. */
+export function useLibraryFileUse(ws: string, conversationId: string) {
+    return useMutation({
+        mutationFn: ({ id, link }: { id: string; link: boolean }) =>
+            api.post<{ data: LibraryFileUse }>(`${wsPath(ws)}/inbox/conversations/${conversationId}/library-files/${id}/use`, link ? { link: true } : {}).then((r) => r.data),
     });
 }
 

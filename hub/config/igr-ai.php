@@ -255,7 +255,7 @@ $config['knowledge'] = [
     'max_sources' => (int) env('IGR_KNOWLEDGE_MAX_SOURCES', 200),
     'max_words' => (int) env('IGR_KNOWLEDGE_MAX_WORDS', 300000),
     'max_file_mb' => 10,
-    'file_types' => ['pdf', 'docx', 'txt', 'md'],
+    'file_types' => ['pdf', 'docx', 'txt', 'md', 'jpg', 'jpeg', 'png', 'webp'], // las fotos, desde la 0.87.0
     'chunk_words' => ['target' => 300, 'max' => 380, 'min' => 40], // ~400–500 tokens en español
     // Con la búsqueda por significado (0.7.0) los trozos que llegan son los correctos más seguido: bastan 3 (antes 4)
     // y el tope de palabras baja con ellos. Menos texto en cada respuesta = menos tokens.

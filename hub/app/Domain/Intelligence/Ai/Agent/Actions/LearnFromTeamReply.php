@@ -64,7 +64,7 @@ final class LearnFromTeamReply
                 // Lo que mandó otro sistema por la API (0.80.0) no lo escribió una persona.
                 ->where('idempotency_key', 'not like', 'inbox:'.$conversation->id.':api-%')))
             ->orderBy('id')->limit(5)->get()
-            ->map(fn (Message $m) => trim(SharedContent::forAi((array) $m->payload)))->filter()->values()->all();
+            ->map(fn (Message $m) => trim(SharedContent::withoutSentFiles((array) $m->payload)))->filter()->values()->all();
         if ($team === []) {
             return null;
         }

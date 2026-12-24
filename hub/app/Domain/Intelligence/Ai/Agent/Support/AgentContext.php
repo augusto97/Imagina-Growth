@@ -78,6 +78,8 @@ final class AgentContext
         array_push($lines, ...self::guides($run, $channel, $now));
         // Las acciones propias de este chat en las últimas 24 h (0.22.0): que no repita ni diga lo contrario.
         array_push($lines, ...RecentActions::lines($run));
+        // Los archivos que ya recibió hoy (0.87.0), los mande la IA o el equipo: que no los repita.
+        array_push($lines, ...SentFiles::lines($run));
         // «Responder a este mensaje» (0.27.0): lo que citó, como dato y entre comillas, para que entienda «ese» o «eso».
         if ($run->quoted !== null) {
             $lines[] = ($run->quoted['from'] === 'business'

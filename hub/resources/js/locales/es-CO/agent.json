@@ -115,7 +115,9 @@
             "add_label": "Poner una etiqueta",
             "save_contact_field": "Guardar un dato del contacto",
             "add_note": "Dejar una nota",
-            "close_conversation": "Cerrar el chat"
+            "close_conversation": "Cerrar el chat",
+            "send_file": "Enviar un archivo",
+            "read_reviews": "Leer las reseñas"
         },
         "days": {
             "1": "Lun",
@@ -529,7 +531,8 @@
                 "faq": "Pregunta y respuesta",
                 "text": "Texto",
                 "file": "Archivo",
-                "web": "Página web"
+                "web": "Página web",
+                "photo": "Foto"
             },
             "status": {
                 "processing": "Leyendo…",
@@ -552,20 +555,21 @@
                 "delete": "Borrar la fuente",
                 "deleted": "Fuente borrada.",
                 "helpLabel": "Cómo usa la biblioteca",
-                "help": "Busca aquí solo cuando le preguntan algo que no está en la ficha, y lo encuentra aunque lo digan con otras palabras. Las páginas web se vuelven a leer solas cada semana.",
+                "help": "Busca aquí solo cuando le preguntan algo que no está en la ficha, y lo encuentra aunque lo digan con otras palabras. Las páginas web se vuelven a leer solas cada semana. Un PDF o una foto que marques también se lo puede mandar al cliente.",
                 "add": "Agregar",
+                "addFile": "Archivo o foto",
                 "options": "Opciones de {{title}}",
                 "synced_file": "leído {{when}}",
                 "synced_web": "leída {{when}}",
                 "hiddenOrder": "Trae un texto que intenta darle órdenes. Tu agente no le hace caso.",
                 "hiddenOrderReview": "Revisarlo",
-                "helpWords": "Busca aquí solo cuando le preguntan algo que no está en la ficha, por las mismas palabras. Las páginas web se vuelven a leer solas cada semana."
+                "helpWords": "Busca aquí solo cuando le preguntan algo que no está en la ficha, por las mismas palabras. Las páginas web se vuelven a leer solas cada semana. Un PDF o una foto que marques también se lo puede mandar al cliente."
             },
             "dialog": {
                 "add": {
                     "faq": "Agregar una pregunta y respuesta",
                     "text": "Agregar un texto",
-                    "file": "Subir un archivo",
+                    "file": "Subir un archivo o una foto",
                     "web": "Agregar una página web",
                     "button": "Agregar"
                 },
@@ -573,7 +577,7 @@
                 "help": {
                     "faq": "Escribe la pregunta como la haría un cliente y la respuesta como quieres que la dé el agente.",
                     "text": "Pega lo que quieras que sepa: condiciones, procesos, detalles de servicios. Usa # para los títulos de sección.",
-                    "file": "PDF, Word (.docx) o texto (.txt o .md), hasta {{mb}} MB. Un PDF escaneado (solo imagen) no se puede leer.",
+                    "file": "PDF, Word (.docx), texto (.txt o .md) o foto (JPG, PNG o WebP), hasta {{mb}} MB. Un PDF escaneado no se puede leer, pero sí se puede mandar.",
                     "web": "Leemos el contenido de la página sin el menú ni el pie. Puedes volver a leerla cuando la cambies."
                 },
                 "question": "Pregunta",
@@ -592,12 +596,49 @@
                 "replaceFile": "Reemplazar el archivo (opcional)",
                 "currentFile": "Archivo actual: {{name}}",
                 "fileProblem": {
-                    "type": "Sube un PDF, un Word (.docx) o un texto (.txt o .md).",
+                    "type": "Sube un PDF, un Word (.docx), un texto (.txt o .md) o una foto (JPG, PNG o WebP).",
                     "size": "El archivo pesa más de {{mb}} MB. Pártelo o súbelo en PDF sin imágenes."
                 },
                 "cancel": "Cancelar",
                 "saveChanges": "Guardar y volver a leer",
                 "saved": "Listo: la estamos leyendo. En unos segundos el agente ya la usa."
+            },
+            "sending": {
+                "badge": "Se puede mandar",
+                "switch": "El agente puede mandarlo a los clientes",
+                "warning": "Cualquier cliente podrá recibirlo. Tu equipo también lo saca en un chat escribiendo @.",
+                "when": "Cuándo",
+                "whenPlaceholder": "Ej.: cuando pidan la lista de precios",
+                "examples": "Ejemplos de cuándo mandarlo",
+                "whenExamples": {
+                    "prices": "Cuando pidan la lista de precios",
+                    "menu": "Cuando pregunten por la carta",
+                    "prepare": "Cuando pregunten cómo prepararse para su cita",
+                    "plans": "Cuando quieran ver los planos"
+                },
+                "name": "Con qué nombre le llega (opcional)",
+                "namePlaceholder": "Ej.: Lista de precios 2027",
+                "nameHelp": "Si lo dejas vacío, llega con el nombre de arriba.",
+                "arrivesAs": "Le llega como «{{name}}».",
+                "about": "Qué trae",
+                "aboutPlaceholder": "Ej.: la carta de postres con precios, o el plano del apartamento de dos habitaciones.",
+                "aboutHelp": "Una foto no se lee sola: esto es lo que el agente sabe de ella. Escribe lo que un cliente preguntaría, también los precios.",
+                "onlyPdf": "El agente puede mandar un PDF o una foto. Si quieres que mande este, guárdalo como PDF y súbelo así.",
+                "noLonger": "Este archivo no se puede mandar, así que el agente dejará de hacerlo. Guárdalo como PDF si quieres que lo siga mandando.",
+                "rowWhen": "«{{when}}»",
+                "turnOn": "Dejar que el agente lo mande",
+                "turnOff": "Dejar de mandarlo",
+                "preview": "Ver lo que le llega al cliente",
+                "ready": "Listo: el agente ya lo puede mandar.",
+                "stopped": "Listo: el agente ya no lo manda.",
+                "count_one": "{{count}} para mandar",
+                "count_other": "{{count}} para mandar",
+                "deleteBody": "El agente deja de saber lo que decía y de mandarlo, y los enlaces que ya compartió dejan de abrir. El archivo también se borra.",
+                "line": {
+                    "sent": "Mandó: {{list}}",
+                    "pending": "Mandaría: {{list}}",
+                    "failed": "No salió: {{list}}"
+                }
             },
             "detail": {
                 "title": "Lo que leyó",
@@ -995,6 +1036,14 @@
                     "knowledge": {
                         "title": "Buscar en tus documentos",
                         "help": "Lee tus documentos y páginas cuando la ficha no tiene el dato."
+                    },
+                    "files": {
+                        "title": "Mandar archivos",
+                        "help": "Manda los de tu biblioteca que marcaste para tus clientes: la lista de precios, la carta o una ficha. Si no marcaste ninguno, no manda nada."
+                    },
+                    "reviews": {
+                        "title": "Contar lo que dicen las reseñas",
+                        "help": "Si preguntan qué tal es un producto o qué opinan de tu negocio, cuenta lo que dicen tus reseñas publicadas: lo bueno y lo que critican, sin nombres."
                     }
                 },
                 "handoffTitle": "Pasar el chat a una persona",

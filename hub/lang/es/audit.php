@@ -133,6 +133,8 @@ return [
         'agent.lesson_updated' => 'Cambió una regla del agente',
         'agent.taught' => 'Le enseñó al agente desde una respuesta',
         'agent.knowledge_replaced' => 'Reemplazó algo que sabía el agente',
+        'agent.file_shared' => 'Dejó que el agente les mande un archivo a los clientes',
+        'agent.file_unshared' => 'Quitó un archivo de los que manda el agente',
         'agent.question_answered' => 'Respondió una pregunta del agente',
         'agent.question_dismissed' => 'Descartó una pregunta del agente',
         'agent.knowledge_changed_by_mcp' => 'Cambió lo que sabe el agente desde Claude (MCP)',

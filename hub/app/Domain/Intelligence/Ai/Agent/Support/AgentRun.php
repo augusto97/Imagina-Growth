@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRoute;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Knowledge\Support\SendableFile;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -175,6 +176,22 @@ final class AgentRun
      * @var list<array<string, mixed>>
      */
     public array $productPhotos = [];
+
+    /** Archivos de la biblioteca (0.87.0, `Tools\SendFileTools`): si el turno los puede mandar (en un seguimiento, no). Lo fija `SalesAgent`. */
+    public bool $sendsFiles = false;
+
+    /** @var list<SendableFile> los que el negocio marcó, como estaban al empezar el turno */
+    public array $sendableFiles = [];
+
+    /**
+     * Los que pidió mandar, en orden y hasta `SendFileTools::MAX`: `Actions\SendTurnFiles` los manda después de la respuesta.
+     *
+     * @var array<string, array{source: string, name: string, status: string}> por el ID de la fuente
+     */
+    public array $files = [];
+
+    /** @var list<array{source: string, version: string, name: string, minutes: int}>|null los que ya le llegaron en este chat (`SentFiles::for`) */
+    public ?array $sentFiles = null;
 
     /** La clave del agente del turno (`main` para el principal). */
     public function agentKey(): string

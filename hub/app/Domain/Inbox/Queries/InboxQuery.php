@@ -37,6 +37,7 @@ use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Inbox\Tasks\ChatHold;
 use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
+use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -509,6 +510,8 @@ final class InboxQuery
                 // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
                 'attachments' => ! empty($payload['revoked']) ? [] : ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                     'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
+                    // Cómo se llama (0.87.0): «Lista de precios 2027.pdf» dice más que «PDF».
+                    'name' => self::fileName($payload),
                     'size' => $a->getAttribute('size') !== null ? (int) $a->getAttribute('size') : null, 'ready' => $a->getAttribute('disk_path') !== null,
                     // Por qué no se pudo bajar (0.23.4, `InboxMedia::recordProblem`): la burbuja lo dice y deja reintentar.
                     'problem' => $a->getAttribute('disk_path') === null && is_array($payload['media_problem'] ?? null)
@@ -690,7 +693,7 @@ final class InboxQuery
      * La sugerencia de la IA para el último mensaje del cliente, si nadie lo respondió todavía (modo «te sugiere», o una
      * respuesta que no pasó la revisión de cifras): la bandeja la muestra lista para usar.
      *
-     * @return array{id: string, text: string, flagged: bool, sources: list<array{id: string, title: string}>, message_id: string, approval_topic: string|null}|null
+     * @return array{id: string, text: string, flagged: bool, sources: list<array{id: string, title: string}>, files: list<array{id: string, name: string}>, message_id: string, approval_topic: string|null}|null
      */
     private function suggestion(Conversation $c): ?array
     {
@@ -709,6 +712,8 @@ final class InboxQuery
         return ['id' => $turn->publicId(), 'text' => $text, 'flagged' => (bool) $turn->flagged,
             // «Según: …» (0.16.0): lo que leyó de la biblioteca para sugerir.
             'sources' => self::sources($turn->validation), 'message_id' => $last->publicId(),
+            // Los archivos que mandaría (0.87.0): salen al enviarla, o quedan en el editor al editarla.
+            'files' => SendTurnFiles::shown($turn),
             // El revisor en modo sugerencia (0.22.0): el tema delicado que la habría retenido, para marcarla.
             'approval_topic' => $turn->approval_topic];
     }
@@ -1158,21 +1163,34 @@ final class InboxQuery
 
     /**
      * @param  array<string, string>  $users
-     * @return array{direction: string, text: string|null, type: string, by: string|null, author: array{kind: string, name: string|null}|null, at: string|null, undelivered: string|null}
+     * @return array{direction: string, text: string|null, type: string, file: string|null, by: string|null, author: array{kind: string, name: string|null}|null, at: string|null, undelivered: string|null}
      */
     private static function preview(Message $m, ?string $author, array $users, string $userId): array
     {
         $payload = (array) $m->payload;
         $text = is_string($payload['text'] ?? null) ? (string) $payload['text'] : (is_array($payload['wa'] ?? null) ? '['.($payload['wa']['name'] ?? 'plantilla').']' : null);
 
-        // `type` (0.9.0): la lista dice «Foto», «Audio» o «Documento» cuando el mensaje es un archivo sin texto.
+        // `type` (0.9.0): la lista dice «Foto», «Audio» o «Documento» cuando el mensaje es un archivo sin texto, también si lo mandó
+        // el negocio (0.87.0). `file`: cómo se llama.
         // `by` (0.23.2): `ai` cuando el último mensaje lo escribió la IA, para que la lista diga «IA:» y no «Tú:».
         // `author` (0.81.0): si no fue la IA, quién lo escribió. «Tú» es solo de quien mira la lista.
         // `undelivered` (0.84.0): por qué no salió, en palabras; la fila dice «No salió tu mensaje».
-        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => (string) ($payload['type'] ?? 'text'),
-            'by' => $m->direction === 'out' && $author === 'ai' ? 'ai' : null, 'author' => $m->direction === 'out' && $author !== 'ai' ? self::previewAuthor($m, $author, $users, $userId) : null,
+        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => (string) ($payload['type'] ?? $payload['media']['type'] ?? 'text'),
+            'file' => self::fileName($payload), 'by' => $m->direction === 'out' && $author === 'ai' ? 'ai' : null, 'author' => $m->direction === 'out' && $author !== 'ai' ? self::previewAuthor($m, $author, $users, $userId) : null,
             'at' => $m->created_at?->toIso8601String(),
             'undelivered' => self::undelivered($m, $author)];
+    }
+
+    /**
+     * El nombre del archivo de un mensaje, tal como lo ve la otra persona, o null.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function fileName(array $payload): ?string
+    {
+        $name = $payload['media']['filename'] ?? null;
+
+        return is_string($name) && trim($name) !== '' ? mb_substr(trim($name), 0, 120) : null;
     }
 
     /**

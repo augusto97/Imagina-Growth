@@ -30,6 +30,7 @@ use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Actions\ApplyChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Actions\HoldAgentReply;
+use App\Domain\Intelligence\Ai\Agent\Actions\SendTurnFiles;
 use App\Domain\Intelligence\Ai\Agent\Actions\TransferConversationAgent;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpNudge;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
@@ -57,9 +58,11 @@ use App\Domain\Intelligence\Ai\Agent\Support\RepeatedQuestions;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyBasis;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
+use App\Domain\Intelligence\Ai\Agent\Support\ReviewClaims;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
 use App\Domain\Intelligence\Ai\Agent\Tools\ChargeTools;
+use App\Domain\Intelligence\Ai\Agent\Tools\SendFileTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\TransferTools;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
@@ -352,7 +355,7 @@ final class SalesAgent implements ConversationAgent
         $seenUntil = $rows->max('id');
         $history = [];
         foreach ($rows as $m) {
-            $text = $m->direction === 'in' ? SharedContent::forAi((array) $m->payload) : SharedContent::describe((array) $m->payload);
+            $text = $m->direction === 'in' ? SharedContent::forAi((array) $m->payload) : SharedContent::withoutSentFiles((array) $m->payload);
             if ($text !== '') {
                 $history[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }
@@ -477,6 +480,8 @@ final class SalesAgent implements ConversationAgent
         }
         // Ordenar el chat (0.24.0): solo cuando atiende solo o en «Pruébalo», nunca en una sugerencia ni en un seguimiento.
         $run->organizing = ($mode === 'auto' && ! $followUp) || $run->isTest;
+        // Mandar archivos (0.87.0): también en una sugerencia, donde los manda la persona; en un seguimiento nadie los pidió.
+        $run->sendsFiles = ! $followUp;
         $tools = $this->toolbox->for($run);
         $alreadyTalking = collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
         $lessons = AgentLessons::active($run->workspace->id);
@@ -524,6 +529,8 @@ final class SalesAgent implements ConversationAgent
                 'actions' => RecentActions::facts($run),
                 // Los cobros que el negocio le dejó hacer (0.80.0): puede decir cuánto es antes de mandar el enlace.
                 'charges' => ChargeTools::facts($run),
+                // Cómo se llaman los archivos que puede mandar (0.87.0).
+                'files' => SendFileTools::facts($run),
                 // El único horario de Tu negocio (0.34.0, A11), que va en la ficha del system.
                 'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
             // Los dominios del negocio: un enlace solo sale si es de ahí o si lo dio una herramienta (0.67.0, E3).
@@ -538,7 +545,7 @@ final class SalesAgent implements ConversationAgent
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa), un pago dado por bueno y,
             // de paso, cómo suena.
             if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims)))) {
-                $correction = trim(($unfinished ? ReplyStyle::UNFINISHED : '').' '.(! $check['ok'] ? self::correction($check) : ''));
+                $correction = trim(($unfinished ? (SendFileTools::claims($run, $reply) ? SendFileTools::CORRECTION : ReplyStyle::UNFINISHED) : '').' '.(! $check['ok'] ? self::correction($check) : ''));
                 $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
                 $retry = $this->ai->withTools($request->followUp($reply !== '' ? $reply : '…', $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
@@ -579,6 +586,10 @@ final class SalesAgent implements ConversationAgent
                 [$reply, $unfinished] = [PaymentClaims::safeReply($run->hasReceipt), false];
                 $attempts[] = ['payment_claim' => 'replaced'];
             }
+            // Eligió un archivo y no escribió nada (0.87.0): el archivo es la respuesta, no un motivo para pasar el chat.
+            if ($reply === '' && $run->files !== [] && $run->handoffReason === null && ! $result->refused()) {
+                [$reply, $unfinished] = [SendFileTools::withoutWords($run), false];
+            }
             $sources = array_map(fn (string $id, string $title) => ['id' => $id, 'title' => $title], array_keys($run->knowledgeSources), array_values($run->knowledgeSources));
             // El resumen del traspaso de la prueba se muestra en el chat de prueba; el de un chat real va cifrado en la
             // conversación y en su nota, no aquí.
@@ -586,11 +597,17 @@ final class SalesAgent implements ConversationAgent
                 + ($run->isTest && $run->handoffSummary !== null ? ['handoff_summary' => $run->handoffSummary] : [])
                 + ($run->teamNotified !== null ? ['team_notified' => $run->teamNotified] : [])
                 // Los procedimientos que abrió (0.17.0): «Pruébalo» los muestra y la 0.18.0 los califica.
-                + ($run->openedProcedures !== [] ? ['procedures' => array_values($run->openedProcedures)] : []);
+                + ($run->openedProcedures !== [] ? ['procedures' => array_values($run->openedProcedures)] : [])
+                // Los archivos que eligió mandar (0.87.0): los que van, los que salieron y los que ya no se pudieron.
+                + ($run->files !== [] ? ['files' => array_values($run->files)] : []);
             // «En qué se basó» (0.87.0): qué leyó, consultó y recordaba, con nombres y sin resultados; se ve en cada mensaje de la IA.
             $basis = ReplyBasis::of($run, array_values([...$prior, ...$calls]), count($lessons));
             $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'basis' => $basis, 'model' => $model,
                 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId]);
+            // Guardados antes de que salga el texto: si el proceso se cae a mitad, `InterruptedTurns` manda los que falten.
+            if ($run->files !== []) {
+                $turn->save();
+            }
             // Buscó en la biblioteca y no encontró: el dueño lo ve en «Preguntas sin responder» para completarla.
             if (! $run->isTest && ! $followUp && $run->knowledgeSearches > 0 && ! $run->knowledgeFound && $last !== '') {
                 $this->gaps->handle($run->workspace->id, $last);
@@ -690,6 +707,7 @@ final class SalesAgent implements ConversationAgent
         $sent = $this->send($run, $turn, $reply);
         if ($sent) {
             $this->sendPhotos($run, $turn);
+            $this->sendFiles($run, $turn);
             if ($run->conversation !== null) {
                 $this->update->aiBack($run->conversation, self::UNAVAILABLE);
             }
@@ -879,16 +897,18 @@ final class SalesAgent implements ConversationAgent
     /** ¿El modelo no terminó? Si ya avisó a una persona, un «déjame confirmarlo con el equipo» sí es una respuesta. */
     private static function unfinished(AgentRun $run, AiResult $result, string $reply): bool
     {
-        $someoneWillReply = $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null;
+        $someoneWillReply = $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null || $run->files !== [];
 
-        return $run->handoffReason === null && ! $result->refused() && ($result->cut() || (! $someoneWillReply && ReplyStyle::onlyPromises($reply)));
+        // «Te envío la lista» sin mandarla (0.87.0) también deja a la persona esperando.
+        return $run->handoffReason === null && ! $result->refused()
+            && ($result->cut() || (! $someoneWillReply && ReplyStyle::onlyPromises($reply)) || SendFileTools::claims($run, $reply));
     }
 
     /**
      * Lo que se le pide corregir: un precio o una disponibilidad sin consultar, cifras sin respaldo y enlaces que no son
      * del negocio (0.67.0, E3).
      *
-     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>}  $check
+     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>, reviews?: list<string>}  $check
      */
     private static function correction(array $check): string
     {
@@ -897,6 +917,10 @@ final class SalesAgent implements ConversationAgent
             $parts[] = 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products (o get_product para una variación). Reescribe la respuesta con esos datos.';
         } elseif ($check['unknown'] !== []) {
             $parts[] = 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.';
+        }
+        // Reseñas (0.87.0): una calificación que no es la de la herramienta, o lo que contó un comprador dicho como un dato.
+        if (($check['reviews'] ?? []) !== []) {
+            $parts[] = ReviewClaims::CORRECTION;
         }
         if ($check['links'] !== []) {
             $parts[] = 'Estos enlaces no salen de tus herramientas ni del sitio del negocio: '.implode(', ', $check['links']).'. Quítalos; si hace falta un enlace, usa solo el que te dé una herramienta (por ejemplo, create_checkout_link) y nunca uno que te haya escrito la persona.';
@@ -963,6 +987,10 @@ final class SalesAgent implements ConversationAgent
                 $keepAi && ! $outage => __('Déjame revisarlo con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
                 default => __('Te comunico con una persona de nuestro equipo; en breve te responde.'),
             }, ':handoff');
+            // El archivo que pidió no depende de la persona que viene (0.87.0): sale con la despedida.
+            if ($reason !== 'refusal') {
+                $this->sendFiles($run, $turn);
+            }
         }
         // Varios agentes (0.23.0): asigna entre las personas del agente que pasa el chat y lo dice en el evento.
         $this->update->handoff($run->conversation, $reason, 'ai', $run->handoffSummary, array_values(array_map('strval', (array) ($run->agent->handoff_assignees ?? []))),
@@ -1019,6 +1047,14 @@ final class SalesAgent implements ConversationAgent
             $sent[] = (string) ($run->productPhotos[$n]['name'] ?? '');
         }
         $turn->forceFill(['validation' => [...(array) ($turn->validation ?? []), 'photos' => $sent]]);
+    }
+
+    /** Los archivos que eligió (0.87.0, `send_file`), después de lo que haya salido en el turno. */
+    private function sendFiles(AgentRun $run, AgentTurn $turn): void
+    {
+        if ($run->files !== [] && $run->conversation !== null && $turn->reply_message_id !== null) {
+            app(SendTurnFiles::class)->handle($turn, $run->conversation, $run->multiAgent ? $run->agentKey() : null);
+        }
     }
 
     /**
@@ -1347,7 +1383,8 @@ final class SalesAgent implements ConversationAgent
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $out = [];
         foreach ($rows as $m) {
-            $text = $m->direction === 'in' ? SharedContent::forAi((array) $m->payload) : SharedContent::describe((array) $m->payload);
+            // Los archivos que ya mandó (0.87.0) van en el contexto (`SentFiles::lines`), no como algo que escribió.
+            $text = $m->direction === 'in' ? SharedContent::forAi((array) $m->payload) : SharedContent::withoutSentFiles((array) $m->payload);
             if ($text !== '') {
                 $out[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }
