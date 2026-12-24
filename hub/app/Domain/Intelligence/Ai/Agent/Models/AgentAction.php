@@ -16,11 +16,16 @@ use Illuminate\Support\Carbon;
  * siempre espera la confirmación del cliente. El secreto (`auth_secret`) va cifrado y nunca sale por la API. Borrar es
  * suave: sus ejecuciones conservan el nombre.
  *
+ * Desde la 0.90.0 no toda acción es una llamada: `type` dice quién la hace (`Runners\ActionRunner`) y `permission`, qué hace falta
+ * para hacerla. Que cambie algo (`kind = write`) ya no decide si pregunta: eso lo dice el permiso, que nace preguntando.
+ *
  * @property string $id
  * @property string $workspace_id
  * @property string $key
+ * @property string $type http | sheet_lookup | sheet_append | mcp (0.90.0)
  * @property string $name
  * @property string $kind read | write
+ * @property string $permission alone | customer | team (0.90.0). Apagada no es un permiso: es `status` (`mode()`)
  * @property string $when
  * @property list<array{key: string, label: string, type: string, required: bool, description: string|null, options: list<string>, from_customer: bool}> $fields
  * @property array{method: string, url: string, headers: array<string, string>, body: string|null, test_url: string|null} $request
@@ -61,6 +66,12 @@ class AgentAction extends Model
 
     public const KINDS = ['read', 'write'];
 
+    /** Quién la hace: una llamada propia, buscar o anotar en una hoja, o la herramienta de otra app. */
+    public const TYPES = ['http', 'sheet_lookup', 'sheet_append', 'mcp'];
+
+    /** Qué hace falta para hacerla: nada (la usa sola), que el cliente confirme o que el equipo la autorice. */
+    public const PERMISSIONS = ['alone', 'customer', 'team'];
+
     public const STATUSES = ['draft', 'active', 'paused'];
 
     public const FIELD_TYPES = ['string', 'number', 'integer', 'boolean', 'date', 'enum'];
@@ -89,10 +100,20 @@ class AgentAction extends Model
 
     protected $table = 'ai_agent_actions';
 
-    protected $fillable = ['workspace_id', 'key', 'name', 'kind', 'when', 'fields', 'request', 'auth_type', 'auth_header', 'auth_secret', 'response_fields',
+    protected $fillable = ['workspace_id', 'key', 'type', 'name', 'kind', 'permission', 'when', 'fields', 'request', 'auth_type', 'auth_header', 'auth_secret', 'response_fields',
         'confirm_template', 'done_template', 'status', 'version_hash', 'tested_hash', 'tested_at', 'test_result', 'uses_count', 'last_used_at', 'created_by', 'updated_by'];
 
     protected $hidden = ['auth_secret'];
+
+    /** @var array<string, mixed> */
+    protected $attributes = ['type' => 'http'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $action): void {
+            $action->permission ??= self::permissionFor((string) $action->kind);
+        });
+    }
 
     protected function casts(): array
     {
@@ -116,6 +137,18 @@ class AgentAction extends Model
     public function toolName(): string
     {
         return self::TOOL_PREFIX.$this->key;
+    }
+
+    /** Con qué permiso nace: consultar, sola; cambiar algo, preguntando. Solo una persona elige que cambie algo sin preguntar. */
+    public static function permissionFor(string $kind): string
+    {
+        return $kind === 'read' ? 'alone' : 'customer';
+    }
+
+    /** Lo que muestra el selector de cada acción: su permiso o «Apagada» (0.90.0). */
+    public function mode(): string
+    {
+        return $this->status === 'active' ? $this->permission : 'off';
     }
 
     /** ¿La última prueba pasó con la llamada de ahora? (sin eso no se activa) */
@@ -183,6 +216,16 @@ class AgentAction extends Model
         }
 
         return $out;
+    }
+
+    /**
+     * La huella de una acción que no es una llamada (0.90.0): lo que, si cambia, obliga a revisarla otra vez.
+     *
+     * @param  array<array-key, mixed>  $parts
+     */
+    public static function fingerprint(string $type, array $parts): string
+    {
+        return sha1((string) json_encode([$type, $parts], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     /**

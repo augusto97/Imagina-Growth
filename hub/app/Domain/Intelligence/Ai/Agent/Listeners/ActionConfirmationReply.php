@@ -8,13 +8,13 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Intelligence\Ai\Agent\Data\ActionCall;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
-use App\Domain\Intelligence\Ai\Agent\Support\ActionCaller;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionConfirmationIds;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
-use App\Domain\Intelligence\Ai\Agent\Support\ActionValues;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -50,7 +50,7 @@ final class ActionConfirmationReply implements ShouldQueue
 
     public function __construct(
         private readonly CurrentWorkspace $current,
-        private readonly ActionCaller $caller,
+        private readonly ActionRunners $runners,
         private readonly AiServiceMessage $messages,
         private readonly UpdateConversation $update,
         private readonly ActionHealth $health,
@@ -139,7 +139,8 @@ final class ActionConfirmationReply implements ShouldQueue
             return;
         }
         $action = AgentAction::query()->where('workspace_id', $workspace->id)->find($run->action_id);
-        if (($run->expires_at !== null && $run->expires_at->isPast()) || $action === null || $action->status !== 'active') {
+        $runner = $action !== null ? $this->runners->for($action) : null;
+        if (($run->expires_at !== null && $run->expires_at->isPast()) || $action === null || $runner === null || $action->status !== 'active') {
             $run->forceFill(['status' => 'expired', 'confirmation_message_id' => $message->id])->save();
             $this->event($conversation, $run);
             $this->messages->send($conversation, __('Esa confirmación venció; si quieres, lo intentamos de nuevo.'), $key);
@@ -156,8 +157,8 @@ final class ActionConfirmationReply implements ShouldQueue
         // Primero queda confirmada (un segundo toque ya no la encuentra esperando) y después se llama.
         $run->forceFill(['status' => 'confirmed', 'confirmed_at' => now(), 'confirmation_message_id' => $message->id])->save();
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
-        $vars = ActionValues::context((array) ($run->input ?? []), $contact, $conversation);
-        $outcome = $this->caller->call($action, $vars, $run->id);
+        $call = ActionCall::for($action, (array) ($run->input ?? []), $contact, $conversation, $run->id);
+        $outcome = $runner->run($call);
         $run->forceFill([
             'status' => $outcome->ok ? 'succeeded' : 'failed', 'output' => AgentActionRun::clip($outcome->values), 'http_status' => $outcome->httpStatus,
             'ms' => $outcome->ms, 'error' => $outcome->error, 'executed_at' => now(),
@@ -170,12 +171,14 @@ final class ActionConfirmationReply implements ShouldQueue
 
             return;
         }
-        $answer = [];
+        $answer = $read = [];
         foreach ($outcome->values as $label => $value) {
             $answer['respuesta.'.$label] = $value;
+            $read[] = mb_ucfirst(str_replace('_', ' ', (string) $label)).': '.ActionTemplate::scalar($value);
         }
-        $done = $action->done_template !== null && trim($action->done_template) !== '' ? ActionTemplate::text($action->done_template, $vars + $answer) : '';
-        $this->messages->send($conversation, $done !== '' ? $done : __('Listo, quedó hecho ✅'), $key);
+        $done = $action->done_template !== null && trim($action->done_template) !== '' ? ActionTemplate::text($action->done_template, $call->vars + $answer) : '';
+        // Una que solo consulta (0.90.0) se confirma para saber el dato: sin un texto del negocio, el dato es la respuesta.
+        $this->messages->send($conversation, $done !== '' ? $done : ($action->kind === 'read' && $read !== [] ? implode("\n", $read) : __('Listo, quedó hecho ✅')), $key);
     }
 
     private function event(Conversation $conversation, AgentActionRun $run): void

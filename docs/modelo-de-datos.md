@@ -1159,3 +1159,13 @@ Contrato: `api-connector.md` §4.3. Ninguna de estas filas cambia lo que ya esta
 
 - `2027_11_20_890301`: `business_kits` (prefijo `bkt`): un oficio aplicado en un negocio. Una fila vigente por negocio y oficio (`undone_at` null); al deshacerla, la siguiente vez es otra. `kit` es la clave de `hub/resources/kits/<clave>.json` y `country`, con qué textos se aplicó. `created` (JSON): `[{part, item, type, id, hash}]`, lo que creó cada parte y la huella de cómo quedó: solo lo que conserva su huella se pone al día o se deshace. `answers` (**cifrado**): `values`, los datos que la persona escribió, y `before`, lo que decían la ficha y el tono antes del cambio. `applied_by`, `applied_at`, `undone_by`. No guarda datos de contactos.
 - `ai_agent_questions.origin = setup` reúne lo de la primera vez y lo que deja preguntado un oficio; no cuenta para el tope de preguntas pendientes con el que el agente deja de proponer.
+
+### Se conecta con lo que ya usas (0.90.0)
+
+`docs/diseno/conexiones-abiertas.md` §9 y §10. Actualizar no prende nada: las acciones que existían siguen igual.
+
+- `2027_11_21_900001`: en `ai_agent_actions`, `type` (`http` de fábrica, `sheet_lookup`, `sheet_append`, `mcp`: quién la hace) y `permission` (`alone`, `customer` de fábrica, `team`: qué hace antes de usarla). Las que consultan y ya existían quedan
+  `alone`; las que cambian algo, `customer`: como funcionaban. «Apagada» es `status = paused`.
+- `2027_11_21_900002`: `sheet_links` (prefijo `shl`): una hoja de Google en uso. `use` (`export`: guardar en ella; `lookup`: el agente busca; `append`: el agente anota), `subject` y `subject_id` (qué se guarda), `file_id` y `file_name`, `tab_id` (el número de la
+  pestaña: no cambia si le cambian el nombre) y `tab_name`, `columns` (JSON: el título de cada columna y qué va en ella), `options` (JSON: filtros), `status` (`on`, `off`: la apagó una persona, `broken`: espera a que alguien la arregle), `problem`
+  (`auth`, `gone`, `tab`, `forbidden`, `setup` o `column_missing`) con `problem_detail` y `problem_at`, `used_at` y `created_by`. La clave de la cuenta de Google vive en `oauth_connections` (`subject = sheets`), nunca aquí.

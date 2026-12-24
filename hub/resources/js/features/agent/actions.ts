@@ -35,14 +35,21 @@ export const ACTION_KINDS = ['read', 'write'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 export const ACTION_STATUSES = ['draft', 'active', 'paused'] as const;
 export type ActionStatus = (typeof ACTION_STATUSES)[number];
+/** Quién la hace (0.90.0, docs/diseno/conexiones-abiertas.md §10): una llamada, una hoja de Google o una herramienta de otra app. */
+export const ACTION_TYPES = ['http', 'sheet_lookup', 'sheet_append', 'mcp'] as const;
+export type ActionType = (typeof ACTION_TYPES)[number];
+/** Qué hace antes de usarla: nada, preguntarle al cliente o preguntarle al equipo. «Apagada» es la acción en pausa y recuerda su permiso. */
+export const ACTION_PERMISSIONS = ['alone', 'customer', 'team'] as const;
+export type ActionPermission = (typeof ACTION_PERMISSIONS)[number];
+export type ActionMode = ActionPermission | 'off';
 export const FIELD_TYPES = ['string', 'number', 'integer', 'boolean', 'date', 'enum'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH'] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const AUTH_TYPES = ['none', 'bearer', 'header', 'basic'] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
-/** Los motivos de una llamada que falló (`ActionCaller` del hub); cada uno tiene su texto en `agent.actions.errors`. */
-export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'no_result'] as const;
+/** Los motivos de una que falló (`ActionOutcome::ERRORS` del hub); cada uno tiene su texto en `agent.actions.errors`. */
+export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'auth', 'gone', 'changed', 'busy', 'refused', 'no_result'] as const;
 export const RUN_STATUSES = ['succeeded', 'failed', 'awaiting_confirmation', 'confirmed', 'declined', 'expired', 'simulated', 'rejected'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 /** Las variables del chat que puede usar el dueño (el hub manda las vigentes en `variables`). */
@@ -109,8 +116,16 @@ export function offeredAgain(down: Pick<ActionDown, 'until' | 'retrying'>, now =
 export interface AgentAction {
     id: string;
     key: string;
+    type: ActionType;
+    /** Con quién habla («Google Sheets», «tienda.co»); null si esta versión no sabe hacerla. */
+    system: string | null;
+    /** Lo propio de su tipo (la hoja y sus columnas, la app y su herramienta). */
+    detail: Record<string, unknown>;
     name: string;
     kind: ActionKind;
+    permission: ActionPermission;
+    /** El permiso, o «Apagada». */
+    mode: ActionMode;
     status: ActionStatus;
     when: string;
     fields: ActionField[];

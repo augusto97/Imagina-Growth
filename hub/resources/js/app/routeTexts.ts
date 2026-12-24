@@ -60,6 +60,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     segments: ['analytics', 'audiences', 'contacts', 'qualification', 'segments', 'today'],
     services: ['analytics'],
     settings: ['agenda', 'agenda-payment', 'business', 'kits'],
+    sheets: ['sheets'],
     shipping: ['allow-visits', 'analytics', 'business', 'channels', 'connect', 'connections', 'contacts', 'guides', 'other-assistant', 'platform-settings', 'sites'],
     sites: ['allow-visits', 'analytics', 'connect', 'connections', 'contacts', 'sites'],
     strategies: ['discount', 'home', 'strategies', 'strategy-steps'],

@@ -43,8 +43,13 @@ function action(patch: Partial<AgentAction> = {}): AgentAction {
     return {
         id: 'aga_1',
         key: 'rastreo',
+        type: 'http',
+        system: 'api.tienda.co',
+        detail: {},
         name: 'Consultar mi envío',
         kind: 'read',
+        permission: 'alone',
+        mode: 'alone',
         status: 'active',
         when: 'Cuando el cliente pregunta por su envío.',
         fields: [{ key: 'guia', label: 'Número de guía', type: 'string', required: true, description: null, from_customer: true }],

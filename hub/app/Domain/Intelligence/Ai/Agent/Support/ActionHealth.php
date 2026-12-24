@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Models\Workspace;
@@ -49,7 +50,7 @@ final class ActionHealth
     public static function faultOf(?string $error, ?int $status): ?string
     {
         return match (true) {
-            in_array($error, ['timeout', 'connection', 'unsafe_url', 'http_5xx', 'not_json', 'too_large'], true) => $error,
+            in_array($error, ['timeout', 'connection', 'unsafe_url', 'http_5xx', 'not_json', 'too_large', 'auth', 'gone', 'changed', 'busy', 'no_result'], true) => $error,
             $error !== 'http_4xx' || $status === null => null,
             in_array($status, [401, 403, 407], true) => 'auth',
             $status === 402 => 'unpaid',
@@ -147,31 +148,10 @@ final class ActionHealth
         ];
     }
 
-    /** Qué revisar, en palabras de quien no maneja sistemas: qué pasó, con cuál y a quién le toca. */
+    /** Qué revisar, en palabras de quien no maneja sistemas: qué pasó, con cuál y a quién le toca. Lo sabe quien la hace. */
     public static function check(AgentAction $action): string
     {
-        $host = parse_url($action->requestSpec()['url'], PHP_URL_HOST);
-        $data = ['system' => is_string($host) && $host !== '' ? $host : __('Tu sistema'), 'code' => (string) $action->fail_status];
-        $seconds = max(1, (int) config('igr-ai.actions.timeout_seconds', 8));
-
-        return match ($action->fail_error) {
-            'timeout' => __(':system tardó más de :seconds segundos en contestar. Revisa si está lento o avísale a quien lo maneja.', $data + ['seconds' => $seconds]),
-            'connection' => __('No pudimos conectarnos con :system. Revisa que esté encendido y que la dirección sea la correcta.', $data),
-            'unsafe_url' => __('No encontramos :system en internet. Revisa si cambió la dirección o si se venció el dominio.', $data),
-            'http_5xx' => __(':system responde con un error interno (:code). Avísale a quien lo maneja: la falla está allá.', $data),
-            'auth' => $action->fail_status === 403
-                ? __(':system no nos dejó entrar (:code). Revisa que la clave tenga permiso para esto o pídele a quien lo maneja que nos deje pasar.', $data)
-                : __(':system rechazó la clave (:code). Revisa si se venció o la cambiaron y pon la nueva.', $data),
-            'unpaid' => __(':system dice que hay un pago pendiente (:code). Revisa si la suscripción de ese sistema está al día.', $data),
-            'busy' => __(':system recibe más llamadas de las que acepta (:code). Pídele a quien lo maneja que suba ese límite.', $data),
-            'changed' => (int) $action->fail_status < 400
-                ? __(':system nos manda a otra dirección (:code). Revisa si cambió y pon la nueva.', $data)
-                : __(':system ya no acepta la llamada como está (:code). Pregúntale a quien lo maneja qué cambió y ajusta la acción.', $data),
-            'not_json' => __(':system contestó algo que no se entiende, por ejemplo una página de mantenimiento. Avísale a quien lo maneja.', $data),
-            'too_large' => __(':system contestó con demasiados datos (más de :kb KB). Pídele a quien lo maneja una respuesta más corta.',
-                $data + ['kb' => (int) round(max(1024, (int) config('igr-ai.actions.max_response_bytes', 256 * 1024)) / 1024)]),
-            default => __(':system no está contestando bien. Avísale a quien lo maneja.', $data),
-        };
+        return app(ActionRunners::class)->for($action)?->check($action) ?? __('Esta acción no está funcionando. Ábrela y pruébala.');
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Actions\TestAgentAction;
 use App\Domain\Intelligence\Ai\Agent\Data\ActionOutcome;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
 use App\Domain\Messaging\Models\Conversation;
@@ -83,11 +84,12 @@ final class AgentActionController
         return response()->json(self::outcome($outcome) + ['action' => self::present($model->refresh())]);
     }
 
-    public function activate(Request $request, string $action, RecordAuditLog $audit): JsonResponse
+    public function activate(Request $request, string $action, RecordAuditLog $audit, ActionRunners $runners): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $model = self::find($action);
-        if (! $model->testedCurrent()) {
+        $runner = $runners->for($model);
+        if ($runner === null || ($runner->mustBeTested($model) && ! $model->testedCurrent())) {
             return response()->json(['message' => __('Prueba la acción como está ahora y, si sale bien, actívala.'), 'code' => 'untested', 'error' => 'untested'], 422);
         }
 
@@ -143,6 +145,7 @@ final class AgentActionController
     public static function present(AgentAction $a, ?int $uses = null): array
     {
         $secret = (string) ($a->auth_secret ?? '');
+        $runner = app(ActionRunners::class)->for($a);
         // Los encabezados siempre como objeto `{nombre: valor}` (vacío, `{}` y no `[]`).
         $request = $a->requestSpec();
         $request['headers'] = (object) $request['headers'];
@@ -150,8 +153,14 @@ final class AgentActionController
         return [
             'id' => $a->publicId(),
             'key' => $a->key,
+            // Quién la hace, con quién habla y lo propio de ese tipo (0.90.0); `mode`: su permiso o «Apagada».
+            'type' => $a->type,
+            'system' => $runner?->system($a),
+            'detail' => (object) ($runner?->present($a) ?? []),
             'name' => $a->name,
             'kind' => $a->kind,
+            'permission' => $a->permission,
+            'mode' => $a->mode(),
             'status' => $a->status,
             'when' => $a->when,
             'fields' => $a->fieldList(),

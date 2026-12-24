@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Actions;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunners;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionHealth;
 use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -15,6 +16,7 @@ use App\Support\Net\SafeUrl;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -24,6 +26,8 @@ use Illuminate\Validation\ValidationException;
  * encabezados (ninguno de autenticación suelto: el secreto va en `auth_secret`, cifrado), el cuerpo (JSON con los valores
  * de ejemplo) y que cada `{{…}}` nombre algo que existe. Cambiar la llamada recalcula `version_hash` y una acción activa
  * vuelve a borrador hasta probarla otra vez. Auditoría `agent.action_saved` / `agent.action_deleted` sin el secreto.
+ *
+ * `handle` es la de una llamada propia. Las de otro tipo (una hoja, la herramienta de otra app) revisan lo suyo y guardan con `store`.
  */
 final class SaveAgentAction
 {
@@ -57,45 +61,58 @@ final class SaveAgentAction
      */
     public function handle(Workspace $workspace, ?AgentAction $action, array $input, ?string $userId): AgentAction
     {
+        if ($action !== null && $action->type !== 'http') {
+            throw ValidationException::withMessages(['type' => __('Esta acción no es una llamada: se cambia desde su propia pantalla.')]);
+        }
         $data = $this->validate($input, $action);
+        $secret = $action?->auth_secret;
+        if (array_key_exists('auth_secret', $input)) {
+            $secret = is_string($input['auth_secret']) && trim($input['auth_secret']) !== '' ? trim($input['auth_secret']) : null;
+        }
+        if ($data['auth_type'] === 'none') {
+            $secret = null;
+        } elseif ($secret === null) {
+            throw ValidationException::withMessages(['auth_secret' => __('Escribe la clave o el token para conectarte a tu sistema.')]);
+        } elseif ($data['auth_type'] === 'basic' && (! str_contains($secret, ':') || str_starts_with($secret, ':'))) {
+            // Con `basic`, el secreto es `usuario:contraseña` (el usuario no lleva «:»).
+            throw ValidationException::withMessages(['auth_secret' => __('Escribe el usuario y la contraseña como usuario:contraseña.')]);
+        }
+        $hash = AgentAction::hashFor($data['kind'], $data['request'], $data['fields'], $data['auth_type'], $data['auth_header'], $secret, $data['response_fields']);
 
-        return Cache::lock('igr-agent:actions:'.$workspace->id, 10)->block(5, function () use ($workspace, $action, $input, $data, $userId): AgentAction {
+        return $this->store($workspace, $action, 'http', $data + ['auth_secret' => $secret], $hash, $userId);
+    }
+
+    /**
+     * Lo común de guardar una acción de cualquier tipo (0.90.0): el tope, el nombre corto sin repetir, el permiso, su huella, las
+     * fallas de antes, las confirmaciones que esperaban y la auditoría.
+     *
+     * @param  array<string, mixed>  $data  ya revisado: `key`, `name`, `kind`, `when` y lo propio de su tipo. `permission`, solo si lo eligió una persona
+     * @param  string  $hash  la huella de lo que hace (`AgentAction::fingerprint`): si cambia, vuelve a borrador hasta revisarla
+     */
+    public function store(Workspace $workspace, ?AgentAction $action, string $type, array $data, string $hash, ?string $userId): AgentAction
+    {
+        return Cache::lock('igr-agent:actions:'.$workspace->id, 10)->block(5, function () use ($workspace, $action, $type, $data, $hash, $userId): AgentAction {
             if ($action === null && $this->used($workspace) >= $this->max($workspace)) {
                 throw ValidationException::withMessages(['key' => __('Llegaste al tope de :max acciones. Borra las que no uses.', ['max' => $this->max($workspace)])]);
             }
-            $taken = AgentAction::query()->where('workspace_id', $workspace->id)->where('key', $data['key'])
-                ->when($action !== null, fn ($q) => $q->where('id', '!=', $action?->id))->exists();
-            if ($taken) {
+            if (self::taken($workspace->id, (string) $data['key'], $action?->id)) {
                 throw ValidationException::withMessages(['key' => __('Ya tienes otra acción con ese nombre corto.')]);
             }
             $before = $action !== null ? self::auditView($action) : null;
-            $model = $action ?? new AgentAction(['workspace_id' => $workspace->id, 'status' => 'draft', 'created_by' => $userId, 'uses_count' => 0]);
-            $secret = $model->auth_secret;
-            if (array_key_exists('auth_secret', $input)) {
-                $secret = is_string($input['auth_secret']) && trim($input['auth_secret']) !== '' ? trim($input['auth_secret']) : null;
+            $model = $action ?? new AgentAction(['workspace_id' => $workspace->id, 'status' => 'draft', 'created_by' => $userId, 'uses_count' => 0,
+                'fields' => [], 'request' => []]);
+            // Pasó de consultar a cambiar algo (o al revés): el permiso de antes era para otra cosa. Nunca queda «sola» sin que alguien lo elija.
+            if (! array_key_exists('permission', $data) && $model->exists && $model->kind !== $data['kind']) {
+                $data['permission'] = AgentAction::permissionFor((string) $data['kind']);
             }
-            if ($data['auth_type'] === 'none') {
-                $secret = null;
-            } elseif ($secret === null) {
-                throw ValidationException::withMessages(['auth_secret' => __('Escribe la clave o el token para conectarte a tu sistema.')]);
-            } elseif ($data['auth_type'] === 'basic' && (! str_contains($secret, ':') || str_starts_with($secret, ':'))) {
-                // Con `basic`, el secreto es `usuario:contraseña` (el usuario no lleva «:»).
-                throw ValidationException::withMessages(['auth_secret' => __('Escribe el usuario y la contraseña como usuario:contraseña.')]);
-            }
-            $hash = AgentAction::hashFor($data['kind'], $data['request'], $data['fields'], $data['auth_type'], $data['auth_header'], $secret, $data['response_fields']);
-            $model->fill([
-                'key' => $data['key'], 'name' => $data['name'], 'kind' => $data['kind'], 'when' => $data['when'], 'fields' => $data['fields'],
-                'request' => $data['request'], 'auth_type' => $data['auth_type'], 'auth_header' => $data['auth_header'], 'auth_secret' => $secret,
-                'response_fields' => $data['response_fields'], 'confirm_template' => $data['confirm_template'], 'done_template' => $data['done_template'],
-                'updated_by' => $userId,
-            ]);
+            $model->fill(['type' => $type, 'updated_by' => $userId] + $data);
             if ($model->version_hash !== $hash) {
                 $model->version_hash = $hash;
-                // La llamada cambió: lo probado ya no vale y, si estaba activa, vuelve a borrador hasta probarla.
+                // Lo que hace cambió: lo probado ya no vale y, si estaba activa, vuelve a borrador hasta probarla.
                 if ($model->status === 'active') {
                     $model->status = 'draft';
                 }
-                // Y las fallas que llevaba eran de la llamada anterior (0.87.0).
+                // Y las fallas que llevaba eran de lo anterior (0.87.0).
                 $model->forceFill(ActionHealth::CLEAN);
             }
             DB::transaction(function () use ($model): void {
@@ -109,6 +126,22 @@ final class SaveAgentAction
 
             return $model;
         });
+    }
+
+    /** Un nombre corto libre a partir del nombre que escribió la persona («Buscar precios» → `buscar_precios`, `buscar_precios_2`…). */
+    public static function keyFor(string $workspaceId, string $name): string
+    {
+        $base = trim(substr(trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower(Str::ascii($name))), '_'), 0, 28), '_');
+        $base = strlen($base) < 2 ? 'accion' : $base;
+        for ($n = 1, $key = $base; self::taken($workspaceId, $key); $key = $base.'_'.(++$n)) {
+        }
+
+        return $key;
+    }
+
+    private static function taken(string $workspaceId, string $key, ?string $exceptId = null): bool
+    {
+        return AgentAction::query()->where('workspace_id', $workspaceId)->where('key', $key)->when($exceptId !== null, fn ($q) => $q->where('id', '!=', $exceptId))->exists();
     }
 
     public function delete(Workspace $workspace, AgentAction $action, ?string $userId): void
@@ -136,11 +169,11 @@ final class SaveAgentAction
     public static function auditView(AgentAction $action): array
     {
         return [
-            'key' => $action->key, 'name' => $action->name, 'kind' => $action->kind, 'status' => $action->status, 'when' => $action->when,
+            'key' => $action->key, 'type' => $action->type, 'name' => $action->name, 'kind' => $action->kind, 'permission' => $action->permission, 'status' => $action->status, 'when' => $action->when,
             'fields' => $action->fieldList(), 'request' => $action->requestSpec(), 'auth_type' => $action->auth_type, 'auth_header' => $action->auth_header,
             'auth_configured' => ($action->auth_secret ?? '') !== '', 'response_fields' => $action->responseFieldList(),
             'confirm_template' => $action->confirm_template, 'done_template' => $action->done_template, 'version_hash' => $action->version_hash,
-        ];
+        ] + (($detail = app(ActionRunners::class)->for($action)?->present($action) ?? []) !== [] ? ['detail' => $detail] : []);
     }
 
     /**

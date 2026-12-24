@@ -2329,6 +2329,11 @@
                 "not_json": "La respuesta no es un JSON que se pueda leer.",
                 "too_large": "La respuesta es demasiado grande.",
                 "connection": "No se pudo conectar con tu sistema.",
+                "auth": "La cuenta dejó de dar permiso. Vuelve a conectarla.",
+                "gone": "Lo que usa ya no existe o no tenemos permiso de verlo.",
+                "changed": "Lo que usa cambió desde que la configuraste. Revísala.",
+                "busy": "El sistema está recibiendo más de lo que acepta por ahora.",
+                "refused": "El sistema contestó que no con esos datos.",
                 "no_result": "No supimos si quedó hecho. Revísalo en tu sistema antes de repetirlo.",
                 "other": "No se pudo completar la llamada."
             },

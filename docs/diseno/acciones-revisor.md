@@ -81,7 +81,8 @@ las acciones no se encadenan solas (una acción por paso del modelo, con el tope
   `test_result` (JSON sin datos del cliente: `ok`, `http_status`, `ms`, `error`, `preview` recortado), `uses_count`,
   `last_used_at`, `created_by`, `updated_by` y cómo va (0.87.0, §3.5): `fail_streak`, `fail_error`, `fail_status`,
   `failed_at`, `down_since` y `down_until`. Tope por espacio de trabajo: `Entitlements::limit('agent_actions')` o
-  `igr-ai.actions.max_per_workspace` (20).
+  `igr-ai.actions.max_per_workspace` (20). Desde la 0.90.0 también `type` (quién la hace: `http`, `sheet_lookup`,
+  `sheet_append` o `mcp`) y `permission` (§3.6).
 - `Actions\SaveAgentAction`: valida todo lo de arriba; la URL con `SafeUrl::problem()` (HTTPS pública; las `{{campo}}`
   solo en la ruta y la consulta, nunca en el host); los `{{…}}` del cuerpo, de la URL y de las plantillas solo pueden
   nombrar campos de la acción, `contacto.*`, `conversacion.id` o, en `done_template`, `respuesta.<label>`; cambiar la
@@ -253,6 +254,20 @@ el agente seguía llamándolo en cada chat y nadie se enteraba.
   estudio («Para que responda mejor», `GET agent/performance` → `actions_failing`) y «Para hoy» del Inicio (el punto
   `agent_actions`; antes de la 0.89.0, la tarjeta «Tu agente necesita»).
 - Anotar cómo va nunca corta la respuesta al cliente (si algo falla ahí, se reporta y el turno sigue).
+
+### 3.6 Un permiso por acción y varios tipos (0.90.0)
+
+`docs/diseno/conexiones-abiertas.md` §5 y §10.
+
+- **Lo que decide si pregunta es `permission`**, no `kind`: `alone` (la usa sola), `customer` (le pide confirmación al cliente, §3.2 punto 4) o
+  `team` (le pregunta al equipo). Las que existían quedaron como estaban: `read` → `alone`, `write` → `customer`; una nueva nace igual.
+  «Apagada» es `status = paused`, y recuerda su permiso. Si una acción pasa de cambiar algo a consultar, o al revés, el permiso vuelve al de fábrica.
+- **Una que consulta también puede pedir confirmación**: sin `done_template`, la respuesta al confirmar son sus datos («Estado: En camino»).
+- **Una que cambia algo y se hace sola**: la ejecución queda `confirmed` antes de llamar (con su `Idempotency-Key`), el chat dice una sola
+  línea al terminar, y la misma acción con los mismos datos en ese chat no se repite en 24 horas (la IA recibe `already_done` con lo que
+  contestó la primera). Si no se supo el resultado, la IA no puede decir que quedó hecho ni intentarlo otra vez, y `igr:agent:actions-expire`
+  le pasa el chat a una persona, como siempre.
+- **Quién la hace** es un `Runners\ActionRunner` por `type`. `HttpRunner` es la llamada de siempre; las hojas y las otras apps traen el suyo.
 
 ## 4. Pruebas (criterios de «listo»)
 
