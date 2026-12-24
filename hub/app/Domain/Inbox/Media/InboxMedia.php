@@ -36,6 +36,12 @@ final class InboxMedia
     /** Tope de un archivo (WhatsApp acepta 16 MB en video y audio, 5 MB en imagen y 100 MB en documento). */
     public const MAX_BYTES = 16 * 1024 * 1024;
 
+    /**
+     * Lo que un archivo espera en el editor antes de enviarse. Con una hora, quien dejaba el chat abierto mientras almorzaba
+     * recibía «El archivo ya no está» al enviar (0.87.0).
+     */
+    private const WAIT_HOURS = 24;
+
     /** @var array<string, string> tipo MIME que se puede enviar → tipo de mensaje */
     public const SENDABLE = [
         'image/jpeg' => 'image', 'image/png' => 'image', 'image/webp' => 'image',
@@ -138,7 +144,7 @@ final class InboxMedia
     }
 
     /**
-     * Sube un archivo para enviarlo desde un chat. Queda una hora a la espera del envío (`upload` → `pending`).
+     * Sube un archivo para enviarlo desde un chat. Queda a la espera del envío (`upload` → `pending`) `WAIT_HOURS` horas.
      *
      * Una nota de voz grabada en la bandeja (0.37.0) llega con `$voice`: solo queda marcada (`voice`) si de verdad es
      * un Ogg con Opus (`isOggOpus`), que es lo único que WhatsApp muestra como nota de voz; si no, sale como un audio.
@@ -158,7 +164,7 @@ final class InboxMedia
         $path = 'inbox/'.$workspaceId.'/out/'.now()->format('Y/m').'/'.$id.self::extension($mime);
         Storage::disk(self::DISK)->putFileAs(dirname($path), $file, basename($path));
         $upload = ['id' => $id, 'name' => $name, 'kind' => $kind, 'mime' => $mime, 'size' => (int) $file->getSize(), 'voice' => $voice];
-        Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload + ['path' => $path], now()->addHour());
+        Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload + ['path' => $path], now()->addHours(self::WAIT_HOURS));
 
         return $upload;
     }
@@ -196,8 +202,8 @@ final class InboxMedia
     }
 
     /**
-     * «Enviar más tarde» (0.32.0, C7): el archivo de un mensaje programado vuelve a quedar a la espera del envío (una
-     * hora), si sigue en el disco y es de este espacio de trabajo.
+     * «Enviar más tarde» (0.32.0, C7): el archivo de un mensaje programado vuelve a quedar a la espera del envío
+     * (`WAIT_HOURS`), si sigue en el disco y es de este espacio de trabajo.
      *
      * @param  array<string, mixed>  $upload  lo que devolvió `pending`
      */
@@ -208,7 +214,7 @@ final class InboxMedia
         if (! is_string($path) || ! is_string($id) || ! str_starts_with($path, 'inbox/'.$workspaceId.'/out/') || ! Storage::disk(self::DISK)->exists($path)) {
             return false;
         }
-        Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload, now()->addHour());
+        Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload, now()->addHours(self::WAIT_HOURS));
 
         return true;
     }
@@ -238,7 +244,7 @@ final class InboxMedia
     }
 
     /**
-     * Una copia del archivo de una respuesta rápida queda a la espera del envío en ese chat (una hora), como si la persona
+     * Una copia del archivo de una respuesta rápida queda a la espera del envío en ese chat, como si la persona
      * lo hubiera adjuntado: el mensaje guarda su propia copia, así borrar un mensaje nunca borra el de la respuesta.
      * Null si el archivo ya no está o no es de este espacio de trabajo.
      *
@@ -257,7 +263,7 @@ final class InboxMedia
         $path = 'inbox/'.$workspaceId.'/out/'.now()->format('Y/m').'/'.$id.self::extension($mime);
         Storage::disk(self::DISK)->copy($source, $path);
         $upload = ['id' => $id, 'name' => (string) ($file['name'] ?? 'archivo'), 'kind' => $kind, 'mime' => $mime, 'size' => (int) ($file['size'] ?? 0)];
-        Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload + ['path' => $path], now()->addHour());
+        Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload + ['path' => $path], now()->addHours(self::WAIT_HOURS));
 
         return $upload;
     }
@@ -276,7 +282,7 @@ final class InboxMedia
         }
         $id = pathinfo($path, PATHINFO_FILENAME);
         $upload = ['id' => $id, 'name' => $file->name, 'kind' => $file->kind, 'mime' => $file->mime, 'size' => $file->size];
-        Cache::put(self::uploadKey($file->workspaceId, $conversationId, $id), $upload + ['path' => $path, 'library' => ['source' => $file->id, 'version' => $file->version, 'name' => $file->name]], now()->addHour());
+        Cache::put(self::uploadKey($file->workspaceId, $conversationId, $id), $upload + ['path' => $path, 'library' => ['source' => $file->id, 'version' => $file->version, 'name' => $file->name]], now()->addHours(self::WAIT_HOURS));
 
         return $upload;
     }

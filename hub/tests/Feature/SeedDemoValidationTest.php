@@ -97,6 +97,16 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
     expect(app(CurrentWorkspace::class)->run($ws, fn () => [Conversation::query()->count(), AgentQuestion::query()->count(), ConversationEvent::query()->count()]))->toBe($before);
 });
 
+it('recién pasada la medianoche no deja nada fechado en el futuro: las métricas cuentan los chats cerrados', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-24 00:05:00', 'America/Bogota'));
+    $this->artisan('igr:seed-demo', ['--tipo' => 'servicios', '--vertical' => 'health', '--contacts' => 40, '--validacion' => true])->assertSuccessful();
+    $ws = Workspace::query()->where('name', 'Clínica Sonrisa Demo')->sole();
+    app(CurrentWorkspace::class)->run($ws, function () {
+        expect(ConversationEvent::query()->where('created_at', '>', now())->count())->toBe(0)
+            ->and(Conversation::query()->where('resolved_at', '>', now())->count())->toBe(0)->and(Conversation::query()->whereNotNull('resolved_at')->count())->toBeGreaterThan(0);
+    });
+});
+
 it('tienda: ventas de la IA, del equipo y de la automatización, la persona con sus compras y los carritos listos para prender', function () {
     $this->useIngestInfrastructure();
     $this->artisan('igr:seed-demo', ['--customers' => 60, '--orders' => 300, '--months' => 3, '--browsing' => 'none', '--process' => true, '--validacion' => true])

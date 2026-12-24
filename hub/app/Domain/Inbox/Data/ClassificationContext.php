@@ -10,6 +10,7 @@ use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\Support\SharedContent;
 use Illuminate\Support\Facades\DB;
 
@@ -24,7 +25,7 @@ final class ClassificationContext
     public const LINES = 6;
 
     /**
-     * @param  list<array{from: 'cliente'|'negocio', text: string}>  $lines
+     * @param  list<array{from: 'cliente'|'negocio'|'otro asistente (no es del negocio)', text: string}>  $lines
      * @param  array<string, mixed>  $contact
      */
     public function __construct(public readonly array $lines = [], public readonly array $contact = []) {}
@@ -36,11 +37,12 @@ final class ClassificationContext
         if ($conversation !== null) {
             $messages = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))
                 ->when($exceptMessageId !== null, fn ($q) => $q->where('id', '!=', $exceptMessageId))
-                ->latest('created_at')->latest('id')->limit(self::LINES)->get(['direction', 'payload'])->reverse();
+                ->latest('created_at')->latest('id')->limit(self::LINES)->get(['direction', 'payload', 'source_type'])->reverse();
             foreach ($messages as $m) {
                 $text = is_array($m->payload) ? SharedContent::forAi($m->payload) : '';
                 if ($text !== '') {
-                    $lines[] = ['from' => $m->direction === 'in' ? 'cliente' : 'negocio', 'text' => mb_substr((string) PiiScrubber::scrub($text), 0, 300)];
+                    $from = $m->direction === 'in' ? 'cliente' : (OtherAssistantWords::wrote($m) ? 'otro asistente (no es del negocio)' : 'negocio');
+                    $lines[] = ['from' => $from, 'text' => mb_substr((string) PiiScrubber::scrub($text), 0, 300)];
                 }
             }
         }

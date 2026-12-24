@@ -430,6 +430,8 @@ final class DemoValidationSeeder
     {
         $waiting = $waiting && $handoff !== null;
         $last = $start->addMinutes($lines[count($lines) - 1][2]);
+        // Se cierra media hora después, nunca en el futuro: recién pasada la medianoche, las métricas contaban esos chats como sin cerrar.
+        $closed = $last->addMinutes(30)->min(CarbonImmutable::now());
         $lastIn = collect($lines)->last(fn (array $l) => $l[0] === 'in');
         $lastOut = collect($lines)->last(fn (array $l) => $l[0] !== 'in');
         $trailingIn = $lines[count($lines) - 1][0] === 'in';
@@ -447,7 +449,7 @@ final class DemoValidationSeeder
             'first_response_seconds' => $teamSeconds,
             'unread_count' => $waiting ? ($trailingIn ? 2 : 1) : 0,
             'awaiting_since' => $waiting ? $start->addMinutes($lastOut[2] ?? 0)->utc() : null,
-            'resolved_at' => $waiting ? null : $last->addMinutes(30)->utc(),
+            'resolved_at' => $waiting ? null : $closed->utc(),
         ]);
         // La línea de tiempo que deja la bandeja de verdad (0.59.0): sin «se abrió», «primera respuesta» y «se cerró», las
         // métricas de la bandeja mostraban «Conversaciones 0» con chats a la vista.
@@ -459,7 +461,7 @@ final class DemoValidationSeeder
             $this->event($conversation, 'first_response', $this->ownerId, ['seconds' => $teamSeconds], $start->addMinutes($lines[$firstTeam][2])->addSeconds(20));
         }
         if (! $waiting) {
-            $this->event($conversation, 'status', 'system', ['from' => 'open', 'to' => 'closed', 'resolution_seconds' => (int) $start->diffInSeconds($last->addMinutes(30), true)], $last->addMinutes(30));
+            $this->event($conversation, 'status', 'system', ['from' => 'open', 'to' => 'closed', 'resolution_seconds' => (int) $start->diffInSeconds($closed, true)], $closed);
         }
         $messages = [];
         $inbound = null;
