@@ -15,6 +15,7 @@ use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Services\Leads\Models\LeadTask;
 use App\Domain\Services\Leads\Support\Pipelines;
@@ -295,6 +296,19 @@ it('un presupuesto dicho como un rango se guarda completo y no se vuelve el valo
     expect($lead->brief['budget']['value'])->toBe('entre 2 y 3 palos');
     $field = $this->actingAs($this->owner)->postJson("{$this->base}/leads/{$lead->publicId()}/stage", ['stage' => 'proposal'])->assertStatus(422)->json('asks.fields.0');
     expect($field)->toMatchArray(['key' => 'value', 'value' => null, 'quote' => 'entre 2 y 3 palos']);
+});
+
+it('leer un chat no le crea un embudo a un negocio que todavía no lo usa', function () {
+    $lead = leadsRow($this);
+    $chat = statusChat($this, $lead, [['in', 'Hola, buenas tardes', 5]]);
+    leadsRun($this, function () use ($lead) {
+        $lead->delete();
+        LeadPipeline::query()->delete();
+    });
+    $this->ai->replyJson(['intencion_compra' => false] + statusReply());
+    leadsRun($this, fn () => app(UpdateLeadBrief::class)->fromConversation($this->ws, $chat->fresh()));
+
+    expect($this->ai->requests)->toHaveCount(1)->and(leadsRun($this, fn () => LeadPipeline::query()->count()))->toBe(0);
 });
 
 it('si la IA falla se queda lo que había, y apagada no se llama', function () {

@@ -36,9 +36,9 @@ final class ChatReading
     public static function for(Workspace $workspace, ?Lead $lead, ?Contact $contact): self
     {
         $list = LostReasons::for($workspace->id);
-        $pipeline = $lead !== null ? Pipelines::for($lead) : Pipelines::default($workspace->id);
+        $pipeline = $lead !== null ? Pipelines::for($lead) : Pipelines::existing();
         $asked = [];
-        foreach (StageAsks::of($pipeline) as $asks) {
+        foreach ($pipeline !== null ? StageAsks::of($pipeline) : [] as $asks) {
             foreach ($asks as $ask) {
                 $key = StageAsks::customKey($ask['field']);
                 if ($key !== null) {

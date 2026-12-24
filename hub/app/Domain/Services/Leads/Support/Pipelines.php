@@ -20,8 +20,7 @@ final class Pipelines
 {
     public static function default(string $workspaceId): LeadPipeline
     {
-        $found = LeadPipeline::query()->where('is_default', true)->orderBy('created_at')->first()
-            ?? LeadPipeline::query()->orderBy('created_at')->first();
+        $found = self::existing();
         if ($found !== null) {
             return $found;
         }
@@ -36,6 +35,13 @@ final class Pipelines
             'stages' => $stages ?? array_map(fn (array $s) => ['key' => $s['key'], 'label' => __($s['label']), 'kind' => $s['kind']], LeadDefaults::STAGES),
             'is_default' => true,
         ]));
+    }
+
+    /** El principal, si ya hay uno: para leer sin crearle un embudo a un negocio que todavía no lo usa (0.92.0). */
+    public static function existing(): ?LeadPipeline
+    {
+        return LeadPipeline::query()->where('is_default', true)->orderBy('created_at')->first()
+            ?? LeadPipeline::query()->orderBy('created_at')->first();
     }
 
     /**
