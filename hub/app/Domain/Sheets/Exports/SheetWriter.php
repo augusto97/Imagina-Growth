@@ -138,10 +138,10 @@ final class SheetWriter
         if ($this->paused()) {
             return;
         }
-        $this->link->works();
         if ($this->full) {
-            throw new SheetProblem('full');
+            throw new SheetProblem('full');   // antes de `works`: si ya se sabía, no se avisa otra vez
         }
+        $this->link->works();
     }
 
     /** El negocio cambió de moneda: el título y los centavos de cada columna de dinero, antes que sus cifras. El título que puso la persona se queda. */

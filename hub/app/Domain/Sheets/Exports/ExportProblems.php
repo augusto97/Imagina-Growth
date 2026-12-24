@@ -25,7 +25,7 @@ final class ExportProblems
         self::OTHER_ACCOUNT => ['new', 'file'],
         'tab' => ['tab', 'new'],
         'forbidden' => ['retry', 'new', 'file'],
-        'rejected' => ['retry', 'tab'],
+        'rejected' => ['retry', 'tab', 'new'],
         'column_missing' => ['column', 'drop'],
         'column_twice' => ['retry'],
         'full' => ['continue'],

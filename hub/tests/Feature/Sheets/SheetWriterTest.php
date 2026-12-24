@@ -2,12 +2,14 @@
 
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Sheets\Data\SheetCell;
+use App\Domain\Sheets\Exports\ExportProblems;
 use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sheets\Exports\SheetWriter;
 use App\Domain\Sheets\Models\SheetRow;
 use App\Domain\Sheets\Support\SheetsError;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Tests\Feature\Sheets\Support\SheetsWorld;
 
 /*
@@ -175,6 +177,30 @@ it('con el límite de Google espera lo que pide y sigue donde iba, sin avisar a 
     expect($this->lines($link))->toHaveCount(3)->and($link->problem)->toBeNull();
 });
 
+it('si Google rechaza lo que se escribe, insiste varias veces antes de avisar, avisa una sola vez y ofrece seguir en otra parte', function () {
+    Mail::fake();
+    $this->lead(contact: $this->person('Ana'));
+    $link = $this->keep(columns: ['name', 'stage'], days: 30);
+    $again = function () use ($link) {
+        $this->sheets->fail('rejected');
+
+        return $this->write($link);
+    };
+    foreach (range(1, 5) as $time) {
+        expect($again())->toMatchArray(['status' => 'on', 'problem' => 'rejected', 'tries' => $time]);
+    }
+    Mail::assertNothingSent();
+
+    expect(ExportProblems::of($again()))->toBe(['reason' => 'rejected', 'text' => 'Google rechazó lo que intentamos escribir varias veces seguidas.', 'fixes' => ['retry', 'tab', 'new']]);
+    foreach (range(1, 8) as $_) {
+        expect($again()->status)->toBe('broken');
+    }
+    Mail::assertSentCount(1);
+    // Lo arreglaron allá: sigue sola, con todo.
+    $link = $this->write($link);
+    expect($link)->toMatchArray(['status' => 'on', 'problem' => null, 'tries' => 0])->and(array_column($this->lines($link), 'Nombre'))->toBe(['Ana']);
+});
+
 it('una fila que la persona borró no vuelve, ni siquiera si la quita mientras se escribe', function () {
     [$ana, $luis] = [$this->lead(), $this->lead(contact: $this->person('Luis', null, 'luis@example.com'))];
     $link = $this->write($this->keep(columns: ['name', 'stage'], days: 30));
@@ -315,6 +341,27 @@ it('trae lo de antes de a 500 filas por vuelta y lo nuevo pasa primero', functio
     $services = array_column($this->lines($link), 'Servicio');
     expect($services)->toHaveCount(621)->and($services)->toContain('La de hoy')->and(array_unique($services))->toHaveCount(621)
         ->and(SheetRow::withoutWorkspaceScope()->where('pending', true)->count())->toBe(0);
+});
+
+it('llena, corrige lo que ya tiene, no agrega más y avisa una sola vez aunque se vuelva a mirar', function () {
+    Mail::fake();
+    $ana = $this->lead(contact: $this->person('Ana'));
+    $link = $this->write($this->keep(columns: ['name', 'stage'], days: 30));
+    // Las que faltan para el tope, sin escribirlas una por una.
+    DB::insert('INSERT INTO sheet_rows (workspace_id, link_id, record, record_id, state, pending) SELECT ?, ?, "lead", CONCAT("X", seq), "gone", 0 FROM seq_1_to_'.(SheetWriter::TAB_ROWS - 1), [$this->ws->id, $link->id]);
+    $this->changed($ana, ['stage' => 'quoted']);
+    $this->lead(contact: $this->person('Luis', null, 'luis@example.com'));
+
+    $link = $this->write($link);
+    expect($link->status)->toBe('broken')->and($link->problem)->toBe('full')
+        ->and($this->lines($link))->toHaveCount(1)->and($this->lines($link)[0])->toMatchArray(['Nombre' => 'Ana', 'Etapa' => 'Cotizado']);
+    $since = $link->problem_at;
+    foreach ([15, 60, 360] as $minutes) {
+        $this->travel($minutes + 1)->minutes();
+        $link = $this->write($link);
+    }
+    expect($link->status)->toBe('broken')->and($link->problem_at->equalTo($since))->toBeTrue()->and($link->next_at->greaterThan(now()->addHours(5)))->toBeTrue();
+    Mail::assertSentCount(1);
 });
 
 it('solo entra lo de la fecha elegida en adelante, y lo que ya entró se sigue corrigiendo aunque cambie de embudo', function () {
