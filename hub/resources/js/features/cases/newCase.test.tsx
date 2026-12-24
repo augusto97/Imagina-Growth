@@ -198,6 +198,40 @@ describe('Abrir un caso desde el chat', () => {
         expect(screen.getByRole('button', { name: 'Abrir el caso' })).toBeTruthy();
     });
 
+    it('mientras carga, el foco queda en la ventana y no en la X', async () => {
+        show();
+        const dialog = await box();
+        expect(dialog).toHaveFocus();
+        await waitFor(() => expect(what()).not.toHaveValue(''));
+        expect(within(dialog).getByRole('button', { name: 'Cerrar' })).not.toHaveFocus();
+    });
+
+    it('el mensaje se ve desde el principio; si la fecha depende del tipo, espera a que se elija', async () => {
+        const same = [opt('request', '2027-01-15'), opt('claim', '2027-01-15')];
+        data = fresh({ ai: false, kinds: same });
+        show();
+        await waitFor(() => expect(screen.getByText(/Abrimos tu caso 1043/)).toBeTruthy());
+        expect(screen.getAllByRole('radio').some((r) => r.getAttribute('aria-checked') === 'true')).toBe(false);
+        cleanup();
+        data = fresh({ ai: false });
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        show();
+        expect(await screen.findByText('Elige de qué es para ver el mensaje con su fecha.')).toBeTruthy();
+        expect(screen.queryByText(/Abrimos tu caso 1043/)).toBeNull();
+        await user.click(screen.getByRole('radio', { name: 'Devolución' }));
+        expect(screen.getByText(/a más tardar el 2027-01-20/)).toBeTruthy();
+    });
+
+    it('sin IA, el pedido que nombró en lo que dijo ya viene elegido', async () => {
+        data = fresh({ ai: false, text: 'Me llegó el 2210 con la correa rota' });
+        show();
+        await waitFor(() => expect(screen.getByLabelText('De qué pedido habla')).toHaveValue('order:ord_1'));
+        cleanup();
+        data = fresh({ ai: false, text: 'Me cobraron $2210 de más y otra cosa por 22100' });
+        show();
+        await waitFor(() => expect(screen.getByLabelText('De qué pedido habla')).toHaveValue(''));
+    });
+
     it('si lo dijo otro día, las fechas cuentan desde ahí', async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         show();

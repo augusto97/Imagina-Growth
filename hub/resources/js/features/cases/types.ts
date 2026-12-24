@@ -42,9 +42,12 @@ export interface CaseRow {
     on_time: boolean | null;
     rating: number | null;
     reopened: number;
-    /** El cliente agregó algo que nadie ha visto. */
-    news: boolean;
+    /** Lo que nadie del equipo ha visto: `new`, llegó por la página y nadie lo ha abierto; `added`, el cliente agregó algo después. */
+    news: 'new' | 'added' | null;
+    /** El número del pedido. */
     order: string | null;
+    /** El pedido o la factura que escribió, si no se encontró. */
+    reference: string | null;
     steps: { done: number; total: number } | null;
 }
 
@@ -154,7 +157,6 @@ export interface CaseDetail extends CaseRow {
     cancelled_at: string | null;
     reopen_until: string | null;
     about: CaseAbout | null;
-    reference: string | null;
     /** De cuál viene. `id` null: no lo puede abrir. */
     parent: { id: string | null; number: number } | null;
     /** Los que se abrieron después por lo mismo. */

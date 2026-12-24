@@ -24,7 +24,7 @@ import { useToasts } from '@/stores/toast';
 import { chatFileUrl, useCaseDates, useCaseIntake, useCaseNew, useOpenCase, type CaseFrom } from './api';
 import { AboutSelect, aboutIds } from './CaseDialogs';
 import { AttachButton, PickedList, usePickedFiles } from './CaseFiles';
-import { caseDay, localMinute, momentText, reaches, toCustomer } from './cases';
+import { caseDay, localMinute, mentioned, momentText, reaches, toCustomer } from './cases';
 import { RouteNote } from './CaseWrite';
 import { useCasePeople, useCaseTeams } from './people';
 import type { CaseBrief, CaseChatFile, CaseDetail, CaseKind, CaseNew } from './types';
@@ -49,9 +49,17 @@ export interface NewCaseProps {
 export function NewCaseDialog({ open, onOpenChange, ...props }: NewCaseProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="igr:max-w-xl">{open ? <Start {...props} onClose={() => onOpenChange(false)} /> : null}</DialogContent>
+            <DialogContent className="igr:max-w-xl igr:md:max-w-3xl" onOpenAutoFocus={props.from !== undefined ? focusItself : undefined}>
+                {open ? <Start {...props} onClose={() => onOpenChange(false)} /> : null}
+            </DialogContent>
         </Dialog>
     );
+}
+
+/** Mientras llega lo de la persona no hay nada que tocar: el foco queda en la ventana y no en la X. */
+function focusItself(e: Event) {
+    e.preventDefault();
+    if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus();
 }
 
 type StartProps = Omit<NewCaseProps, 'open' | 'onOpenChange'> & { onClose: () => void };
@@ -74,7 +82,7 @@ function Start({ from, parent, onOpened, onSee, onClose }: StartProps) {
                 </DialogDescription>
             </DialogHeader>
             {from === undefined ? (
-                <div className="igr:mb-4">
+                <div className="igr:mb-4 igr:space-y-1.5">
                     <Label htmlFor={picker}>{t('cases.new.who')}</Label>
                     <ContactPicker id={picker} value={person} onChange={setPerson} canAdd={canAdd} />
                 </div>
@@ -117,7 +125,7 @@ function Form({ data, source, parent, onOpened, onSee, onClose }: StartProps & {
     const [typed, setTyped] = useState(false);
     const [proposed, setProposed] = useState<string | null>(null);
     const [subject, setSubject] = useState('');
-    const [about, setAbout] = useState('');
+    const [about, setAbout] = useState(() => (parent === undefined ? mentioned(data.text ?? '', data.orders) : ''));
     const [reference, setReference] = useState('');
     const [received, setReceived] = useState(data.said_at ?? '');
     const [owner, setOwner] = useState('');
@@ -135,7 +143,7 @@ function Form({ data, source, parent, onOpened, onSee, onClose }: StartProps & {
         if (found !== null) {
             if (kind === null && found.kind !== null && data.kinds.some((k) => k.key === found.kind)) setKind(found.kind);
             if (subject === '') setSubject(found.subject);
-            if (about === '' && found.order !== null && data.orders.some((o) => o.id === found.order)) setAbout(`order:${found.order}`);
+            if (found.order !== null && data.orders.some((o) => o.id === found.order)) setAbout((was) => (was === '' ? `order:${found.order}` : was));
         }
     }
 
@@ -143,6 +151,8 @@ function Form({ data, source, parent, onOpened, onSee, onClose }: StartProps & {
     const kinds = dates.data?.kinds ?? data.kinds;
     const route = dates.data?.route ?? data.route;
     const option = kinds.find((k) => k.key === kind);
+    // Si todos dan la misma fecha, el mensaje es el mismo y se ve desde el principio.
+    const message = option?.message ?? (new Set(kinds.map((k) => k.message)).size === 1 ? (kinds[0]?.message ?? null) : null);
     const fromChat = data.files.filter((f) => chosen.includes(f.id));
     const picked = usePickedFiles(
         data.limits,
@@ -202,67 +212,70 @@ function Form({ data, source, parent, onOpened, onSee, onClose }: StartProps & {
         <form onSubmit={save} noValidate>
             <div className="igr:space-y-4">
                 <Already data={data} parent={parent} onSee={onSee} onClose={onClose} />
-                <Kinds value={kind} kinds={kinds.map((k) => k.key)} onChange={setKind} error={tried && kind === null ? t('cases.new.kindMissing') : problems.field.kind}>
-                    {option !== undefined ? (
-                        <>
-                            {t(`cases.kindHelp.${option.key}`)} {t('cases.new.due', { day: caseDay(option.due_on, clock) })}
-                            {received !== '' ? ` ${t('cases.new.since', { day: caseDay(received.slice(0, 10), clock) })}` : ''}
-                        </>
-                    ) : null}
-                </Kinds>
-                <Field label={t('cases.new.what')} error={tried && empty && !reading ? t('cases.new.whatMissing') : problems.field.what} hint={what !== '' && what === proposed ? undefined : t('cases.new.whatHint')}>
-                    {(field) => (
-                        <Textarea
-                            {...field}
-                            rows={4}
-                            maxLength={10_000}
-                            value={what}
-                            placeholder={reading ? t('cases.new.reading') : t('cases.new.whatPlaceholder')}
-                            className="igr:max-h-60 igr:min-h-24 igr:[field-sizing:content]"
-                            onChange={(e) => {
-                                setTyped(true);
-                                setWhat(e.target.value);
-                            }}
-                            {...picked.drop}
-                        />
-                    )}
-                </Field>
-                {reading || (what !== '' && what === proposed) ? (
-                    <p role="status" className="igr:-mt-2.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-ai">
-                        <Sparkles className={cn('igr:size-3.5', reading && 'igr:animate-pulse')} aria-hidden />
-                        {t(reading ? 'cases.new.reading' : 'cases.new.proposed')}
-                    </p>
-                ) : null}
-                <div className="igr:space-y-2">
-                    {data.files.length > 0 ? <ChatFiles files={data.files} chosen={chosen} full={picked.full} onChange={setChosen} /> : null}
-                    <PickedList picked={picked} />
-                    <AttachButton picked={picked} disabled={picked.full} className="igr:-ml-2.5">
-                        {t(data.files.length > 0 ? 'cases.files.more' : 'cases.files.attach')}
-                    </AttachButton>
-                    <FieldError message={problems.field.files} />
-                </div>
-                {options.length > 0 ? <AboutSelect options={options} value={about} onChange={setAbout} /> : null}
-                <InlineFold label={t('cases.new.more')} defaultOpen={problems.field.subject !== undefined || problems.field.reference !== undefined || problems.field.received !== undefined}>
-                    <div className="igr:mt-3 igr:space-y-4">
-                        <Field label={t('cases.new.subject')} optional hint={t('cases.new.subjectHint')} error={problems.field.subject}>
-                            {(field) => <Input {...field} value={subject} maxLength={160} onChange={(e) => setSubject(e.target.value)} />}
+                {/* En el computador el mensaje va a un lado, a la vista mientras se escribe; en el celular, al final, sobre el botón que lo manda. */}
+                <div className="igr:grid igr:items-start igr:gap-x-6 igr:gap-y-4 igr:md:grid-cols-[minmax(0,1fr)_17rem]">
+                    <div className="igr:min-w-0 igr:space-y-4">
+                        <Kinds value={kind} kinds={kinds.map((k) => k.key)} onChange={setKind} error={tried && kind === null ? t('cases.new.kindMissing') : problems.field.kind}>
+                            {option !== undefined ? (
+                                <>
+                                    {t(`cases.kindHelp.${option.key}`)} {t('cases.new.due', { day: caseDay(option.due_on, clock) })}
+                                    {received !== '' ? ` ${t('cases.new.since', { day: caseDay(received.slice(0, 10), clock) })}` : ''}
+                                </>
+                            ) : null}
+                        </Kinds>
+                        <Field label={t('cases.new.what')} error={tried && empty && !reading ? t('cases.new.whatMissing') : problems.field.what} hint={what !== '' && what === proposed ? undefined : t('cases.new.whatHint')}>
+                            {(field) => (
+                                <Textarea
+                                    {...field}
+                                    rows={4}
+                                    maxLength={10_000}
+                                    value={what}
+                                    placeholder={reading ? t('cases.new.reading') : t('cases.new.whatPlaceholder')}
+                                    className="igr:max-h-60 igr:min-h-24 igr:[field-sizing:content]"
+                                    onChange={(e) => {
+                                        setTyped(true);
+                                        setWhat(e.target.value);
+                                    }}
+                                    {...picked.drop}
+                                />
+                            )}
                         </Field>
-                        <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2">
-                            <Field label={t('cases.new.received')} optional hint={t('cases.new.receivedHint')} error={wrongDate.field.received ?? wrongDate.general ?? problems.field.received}>
-                                {(field) => <Input {...field} type="datetime-local" max={localMinute(clock)} value={received} onChange={(e) => setReceived(e.target.value)} />}
-                            </Field>
-                            <Field label={t('cases.new.reference')} optional hint={t('cases.new.referenceHint')} error={problems.field.reference}>
-                                {(field) => <Input {...field} value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} />}
-                            </Field>
+                        {reading || (what !== '' && what === proposed) ? (
+                            <p role="status" className="igr:-mt-2.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-ai">
+                                <Sparkles className={cn('igr:size-3.5', reading && 'igr:animate-pulse')} aria-hidden />
+                                {t(reading ? 'cases.new.reading' : 'cases.new.proposed')}
+                            </p>
+                        ) : null}
+                        <div className="igr:space-y-2">
+                            {data.files.length > 0 ? <ChatFiles files={data.files} chosen={chosen} full={picked.full} onChange={setChosen} /> : null}
+                            <PickedList picked={picked} />
+                            <AttachButton picked={picked} disabled={picked.full} className="igr:-ml-2.5">
+                                {t(data.files.length > 0 ? 'cases.files.more' : 'cases.files.attach')}
+                            </AttachButton>
+                            <FieldError message={problems.field.files} />
                         </div>
-                        <OwnerField data={data} value={owner} onChange={setOwner} />
+                        {options.length > 0 ? <AboutSelect options={options} value={about} onChange={setAbout} /> : null}
+                        <InlineFold label={t('cases.new.more')} defaultOpen={problems.field.subject !== undefined || problems.field.reference !== undefined || problems.field.received !== undefined}>
+                            <div className="igr:mt-3 igr:space-y-4">
+                                <Field label={t('cases.new.subject')} optional hint={t('cases.new.subjectHint')} error={problems.field.subject}>
+                                    {(field) => <Input {...field} value={subject} maxLength={160} onChange={(e) => setSubject(e.target.value)} />}
+                                </Field>
+                                <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2">
+                                    <Field label={t('cases.new.received')} optional hint={t('cases.new.receivedHint')} error={wrongDate.field.received ?? wrongDate.general ?? problems.field.received}>
+                                        {(field) => <Input {...field} type="datetime-local" max={localMinute(clock)} value={received} onChange={(e) => setReceived(e.target.value)} />}
+                                    </Field>
+                                    <Field label={t('cases.new.reference')} optional hint={t('cases.new.referenceHint')} error={problems.field.reference}>
+                                        {(field) => <Input {...field} value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} />}
+                                    </Field>
+                                </div>
+                                <OwnerField data={data} value={owner} onChange={setOwner} />
+                            </div>
+                        </InlineFold>
                     </div>
-                </InlineFold>
-                {option !== undefined ? (
-                    <Preview message={option.message} tell={tell} onTell={setTell} who={who} lands={lands}>
+                    <Preview message={message} tell={tell} onTell={setTell} who={who} lands={lands}>
                         <RouteNote c={{ route, link: null, contact: { id: data.contact.id, name: data.contact.name, phone: data.contact.phone, can_open: true }, email: null }} />
                     </Preview>
-                ) : null}
+                </div>
                 {problems.general !== undefined ? <Callout tone="danger">{problems.general}</Callout> : null}
             </div>
             <DialogFooter>
@@ -439,17 +452,21 @@ function OwnerField({ data, value, onChange }: { data: CaseNew; value: string; o
     );
 }
 
-/** El mensaje, tal como le va a llegar. Si no hay por dónde mandárselo, por qué y qué se puede hacer. */
-function Preview({ message, tell, onTell, who, lands, children }: { message: string; tell: boolean; onTell: (tell: boolean) => void; who: string; lands: boolean; children: ReactNode }) {
+/** El mensaje, tal como le va a llegar. `message` null: la fecha depende de qué es. Si no hay por dónde mandárselo, por qué y qué se puede hacer. */
+function Preview({ message, tell, onTell, who, lands, children }: { message: string | null; tell: boolean; onTell: (tell: boolean) => void; who: string; lands: boolean; children: ReactNode }) {
     const { t } = useTranslation();
     if (!lands) return <div className="igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft igr:px-3.5 igr:py-3">{children}</div>;
-    const parts = message.split('{enlace}');
+    const parts = message?.split('{enlace}') ?? [];
     return (
-        <div className="igr:space-y-2">
+        <div className="igr:space-y-2.5 igr:rounded-xl igr:border igr:bg-muted/50 igr:p-3.5">
             <Switch checked={tell} onCheckedChange={onTell} label={t('cases.new.tell', { who })} />
-            {tell ? (
+            {!tell ? (
+                <p className="igr:text-caption igr:text-muted-foreground">{t('cases.new.untold')}</p>
+            ) : message === null ? (
+                <p className="igr:text-caption igr:text-muted-foreground">{t('cases.new.messageLater')}</p>
+            ) : (
                 <>
-                    <p className="igr:rounded-2xl igr:rounded-tl-md igr:border igr:bg-muted/50 igr:px-3.5 igr:py-2.5 igr:text-support igr:break-words igr:whitespace-pre-line">
+                    <p className="igr:rounded-2xl igr:rounded-tl-md igr:border igr:bg-card igr:px-3.5 igr:py-2.5 igr:text-support igr:break-words igr:whitespace-pre-line igr:shadow-xs">
                         {parts.map((part, i) => (
                             <span key={i}>
                                 {part}
@@ -464,8 +481,6 @@ function Preview({ message, tell, onTell, who, lands, children }: { message: str
                     </p>
                     {children}
                 </>
-            ) : (
-                <p className="igr:text-caption igr:text-muted-foreground">{t('cases.new.untold')}</p>
             )}
         </div>
     );

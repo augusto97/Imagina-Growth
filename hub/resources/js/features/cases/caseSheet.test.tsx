@@ -115,13 +115,13 @@ describe('Un caso a un lado', () => {
     });
 
     it('lo que agregó el cliente y nadie había visto va de primero, y sigue ahí después de marcarlo como visto', async () => {
-        now = aDetail({ news: true, news_at: '2026-12-23T15:00:00+00:00', history: [anEvent({ kind: 'opened' }), anEvent({ id: 'cev_2', kind: 'added', actor: 'customer', by: null, at: '2026-12-23T15:00:00+00:00', body: 'También se dañó el cierre' })], version: 'cev_2' });
+        now = aDetail({ news: 'added', news_at: '2026-12-23T15:00:00+00:00', history: [anEvent({ kind: 'opened' }), anEvent({ id: 'cev_2', kind: 'added', actor: 'customer', by: null, at: '2026-12-23T15:00:00+00:00', body: 'También se dañó el cierre' })], version: 'cev_2' });
         show();
         const box = await sheet();
         const news = await within(box).findByText('Ana agregó algo');
         expect(news.compareDocumentPosition(within(box).getByText(/Compré el bolso negro/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(vi.mocked(api.post).mock.calls.filter(([p]) => p.endsWith('/seen'))).toHaveLength(1);
-        now = { ...now, news: false, news_at: null };
+        now = { ...now, news: null, news_at: null };
         await act(() => client.invalidateQueries());
         expect(within(box).getByText('Ana agregó algo')).toBeTruthy();
     });
@@ -139,11 +139,21 @@ describe('Un caso a un lado', () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         show();
         await sheet();
+        expect(screen.getByText('Marta Díaz ya no atiende en este negocio. Pásaselo a alguien.')).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Responsable: Marta Díaz' }));
-        expect(await screen.findByText('Marta Díaz ya no atiende en este negocio. Pásaselo a alguien.')).toBeTruthy();
         await user.click(await screen.findByRole('menuitem', { name: /Pedro Gil/ }));
         await waitFor(() => expect(sent).toEqual([{ path: 'assign', body: { owner: 'usr_2', team: null, since: 'cev_1' } }]));
         await waitFor(() => expect(toasts()).toContain('Ahora lo tiene Pedro Gil'));
+    });
+
+    it('sin nadie a cargo se toma de un toque, y sigue en la cola de su equipo', async () => {
+        now = aDetail({ owner: null, team: { id: 'itm_1', name: 'Soporte' } });
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        show();
+        await sheet();
+        await user.click(screen.getByRole('button', { name: 'Tomarlo yo' }));
+        await waitFor(() => expect(sent).toEqual([{ path: 'assign', body: { owner: 'usr_1', team: 'itm_1', since: 'cev_1' } }]));
+        await waitFor(() => expect(toasts()).toContain('Ahora lo tienes tú'));
     });
 
     it('si al pasarlo la persona deja de verlo, la hoja se cierra y se dice por qué', async () => {
@@ -357,6 +367,8 @@ describe('Resolver un caso', () => {
         show();
         const box = await open(user);
         await waitFor(() => expect(within(box).getByLabelText('Tu respuesta')).toHaveValue('Hola, Ana. Revisamos lo que nos contaste.'));
+        // Con eso solo no se puede mandar, y dice por qué.
+        expect(within(box).getByText('Complétala: todavía no dice qué se decidió ni qué sigue.')).toBeTruthy();
         expect(within(box).getByRole('button', { name: 'Responder y resolver' })).toBeDisabled();
         await user.type(within(box).getByLabelText('Tu respuesta'), ' Te devolvemos el dinero hoy.');
         await user.click(within(box).getByRole('button', { name: 'Responder y resolver' }));
@@ -398,6 +410,6 @@ describe('Resolver un caso', () => {
         now = aDetail({ ...solved, reopen_until: null });
         show();
         await sheet();
-        expect(screen.getByRole('button', { name: 'Abrir otro por lo mismo' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Abrir otro caso' })).toBeTruthy();
     });
 });

@@ -12,12 +12,17 @@
         "ownerIs": "Lo tiene {{name}}",
         "erased": "Pidió borrar sus datos",
         "order": "pedido {{number}}",
-        "news": "Agregó algo",
+        "reference": "ref. {{number}}",
+        "news": {
+            "new": "Nuevo",
+            "added": "Agregó algo"
+        },
         "stepsOf": "{{done}} de {{total}} pasos",
         "resolvedOn": "El {{day}}",
         "showMore": "Ver más",
         "search": "Buscar por número, nombre, teléfono o pedido",
         "searchShort": "Número, nombre o pedido",
+        "searchPhone": "Número o nombre",
         "noResults": "Ningún caso coincide con «{{q}}»",
         "forbiddenTitle": "Los casos son del equipo que atiende",
         "forbidden": "Pídele a quien administra el negocio que te dé permiso para atender conversaciones.",
@@ -62,7 +67,13 @@
             "30": "Últimos 30 días",
             "90": "Últimos 90 días",
             "365": "Último año",
-            "0": "Desde siempre"
+            "0": "Desde siempre",
+            "short": {
+                "30": "30 días",
+                "90": "90 días",
+                "365": "1 año",
+                "0": "Siempre"
+            }
         },
         "cols": {
             "case": "Caso",
@@ -89,6 +100,7 @@
             "onTimeOf_one": "{{count}} de {{total}}",
             "onTimeOf_other": "{{count}} de {{total}}",
             "took": "Lo que tardan",
+            "sameDay": "El mismo día",
             "days_one": "día hábil",
             "days_other": "días hábiles",
             "noneYet": "Todavía ninguno resuelto"
@@ -374,6 +386,7 @@
             "help": "Qué se decidió, por qué y qué sigue. Es lo que lee tu cliente.",
             "answer": "Tu respuesta",
             "hint": "Promete solo lo que vas a cumplir: queda por escrito.",
+            "unfinished": "Complétala: todavía no dice qué se decidió ni qué sigue.",
             "placeholder": "Ej.: Revisamos tu caso y te devolvemos el dinero hoy mismo, al mismo medio con el que pagaste.",
             "writing": "La IA está redactando una propuesta",
             "proposed": "Propuesta de la IA: revísala antes de enviarla",
@@ -429,7 +442,7 @@
             "open": "Abrir un caso",
             "help": "Queda con su número, su fecha para responder y alguien a cargo.",
             "follows": "Por lo mismo del caso {{number}}",
-            "again": "Abrir otro por lo mismo",
+            "again": "Abrir otro caso",
             "who": "¿De quién es?",
             "kind": "De qué es",
             "kindHint": "Elige uno para ver hasta cuándo se responde.",
@@ -450,6 +463,7 @@
             "receivedHint": "Si fue otro día, el plazo cuenta desde ahí.",
             "more": "Más opciones",
             "tell": "Avisarle {{who}}",
+            "messageLater": "Elige de qué es para ver el mensaje con su fecha.",
             "untold": "No le mandamos nada. Puedes darle el enlace de su caso cuando quieras.",
             "link": "enlace de su caso",
             "save": "Abrir el caso",
@@ -500,8 +514,8 @@
                 "gone": "{{name}} ya no atiende en este negocio. Elige a alguien más para que no queden sin responsable."
             },
             "silent": {
-                "title": "Tu cliente no se entera de lo que pasa con su caso",
-                "help": "No tienes un correo conectado ni un WhatsApp listo para avisarle: solo lo ve si abre su enlace.",
+                "title": "A algunos clientes no les va a llegar",
+                "help": "Sin un correo conectado ni un WhatsApp listo para avisar, solo le llega a quien te escribió hace poco por el chat. Los demás lo ven si abren su enlace.",
                 "go": "Ver qué falta"
             },
             "steps": {

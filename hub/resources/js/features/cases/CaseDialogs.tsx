@@ -153,7 +153,7 @@ function ResolveBox({ c, onOpenChange }: DialogProps) {
                         {pending.map((s) => s.label).join(' · ')}
                     </Callout>
                 ) : null}
-                <Field label={t('cases.resolve.answer')} hint={proposal.isFetching ? undefined : mine ? undefined : t('cases.resolve.hint')}>
+                <Field label={t('cases.resolve.answer')} hint={proposal.isFetching || mine ? undefined : t(empty && text !== '' ? 'cases.resolve.unfinished' : 'cases.resolve.hint')}>
                     {(field) => (
                         <Textarea
                             {...field}

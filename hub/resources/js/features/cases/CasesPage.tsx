@@ -28,7 +28,7 @@ import { caseDay, dayOf, DEFAULT_CASE_PERIOD, parsePeriod, parseState } from './
 import { CaseHost, useCaseDoor } from './door';
 import { LazyNewCaseDialog } from './lazy';
 import { CASE_PERIODS, CASE_STATES, type CaseFigures, type CaseFilters, type CasePeriod, type CaseRow } from './types';
-import { CaseDeadline, CaseStatusBadge, useCaseClock } from './words';
+import { aboutText, CaseDeadline, CaseStatusBadge, useCaseClock } from './words';
 
 /**
  * «Conversaciones → Casos» (0.91.0, docs/diseno/casos-pqr-ayuda.md §2.5): `casos?estado=&dias=&q=&caso=`. Primero lo que se venció y lo que se
@@ -149,12 +149,12 @@ export function CasesPage() {
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                         <div className="igr:relative igr:min-w-0 igr:flex-1 igr:sm:max-w-sm">
                             <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-3 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
-                            <Input type="search" className="igr:pl-9" aria-label={t('cases.search')} placeholder={t('cases.searchShort')} maxLength={120} value={text} onChange={(e) => setText(e.target.value)} />
+                            <Input type="search" className="igr:pl-9" aria-label={t('cases.search')} placeholder={t(phone ? 'cases.searchPhone' : 'cases.searchShort')} maxLength={120} value={text} onChange={(e) => setText(e.target.value)} />
                         </div>
                         <Select aria-label={t('cases.periods.label')} className="igr:w-auto igr:shrink-0" value={String(filters.days)} onChange={(e) => set({ days: parsePeriod(e.target.value) })}>
                             {CASE_PERIODS.map((d) => (
                                 <option key={d} value={d}>
-                                    {t(`cases.periods.${d}`)}
+                                    {t(`cases.periods.${phone ? 'short.' : ''}${d}`)}
                                 </option>
                             ))}
                         </Select>
@@ -225,7 +225,12 @@ function Figures({ figures: f, days, base }: { figures: CaseFigures; days: CaseP
                 value={f.resolved > 0 ? formatPercent(f.on_time / f.resolved, workspace.locale) : '—'}
                 hint={f.resolved > 0 ? t('cases.figures.onTimeOf', { count: f.on_time, total: number(f.resolved) }) : t('cases.figures.noneYet')}
             />
-            <FigureItem size="lg" label={t('cases.figures.took')} value={f.days !== null ? formatNumber(f.days, workspace.locale) : '—'} hint={f.days !== null ? t('cases.figures.days', { count: f.days }) : t('cases.figures.noneYet')} />
+            <FigureItem
+                size="lg"
+                label={t('cases.figures.took')}
+                value={f.days === null ? '—' : f.days === 0 ? t('cases.figures.sameDay') : formatNumber(f.days, workspace.locale)}
+                hint={f.days === null ? t('cases.figures.noneYet') : f.days === 0 ? undefined : t('cases.figures.days', { count: f.days })}
+            />
         </FigureStrip>
     );
 }
@@ -289,9 +294,13 @@ function Rows({ rows, open, onOpen }: { rows: CaseRow[]; open: string | null; on
                             <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                                 <span className="igr:truncate">
                                     <span className="igr:tabular-nums">{c.number}</span> · {t(`cases.kinds.${c.kind}`)}
-                                    {c.order ? ` · ${t('cases.order', { number: c.order })}` : ''}
+                                    {aboutText(c, t)}
                                 </span>
-                                {c.news ? <Badge variant="info">{t('cases.news')}</Badge> : null}
+                                {c.news !== null ? (
+                                    <Badge variant="info" className="igr:shrink-0">
+                                        {t(`cases.news.${c.news}`)}
+                                    </Badge>
+                                ) : null}
                             </p>
                         </TD>
                         <TD className="igr:max-w-48">
@@ -326,7 +335,7 @@ function Cards({ rows, onOpen }: { rows: CaseRow[]; onOpen: (id: string) => void
                         <span className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-caption igr:text-muted-foreground">
                             <span className="igr:min-w-0 igr:truncate">
                                 <span className="igr:tabular-nums">{c.number}</span> · {t(`cases.kinds.${c.kind}`)}
-                                {c.order ? ` · ${t('cases.order', { number: c.order })}` : ''}
+                                {aboutText(c, t)}
                             </span>
                             <CaseStatusBadge c={c} className="igr:shrink-0" />
                         </span>
@@ -335,9 +344,9 @@ function Cards({ rows, onOpen }: { rows: CaseRow[]; onOpen: (id: string) => void
                             <span className="igr:min-w-0">
                                 <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5">
                                     <span className="igr:truncate igr:text-muted-foreground">{c.contact?.name ?? c.contact?.phone ?? t('cases.erased')}</span>
-                                    {c.news ? (
+                                    {c.news !== null ? (
                                         <Badge variant="info" className="igr:shrink-0">
-                                            {t('cases.news')}
+                                            {t(`cases.news.${c.news}`)}
                                         </Badge>
                                     ) : null}
                                 </span>

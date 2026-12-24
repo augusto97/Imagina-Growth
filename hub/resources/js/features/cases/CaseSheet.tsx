@@ -141,7 +141,17 @@ function Content({ id, row, door, chat, onDoor, onClose, onGo }: ContentProps) {
     return (
         <>
             <StaleLine query={query} className="igr:m-3 igr:mr-14 igr:mb-0" />
-            <Head c={c} menu={<Menu c={c} onDialog={setDialog} />}>
+            <Head
+                c={c}
+                menu={<Menu c={c} onDialog={setDialog} />}
+                extend={
+                    open && c.contact !== null ? (
+                        <Button type="button" variant="link" size="sm" className="igr:h-auto igr:p-0" onClick={() => setDialog('extend')}>
+                            {t('cases.extend.open')}
+                        </Button>
+                    ) : null
+                }
+            >
                 {open && c.contact !== null ? <Controls c={c} onDialog={setDialog} onGone={onClose} /> : null}
             </Head>
             <SheetBody ref={body} className={cn(SIDE_SECTIONS, 'igr:p-0 igr:text-support igr:[&>*]:px-5')}>
@@ -152,7 +162,8 @@ function Content({ id, row, door, chat, onDoor, onClose, onGo }: ContentProps) {
                 <Answer c={c} />
                 <History c={c} since={since} />
             </SheetBody>
-            <div data-igr-footer className="igr:shrink-0">
+            {/* Pegado abajo: «Le escribiste a Ana» sube para no tapar los botones (`lib/keepClear.ts`). */}
+            <div data-igr-footer className="igr:sticky igr:bottom-0 igr:z-10 igr:shrink-0 igr:bg-popover">
                 {c.contact === null ? (
                     <p className="igr:border-t igr:px-5 igr:py-3 igr:text-support igr:text-muted-foreground">{t('cases.sheet.erased')}</p>
                 ) : door !== null ? (
@@ -191,7 +202,7 @@ function Content({ id, row, door, chat, onDoor, onClose, onGo }: ContentProps) {
 
 /* --- La cabecera --- */
 
-function Head({ c, menu, children }: { c: CaseRow; menu?: ReactNode; children?: ReactNode }) {
+function Head({ c, menu, extend, children }: { c: CaseRow; menu?: ReactNode; extend?: ReactNode; children?: ReactNode }) {
     const { t } = useTranslation();
     const clock = useCaseClock();
     const Icon = KIND_ICONS[c.kind];
@@ -215,16 +226,26 @@ function Head({ c, menu, children }: { c: CaseRow; menu?: ReactNode; children?: 
                 {menu}
             </div>
             <SheetTitle className="igr:line-clamp-3 igr:break-words">{c.title}</SheetTitle>
-            <p className="igr:flex igr:flex-wrap igr:gap-x-1.5 igr:text-support">
-                {day !== null ? <span>{day} ·</span> : null}
-                <CaseDeadline c={c} />
-            </p>
+            {/* En el celular, la fecha en su renglón y lo que falta debajo. */}
+            <div className="igr:flex igr:flex-col igr:text-support igr:sm:flex-row igr:sm:flex-wrap igr:sm:gap-x-1.5">
+                {day !== null ? (
+                    <p>
+                        {day}
+                        <span className="igr:hidden igr:sm:inline"> ·</span>
+                    </p>
+                ) : null}
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2.5">
+                    <CaseDeadline c={c} />
+                    {extend}
+                </div>
+            </div>
             {children}
         </SheetHeader>
     );
 }
 
-const STATUS_DOT: Record<StatusKey, 'info' | 'warning' | 'muted' | 'success'> = { received: 'info', reviewing: 'success', waiting_customer: 'warning', waiting_other: 'warning', resolved: 'success', cancelled: 'muted' };
+/** El mismo color de la etiqueta de la lista: ámbar es solo lo que pide atención. */
+const STATUS_DOT: Record<StatusKey, 'info' | 'brand' | 'muted' | 'success'> = { received: 'info', reviewing: 'brand', waiting_customer: 'muted', waiting_other: 'muted', resolved: 'success', cancelled: 'muted' };
 
 /** En qué va y quién lo tiene: se cambian de un toque. Esperar no detiene el plazo, y se dice. */
 function Controls({ c, onDialog, onGone }: { c: CaseDetail; onDialog: (dialog: CaseDialog) => void; onGone: () => void }) {
@@ -275,11 +296,9 @@ function Controls({ c, onDialog, onGone }: { c: CaseDetail; onDialog: (dialog: C
                         })
                     }
                 />
-                <Button type="button" variant="link" size="sm" className="igr:h-auto igr:p-0" onClick={() => onDialog('extend')}>
-                    {t('cases.extend.open')}
-                </Button>
             </div>
             {check !== null ? <p className={cn('igr:text-caption', check.due ? 'igr:font-medium igr:text-warning' : 'igr:text-muted-foreground')}>{check.text}</p> : null}
+            {c.owner !== null && !c.owner.here ? <p className="igr:text-caption igr:font-medium igr:text-warning">{t('cases.owner.notHere', { name: c.owner.name ?? t('cases.someone') })}</p> : null}
         </>
     );
 }
@@ -302,7 +321,8 @@ function OwnerMenu({ c, busy, onAssign }: { c: CaseDetail; busy: boolean; onAssi
         setOpen(next);
         if (next && !agents.isFetching) void agents.refetch();
     };
-    return (
+    const take = me !== undefined ? () => onAssign(me, team, t('cases.owner.taken')) : null;
+    const menu = (
         <DropdownMenu open={open} onOpenChange={change}>
             <DropdownMenuTrigger asChild>
                 <Button type="button" size="sm" variant="outline" className="igr:max-w-56" loading={busy} aria-label={`${t('cases.cols.owner')}: ${who}`}>
@@ -313,9 +333,8 @@ function OwnerMenu({ c, busy, onAssign }: { c: CaseDetail; busy: boolean; onAssi
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="igr:w-64">
                 <DropdownMenuLabel>{t('cases.cols.owner')}</DropdownMenuLabel>
-                {c.owner !== null && !c.owner.here ? <p className="igr:px-2 igr:pb-1.5 igr:text-caption igr:text-warning">{t('cases.owner.notHere', { name: c.owner.name ?? t('cases.someone') })}</p> : null}
-                {me !== undefined && !mine ? (
-                    <DropdownMenuItem onSelect={() => onAssign(me, team, t('cases.owner.taken'))}>
+                {take !== null && !mine ? (
+                    <DropdownMenuItem onSelect={take}>
                         <UserCheck aria-hidden />
                         {t('cases.owner.take')}
                     </DropdownMenuItem>
@@ -355,6 +374,16 @@ function OwnerMenu({ c, busy, onAssign }: { c: CaseDetail; busy: boolean; onAssi
                 ) : null}
             </DropdownMenuContent>
         </DropdownMenu>
+    );
+    if (take === null || c.owner?.here === true) return menu;
+    // Sin nadie a cargo, lo primero es que alguien lo tome: de un toque, sin abrir el menú.
+    return (
+        <>
+            {menu}
+            <Button type="button" variant="link" size="sm" className="igr:h-auto igr:p-0" onClick={() => (busy ? undefined : take())}>
+                {t('cases.owner.take')}
+            </Button>
+        </>
     );
 }
 

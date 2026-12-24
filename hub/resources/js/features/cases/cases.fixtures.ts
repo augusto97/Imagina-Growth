@@ -25,8 +25,9 @@ export function aRow(over: Partial<CaseRow> = {}): CaseRow {
         on_time: null,
         rating: null,
         reopened: 0,
-        news: false,
+        news: null,
         order: '2210',
+        reference: null,
         steps: null,
         ...over,
     };

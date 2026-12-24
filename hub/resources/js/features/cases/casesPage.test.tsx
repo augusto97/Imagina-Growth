@@ -80,6 +80,14 @@ describe('La lista de casos', () => {
         expect(lists()[0]).toBe('/api/w/ws_1/cases?state=open&days=30');
     });
 
+    it('si todos se resolvieron el día que llegaron, lo dice así y no «0 días»', async () => {
+        reply = () => page([aRow()], { figures: { open: 1, late: 0, resolved: 1, on_time: 1, days: 0 } });
+        show();
+        const figures = await screen.findByLabelText('Los casos en cifras');
+        expect(figures.textContent).toContain('Lo que tardanEl mismo día');
+        expect(figures.textContent).not.toContain('días hábiles');
+    });
+
     it('los filtros quedan en la dirección; al buscar mira en todos', async () => {
         const user = userEvent.setup();
         show();
@@ -139,6 +147,15 @@ describe('La lista de casos', () => {
     it('el registro se descarga con el periodo que se está mirando', async () => {
         show('/w/ws_1/casos?dias=365');
         expect((await screen.findByRole('link', { name: 'Descargar el registro' })).getAttribute('href')).toBe('/api/w/ws_1/cases/export?days=365');
+    });
+
+    it('uno que nadie ha abierto dice «Nuevo», y lo que escribió sin que se encontrara el pedido no se le llama pedido', async () => {
+        reply = () => page([aRow({ news: 'new', order: null, reference: 'FV-88' }), aRow({ id: 'case_2', number: 1043, news: 'added' })]);
+        show();
+        const row = await screen.findByRole('row', { name: /1042/ });
+        expect(within(row).getByText('Nuevo')).toBeTruthy();
+        expect(row).toHaveTextContent('Reclamo · ref. FV-88');
+        expect(within(screen.getByRole('row', { name: /1043/ })).getByText('Agregó algo')).toBeTruthy();
     });
 
     it('el que ya no atiende sale marcado, para que alguien lo tome', async () => {

@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import { parseApiDate } from '@/lib/format';
 import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
 import { recall, remember } from '@/lib/tabMemory';
-import { CASE_PERIODS, CASE_STATES, type CaseDetail, type CaseEvent, type CaseLimits, type CasePeriod, type CaseRoute, type CaseRow, type CaseState, type CaseStatus, type CaseStep, type CaseTone } from './types';
+import { CASE_PERIODS, CASE_STATES, type CaseAbout, type CaseDetail, type CaseEvent, type CaseLimits, type CasePeriod, type CaseRoute, type CaseRow, type CaseState, type CaseStatus, type CaseStep, type CaseTone } from './types';
 
 /*
  * Los casos en palabras (0.91.0, docs/diseno/casos-pqr-ayuda.md §2): el plazo, en qué va, por dónde le llega al cliente y lo que se está
@@ -141,6 +141,16 @@ export function customerName(c: { contact: { name: string | null } | null }, t: 
 export function toCustomer(c: { contact: { name: string | null } | null }, t: TFunction): string {
     const name = firstName(c.contact?.name);
     return name !== null ? t('cases.toName', { name }) : t('cases.toCustomer');
+}
+
+/** El pedido que nombra en lo que dijo, si es uno solo de los suyos: «me llegó el 4461 golpeado». Un precio no cuenta. */
+export function mentioned(text: string, about: readonly CaseAbout[]): string {
+    const named = about.filter((a) => {
+        if (a.type !== 'order' || a.number.length < 3) return false;
+        const number = a.number.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`(^|[^\\p{L}\\p{N}$.,])${number}(?![\\p{L}\\p{N}]|[.,]\\d)`, 'iu').test(text);
+    });
+    return named.length === 1 && named[0] !== undefined ? `order:${named[0].id}` : '';
 }
 
 /* --- Por dónde le llega --- */

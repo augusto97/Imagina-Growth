@@ -63,7 +63,7 @@ function One({ c, short }: { c: CaseBrief; short: boolean }) {
                 )}
                 {id === null && c.owner?.name ? <> · {t('cases.ownerIs', { name: c.owner.name })}</> : null}
             </span>
-            {c.news ? <Badge variant="info">{t('cases.news')}</Badge> : null}
+            {c.news !== null ? <Badge variant="info">{t(`cases.news.${c.news}`)}</Badge> : null}
             {id !== null ? <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden /> : null}
         </>
     );

@@ -1,4 +1,5 @@
 import { Frown, Lightbulb, type LucideIcon, MessageCircleQuestion, ShieldCheck, TriangleAlert, Undo2 } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
@@ -48,6 +49,12 @@ export function CaseStatusBadge({ c, className }: { c: Pick<CaseRow, 'status' | 
             {t(`cases.status.${key}`)}
         </Badge>
     );
+}
+
+/** « · pedido 2210» o « · ref. FV-88»: de qué habla, después del tipo. */
+export function aboutText(c: Pick<CaseRow, 'order' | 'reference'>, t: TFunction): string {
+    if (c.order !== null) return ` · ${t('cases.order', { number: c.order })}`;
+    return c.reference !== null ? ` · ${t('cases.reference', { number: c.reference })}` : '';
 }
 
 /** Rojo solo lo que ya se pasó; ámbar, lo de hoy y los próximos tres días hábiles. */

@@ -54,7 +54,7 @@ afterEach(() => {
 describe('La franja sobre el chat', () => {
     it('dice en qué va y hasta cuándo; un toque lo abre a un lado sin salir del chat', async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
-        show(<CaseStrip chat="conv_1" cases={[aBrief({ news: true }), aBrief({ id: 'case_2', number: 1050, tone: 'late', left: -1, due_on: '2026-12-22' })]} />);
+        show(<CaseStrip chat="conv_1" cases={[aBrief({ news: 'added' }), aBrief({ id: 'case_2', number: 1050, tone: 'late', left: -1, due_on: '2026-12-22' })]} />);
         const strip = screen.getByRole('list', { name: 'Casos de esta persona' });
         const [first, second] = within(strip).getAllByRole('button');
         expect(first).toHaveTextContent('Caso 1042 · En revisión · hasta el 14 de eneroAgregó algo');
