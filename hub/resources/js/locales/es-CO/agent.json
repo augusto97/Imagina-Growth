@@ -344,7 +344,7 @@
                 "description": "El agente solo habla de tu negocio y usa lo que escribas aquí. Los precios y el stock los consulta en vivo en tu tienda.",
                 "descriptionServices": "El agente solo habla de tu negocio y usa lo que escribas aquí: si un dato no está, no lo inventa y pasa la conversación a tu equipo.",
                 "scope": "De qué temas habla",
-                "scopePlaceholderServices": "Ej.: tratamientos de odontología general, estética dental y ortodoncia de la clínica",
+                "scopePlaceholderServices": "Ej.: los servicios del negocio, sus precios, los horarios y cómo agendar",
                 "placeholders": {
                     "payment_methods": "Ej.: efectivo, tarjeta, PSE y Nequi. La valoración se paga en la cita.",
                     "hours": "Ej.: lunes a viernes de 8:00 a 18:00 y sábados de 8:00 a 12:00.",
@@ -512,15 +512,15 @@
                         "other": "Ej.: precios con IVA incluido."
                     },
                     "services": {
-                        "about": "Ej.: clínica dental en Manizales con 10 años de experiencia y 4 odontólogos.",
-                        "offer": "Ej.: valoración $50.000 (30 minutos, se descuenta del tratamiento); limpieza desde $120.000 (45 minutos); blanqueamiento desde $600.000.",
+                        "about": "Ej.: empresa de servicios en Manizales, con 10 años de experiencia y un equipo de 8 personas.",
+                        "offer": "Ej.: valoración $50.000 (30 minutos, se descuenta del servicio); servicio básico desde $120.000 (45 minutos); plan completo desde $600.000.",
                         "shipping": "Ej.: sede norte (calle 10 # 20-30) y sede centro; no atendemos a domicilio.",
                         "hours": "El horario de cada día va en Tu negocio. Aquí, lo especial: «la última cita es a las 17:00», «en diciembre abrimos los domingos».",
-                        "contact": "Ej.: WhatsApp 300 123 4567, citas en clinica.co/agenda.",
+                        "contact": "Ej.: WhatsApp 300 123 4567, citas en negocio.co/agenda.",
                         "payment_methods": "Ej.: efectivo, tarjeta, PSE y Nequi. La valoración se paga en la cita.",
                         "returns": "Ej.: puedes reprogramar sin costo hasta 24 horas antes.",
                         "faq": "Ej.: ¿Atienden niños? Sí, desde los 4 años.",
-                        "other": "Ej.: parqueadero gratis para pacientes en la sede norte."
+                        "other": "Ej.: parqueadero gratis para clientes en la sede norte."
                     }
                 }
             },
@@ -899,7 +899,7 @@
                 "notesHelp": "Detalles de cómo hablar que no cubren las opciones de arriba.",
                 "previewTitle": "Así suena",
                 "previewHelp": "Una muestra con lo que elegiste.",
-                "previewCustomer": "Hola, ¿qué precio tiene la limpieza dental?",
+                "previewCustomer": "Hola, ¿qué precio tiene?",
                 "previewName": "Tu agente",
                 "previewNote": "Es un ejemplo escrito: en «Pruébalo» ves las respuestas reales de tu agente."
             },
@@ -914,30 +914,30 @@
                 },
                 "body": {
                     "warm": {
-                        "tu": "La limpieza está en $120.000 y dura unos 40 minutos. ¿Te gustaría agendarla esta semana?",
-                        "usted": "La limpieza está en $120.000 y dura unos 40 minutos. ¿Le gustaría agendarla esta semana?"
+                        "tu": "Está en {{price}}. ¿Te cuento qué incluye o lo dejamos listo de una vez?",
+                        "usted": "Está en {{price}}. ¿Le cuento qué incluye o lo dejamos listo de una vez?"
                     },
                     "professional": {
-                        "tu": "La limpieza dental tiene un valor de $120.000 e incluye la revisión. ¿Quieres que te ayude a agendar?",
-                        "usted": "La limpieza dental tiene un valor de $120.000 e incluye la revisión. ¿Desea que le ayude a agendar?"
+                        "tu": "Tiene un valor de {{price}}. ¿Quieres que te explique qué incluye?",
+                        "usted": "Tiene un valor de {{price}}. ¿Desea que le explique qué incluye?"
                     },
                     "cheerful": {
-                        "tu": "¡Claro! La limpieza vale $120.000 y sales con la sonrisa renovada. ¿Te agendo?",
-                        "usted": "¡Con gusto! La limpieza vale $120.000 y sale con la sonrisa renovada. ¿Le agendo?"
+                        "tu": "¡Claro! Cuesta {{price}} y te va a encantar. ¿Lo dejamos listo?",
+                        "usted": "¡Con gusto! Cuesta {{price}} y le va a encantar. ¿Lo dejamos listo?"
                     },
                     "direct": {
-                        "tu": "Limpieza: $120.000, 40 minutos. ¿Agendamos?",
-                        "usted": "Limpieza: $120.000, 40 minutos. ¿Le agendo?"
+                        "tu": "{{price}}. ¿Lo quieres?",
+                        "usted": "{{price}}. ¿Lo quiere?"
                     }
                 },
                 "extra": {
                     "normal": {
-                        "tu": "Tenemos espacios el jueves y el viernes.",
-                        "usted": "Tenemos espacios el jueves y el viernes."
+                        "tu": "Lo tenemos disponible esta semana.",
+                        "usted": "Lo tenemos disponible esta semana."
                     },
                     "detailed": {
-                        "tu": "Incluye revisión, limpieza con ultrasonido y pulido. Tenemos espacios el jueves y el viernes en la tarde, y puedes pagar con tarjeta, PSE o Nequi.",
-                        "usted": "Incluye revisión, limpieza con ultrasonido y pulido. Tenemos espacios el jueves y el viernes en la tarde, y puede pagar con tarjeta, PSE o Nequi."
+                        "tu": "Lo tenemos disponible esta semana y puedes pagarlo como te quede más fácil. Si quieres, te paso todos los detalles por aquí.",
+                        "usted": "Lo tenemos disponible esta semana y puede pagarlo como le quede más fácil. Si desea, le paso todos los detalles por aquí."
                     }
                 }
             },
@@ -1245,7 +1245,7 @@
             "helpLesson": "Queda en «Lo que aprendió» como una regla que sigue en todos los chats. Escríbela como se la dirías a alguien nuevo en tu equipo.",
             "question": "Lo que preguntó el cliente",
             "answer": "Lo que debió responder",
-            "answerPlaceholder": "Ej.: La limpieza vale $120.000 e incluye la revisión. Atendemos de lunes a sábado.",
+            "answerPlaceholder": "Ej.: La valoración vale $50.000 y se descuenta del servicio. Atendemos de lunes a sábado.",
             "lesson": "Cómo debe responder",
             "lessonPlaceholder": "Ej.: No vuelvas a preguntar lo que el cliente ya respondió; avanza con lo que dijo.",
             "cancel": "Cancelar",

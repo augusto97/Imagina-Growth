@@ -216,8 +216,13 @@ it('«Pulir con IA» la deja para la ficha sin datos personales ni precios', fun
         ->and($polish->problems(['question' => '¿Sirve?', 'answer' => ''], $facts, true))->not->toBe([])
         ->and($polish->problems(['question' => '¿Sirve?', 'answer' => 'Sí, en exteriores.'], $facts, true))->toBe([]);
 
+    // Sin IA lo dice en palabras, nunca con el código del motivo (0.86.0).
+    $ai->failWith('budget');
+    $this->actingAs($this->owner)->postJson($this->api.'/polish', ['question' => '¿Hola?'])->assertStatus(503)
+        ->assertExactJson(['message' => 'Se alcanzó el tope de gasto en IA de este mes. Puedes seguir a mano.', 'reason' => 'budget']);
     $ai->enabled = false;
-    $this->actingAs($this->owner)->postJson($this->api.'/polish', ['question' => '¿Hola?'])->assertStatus(503);
+    $this->actingAs($this->owner)->postJson($this->api.'/polish', ['question' => '¿Hola?'])->assertStatus(503)
+        ->assertExactJson(['message' => 'La IA no está activa en este negocio. Edítala a mano.', 'reason' => 'disabled']);
 });
 
 it('/v1/s/config dice `product_qa` según los ajustes y el agente lee las publicadas del producto', function () {

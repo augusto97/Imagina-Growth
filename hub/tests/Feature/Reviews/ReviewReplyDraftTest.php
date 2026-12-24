@@ -78,8 +78,13 @@ it('rechaza cifras inventadas, enlaces ajenos, promesas y textos largos: corrige
     $ai->replyJson(['texto' => 'En 5 días te llega otro.'])->replyJson(['texto' => 'En 5 días te llega otro.']);
     $this->actingAs($this->owner)->postJson($this->api.'/'.$review->publicId().'/reply-draft')->assertUnprocessable();
 
+    // Sin IA lo dice en palabras, nunca con el código del motivo (0.86.0).
+    $ai->failWith('budget');
+    $this->actingAs($this->owner)->postJson($this->api.'/'.$review->publicId().'/reply-draft')->assertStatus(503)
+        ->assertExactJson(['message' => 'Se alcanzó el tope de gasto en IA de este mes. Puedes seguir a mano.', 'reason' => 'budget']);
     $ai->enabled = false;
-    $this->actingAs($this->owner)->postJson($this->api.'/'.$review->publicId().'/reply-draft')->assertStatus(503);
+    $this->actingAs($this->owner)->postJson($this->api.'/'.$review->publicId().'/reply-draft')->assertStatus(503)
+        ->assertExactJson(['message' => 'La IA no está activa en este negocio. Escribe la respuesta a mano.', 'reason' => 'disabled']);
 });
 
 it('solo quien maneja marketing y usa la IA, y solo reseñas de su espacio de trabajo', function () {

@@ -1283,7 +1283,7 @@
                 "description": "Elige a la persona o agrégala aquí mismo para que entre al embudo.",
                 "person": "Persona",
                 "service": "Servicio (opcional)",
-                "servicePlaceholder": "Asesoría, limpieza dental…",
+                "servicePlaceholder": "Asesoría, mantenimiento…",
                 "value": "Valor estimado en {{currency}} (opcional)",
                 "submit": "Crear lead",
                 "done": "Lead creado",

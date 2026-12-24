@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Reviews\Http;
 
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Support\AiDown;
 use App\Domain\Reviews\Actions\ModerateReview;
 use App\Domain\Reviews\Models\Review;
 use App\Domain\Reviews\Models\ReviewRequest;
@@ -152,7 +153,7 @@ final class ReviewController
         try {
             $text = $writer->write($this->find($review));
         } catch (AiUnavailable $e) {
-            return response()->json(['message' => $e->getMessage() !== '' ? $e->getMessage() : __('La IA no está disponible ahora.')], 503);
+            return AiDown::response($e, __('Escribe la respuesta a mano.'));
         }
         if ($text === null) {
             return response()->json(['message' => __('La IA no pudo escribir una respuesta sin inventar datos ni prometer nada. Escríbela a mano.')], 422);

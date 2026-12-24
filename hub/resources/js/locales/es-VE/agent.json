@@ -15,12 +15,12 @@
                         "payment_methods": "Ej.: Pago Móvil, transferencia, Zelle, efectivo en divisas y pago contra entrega en Caracas."
                     },
                     "services": {
-                        "about": "Ej.: clínica dental en Valencia con 10 años de experiencia y 4 odontólogos.",
-                        "offer": "Ej.: valoración $15 (30 minutos, se descuenta del tratamiento); limpieza desde $30 (45 minutos); blanqueamiento desde $150.",
+                        "about": "Ej.: empresa de servicios en Valencia, con 10 años de experiencia y un equipo de 8 personas.",
+                        "offer": "Ej.: valoración $15 (30 minutos, se descuenta del servicio); servicio básico desde $30 (45 minutos); plan completo desde $150.",
                         "shipping": "Ej.: sede norte (Av. Bolívar Norte) y sede centro; no atendemos a domicilio.",
-                        "contact": "Ej.: WhatsApp 0414 123 4567, citas en clinica.com.ve/agenda.",
+                        "contact": "Ej.: WhatsApp 0414 123 4567, citas en negocio.com.ve/agenda.",
                         "payment_methods": "Ej.: Pago Móvil, Zelle, efectivo en divisas y tarjeta. La valoración se paga en la cita.",
-                        "other": "Ej.: estacionamiento gratis para pacientes en la sede norte."
+                        "other": "Ej.: estacionamiento gratis para clientes en la sede norte."
                     }
                 }
             }

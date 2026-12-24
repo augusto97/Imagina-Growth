@@ -162,11 +162,13 @@ describe('estudio del agente', () => {
         await loadAllTexts();
         const t = i18n.getFixedT('es-CO');
         const p: AgentPersonality = { style: 'professional', address: 'usted', emojis: 'none', length: 'short', greeting: null };
-        const usted = personalityPreview(t, p, 'Sofía', 'Clínica Sonrisa');
+        const facts = { business: 'Clínica Sonrisa', price: '$80.000' };
+        const usted = personalityPreview(t, p, 'Sofía', facts);
         expect(usted).toContain('Sofía');
         expect(usted).not.toMatch(/😊/);
+        expect(usted).toContain('$80.000');
         expect(usted.toLowerCase()).toMatch(/usted|le /);
-        const tu = personalityPreview(t, { ...p, address: 'tu', emojis: 'some', greeting: '¡Hola, bienvenido!' }, null, 'Clínica Sonrisa');
+        const tu = personalityPreview(t, { ...p, address: 'tu', emojis: 'some', greeting: '¡Hola, bienvenido!' }, null, facts);
         expect(tu.startsWith('¡Hola, bienvenido!')).toBe(true);
         expect(tu).toContain('😊');
     });

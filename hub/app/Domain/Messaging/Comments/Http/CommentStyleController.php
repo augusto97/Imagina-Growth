@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Comments\Http;
 
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Intelligence\Ai\Support\AiDown;
 use App\Domain\Messaging\Comments\Actions\SaveCommentAi;
 use App\Domain\Messaging\Comments\Actions\SaveCommentStyle;
 use App\Domain\Messaging\Comments\CommentAi;
@@ -115,7 +116,7 @@ final class CommentStyleController
             }
             $plan = $decide->handle(new CommentCase($this->current->id(), $data['network'], trim($data['comment']), trim((string) ($data['post'] ?? '')), CommentStyle::normalize($data['style']), $account));
         } catch (AiUnavailable $e) {
-            return CommentAiDown::response($e);
+            return AiDown::response($e, __('Mientras tanto, responde tu equipo.'));
         }
 
         return response()->json(['data' => [

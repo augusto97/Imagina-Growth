@@ -56,6 +56,7 @@ import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card'
 import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { TOUCH_TALL } from '@/components/ui/touch';
+import { exampleFacts, speaksServices } from '@/features/onboarding/flow';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { useRadioGroup } from '@/hooks/useRadioGroup';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -553,7 +554,8 @@ export function PersonalitySection({
     const p = s.personality;
     const setP = (patch: Partial<AgentPersonality>) => set({ personality: { ...p, ...patch } });
     const avatar = useRadioGroup({ value: s.avatar ?? null, options: [null, ...AVATARS], onChange: (a) => set({ avatar: a }) });
-    const preview = personalityPreview(t, p, s.persona_name?.trim() || null, workspace.name);
+    const { price } = exampleFacts(workspace.country, workspace.currency, speaksServices(workspace.business_type));
+    const preview = personalityPreview(t, p, s.persona_name?.trim() || null, { business: workspace.name, price: formatMoney(price, workspace.currency, workspace.locale) });
     return (
         <>
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">

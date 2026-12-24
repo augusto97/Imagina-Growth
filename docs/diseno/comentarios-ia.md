@@ -169,7 +169,7 @@ comentario lo responda tu equipo»), `words` («No encontró cómo decirlo sin u
 - `POST inbox/comments/ai/try` (`useInbox` y `useAi`) `{style, network, account?, comment, post?}` → `{intent, topic, public, private, outcome, reason,
   sends, sources, assumed}`. `account` son los ajustes de esa cuenta tal como están en la pantalla, no su ID: así se prueba lo que no se ha guardado.
   `assumed`: estaba apagada y se probó como encendida. 20 por minuto por persona; cuenta en el consumo de IA. Con la IA sin servicio, 503 con el
-  motivo en palabras (`CommentAiDown`).
+  motivo en palabras (`AiDown`).
 - `POST inbox/comments/{comentario}/example` (`manageWorkspace`, 30 por minuto) → `{added, total}`; `added` falso si ya estaba; con 12, dice que quites
   uno.
 - Las rutas de antes por cuenta (`channels/{cuenta}/comment-ai`) siguen sirviendo mientras haya un panel de antes abierto.

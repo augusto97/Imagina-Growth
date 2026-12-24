@@ -427,12 +427,12 @@ export function visibleSkills(ctx: { store: boolean; services: boolean; bookings
 
 /**
  * Cómo sonaría con esta personalidad (la vista previa): un saludo y una respuesta de ejemplo según el estilo y el trato,
- * con emojis si los usa. Es una muestra escrita, no una respuesta de la IA.
+ * con emojis si los usa. Es una muestra escrita, no una respuesta de la IA: sirve para cualquier negocio, con un precio en su moneda.
  */
-export function personalityPreview(t: TFunction, p: AgentPersonality, name: string | null, business: string): string {
+export function personalityPreview(t: TFunction, p: AgentPersonality, name: string | null, { business, price }: { business: string; price: string }): string {
     const greeting = p.greeting?.trim() ? p.greeting.trim() : t(`agent.studio.preview.greeting.${p.address}`, { business });
     const intro = name ? t(`agent.studio.preview.intro.${p.address}`, { name, business }) : '';
-    const body = t(`agent.studio.preview.body.${p.style}.${p.address}`);
+    const body = t(`agent.studio.preview.body.${p.style}.${p.address}`, { price });
     const extra = p.length === 'short' ? '' : ` ${t(`agent.studio.preview.extra.${p.length}.${p.address}`)}`;
     const emoji = p.emojis === 'none' ? '' : p.emojis === 'few' ? ' 😊' : ' 😊✨';
     return `${greeting}${emoji}${intro ? ` ${intro}` : ''}\n${body}${extra}`;
