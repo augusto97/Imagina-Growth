@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Flows\Http\FlowController;
+use App\Domain\Flows\Http\FlowHealthController;
 use App\Domain\Flows\Http\FlowPublishController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,3 +31,4 @@ Route::get('flows/{flow}/analytics', [FlowController::class, 'analytics']);
 Route::get('flows/{flow}/runs', [FlowController::class, 'runs']);
 Route::post('flows/{flow}/test', [FlowController::class, 'test'])->middleware('throttle:20,1');
 Route::post('flows/{flow}/enroll', [FlowController::class, 'enroll']);
+Route::post('flows/{flow}/health/accept', [FlowHealthController::class, 'accept']);

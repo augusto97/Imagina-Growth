@@ -188,6 +188,7 @@ return [
         'flow.unarchived' => 'Recuperó una automatización archivada',
         'flow.webhook_token_rotated' => 'Cambió la URL del webhook de entrada de una automatización',
         'flow.deleted' => 'Borró una automatización',
+        'flow.health_accepted' => 'Dijo que es normal que una automatización esté sin enviar',
         'template.archived' => 'Archivó una plantilla',
         'template.whatsapp_test_sent' => 'Envió una prueba de un mensaje de WhatsApp',
         'template.saved_from_campaign' => 'Guardó el mensaje de una campaña como plantilla',

@@ -71,28 +71,48 @@ Guarda: `home_brief_states` (`hbs_`: clave, persona, cuándo se vio, cuándo y c
 
 | Estado | Cuándo | Qué se ve |
 |---|---|---|
-| **Funcionando** | Entra gente a su ritmo y los mensajes salen | «12 personas esta semana» |
-| **Por revisar** | Sale a medias: la mitad o más de quienes entran no recibe nada, o 1 de cada 5 mensajes falla (con 20 personas o más en 30 días) | El motivo principal: «18 de 30 no dieron permiso para WhatsApp ni correo» |
-| **No está enviando** | Falla el canal, la plantilla o el otro sistema (lo de hoy), o **dejó de correr** | La causa y el botón que la arregla |
-| **Esperando** | Nadie ha cumplido todavía lo que la inicia, y es normal | «Todavía no hay cumpleaños esta semana» |
+| **Funcionando** | Entra gente a su ritmo y los mensajes salen | «12 personas en los últimos 7 días» |
+| **Por revisar** | Sale a medias: la mitad o más de quienes entran no recibe nada, 1 de cada 5 mensajes falla (con 20 o más en 30 días), o falla el canal o la plantilla de **algunos** de sus mensajes | El motivo principal: «18 de 30 personas no recibieron nada en los últimos 30 días: no dieron permiso para WhatsApp ni correo» |
+| **No está enviando** | Falla el canal, la plantilla o el otro sistema y **nada** sale, o **dejó de correr** | La causa, qué revisar y el botón que lleva al lugar exacto |
+| **Esperando** | Nadie ha cumplido todavía lo que la inicia, y es normal | «El próximo cumpleaños es el 3 de enero», «Espera el primer carrito abandonado» |
 
-Color y dibujo distintos para cada uno, y siempre con la palabra. Arriba de la lista: «6 funcionando · 1 no está enviando», y se filtra por estado. La misma franja sale dentro de la automatización.
+Color y dibujo distintos para cada uno, y siempre con la palabra. Arriba de la lista, cuántas hay de cada uno, y se filtra tocándolo: primero lo que necesita atención. La misma franja sale dentro de la automatización.
+
+- Las cifras son de días corridos (7 o 30), no de «esta semana»: un lunes, «esta semana» diría casi siempre cero.
+- «Por revisar» no avisa: se ve en la lista. A quien ya había comprado o cuyo pedido se cerró no había que escribirle, así que no cuenta como que no recibió.
+- La que nunca ha tenido a nadie sigue en «Esperando», pero si ya llegó lo que la inicia y nadie pasa, dice por qué («Llegaron 5 carritos abandonados desde el viernes y ninguno cumple tus condiciones»).
 
 ### 3.2 «Dejó de correr»
 
-- **Regla, con su propio ritmo:** con 14 días o más activa y 8 personas o más en los 60 días anteriores, se mira el hueco más largo que haya tenido entre una entrada y otra. Si lleva **más del doble de ese hueco** sin que entre nadie (y
-  mínimo 3 días), dejó de correr. Una de cumpleaños con huecos de diez días no alarma a los doce; una de carritos que corre a diario sí, al cuarto día.
-- **La causa, en este orden** (`FlowSilence`):
-  1. El sitio no manda datos → «Tu web no manda datos desde el martes» y «Reconectar».
-  2. Llegan datos, pero no lo que la inicia → «No ha llegado ningún carrito abandonado desde el 12 de diciembre» y qué revisar.
-  3. Llega, pero nadie cumple las condiciones → «Llegaron 34 carritos y ninguno pasa tus condiciones: total mayor a $500.000» y «Ver las condiciones».
-  4. Cumplen, pero ya habían pasado → «Esas 34 personas ya la recibieron y entra una sola vez por persona» y «Cambiarlo».
-  5. El grupo quedó vacío → «El grupo «Clientes VIP» no tiene a nadie nuevo desde…».
-  6. No se sabe → «No encontramos la causa» con «Hacer una prueba».
-- Lo revisa `igr:flows:health` una vez al día por negocio (y al abrir la lista, con 10 minutos de caché). Avisa **una vez** a quienes administran, en la campana y en «Para hoy»; cuando vuelve a correr, el punto se quita solo.
+- **Solo las que tienen un ritmo.** Las que empiezan por una fecha (un cumpleaños), por un dato del cliente o a mano nunca alarman: que nadie entre en semanas es normal. Tampoco la que lleva menos de 14 días encendida (cuenta desde la última
+  vez que se encendió, `flows.resumed_at`), ni la que en los 60 días antes de la última entrada no tuvo 8 personas en 5 días distintos: una vez al mes no es un ritmo.
+- **Regla, con su propio ritmo** (`FlowRhythm`): lleva **más del doble del hueco más largo** que haya tenido, y mínimo 3 días. Con huecos parejos basta con eso: una que corre a diario se dice al cuarto día; una de cada lunes, a las dos semanas.
+  Con huecos disparejos el doble se cumple por azar cada tanto (en una simulación, hasta 0,8 alarmas falsas por automatización y año), así que además ese silencio tiene que ser casi imposible (1 de 50.000) con los días de la semana en que suele
+  entrar gente. Con las dos reglas quedó en 0,02 o menos; a cambio, una de lunes a viernes se dice a los 8 días y una de dos por semana sin días fijos, a las tres o cuatro semanas.
+- **Lo que no es una falla no se dice:**
+  - No cuentan los festivos ni los días que el negocio cerró en su agenda.
+  - Si depende de lo que hace el equipo (marcar una cita, despachar, mover un lead) o de otro sistema, se espera al menos una semana y tampoco cuentan fin de año (24 de diciembre al 2 de enero) ni Semana Santa.
+  - Si **todo el negocio** está quieto (ni pedidos, ni formularios, ni mensajes, ni citas) y su web sí responde, también una semana: casi siempre es que cerró unos días.
+  - Si hace un año paró por las mismas fechas, es de temporada.
+  - **«Es normal»**: un botón al lado de la causa. Se quita el aviso y no se insiste hasta que vuelva a entrar alguien. Vale para todas las que dependen de lo mismo. No sale si hay algo que arreglar (la web, un grupo borrado o lo que no sabemos explicar).
+- **La causa, comprobada** (`FlowSilence`). Cuando un evento no empieza nada no queda registro, y anotarlo haría más lento el camino de cada evento. Por eso la revisión vuelve a evaluar los últimos 300 que llegaron con las mismas reglas de la entrada, y dice
+  el primer punto en el que no quedó nadie:
+  1. El grupo con el que empieza ya no existe.
+  2. La web no manda datos → «Tu web tienda.co no manda datos desde el martes» y «Revisar tu web» (o «Reconectar», si está desconectada). Solo si hoy no llegó nada de lo que la inicia y sus entradas venían de esa web: una página de aterrizaje o la API no
+     dependen de ella. Si la web lleva un día callada, la lista lo dice de una vez; el aviso espera a que se rompa el ritmo.
+  3. No ha entrado nada a todo el negocio.
+  4. Llegan datos, pero no lo que la inicia → «No ha llegado ningún carrito abandonado desde el 12 de diciembre» y qué revisar. Si hay carritos de quienes no dejaron cómo escribirles, lo dice.
+  5. Llega, pero sin saber de quién, o con más de tres días de atraso.
+  6. Llega, pero nadie cumple las condiciones → «Llegaron 34 carritos abandonados desde el viernes y ninguno cumple tus condiciones: total desde $ 500.000» y «Ver las condiciones». Si una condición usa una respuesta que no queda guardada, dice que no lo sabe.
+  7. Cumplen, pero ya habían pasado, o iban por otra que no la deja entrar → «Llegaron 34 carritos abandonados de 20 personas que ya la recibieron, y entra una sola vez por persona» y «Cambiar cada cuánto entra».
+  8. No se sabe → «No encontramos la causa» con «Hacer una prueba». Queda en el registro de la plataforma: es nuestro.
+- **Lo que pasó a todo el negocio, un solo aviso.** Las que paran por lo mismo (la web, el negocio quieto, la tienda sin pedidos) comparten la causa: el aviso dice cuántas esperan por eso, y las que se suman después no avisan otra vez. Si en una revisión hay varias
+  causas, también es un solo aviso.
+- Lo revisa `igr:flows:health` una vez al día por negocio (y al abrir la lista, si lo guardado tiene más de 10 minutos, en la cola). Avisa **una vez** a dueños y administradores, en la campana, y sale en «Para hoy». En cuanto entra alguien se vuelve a revisar y
+  el aviso se quita solo. Si no se pudieron leer los eventos, no dice nada y queda lo que ya se sabía.
 - Pausada, en borrador o esperando a Meta no entra en esto.
 
-Guarda: `flow_health` (una fila por automatización: estado, motivo, causa, desde cuándo, revisada, avisada). `FlowHealth::of()` reemplaza a `FlowAttention::of()` en la lista y lo usa por dentro.
+Guarda: `flow_health` (una fila por automatización activa: estado, causa, cifras, desde cuándo, revisada, avisada, «Es normal»). `FlowHealth::of()` reemplaza a `FlowAttention::of()` en la lista y lo usa por dentro.
 
 ## 4. Una mejora por semana
 
