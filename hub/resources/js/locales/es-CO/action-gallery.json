@@ -1,0 +1,436 @@
+{
+    "actionGallery": {
+        "list": {
+            "title": "¿Qué quieres que haga tu agente?",
+            "help": "Elige una y sigue sus pasos. Nada llega a tus clientes hasta que la pruebes y la actives.",
+            "search": "Buscar una acción",
+            "searchPlaceholder": "Ej.: precios, pedidos o Slack",
+            "groups": "Tipos de acción",
+            "count_one": "{{count}} acción",
+            "count_other": "{{count}} acciones",
+            "none": "Por ahora no hay ninguna de este tipo.",
+            "noneFor": "«{{text}}» no está en la lista. Puede que se conecte con una de estas:"
+        },
+        "groups": {
+            "all": "Todas",
+            "tables": "Hojas y tablas",
+            "automation": "Automatización",
+            "team": "Tu equipo",
+            "customers": "Clientes",
+            "more": "¿No está la que buscas?"
+        },
+        "cards": {
+            "sheet_lookup": {
+                "name": "Buscar en una hoja",
+                "does": "Contesta con tu hoja de Google: un precio, si queda o cómo va un pedido.",
+                "words": "google sheets excel hoja de calculo tabla lista de precios inventario catalogo consultar disponible cupos existencias estado"
+            },
+            "sheet_append": {
+                "name": "Anotar en una hoja",
+                "does": "Agrega una fila a tu hoja de Google con el pedido, la reserva o el reclamo.",
+                "words": "google sheets excel hoja de calculo tabla guardar registrar escribir pedidos reservas citas reclamos interesados"
+            },
+            "mcp": {
+                "name": "Otra app",
+                "does": "Conéctala con un enlace y tu agente usa lo que esa app sabe hacer.",
+                "words": "mcp enlace conectar conector asistente"
+            },
+            "own": {
+                "name": "Tu propio sistema",
+                "does": "Para una app hecha a tu medida. La arma alguien que sepa de sistemas.",
+                "words": "api webhook direccion desarrollador programador a la medida avanzado"
+            }
+        },
+        "back": "Todas las acciones",
+        "leave": {
+            "title": "¿Dejas esta acción sin guardar?",
+            "body": "Se pierde lo que llevas hecho.",
+            "go": "Dejarla",
+            "stay": "Seguir aquí"
+        },
+        "steps": {
+            "label": "Pasos",
+            "connect": "Conectar",
+            "sheet": "La hoja",
+            "columns": "Las columnas",
+            "data": "Los datos",
+            "test": "La prueba"
+        },
+        "sheet": {
+            "lookup": {
+                "title": "¿Qué hoja consulta?",
+                "help": "El agente la lee y nunca cambia nada en ella."
+            },
+            "append": {
+                "title": "¿En qué hoja anota?",
+                "help": "Cada vez agrega una fila al final y no toca las que ya están."
+            },
+            "look": "Así la vemos",
+            "again": "Leer otra vez",
+            "open": "Abrir la hoja",
+            "emptyTitle": "Esa pestaña está vacía",
+            "emptyLookup": "Escribe los títulos en la primera fila y tus datos debajo. Después, léela otra vez.",
+            "emptyAppend": "Sirve para empezar: en el paso siguiente eliges qué columnas lleva y las escribimos por ti.",
+            "untitledTitle": "No encontramos los títulos de las columnas",
+            "untitledBody": "Elige en qué fila están. Si tu hoja no los tiene, escríbelos en la primera fila y léela otra vez.",
+            "rows_one": "Tiene una fila con datos.",
+            "rows_other": "Tiene {{total}} filas con datos.",
+            "readAt": "La leímos {{when}}.",
+            "fresh": "Un cambio en la hoja se ve en cinco minutos.",
+            "titlesAt": "Los títulos están en la fila {{row}}.",
+            "change": "Cambiar",
+            "titlesRow": "¿En qué fila están los títulos?",
+            "row": "Fila {{row}}: {{text}}",
+            "cut": "Tiene más de 5 mil filas y el agente busca en las primeras 5 mil. Deja ahí lo que más te preguntan y pasa lo viejo a otra pestaña.",
+            "wide": "Tiene más de {{max}} columnas: usamos las primeras {{max}}.",
+            "carried_one": "En una fila el nombre está vacío: ahí usamos el de la fila de arriba.",
+            "carried_other": "En {{total}} filas el nombre está vacío: ahí usamos el de la fila de arriba.",
+            "privacy": "La hoja tendrá datos de tus clientes: cuida con quién la compartes."
+        },
+        "columns": {
+            "lookup": {
+                "title": "¿Por cuál columna busca y qué puede decir?",
+                "help": "Ya marcamos las que parecen públicas. Revísalas."
+            },
+            "append": {
+                "title": "¿Qué anota en cada columna?",
+                "help": "Lo que le pregunta al cliente y lo que ponemos por ti. Revísalo."
+            },
+            "twin": "{{title}} (columna {{letter}})",
+            "untitled": "Columna {{letter}}, sin título",
+            "example": "Ej.: {{value}}",
+            "noExample": "Vacía en las primeras filas",
+            "pickSheet": "Elegir la hoja",
+            "noSheet": "Primero elige la hoja: aquí salen sus columnas."
+        },
+        "preview": {
+            "off": "(tu agente no la ve)",
+            "search": "(busca por esta)"
+        },
+        "say": {
+            "by": "¿Por cuáles busca?",
+            "byHelp": "Lo que nombra el cliente: el producto, la referencia o su número de pedido. Hasta {{max}}.",
+            "byOne": "¿Por cuál busca?",
+            "byOneHelp": "Lo que nombra el cliente: el producto, la referencia o su número de pedido.",
+            "all_one": "Ver la que falta",
+            "all_other": "Ver las {{count}} columnas",
+            "what": "¿Qué puede decir?",
+            "whatHelp": "Tu agente no ve lo que no marques.",
+            "searchedBy": "Busca por esta",
+            "private": "Parece interna",
+            "risky_one": "{{list}} parece un dato interno. Si la dejas marcada, tu agente se lo puede decir a un cliente.",
+            "risky_other": "{{list}} parecen datos internos. Si las dejas marcadas, tu agente se los puede decir a un cliente.",
+            "unread_one": "{{list}} no se puede leer desde aquí, porque guarda archivos u otro tipo de dato.",
+            "unread_other": "{{list}} no se pueden leer desde aquí, porque guardan archivos u otro tipo de dato.",
+            "look": "Lo que ve tu agente",
+            "never": "Lo tachado no lo ve, así que no lo puede decir aunque se lo pidan."
+        },
+        "gone": {
+            "title_one": "{{list}} ya no está en la hoja",
+            "title_other": "{{list}} ya no están en la hoja",
+            "unseen_one": "No vemos {{list}} en {{app}}",
+            "unseen_other": "No vemos {{list}} en {{app}}",
+            "help": "Puede que tenga otro nombre. Elige la columna que lleva ahora ese dato o quítala.",
+            "unseenHelp": "Si le cambiaste el nombre, elige la de ahora. Si está vacía en los primeros registros, es normal que no salga: déjala así.",
+            "instead": "En vez de «{{title}}»",
+            "pick": "Elige una columna",
+            "remove": "Quitarla"
+        },
+        "sources": {
+            "none": "Nada: la llenas tú",
+            "field": "Lo pregunta tu agente",
+            "date": "La fecha",
+            "name": "El nombre del cliente",
+            "phone": "El teléfono del cliente",
+            "email": "El correo del cliente",
+            "chat": "El enlace del chat",
+            "code": "El código de registro"
+        },
+        "asked": {
+            "title": "Lo que pregunta tu agente",
+            "titleHelp": "Si el cliente ya lo dijo en el chat, no se lo vuelve a preguntar.",
+            "how": "Cómo pregunta «{{name}}»:",
+            "thisOne": "Este dato",
+            "required": "obligatorio",
+            "optional": "opcional",
+            "label": "Cómo se llama",
+            "labelHelp": "El cliente lo lee así antes de confirmar.",
+            "type": "Qué es",
+            "options": "Entre cuáles elige",
+            "help": "Una pista para tu agente",
+            "helpHint": "Qué debe llevar o cómo se ve. El cliente no la lee.",
+            "helpPlaceholder": "Ej.: Barrio, calle y número",
+            "needed": "Hace falta para seguir",
+            "neededHelp": "Si el cliente no lo ha dicho, tu agente se lo pide.",
+            "said": "Lo tiene que escribir el cliente",
+            "saidHelp": "Para un número de pedido o de guía: tu agente no lo puede suponer.",
+            "add": "Agregar un dato",
+            "addLabel": "¿Qué más debe preguntar?",
+            "addHelp": "Lo ponemos también en el texto.",
+            "addPlaceholder": "Ej.: Dirección",
+            "addButton": "Agregar",
+            "remove": "Quitar «{{name}}»"
+        },
+        "fill": {
+            "legend": "Qué va en cada columna",
+            "goes": "Qué va en «{{title}}»",
+            "unnamed": "Columna {{n}}",
+            "name": {
+                "sheet": "Título de la columna {{n}}",
+                "table": "Título de la columna {{n}}",
+                "app": "Nombre del dato {{n}}"
+            },
+            "placeholder": {
+                "sheet": "Ej.: Producto",
+                "table": "Ej.: Estado",
+                "app": "Ej.: producto"
+            },
+            "add": {
+                "sheet": "Agregar una columna",
+                "table": "Agregar una que no sale",
+                "app": "Agregar un dato"
+            },
+            "remove": "Quitar «{{title}}»",
+            "asked_one": "Pregunta {{count}} dato de {{max}}",
+            "asked_other": "Pregunta {{count}} datos de {{max}}",
+            "code": "Al final agregamos la columna «Código de registro»: con ese código ubicas lo que pidió cada cliente y nada queda anotado dos veces.",
+            "closed": "Estas no se llenan desde aquí:",
+            "unseen": "¿Falta una columna? {{app}} no muestra las que están vacías en los primeros registros. Agrégala con su nombre exacto."
+        },
+        "start": {
+            "title": "¿Qué vas a anotar?",
+            "help": "Empieza con una de estas y cámbiala como quieras.",
+            "blank": "Empezar en blanco",
+            "again": "Elegir otra vez",
+            "names": {
+                "orders": "Pedidos",
+                "bookings": "Reservas",
+                "complaints": "Reclamos",
+                "leads": "Interesados"
+            },
+            "columns": {
+                "date": "Fecha",
+                "customer": "Cliente",
+                "phone": "Teléfono",
+                "product": "Producto",
+                "quantity": "Cantidad",
+                "address": "Dirección",
+                "chat": "Chat",
+                "savedOn": "Anotada el",
+                "day": "Día",
+                "time": "Hora",
+                "people": "Personas",
+                "whatHappened": "Qué pasó",
+                "order": "Número de pedido",
+                "name": "Nombre",
+                "interest": "Qué le interesa",
+                "city": "Ciudad"
+            }
+        },
+        "words": {
+            "put": "Agregar al texto:",
+            "putOne": "Agregar al texto: {{name}}",
+            "seen": "Así se lee:",
+            "name": "Nombre del cliente",
+            "phone": "Teléfono",
+            "email": "Correo",
+            "chat": "Enlace del chat",
+            "date": "Fecha",
+            "code": "Código",
+            "samples": {
+                "name": "Cliente de prueba",
+                "phone": "+573000000000",
+                "email": "cliente@ejemplo.com"
+            }
+        },
+        "problems": {
+            "required": "Falta este dato.",
+            "missing": "Pégala aquí para seguir.",
+            "tooLong": "Máximo {{max}} letras.",
+            "unknownPlaceholder": "No conocemos {{list}}. Bórralo y usa los botones de abajo.",
+            "optionsRequired": "Escribe entre cuáles elige, separadas con comas.",
+            "tooManyOptions": "Máximo {{max}} opciones.",
+            "pickSheet": "Elige la hoja para seguir.",
+            "emptySheet": "Esa pestaña está vacía. Elige otra o llénala y léela otra vez.",
+            "gone": "Ya no está en la hoja: {{list}}.",
+            "pickSearch": "Elige por cuál columna busca.",
+            "tooManySearch": "Busca por {{max}} columnas como máximo.",
+            "pickColumns": "Elige qué va en al menos una columna.",
+            "tooManyAsked": "Tu agente pregunta {{max}} datos como máximo: quita alguno.",
+            "tooManyColumns": "Máximo {{max}} columnas: quita alguna.",
+            "repeated": "Ya hay una con ese nombre.",
+            "badSign": "El nombre no puede llevar llaves ni barras: { } \\",
+            "pickOne": "Elige una para seguir.",
+            "address": "Esa dirección no está completa. Cópiala otra vez: empieza por https://",
+            "https": "Esa dirección no es segura: tiene que empezar por https://",
+            "secretSpaces": "Se coló un espacio o una comilla. Cópiala otra vez, sin nada más."
+        },
+        "fix": {
+            "connect": "Conectar Google Sheets",
+            "sheet": "Elegir otra hoja",
+            "columns": "Revisar las columnas",
+            "retry": "Volver a intentar",
+            "key": "Cambiar la clave",
+            "address": "Cambiar la dirección",
+            "choose": "Elegir otra",
+            "share": "Ver los pasos",
+            "text": "Revisar el texto"
+        },
+        "search": {
+            "title": "Pruébala como un cliente",
+            "help": "Escribe lo que te preguntaría alguien y mira qué encuentra.",
+            "label": "¿Qué pregunta el cliente?",
+            "placeholder": "Ej.: el nombre de un producto o un servicio",
+            "missing": "Escribe qué buscar.",
+            "run": "Buscar",
+            "try": "Prueba con «{{text}}»",
+            "chat": "Así queda en el chat",
+            "notFound": "No encontré «{{text}}».",
+            "alike": "¿Es alguna de estas?",
+            "does": {
+                "one": "Es lo que dice tu hoja, tal cual.",
+                "several": "Las cuenta y pregunta cuál quiere.",
+                "many_one": "Hay {{total}} y muestra {{shown}}: le pide un dato más al cliente para acertar.",
+                "many_other": "Hay {{total}} y muestra {{shown}}: le pide un dato más al cliente para acertar.",
+                "alike": "Pregunta si es una de esas. No da su precio hasta que el cliente diga que sí.",
+                "none": "Dice que no lo encontró. No inventa ni ofrece otra cosa como si fuera esa."
+            },
+            "ownWords": "Tu agente lo dice con sus palabras y con el tono que le diste.",
+            "old_one": "Google no contesta en este momento: esto es lo que decía tu hoja hace {{count}} minuto.",
+            "old_other": "Google no contesta en este momento: esto es lo que decía tu hoja hace {{count}} minutos.",
+            "removed": "Una celda trae una orden para el agente. No le hace caso, pero revisa quién puede escribir en tu hoja.",
+            "cut": "Tu hoja tiene más de 5 mil filas y buscamos en las primeras 5 mil: puede que esté más abajo."
+        },
+        "note": {
+            "title": "Prueba cómo queda la fila",
+            "intro": "Con un cliente de ejemplo ves cada dato en su columna.",
+            "values": "Los datos del ejemplo",
+            "write": "Escribir una fila de prueba",
+            "look": "Verla sin escribir",
+            "help": "La de prueba dice «PRUEBA» y la quitas desde aquí. Escribirla confirma que podemos anotar en tu hoja: por eso hace falta para activarla.",
+            "writtenTitle": "Ya está en tu hoja",
+            "writtenBody": "Es la que tiene el código {{code}}. Mírala y después quítala.",
+            "goneTitle": "Quitamos la fila de prueba",
+            "goneBody": "Tu hoja quedó como estaba y la acción ya se puede activar.",
+            "remove": "Quitar la fila",
+            "rowWritten": "La fila que escribimos",
+            "rowLook": "Así queda la fila",
+            "asksLabel": "Lo que lee el cliente antes de decir que sí:"
+        },
+        "connect": {
+            "title": "Conecta {{app}}",
+            "help": "Haz esto en {{app}} y pega aquí lo que te da.",
+            "done": "Ya está conectada. Cambia algo aquí si dejó de servir.",
+            "how": "Cómo se saca en {{app}}",
+            "open": "Abrir {{app}}",
+            "other": "Conectar con un enlace",
+            "example": "Lo que debe contestar",
+            "exampleHelp": "Es un ejemplo: pon tus propios datos. Tu agente los dice con el nombre que les pongas.",
+            "saved": "Guardada y cifrada.",
+            "savedEnd": "Guardada y cifrada. Termina en {{end}}.",
+            "change": "Cambiar",
+            "remove": "Quitar",
+            "keep": "Dejar la que estaba",
+            "otherHost": "Esa dirección es de {{host}} y las de {{app}} suelen ser de {{usual}}. Revisa que sea la que copiaste allá.",
+            "show": "Ver la clave",
+            "hide": "Tapar la clave",
+            "make": "Crear una"
+        },
+        "data": {
+            "fields": {
+                "title": "¿Qué le mandamos a {{app}}?",
+                "help": "Con lo que pregunta tu agente se arma lo que llega a {{app}}."
+            },
+            "say": {
+                "title": "¿Por cuál columna busca y qué puede decir?",
+                "help": "Estas son las de tu tabla en {{app}}. Ya marcamos las que parecen públicas: revísalas."
+            },
+            "fill": {
+                "title": "¿Qué anota en cada columna?",
+                "help": "Lo que le pregunta al cliente y lo que ponemos por ti en {{app}}. Revísalo."
+            },
+            "send": {
+                "title": "¿Qué datos le manda?",
+                "help": "{{app}} los recibe con el nombre que les pongas."
+            },
+            "noKey": "Primero conecta {{app}}: con eso traemos lo que tienes allá.",
+            "toConnect": "Ir a conectar",
+            "search": "Buscar",
+            "pick": "Elige una",
+            "reread": "Volver a leer {{app}}"
+        },
+        "try": {
+            "title": "Haz la prueba",
+            "helpRead": "Así ves qué contesta y qué puede decir tu agente.",
+            "asks": "Lo que preguntaría un cliente",
+            "run": "Probar",
+            "sample": "Prueba",
+            "ok": "{{app}} lo recibió bien.",
+            "notFound": "{{app}} contestó, pero no encontró eso",
+            "notFoundBody": "La conexión sirve. Prueba con algo que sí esté allá, para ver qué diría tu agente.",
+            "after": "Lo que falta en {{app}}"
+        },
+        "finish": {
+            "title": "Cuándo la usa",
+            "changeLater": "Lo cambias cuando quieras en su tarjeta, en Acciones.",
+            "when": "¿En qué momento?",
+            "whenHelp": "Escríbelo como se lo explicarías a alguien de tu equipo.",
+            "name": "Cómo se llama",
+            "nameHelp": "Así la ve tu equipo. El cliente no la lee.",
+            "texts": "Lo que lee el cliente",
+            "textsHelp": "Ya está escrito. Cámbialo si quieres.",
+            "confirm": "Antes de hacerlo",
+            "confirmHelp": "En blanco, le muestra cada dato y le pregunta si está bien.",
+            "confirmEmpty": "Lo armamos con los datos de cada cliente",
+            "done": "Cuando quede hecho"
+        },
+        "foot": {
+            "previous": "Atrás",
+            "more": "Más opciones",
+            "whole": "Cambiarla a mano",
+            "untested": "Para activarla, haz la prueba.",
+            "failing": "Estaba fallando. Para volver a usarla, haz la prueba.",
+            "changed": "Cambiaste lo que hace. Pruébala antes de guardar para que tu agente no la deje de usar.",
+            "buttons": {
+                "next": "Continuar",
+                "test": "Ir a la prueba",
+                "save": "Guardar",
+                "draft": "Guardar en borrador",
+                "activate": "Guardar y activar",
+                "resume": "Volver a usarla"
+            }
+        },
+        "addressKept": "La dirección completa está guardada y no se muestra. Déjala así para seguir usándola.",
+        "savedOff": "Guardada en borrador. Tu agente no la usa hasta que la actives.",
+        "deleteSheet": "Tu agente deja de anotar. Lo que ya está en tu hoja se queda ahí.",
+        "new": {
+            "sheet_lookup": {
+                "name": "Buscar en mi hoja",
+                "when": "Cuando el cliente pregunte por un precio, si hay disponible o por el estado de algo que está en la hoja."
+            },
+            "sheet_append": {
+                "name": "Anotar en mi hoja",
+                "when": "Cuando el cliente ya dijo lo que quiere y hay que dejar anotado su pedido, su reserva o su reclamo.",
+                "done": "Listo, quedó anotado. Tu código es {{code}}."
+            }
+        },
+        "pending": {
+            "title": "Dejaste «{{name}}» a medias",
+            "body": "Está como la dejaste.",
+            "resume": "Seguir",
+            "drop": "Descartar",
+            "resumed": "Seguimos donde la dejaste.",
+            "restart": "Empezar de cero"
+        },
+        "card": {
+            "sheet": "{{file}}, pestaña {{tab}}",
+            "says": "Dice: {{list}}.",
+            "hidden_one": "Una columna no la ve.",
+            "hidden_other": "{{count}} columnas no las ve.",
+            "fills": "Anota: {{list}}.",
+            "readNow": "Leer ahora",
+            "readDone": "Listo: tu agente ya contesta con lo que dice la hoja ahora.",
+            "fineNow": "La hoja está bien: tu agente ya puede anotar."
+        }
+    }
+}

@@ -1,0 +1,52 @@
+{
+    "app": "Trello",
+    "name": "Crear una tarjeta en Trello",
+    "does": "Pone una tarjeta en tu tablero con lo que hay que hacer y el enlace del chat.",
+    "group": "team",
+    "icon": "board",
+    "position": 80,
+    "search": ["tarea", "tablero", "lista", "pendiente", "power-up"],
+    "kind": "write",
+    "checked": "2026-12-24",
+    "docs": ["https://developer.atlassian.com/cloud/trello/rest/api-group-cards/", "https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/",
+        "https://developer.atlassian.com/cloud/trello/guides/power-ups/managing-apps/", "https://developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits/"],
+    "steps": [
+        {"text": "Abre la página de apps de Trello y toca **New**. La primera vez pide aceptar su acuerdo.", "url": "https://trello.com/apps/admin"},
+        {"text": "Marca **My app doesn't use Power-up capabilities**, llena el nombre, el espacio de trabajo y los correos, y toca **Create**."},
+        {"text": "En la pestaña **Trello Auth** toca **Generate a new API Key**. Copia la clave y pégala aquí."},
+        {"text": "A la derecha de la clave, abre el enlace **Token**. Si en la dirección del navegador dice algo distinto de **expiration=never**, cámbialo por eso y vuelve a cargarla: así el token no vence."},
+        {"text": "Toca **Allow**, copia el token y pégalo aquí."}
+    ],
+    "inputs": [
+        {"key": "clave", "type": "secret", "max": 200, "label": "La API key"},
+        {"key": "token", "type": "secret", "max": 500, "label": "El token", "help": "Guardamos los dos cifrados y no los volvemos a mostrar."},
+        {"key": "tablero", "type": "choice", "label": "El tablero",
+            "from": {"method": "GET", "url": "https://api.trello.com/1/members/me/boards?fields=name,url", "items": "", "value": "id", "label": "name",
+                "empty": "No vimos ningún tablero en esa cuenta de Trello. Entra con la cuenta que los tiene y saca el token otra vez."}},
+        {"key": "lista", "type": "choice", "label": "La lista donde cae la tarjeta", "after": "tablero",
+            "from": {"method": "GET", "url": "https://api.trello.com/1/boards/[[tablero]]/lists", "items": "", "value": "id", "label": "name",
+                "empty": "Ese tablero no tiene listas. Crea una en Trello y vuelve a traerlas."}}
+    ],
+    "when": "Cuando quede algo por hacer para el cliente: una entrega, una visita, una cotización o un reclamo.",
+    "fields": [
+        {"key": "tarea", "label": "Qué hay que hacer", "type": "string", "required": true, "description": "En pocas palabras y empezando por el verbo.", "example": "Cotizar 50 unidades con envío"},
+        {"key": "detalle", "label": "Detalle", "type": "string", "required": false, "description": "Lo que dijo el cliente y ayuda a hacerlo.", "example": "Las necesita para el viernes"}
+    ],
+    "texts": [
+        {"key": "titulo", "label": "El título de la tarjeta", "lines": 1, "max": 200, "default": "{{tarea}} · {{contacto.nombre}}"},
+        {"key": "descripcion", "label": "La descripción", "lines": 5, "max": 1000, "optional": true, "default": "{{detalle}}\n\nCliente: {{contacto.nombre}}, {{contacto.telefono}}\nChat: {{conversacion.enlace}}"}
+    ],
+    "request": {"method": "POST", "url": "https://api.trello.com/1/cards", "body": {"idList": "[[lista]]", "name": "[[titulo]]", "desc": "[[descripcion]]"}},
+    "auth": {"type": "header", "header": "Authorization", "value": "OAuth oauth_consumer_key=\"[[clave]]\", oauth_token=\"[[token]]\""},
+    "response": {"none": true, "open": "shortUrl", "note": "La tarjeta quedó en el tablero del equipo. Díselo sin prometer una hora."},
+    "confirm": "Voy a dejarle esto anotado al equipo:",
+    "done": "Listo, el equipo ya lo tiene anotado.",
+    "test": "Crea una tarjeta de verdad en esa lista, con un cliente de ejemplo. Bórrala después en Trello.",
+    "success": "La tarjeta de prueba quedó en tu tablero.",
+    "example": {"id": "c1", "url": "https://trello.com/c/c1/1-prueba", "shortUrl": "https://trello.com/c/c1"},
+    "errors": [
+        {"key": "bad_key", "status": 401, "fault": "auth", "sure": true, "fix": "key", "text": "Trello no reconoce el token: puede que venciera. Saca otro con el enlace «Token» y pega aquí la clave y el token."},
+        {"key": "list_gone", "status": [400, 404], "fault": "gone", "sure": true, "fix": "choose", "text": "La lista ya no está en Trello. Elige otra."},
+        {"key": "busy", "status": 429, "fault": "busy", "fix": "retry", "text": "A Trello le llegaron más tarjetas de las que recibe en diez segundos. Vuelve a intentarlo en un momento."}
+    ]
+}

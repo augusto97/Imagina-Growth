@@ -1,0 +1,48 @@
+{
+    "app": "Zapier",
+    "name": "Mandar datos a Zapier",
+    "does": "Le pasa a tu Zap lo que pidió el cliente, para que siga en otras apps.",
+    "group": "automation",
+    "icon": "zap",
+    "position": 40,
+    "search": ["webhook", "zap", "catch hook", "automatizar", "conectar otra app"],
+    "kind": "write",
+    "checked": "2026-12-24",
+    "docs": ["https://help.zapier.com/hc/en-us/articles/8496288690317", "https://help.zapier.com/hc/en-us/articles/29972220283789"],
+    "needs": "Zapier lo trae desde el plan Professional: en el gratis no aparece.",
+    "other": "Zapier también se conecta con un enlace, en «Otra app», y se llega a lo mismo.",
+    "steps": [
+        {"text": "En Zapier, crea un Zap y toca su primer paso, **Trigger**."},
+        {"text": "Busca y elige **Webhooks by Zapier**. En **Event** elige **Catch Hook** y toca **Continue**."},
+        {"text": "En la pestaña **Test** aparece la dirección. Toca **Copy** y pégala aquí."}
+    ],
+    "after": [
+        "Vuelve a Zapier y toca **Test trigger**: ahí están los datos de la prueba.",
+        "Arma lo que pasa después y enciende el Zap. Si está apagado, Zapier puede decir que recibió los datos y no hacer nada con ellos."
+    ],
+    "inputs": [
+        {"key": "direccion", "type": "address", "secret": true, "label": "La dirección de tu Zap", "placeholder": "Pega aquí lo que copiaste en Zapier", "host": "zapier.com",
+            "help": "Con ella cualquiera le puede mandar datos a tu Zap: la guardamos cifrada y no la volvemos a mostrar completa."}
+    ],
+    "when": "Cuando el cliente ya dijo lo que necesita y hay que pasarlo a las otras apps del negocio.",
+    "columns": {
+        "mode": "send",
+        "start": [
+            {"title": "nombre", "source": "name"},
+            {"title": "telefono", "source": "phone"},
+            {"title": "solicitud", "source": "field", "field": {"label": "Qué necesita", "description": "En una o dos frases, lo que pidió el cliente.", "example": "Quiere 20 unidades para el viernes."}},
+            {"title": "chat", "source": "chat"}
+        ]
+    },
+    "request": {"method": "POST", "url": "[[direccion]]", "body": "[[columnas]]"},
+    "response": {"none": true, "note": "Zapier recibió los datos, pero nunca contesta si lo demás salió bien. Dile al cliente que su solicitud quedó enviada; no digas que ya está hecha ni prometas una hora."},
+    "confirm": "Voy a enviar tu solicitud:",
+    "done": "Listo, tu solicitud quedó enviada.",
+    "test": "Le manda a tu Zap los datos de un cliente de ejemplo.",
+    "success": "Zapier recibió los datos.",
+    "example": "",
+    "errors": [
+        {"key": "zap_off", "status": 404, "fault": "gone", "sure": true, "fix": "address", "text": "El Zap está apagado o lo borraron. Enciéndelo en Zapier. Si lo pasaste a otra persona, su dirección cambió: cópiala otra vez y pégala aquí."},
+        {"key": "busy", "status": 429, "fault": "busy", "fix": "retry", "text": "A Zapier le llegaron más datos de los que recibe en cinco minutos. Vuelve a intentarlo en un rato."}
+    ]
+}

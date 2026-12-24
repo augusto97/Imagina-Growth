@@ -1,0 +1,53 @@
+{
+    "app": "HubSpot",
+    "name": "Abrir un caso en HubSpot",
+    "does": "Abre un ticket con lo que reporta el cliente, para que tu equipo lo siga.",
+    "group": "customers",
+    "icon": "ticket",
+    "position": 95,
+    "search": ["crm", "ticket", "soporte", "reclamo", "queja", "garantia"],
+    "kind": "write",
+    "checked": "2026-12-24",
+    "docs": ["https://developers.hubspot.com/docs/api-reference/crm-tickets-v3/guide", "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys",
+        "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/scopes.md", "https://developers.hubspot.com/docs/api-reference/error-handling"],
+    "needs": "La clave la crea un superadministrador de HubSpot o quien tenga «Developer tools access».",
+    "steps": [
+        {"text": "En HubSpot, abre **Development**, **Keys** y **Service keys**. Si no te aparece, busca en **Settings**, **Integrations**, **Service Keys**."},
+        {"text": "Toca **Create service key** y ponle un nombre."},
+        {"text": "En **Add new scope** marca **crm.objects.tickets.read** y **crm.objects.tickets.write**. Toca **Update** y después **Create**."},
+        {"text": "Abre la clave por su nombre, toca **Show** y **Copy**, y pégala aquí."}
+    ],
+    "inputs": [
+        {"key": "token", "type": "secret", "max": 500, "label": "La clave de HubSpot", "placeholder": "pat-…", "help": "La guardamos cifrada y no la volvemos a mostrar."},
+        {"key": "etapa", "type": "choice", "label": "La etapa en la que entra el caso",
+            "from": {"method": "GET", "url": "https://api.hubapi.com/crm/v3/pipelines/tickets", "tree": {"value": "id", "label": "label", "parent": "embudo"},
+                "empty": "HubSpot no nos mostró etapas de tickets."},
+            "manual": {"label": "El número de la etapa", "pattern": "^[0-9A-Za-z_-]{1,64}$", "wrong": "Escribe el número, no el nombre de la etapa.",
+                "help": "HubSpot no nos deja traer tus etapas con esta clave. Copia el número de la etapa: sale en la configuración del embudo de tickets."}},
+        {"key": "embudo", "type": "text", "optional": true, "with": "etapa", "max": 64, "pattern": "^[0-9A-Za-z_-]+$", "label": "El número del embudo", "wrong": "Escribe el número, no el nombre del embudo.",
+            "help": "Hace falta si tienes más de un embudo de tickets."}
+    ],
+    "when": "Cuando el cliente reporte un problema, un reclamo o una garantía que el equipo debe seguir.",
+    "fields": [
+        {"key": "asunto", "label": "Qué pasó", "type": "string", "required": true, "description": "En una frase, el problema que reporta.", "example": "El pedido 1204 llegó incompleto"}
+    ],
+    "texts": [
+        {"key": "titulo", "label": "El título del caso", "lines": 1, "max": 250, "default": "{{asunto}} · {{contacto.nombre}} · {{contacto.telefono}}"}
+    ],
+    "omit_empty": true,
+    "request": {"method": "POST", "url": "https://api.hubapi.com/crm/v3/objects/tickets",
+        "body": {"properties": {"subject": "[[titulo]]", "hs_pipeline": "[[embudo]]", "hs_pipeline_stage": "[[etapa]]"}}},
+    "auth": {"type": "bearer", "value": "[[token]]"},
+    "response": {"none": true, "note": "El caso quedó abierto en el sistema del negocio. Díselo sin prometer una hora."},
+    "confirm": "Voy a abrir un caso con esto:",
+    "done": "Listo, tu caso quedó abierto y el equipo lo va a revisar.",
+    "test": "Abre un ticket de verdad en esa etapa, con un cliente de ejemplo. Bórralo después en HubSpot.",
+    "success": "HubSpot abrió el ticket de prueba.",
+    "example": {},
+    "errors": [
+        {"key": "bad_key", "status": 401, "fault": "auth", "sure": true, "fix": "key", "text": "HubSpot no reconoce la clave. Ábrela en «Service keys», toca «Show» y «Copy», y pégala aquí completa."},
+        {"key": "no_scope", "status": 403, "fault": "auth", "sure": true, "fix": "key", "text": "A la clave le falta un permiso. En HubSpot, agrégale crm.objects.tickets.read y crm.objects.tickets.write."},
+        {"key": "busy", "status": [423, 429], "fault": "busy", "fix": "retry", "text": "HubSpot está recibiendo más de lo que acepta por ahora. Vuelve a intentarlo en un momento."},
+        {"key": "stage_gone", "status": 400, "fault": "changed", "sure": true, "fix": "choose", "text": "HubSpot no aceptó el caso: lo más seguro es que la etapa ya no exista. Elige otra."}
+    ]
+}
