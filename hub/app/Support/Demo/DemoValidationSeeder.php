@@ -414,7 +414,11 @@ final class DemoValidationSeeder
                 DB::table('lead_activities')->insert(['workspace_id' => $workspace->id, 'lead_id' => $won->id, 'kind' => 'stage', 'actor' => $this->ownerId,
                     'data' => json_encode(['to' => 'won'], JSON_UNESCAPED_UNICODE), 'created_at' => $at->utc()]);
                 Contact::query()->whereKey($won->contact_id)->update(['lifecycle_stage' => 'customer']);
-                Conversation::query()->where('contact_id', $won->contact_id)->where('status', 'closed')->update(['outcome' => CloseOutcomes::SOLD]);
+                foreach (Conversation::query()->where('contact_id', $won->contact_id)->where('status', 'closed')->get() as $chat) {
+                    $chat->forceFill(['outcome' => CloseOutcomes::SOLD])->save();
+                    ConversationEvent::query()->where('conversation_id', $chat->id)->where('kind', 'status')->get()
+                        ->each(fn (ConversationEvent $e) => $e->forceFill(['data' => ChatOutcome::named(CloseOutcomes::SOLD) + (array) $e->data])->save());
+                }
                 $counts['sales']++;
             }
         }

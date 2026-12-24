@@ -12,6 +12,8 @@ use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
 use App\Domain\Identity\IdentityResolver;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Outcomes\ChatOutcome;
 use App\Domain\Inbox\Outcomes\CloseOutcomes;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -343,12 +345,18 @@ final class DemoServicesSeeder
 
     private function conversation(Workspace $workspace, ChannelAccount $wa, Contact $contact, string $question, string $ask, CarbonImmutable $at, ?CarbonImmutable $answered, CarbonImmutable $now, string $ownerId, string $ended): void
     {
+        $closed = $answered?->addHours(3)->min($now);
         $conversation = Conversation::query()->create(['workspace_id' => $workspace->id, 'contact_id' => $contact->id, 'channel_account_id' => $wa->id, 'status' => $answered !== null ? 'closed' : 'open',
-            'last_inbound_at' => $at->utc(), 'last_outbound_at' => $answered?->utc(), 'last_message_at' => ($answered ?? $at)->utc(),
+            'opened_at' => $at->utc(), 'resolved_at' => $closed?->utc(), 'last_inbound_at' => $at->utc(), 'last_outbound_at' => $answered?->utc(), 'last_message_at' => ($answered ?? $at)->utc(),
             'first_response_seconds' => $answered !== null ? (int) $at->diffInSeconds($answered) : null, 'awaiting_since' => $answered === null && $at->greaterThan($now->subDays(2)) ? $at->utc() : null]);
+        // La historia que deja la app (0.88.0, como en `DemoValidationSeeder`): sin ella, Métricas decía «Conversaciones 0 · 0 cerradas»
+        // encima de cómo terminaron.
+        $this->event($conversation, 'opened', 'system', [], $at);
         $messages = [['in', $question, $at]];
-        if ($answered !== null) {
-            $conversation->forceFill(['outcome' => $ended, 'outcome_at' => $answered->addHours(3)->min($now)->utc(), 'outcome_by' => $ownerId])->save();
+        if ($answered !== null && $closed !== null) {
+            $conversation->forceFill(['outcome' => $ended, 'outcome_at' => $closed->utc(), 'outcome_by' => $ownerId])->save();
+            $this->event($conversation, 'first_response', $ownerId, ['seconds' => (int) $at->diffInSeconds($answered)], $answered);
+            $this->event($conversation, 'status', $ownerId, ['from' => 'open', 'to' => 'closed', 'resolution_seconds' => (int) $at->diffInSeconds($closed, true)] + ChatOutcome::named($ended), $closed);
             $messages[] = ['out', 'Hola, con gusto te ayudamos con '.mb_strtolower($ask).'. ¿Qué día te queda bien para una cita?', $answered];
             $messages[] = ['in', 'El jueves en la tarde me sirve', $answered->addMinutes($this->int(5, 90))];
         }
@@ -358,7 +366,16 @@ final class DemoServicesSeeder
                 'direction' => $direction, 'kind' => 'service', 'source_type' => 'inbox', 'status' => $direction === 'in' ? 'received' : 'read', 'conversation_id' => $conversation->id,
                 'payload' => ['type' => 'text', 'text' => $text], 'queued_at' => $when->utc(), 'sent_at' => $direction === 'out' ? $when->utc() : null,
                 'idempotency_key' => 'demo:'.$conversation->id.':'.$direction.':'.$when->getTimestamp(), 'created_at' => $when->utc(), 'updated_at' => $when->utc()])->save();
+            if ($direction === 'out') {
+                $this->event($conversation, 'message', $ownerId, ['message' => $message->publicId(), 'type' => 'text'], $when);
+            }
         }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function event(Conversation $conversation, string $kind, string $actor, array $data, CarbonImmutable $at): void
+    {
+        ConversationEvent::record((string) $conversation->workspace_id, (string) $conversation->id, $kind, $actor, $data)->forceFill(['created_at' => $at->utc()])->save();
     }
 
     /** @return array{0: string, 1: string} origen del lead y canal de la fuente */

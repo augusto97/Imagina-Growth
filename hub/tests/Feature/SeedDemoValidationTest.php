@@ -70,9 +70,13 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
         [$from, $to] = MoneyGenerated::month($ws, CarbonImmutable::now('America/Bogota')->startOfMonth()->subDay());
         $money = app(MoneyGenerated::class)->fromConversations($ws, $from, $to);
         expect($money['leads']['orders'])->toBeGreaterThan(0)->and((float) $money['total'])->toBeGreaterThan(0);
-        // Y el chat de cada uno dice «Vendido» (0.88.0).
+        // Y el chat de cada uno dice «Vendido» (0.88.0), también en su historia.
         $won = Lead::query()->where('origin', 'whatsapp')->where('stage', 'won')->pluck('contact_id');
-        expect(Conversation::query()->where('status', 'closed')->whereIn('contact_id', $won)->where(fn ($q) => $q->whereNull('outcome')->orWhere('outcome', '!=', 'sold'))->count())->toBe(0);
+        $closed = Conversation::query()->where('status', 'closed')->get();
+        $said = ConversationEvent::query()->where('kind', 'status')->get()->mapWithKeys(fn (ConversationEvent $e) => [$e->conversation_id => $e->data['outcome'] ?? null]);
+        expect($closed->whereIn('contact_id', $won)->count())->toBeGreaterThan(0)
+            ->and($closed->whereIn('contact_id', $won)->reject(fn (Conversation $c) => $c->outcome === 'sold')->count())->toBe(0)
+            ->and($closed->reject(fn (Conversation $c) => $said->get($c->id) === $c->outcome)->count())->toBe(0);
 
         // Tarea 5: la persona se encuentra por su nombre.
         $camilo = Contact::query()->where('email_bidx', BlindIndex::email($ws->id, 'camilo.herrera@correo.test'))->sole();
@@ -89,8 +93,9 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
     // Las métricas de la bandeja cuentan los chats de la demo (0.59.0): antes decían «Conversaciones 0» con chats a la vista.
     $metrics = $this->actingAs($owner)->getJson("/api/w/{$ws->publicId()}/inbox/metrics?days=30")->assertOk()->json();
     expect($metrics['opened'])->toBeGreaterThanOrEqual(3)->and($metrics['resolved'])->toBeGreaterThan(0)
-        // En esta demo solo respondió la IA: su tiempo va aparte y el del equipo queda sin datos (0.76.0).
-        ->and($metrics['ai']['first_response']['median'])->not->toBeNull()->and($metrics['first_response']['median'])->toBeNull();
+        // El tiempo de la IA va aparte del que tarda el equipo (0.76.0): los chats que respondió la dueña también dejan su historia (0.88.0).
+        ->and($metrics['ai']['first_response']['median'])->toBeLessThan(120)
+        ->and($metrics['first_response']['median'])->toBeGreaterThan($metrics['ai']['first_response']['median']);
 
     // Repetirla no agrega nada.
     $before = app(CurrentWorkspace::class)->run($ws, fn () => [Conversation::query()->count(), AgentQuestion::query()->count(), ConversationEvent::query()->count()]);

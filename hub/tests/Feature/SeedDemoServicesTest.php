@@ -3,6 +3,9 @@
 use App\Analytics\Semantic\Period;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Commerce\Models\Order;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Outcomes\OutcomeStats;
+use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Services\Leads\Models\Lead;
@@ -58,6 +61,12 @@ it('crea la clínica de prueba con leads, citas, cotizaciones, conversaciones, f
             ->and($closed->whereIn('contact_id', $won)->reject(fn (Conversation $c) => $c->outcome === 'sold')->count())->toBe(0)
             ->and($closed->whereNotIn('contact_id', $won)->where('outcome', 'sold')->count())->toBe(0)
             ->and(Conversation::query()->where('status', 'open')->whereNotNull('outcome_at')->count())->toBe(0);
+        // Y las cifras de Métricas cuadran entre sí: antes decía «Conversaciones 0 · 0 cerradas» encima de cómo terminaron.
+        $metrics = app(InboxMetrics::class)->handle($ws, 200);
+        $ended = app(OutcomeStats::class)->handle($ws, (string) $ws->users()->value('users.id'), true, now('America/Bogota')->subDays(200)->toDateString(), now('America/Bogota')->toDateString());
+        expect($metrics['opened'])->toBe(Conversation::query()->count())->and($metrics['resolved'])->toBe($closed->count())->and($ended['total'])->toBe($closed->count())
+            ->and($metrics['first_response']['median'])->toBeGreaterThan(0)->and($metrics['resolution']['median'])->toBeGreaterThan(0)
+            ->and(ConversationEvent::query()->where('created_at', '>', now())->count())->toBe(0);
         // Los resultados de servicios salen con datos.
         $results = app(ServicesResults::class)->handle($ws, Period::make('America/Bogota', now('America/Bogota')->subDays(179)->toDateString(), now('America/Bogota')->toDateString()));
         expect($results['leads']['total'])->toBeGreaterThan(30)->and($results['appointments']['completed'])->toBeGreaterThan(0)
