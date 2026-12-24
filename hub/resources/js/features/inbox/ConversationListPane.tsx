@@ -26,6 +26,7 @@ import { QuestionFilterChip, QuestionRowMark } from './TeamQuestionCard';
 import { type ConversationListQuery, type ListFilters, useInboxLabels } from './api';
 import { activeFilterCount, chosen, filterChoices, INTENT_OPTIONS, type KeptRow, keepOpened, narrowed, narrowedBesidesSearch, offeredViews, showChannelFilter, withKept, withSearch } from './calm';
 import { BulkBar } from './bulk/BulkBar';
+import { BulkSends } from './bulk/BulkSends';
 import { SnoozedMark } from './bulk/Snoozed';
 import { usePicks } from './bulk/usePicks';
 import { ChannelBadge } from './ChannelIcon';
@@ -591,6 +592,7 @@ export function ConversationListPane({
                     </p>
                 ) : null}
             </div>
+            {list.data ? <BulkSends onOpenChat={onSelect} /> : null}
             {picks.picking ? <BulkBar bulk={picks} /> : null}
         </div>
     );

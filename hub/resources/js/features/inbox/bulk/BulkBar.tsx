@@ -1,4 +1,4 @@
-import { Bot, CheckCircle2, Clock, Loader2, type LucideIcon, MailOpen, MoreHorizontal, Tag, UserCheck, UserRound, Users, UserX, X } from 'lucide-react';
+import { Bot, CheckCircle2, Clock, Loader2, type LucideIcon, MailOpen, MoreHorizontal, Tag, UserCheck, UserRound, Users, UserX, X, Zap } from 'lucide-react';
 import { type ComponentProps, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMe } from '@/api/queries';
@@ -13,14 +13,18 @@ import { useAgentSettings } from '@/features/agent/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { useInboxAgents } from '../api';
+import { lazyDialog } from '../lazyDialog';
 import { customRange, isLocalDateTime, offeredPresets, useLater } from '../later';
 import { teamAvailability, useInboxTeams } from '../routing';
 import { useStatusClock } from '../statusClock';
 import { PersonStatusLine } from '../StatusMark';
 import { BulkLabels } from './BulkLabels';
+import type { BulkReply } from './BulkReply';
 import { MAX_PICKS } from './picks';
 import { shortTime } from './results';
 import type { BulkMenu, PicksControl } from './usePicks';
+
+const LazyBulkReply = lazyDialog<ComponentProps<typeof BulkReply>>(() => import('./BulkReply').then((m) => m.BulkReply));
 
 /**
  * La barra con lo que se les hace a los chats elegidos (0.88.0, docs/diseno/equipo-en-orden.md §2.1). Va al pie de la lista y le quita
@@ -33,7 +37,8 @@ export function BulkBar({ bulk }: { bulk: PicksControl }) {
     const { count, menu, setMenu, run, busy } = bulk;
     const agent = useAgentSettings(workspace.id).data?.settings;
     const agentOn = agent?.enabled === true && agent.default_mode !== 'off';
-    const of = (name: BulkMenu) => ({ open: menu === name, onOpenChange: (open: boolean) => setMenu(open ? name : null) });
+    // Cerrar uno no cierra el que se abrió desde él («Más» abre las respuestas rápidas).
+    const of = (name: BulkMenu) => ({ open: menu === name, onOpenChange: (open: boolean) => setMenu((now) => (open ? name : now === name ? null : now)) });
     return (
         <div role="region" aria-label={t('inboxBulk.bar.label')} aria-busy={busy !== null} className="igr:shrink-0 igr:border-t igr:bg-card igr:px-1.5 igr:pt-1.5 igr:pb-1.5 igr:shadow-[0_-6px_16px_-10px_rgb(0_0_0/0.18)]">
             <div className="igr:flex igr:min-h-9 igr:items-center igr:gap-1 igr:pl-2">
@@ -72,6 +77,10 @@ export function BulkBar({ bulk }: { bulk: PicksControl }) {
                         <BarButton icon={MoreHorizontal} label={t('inboxBulk.do.more')} working={busy === 'read' || busy === 'give_back' || busy === 'quick_reply'} />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" side="top" className="igr:w-64">
+                        <DropdownMenuItem onSelect={() => setMenu('reply')}>
+                            <Zap aria-hidden />
+                            {t('inboxBulk.use.menu')}
+                        </DropdownMenuItem>
                         {agentOn ? (
                             <DropdownMenuItem onSelect={() => run({ action: 'give_back' })}>
                                 <Bot aria-hidden />
@@ -95,6 +104,7 @@ export function BulkBar({ bulk }: { bulk: PicksControl }) {
                 loading={busy === 'close'}
                 onConfirm={() => run({ action: 'close' })}
             />
+            <LazyBulkReply open={menu === 'reply'} bulk={bulk} onClose={() => setMenu(null)} />
         </div>
     );
 }

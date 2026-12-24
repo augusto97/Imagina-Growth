@@ -1,19 +1,12 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
-import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
-import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
-import type { ConversationListQuery, ListFilters } from '../api';
-import { ConversationListPane, DEFAULT_FILTERS } from '../ConversationListPane';
 import { LONG_PRESS_MS } from '../gestures';
-import type { RowExtras } from '../ListRowExtras';
-import type { ConversationList, ConversationSummary } from '../types';
+import { five, listNow, me, row, showList as show, workspace } from './list.fixtures';
 
 /* Varios chats a la vez (0.88.0): elegir en la lista con el mouse, el teclado y el dedo, y la barra con lo que se les hace. */
 
@@ -27,89 +20,8 @@ vi.mock('../ChannelIcon', () => ({
     },
 }));
 
-const workspace = {
-    id: 'ws_1',
-    name: 'Envíos La 14',
-    country: 'CO',
-    timezone: 'America/Bogota',
-    currency: 'COP',
-    locale: 'es-CO',
-    settings: {},
-    role: 'manager',
-    abilities: ['viewWorkspace', 'useInbox', 'viewAllContacts'],
-    capabilities: { store: true, services: false },
-} as unknown as Workspace;
-const me = { user: { id: 'usr_1', name: 'Laura', email: 'laura@imagina.co', locale: 'es-CO', is_platform_admin: false }, workspaces: [workspace], require_two_factor: false } as never;
-
-const names: Record<string, string> = { cnv_a: 'Ana Ruiz', cnv_b: 'Beto Díaz', cnv_c: 'Carla Paz', cnv_d: 'Dora Gil', cnv_e: 'Elías Roa' };
-const row = (id: string, over: Partial<ConversationSummary> = {}): ConversationSummary =>
-    ({
-        id,
-        contact: { id: `cnt_${id}`, name: names[id] ?? `Cliente ${id}`, relationship: null },
-        channel: 'whatsapp',
-        status: 'open',
-        assignee: null,
-        team: null,
-        labels: [],
-        intent: null,
-        ai_mode: 'off',
-        ai_hold: null,
-        unread_count: 0,
-        last_message_at: '2026-12-10T15:00:00Z',
-        awaiting_since: null,
-        preview: null,
-        ...over,
-    }) as unknown as ConversationSummary;
-const five = () => ['cnv_a', 'cnv_b', 'cnv_c', 'cnv_d', 'cnv_e'].map((id) => row(id));
-
 let agentOn = true;
 let media: (query: string) => boolean = () => false;
-
-/** Cambia lo que trae la lista sin volver a montar nada, como un aviso en vivo. */
-let setRows: (rows: ConversationSummary[]) => void = () => undefined;
-let setFilters: (patch: Partial<ListFilters>) => void = () => undefined;
-
-function show({ rows = five(), ws = workspace, selected, extras, more = [] }: { rows?: ConversationSummary[]; ws?: Workspace; selected?: string; extras?: RowExtras; more?: ConversationSummary[][] } = {}) {
-    const onSelect = vi.fn();
-    const pages = [...more];
-    function Fixture() {
-        const [data, setData] = useState(rows);
-        const [filters, change] = useState<ListFilters>(DEFAULT_FILTERS);
-        const [open, setOpen] = useState(selected);
-        setRows = setData;
-        setFilters = (patch) => change((f) => ({ ...f, ...patch }));
-        const page = (all: ConversationSummary[]) => ({ data: all, next_before: pages.length > 0 ? 'x' : null, counts: { mine: 0, unassigned: 0, unread: 0 }, accounts: [], ai_agents: [] }) as unknown as ConversationList;
-        const list: ConversationListQuery = {
-            data: page(data),
-            isPending: false,
-            isError: false,
-            error: null,
-            refetch: () => undefined,
-            hasNextPage: pages.length > 0,
-            fetchNextPage: () => {
-                const next = [...data, ...(pages.shift() ?? [])];
-                setData(next);
-                return Promise.resolve({ data: page(next), hasNextPage: pages.length > 0, isError: false });
-            },
-        };
-        const select = (id: string) => {
-            onSelect(id);
-            setOpen(id);
-        };
-        const [stable] = useState(() => select);
-        return <ConversationListPane selected={open} onSelect={stable} list={list} filters={filters} onFiltersChange={change} extras={extras} />;
-    }
-    render(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-            <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace: ws, me }}>
-                    <Fixture />
-                </WorkspaceContext.Provider>
-            </MemoryRouter>
-        </QueryClientProvider>,
-    );
-    return onSelect;
-}
 
 const rowOf = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
 const boxOf = (name: string) => screen.getByRole('checkbox', { name: `Elegir el chat de ${name}` });
@@ -204,11 +116,11 @@ describe('elegir en el computador', () => {
         show();
         await userEvent.click(boxOf('Beto Díaz'));
         await userEvent.click(boxOf('Dora Gil'));
-        act(() => setRows([row('cnv_d', { last_message_at: '2026-12-10T16:00:00Z', unread_count: 1 }), row('cnv_a'), row('cnv_c'), row('cnv_e')]));
+        act(() => listNow.setRows([row('cnv_d', { last_message_at: '2026-12-10T16:00:00Z', unread_count: 1 }), row('cnv_a'), row('cnv_c'), row('cnv_e')]));
         expect(chosen()).toEqual(['Dora Gil']);
         expect(within(bar() as HTMLElement).getByText('2 chats elegidos')).toBeInTheDocument();
         expect(within(bar() as HTMLElement).getByText('1 no se ve en esta lista')).toBeInTheDocument();
-        act(() => setRows(five()));
+        act(() => listNow.setRows(five()));
         expect(chosen()).toEqual(['Beto Díaz', 'Dora Gil']);
     });
 
@@ -456,7 +368,7 @@ describe('lo que se les hace', () => {
     it('al cambiar el filtro la selección sigue', async () => {
         show();
         await pickTwo();
-        act(() => setFilters({ view: 'mine' }));
+        act(() => listNow.setFilters({ view: 'mine' }));
         expect(within(bar() as HTMLElement).getByText('2 chats elegidos')).toBeInTheDocument();
     });
 });

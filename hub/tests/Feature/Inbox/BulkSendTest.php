@@ -173,7 +173,7 @@ it('manda a cada uno su mensaje como si lo hubieran escrito a mano, y dos toques
     $res = bksSend($this, $this->owner, $reply, $chats, ['key' => $key])->assertCreated();
     expect($this->out)->toBe(['Hola Sola: hoy salimos más tarde.', 'Hola Ana: hoy salimos más tarde.', 'Hola Beto: hoy salimos más tarde.']);
     $done = $this->getJson("{$this->api}/bulk-sends")->assertOk()->json('send');
-    expect($done)->toMatchArray(['id' => $res->json('send.id'), 'status' => 'done', 'title' => 'Demora', 'total' => 2, 'sent' => 2, 'waiting' => 0, 'not' => [], 'missing' => []]);
+    expect($done)->toMatchArray(['id' => $res->json('send.id'), 'status' => 'done', 'title' => 'Demora', 'total' => 2, 'to' => 2, 'sent' => 2, 'waiting' => 0, 'not' => [], 'missing' => []]);
 
     // La misma fila y la misma historia que el que se respondió solo; la IA de Ana queda en pausa como siempre.
     $same = fn (Conversation $c) => array_intersect_key(bksRow($c), array_flip(['status', 'unread_count', 'awaiting_since', 'last_outbound_at', 'last_message_at', 'assignee_id', 'first_response_seconds']));
@@ -258,7 +258,7 @@ it('se puede parar: lo que ya salió queda, y lo demás no sale', function () {
     $this->actingAs($this->laura)->postJson("{$this->api}/bulk-sends/{$id}/stop")->assertNotFound();
     expect($this->getJson("{$this->api}/bulk-sends")->json('send'))->toBeNull();
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/bulk-sends/{$id}/stop")->assertOk();
-    expect($res->json('send'))->toMatchArray(['status' => 'stopped', 'sent' => 1, 'waiting' => 0])
+    expect($res->json('send'))->toMatchArray(['status' => 'stopped', 'to' => 3, 'sent' => 1, 'waiting' => 0])
         ->and($res->json('send.not.0'))->toMatchArray(['reason' => 'stopped', 'count' => 2, 'text' => 'lo paraste antes']);
     bksStep($this); // el que ya estaba en la fila no hace nada
     expect($this->out)->toHaveCount(1)->and($this->queue)->toHaveCount(0)
@@ -381,7 +381,8 @@ it('con archivo y ubicación sale todo, y donde el canal no lo recibe se dice', 
         ->and($res->json('seconds'))->toBe(2)->and($res->json('skipped.0'))->toMatchArray(['reason' => 'file', 'count' => 1, 'text' => 'ese canal no recibe el archivo de la respuesta']);
     bksSend($this, $this->owner, $reply, $chats)->assertCreated();
     expect($this->out)->toBe(['image', 'location']);
-    expect($this->getJson("{$this->api}/bulk-sends")->json('send'))->toMatchArray(['sent' => 1, 'total' => 2]);
+    // `to` no cuenta al que desde el comienzo no le podía llegar: así se sabe si algo salió mal.
+    expect($this->getJson("{$this->api}/bulk-sends")->json('send'))->toMatchArray(['sent' => 1, 'to' => 1, 'total' => 2]);
 });
 
 it('en un WhatsApp sin ventana también son solo quienes escribieron en las últimas 24 horas', function () {

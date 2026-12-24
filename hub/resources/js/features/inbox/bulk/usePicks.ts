@@ -14,8 +14,8 @@ import { useBulkChats, useUndoBulk } from './api';
 import { chosenRows, hiddenPicks, isFull, MAX_PICKS, NO_PICKS, pickRows, type Picks, pickThrough, togglePick } from './picks';
 import { type BulkNames, type BulkRequest, bulkText, keepsPicks, undoText } from './results';
 
-/** Los menús de la barra: con el teclado también se abren (E cierra, S pospone). */
-export type BulkMenu = 'assign' | 'labels' | 'snooze' | 'close' | 'more';
+/** Los menús de la barra: con el teclado también se abren (E cierra, S pospone). `reply`: escoger una respuesta rápida. */
+export type BulkMenu = 'assign' | 'labels' | 'snooze' | 'close' | 'more' | 'reply';
 
 /** Lo que responde pedir la página siguiente de la lista (TanStack Query). */
 interface NextPage {

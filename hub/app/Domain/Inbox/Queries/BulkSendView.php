@@ -74,7 +74,8 @@ final class BulkSendView
     }
 
     /**
-     * Cómo va o cómo terminó, para quien lo mandó. Un mensaje que el canal rechazó después cuenta entre los que no.
+     * Cómo va o cómo terminó, para quien lo mandó. Un mensaje que el canal rechazó después cuenta entre los que no. `total` son los chats
+     * elegidos y `to`, a los que se les podía escribir al empezar: si `sent` no llega ahí, algo salió mal.
      *
      * @return array<string, mixed>
      */
@@ -108,7 +109,7 @@ final class BulkSendView
 
         return [
             'id' => $send->publicId(), 'status' => $send->status,
-            'title' => $send->reply['title'], 'total' => $send->total, 'sent' => $sent, 'waiting' => count($send->in(BulkSend::WAITING)) + count($send->in(BulkSend::SENDING)),
+            'title' => $send->reply['title'], 'total' => $send->total, 'to' => count(array_filter($send->items, fn (array $i): bool => isset($i['account']))), 'sent' => $sent, 'waiting' => count($send->in(BulkSend::WAITING)) + count($send->in(BulkSend::SENDING)),
             'not' => array_map(fn (array $g): array => ['reason' => $g['reason'], 'text' => BulkRecipients::words($g['reason'], count($g['chats']), $g['detail'], $g['channel']), 'count' => count($g['chats']),
                 'people' => array_values(array_filter(array_map(fn (string $id): ?array => $names[$id] ?? null, $g['chats'])))], $groups),
             'missing' => array_map(fn (string $text, int $count): array => ['text' => $text, 'count' => $count], array_map('strval', array_keys($missing)), $missing),
