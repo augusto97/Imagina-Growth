@@ -1258,3 +1258,20 @@ corregir lo que se le enseñó.
 - **Privacidad:** lo que se guarda de los chats (cómo lo preguntaron, lo que respondió el equipo) va cifrado, sin datos de la persona y con el turno del que salió: al
   borrar a alguien se va lo suyo y la sugerencia se arma otra vez con lo de los demás.
 - **Pruebas:** `AgentFrictionsTest`, `AgentFrictionFixesTest`, `FrictionTextsTest`, `Tenancy/AgentFrictionsTenancyTest`; en el panel, `frictions.test.tsx`.
+
+### 6.27 En qué va cada venta (0.92.0)
+
+La lectura del chat que llena la ficha del lead (`lead_brief`, `modulos.md` M18) dice además, **en la misma llamada**, tres cosas que le ahorran a quien vende abrir la conversación
+(`Close\ChatReading`). No hay otra función de IA ni otro costo: se suma lo que tarda en escribirlas (`max_tokens` pasa de 900 a 1.500, que es un tope y no lo que se gasta).
+
+| Qué | Cómo se comprueba | Qué se hace con eso |
+|---|---|---|
+| `sigue`: en qué quedó (quién manda qué, hablar otro día, pasa, paga, lo consulta, lo piensa, compara) | La frase tiene que estar en el chat. Si es algo que hace o pide el cliente, la tuvo que escribir el cliente. Lo que contestó otro asistente no cuenta | La línea de la tarjeta (`Close\StatusLine`) y el próximo paso ya escrito |
+| `no_compra`: el motivo, de la lista del negocio y solo si está prendida | La frase es del cliente y el motivo existe. «No volvió a contestar» y «Otro» no se leen: el primero lo dice el silencio | Viene marcado al perderlo (`Close\LostHint`) |
+| `otros`: los campos propios que pide alguna etapa y que la persona no tiene | La misma comprobación del agente (`ContactFieldValues::fromCustomer`). Los delicados no se le piden a la IA | Vienen escritos al mover la tarjeta |
+
+- **La IA no pone fechas.** Copia las palabras («el lunes», «en ocho días») y el día lo saca el código (`Close\SaidDay`), contando desde el día en que se dijeron. Si se puede entender de dos
+  maneras («el otro lunes», «en la quincena») no hay día. «La próxima semana» o «en enero» se quedan así de anchos: no se vuelven un día exacto.
+- **Un rango es un rango.** Si leyó «3 palos» de «entre 2 y 3 palos», la ficha guarda lo que dijo completo y ningún valor sale de ahí (`Close\SaidMoney`).
+- **Propone, no escribe.** Lo del motivo y los campos propios queda en `leads.proposals` con su frase hasta que una persona lo confirma; confirmado, se borra de ahí. Nunca pisa lo que alguien escribió.
+- Si la IA falla o se apagó en Ajustes, queda lo que había y todo se hace a mano.

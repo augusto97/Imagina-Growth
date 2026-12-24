@@ -149,7 +149,7 @@ function FullPanel({ id, d }: { id: string; d: ContactPanelData }) {
                 </Link>
             </div>
             {/* 0.80.0: la etapa y los tableros juntos, arriba y siempre a la vista. */}
-            <ProgressCard conversationId={id} lead={d.lead ?? null} offer={d.lead_offer === true} />
+            <ProgressCard conversationId={id} lead={d.lead ?? null} offer={d.lead_offer === true} name={c.name} />
             {conversation.data?.channel === 'web' ? <WebVisitorSection visitor={conversation.data.visitor ?? null} phone={c.phone} /> : null}
             {/* 0.19.0: lo que la persona contó en el chat para guardar en su ficha, y los destacados del perfil. */}
             <ContactSuggestions conversationId={id} />

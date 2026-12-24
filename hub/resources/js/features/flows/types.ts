@@ -309,6 +309,8 @@ export interface FlowOptions {
     lead_stages?: { key: string; label: string; kind: 'open' | 'won' | 'lost'; pipeline: string }[];
     /** Para los filtros en palabras (0.81.0): los embudos y lo que informan las tiendas conectadas. */
     lead_pipelines?: { id: string; name: string }[];
+    /** Los motivos por los que se pierde una venta (0.92.0); `off`: ya no se ofrece, pero sigue valiendo donde se eligió. */
+    lost_reasons?: { id: string; name: string; off?: boolean }[];
     payment_methods?: { id: string; name: string }[];
     order_statuses?: { id: string; name: string }[];
     /** Los números de WhatsApp oficiales entre los que se puede elegir en el paso (0.77.0); con uno, no se pregunta. */

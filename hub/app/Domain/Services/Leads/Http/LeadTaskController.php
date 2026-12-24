@@ -68,7 +68,7 @@ final class LeadTaskController
     public static function present(LeadTask $t): array
     {
         return [
-            'id' => $t->publicId(), 'kind' => $t->kind, 'title' => $t->title, 'note' => $t->note, 'status' => $t->status, 'source' => $t->source,
+            'id' => $t->publicId(), 'kind' => $t->kind, 'title' => $t->title, 'note' => $t->note, 'status' => $t->status, 'source' => $t->source, 'outcome' => $t->outcome,
             'due_at' => $t->due_at->toIso8601String(), 'done_at' => $t->done_at?->toIso8601String(),
             'owner_id' => $t->owner_id !== null ? PrefixedId::encode(User::ID_PREFIX, $t->owner_id) : null,
         ];

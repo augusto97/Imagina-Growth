@@ -11,6 +11,7 @@ use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Mcp\Support\McpContext;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
@@ -47,15 +48,16 @@ final class LeadCards
         $owners = self::people(array_map(fn (Lead $l) => $l->owner_id, $leads));
         $funnels = McpLeads::funnels();
         $paid = LeadMoney::paid(McpContext::workspace()->id, array_map(fn (Lead $l) => $l->id, $leads));
+        $reasons = LostReasons::for(McpContext::workspace()->id);
 
-        return array_map(fn (Lead $l) => self::row($who, $l, $contacts->get($l->contact_id), $owners, self::funnelOf($funnels, $l), $paid[$l->id] ?? null), $leads);
+        return array_map(fn (Lead $l) => self::row($who, $l, $contacts->get($l->contact_id), $owners, self::funnelOf($funnels, $l), $paid[$l->id] ?? null, $reasons), $leads);
     }
 
     /**
      * @param  Collection<string, User>  $people
      * @return array<string, mixed>
      */
-    private static function row(LeadViewer $who, Lead $l, ?Contact $contact, Collection $people, LeadPipeline $funnel, ?string $paid): array
+    private static function row(LeadViewer $who, Lead $l, ?Contact $contact, Collection $people, LeadPipeline $funnel, ?string $paid, LostReasons $reasons): array
     {
         return [
             'id' => $l->publicId(),
@@ -80,7 +82,8 @@ final class LeadCards
             'next_step_at' => McpLeads::iso($l->next_step_at),
             'created_at' => McpLeads::iso($l->created_at),
             'last_activity_at' => McpLeads::iso($l->last_activity_at),
-            'lost_reason' => self::text($l->lost_reason),
+            // El motivo de la lista del negocio y, si alguien escribió algo más, el detalle (0.92.0).
+            'lost_reason' => self::text($reasons->text($l->lost_reason_key, $l->lost_reason)),
             'url' => McpLeads::leadUrl($l),
         ];
     }
@@ -104,7 +107,7 @@ final class LeadCards
         $source = (array) ($l->source ?? []);
 
         return [
-            'lead' => self::row($who, $l, $contact, $people, $funnel, $paid[$l->id] ?? null) + [
+            'lead' => self::row($who, $l, $contact, $people, $funnel, $paid[$l->id] ?? null, LostReasons::for($l->workspace_id)) + [
                 'email' => $show($contact?->email),
                 'phone' => $show($contact?->phone),
                 'campaign' => is_string($source['utm_campaign'] ?? null) ? $source['utm_campaign'] : null,

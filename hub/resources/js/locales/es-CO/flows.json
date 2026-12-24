@@ -709,6 +709,7 @@
             "score": "Puntaje",
             "value": "Valor",
             "pipeline_id": "Embudo",
+            "reason_key": "Motivo de la lista",
             "reason": "Motivo",
             "service_name": "Servicio",
             "package_name": "Paquete",
@@ -738,6 +739,7 @@
             "has_media": "Trae foto o video",
             "calculator_name": "Cotizador",
             "estimate_max": "Valor más alto estimado",
+            "first": "Es la primera vez",
             "status": "Estado",
             "carrier": "Transportadora",
             "segment_name": "Grupo de clientes",
@@ -816,6 +818,11 @@
                 "contact": "La persona",
                 "staff": "Tu equipo",
                 "system": "Automático"
+            },
+            "quote_by": {
+                "contact": "La persona",
+                "staff": "La anotó tu equipo",
+                "payment": "Con su pago"
             },
             "category": {
                 "promoter": "Promotor (9 o 10)",
@@ -929,6 +936,9 @@
             "lead_lost": "Se perdió la solicitud",
             "quote_requested": "Pidió una cotización",
             "quote_sent": "Recibió una cotización",
+            "quote_viewed": "Abrió su cotización",
+            "quote_accepted": "Aceptó una cotización",
+            "quote_declined": "Dijo que no a una cotización",
             "payment_link_paid": "Pagó un cobro",
             "payment_link_expired": "Se venció un cobro sin pagar",
             "nps_answered": "Respondió la encuesta de recomendación",
@@ -1034,6 +1044,8 @@
             "stage": "Etapa",
             "stageHelp": "Mueve el lead abierto del contacto como si lo hiciera una persona en el tablero. Si lo pasas a ganado, tus anuncios se enteran de esa venta.",
             "lostReason": "Motivo de pérdida",
+            "lostReasonNone": "Sin motivo",
+            "lostDetail": "Detalle",
             "taskTitle": "Tarea",
             "chatFormHelp": "Sale por tu número oficial de WhatsApp y la persona lo llena sin salir del chat.",
             "chatReplyText": "Respuesta",

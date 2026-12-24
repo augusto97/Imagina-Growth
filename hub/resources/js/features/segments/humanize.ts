@@ -85,7 +85,9 @@ export function describeCondition(t: TFunction, c: Condition, names: Record<stri
                 return t(`segments.describe.${c.field}_${c.operator}`);
             }
             const field = t(`segments.leadFields.${c.field}`, { defaultValue: c.field });
-            const values = Array.isArray(c.value) ? c.value.map((v) => t(`segments.enum.${c.field}.${String(v)}`, { defaultValue: String(v) })) : c.value;
+            // Los motivos de pérdida (0.92.0) son los del negocio: su nombre viene con la clave `lost:`, para no confundirlo con otra lista.
+            const word = (v: string | number) => (c.field === 'lost_reason' ? (names[`lost:${v}`] ?? String(v)) : t(`segments.enum.${c.field}.${String(v)}`, { defaultValue: String(v) }));
+            const values = Array.isArray(c.value) ? c.value.map(word) : c.value;
             return t('segments.describe.leadWith', { condition: t(`segments.op.${c.operator}`, { field, value: list(values, c.operator === 'between' ? t('segments.join.between') : ', ') }) });
         }
         case 'service': {

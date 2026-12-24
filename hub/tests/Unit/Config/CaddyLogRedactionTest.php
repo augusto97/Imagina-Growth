@@ -40,6 +40,8 @@ it('borra los tokens de las rutas públicas y la consulta del registro', functio
     'caso' => ['/p/pk_live_abc/caso/01MB0000000000000000000000abcdef0123456789abcdef0123456789abcdef01', '/p/pk_live_abc/caso/***'],
     'archivo de un caso' => ['/p/pk_live_abc/caso/01MB0000000000000000000000abcdef0123456789abcdef0123456789abcdef01/archivo/cfi_01MB?ver=1', '/p/pk_live_abc/caso/***?***'],
     'resultado de la cotización' => ['/p/pk_live_abc/cotizar/qc_01ABC/r/qt_01XYZ/firma123', '/p/pk_live_abc/cotizar/qc_01ABC/r/***'],
+    // 0.92.0: la cotización con renglones; con su dirección se ve y se acepta.
+    'cotización del cliente' => ['/p/pk_live_abc/cotizacion/01MB0000000000000000000000abcdef0123/pdf?v=2', '/p/pk_live_abc/cotizacion/***?***'],
     'archivo de la bandeja' => ['/m/tokenfirmado/foto-de-ana.jpg', '/m/***'],
     'portal de creadores' => ['/creadores/tok.firma', '/creadores/***'],
     'webhook de un flujo' => ['/webhooks/flows/whk_secreto', '/webhooks/flows/***'],

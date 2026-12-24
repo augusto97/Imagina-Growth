@@ -20,7 +20,7 @@ final class SchemaRegistry
      * La última versión del contrato que acepta el hub (`_envelope.json`, eventos.md §8). El plugin la lee en
      * `/v1/s/config` y no manda una más nueva (0.75.0).
      */
-    public const VERSION = 25;
+    public const VERSION = 26;
 
     /** Eventos que solo genera el hub (eventos.md §4.6): ningún sitio puede enviarlos. */
     public const HUB_ONLY = [

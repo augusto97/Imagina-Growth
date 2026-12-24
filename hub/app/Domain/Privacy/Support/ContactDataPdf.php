@@ -106,6 +106,15 @@ final class ContactDataPdf
                 $day($c['received_at'] ?? null), self::plain($c['number'] ?? '').' · '.CaseTexts::kind((string) ($c['kind'] ?? '')),
                 trim(self::plain($c['subject'] ?? '')."\n".self::plain($c['what'] ?? '')), self::plain($c['answer'] ?? $c['cancel_reason'] ?? ''),
             ], $list('support_cases'))),
+            self::section(__('Cotizaciones que recibiste'), [__('Fecha'), __('Número'), __('Qué incluye'), __('Total'), __('Lo que respondiste')], array_map(fn (array $q) => [
+                $day($q['sent_at'] ?? null), self::plain($q['number'] ?? ''),
+                implode("\n", array_map(fn (array $i) => (float) ($i['quantity'] ?? 0).' × '.self::plain($i['name'] ?? ''), self::rows($q['items'] ?? []))), $money($q['total'] ?? null, $q['currency'] ?? null),
+                match (true) {
+                    ($q['accepted_at'] ?? null) !== null => (string) __('La aceptaste el :date', ['date' => $day($q['accepted_at'])]),
+                    ($q['declined_at'] ?? null) !== null => trim((string) __('Dijiste que no')."\n".self::plain($q['decline_note'] ?? '')),
+                    default => '',
+                },
+            ], $list('sales_quotes'))),
             self::section(__('Formularios y encuestas'), [__('Fecha'), __('Formulario'), __('Lo que respondiste')], array_map(fn (array $f) => [$day($f[0]), $f[1], $f[2]], $forms)),
             self::section(__('Reseñas'), [__('Fecha'), __('Calificación'), __('Lo que escribiste')], array_map(fn (array $r) => [
                 $day($r['created_at'] ?? null), is_numeric($r['rating'] ?? null) ? $r['rating'].'/5' : '', trim(self::plain($r['title'] ?? '')."\n".self::plain($r['body'] ?? '')),

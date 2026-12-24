@@ -128,7 +128,7 @@ Convenciones para MariaDB:
 | Tabla | Columnas clave |
 |---|---|
 | `lead_pipelines` | id, workspace_id, stages (json), stage_rules (json, 0.46.0), intake (json, 0.78.0: `{services, origins}` de los leads nuevos que recibe) |
-| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0) |
+| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0); desde la 0.92.0, lost_reason_key?, lost_reason_batch?, status_line? y proposals? (abajo) |
 | `booking_services` | id, workspace_id, name, duration_min, buffer_min, price?, location (`onsite`, `online`), staff_ids (json) |
 | `booking_availability` | id, workspace_id, staff_id?, weekday, start_time, end_time, exceptions (json), dates_only (0.84.0) |
 | `appointments` | id, workspace_id, contact_id, service_id, staff_id?, starts_at, ends_at, status, external_calendar_event_id?, calendar_start_at? (la hora que el hub dejó en ese evento, 0.80.0), calendar_change? (json: la persona movió o borró el evento y falta decidir), reminders (json) |
@@ -596,7 +596,7 @@ Migración `2027_03_30_460100_add_lead_stage_rules` (`modulos.md` M18 «El agent
 
 | Tabla | Columna | Para qué |
 |---|---|---|
-| `lead_pipelines` | `stage_rules` (json, null) | `{stages: {clave: {goal, questions, advance_when, stale_days}}, qualified?}`: lo de cada etapa abierta —qué hace la IA, las preguntas en orden, cuándo pasa un lead a ella y a los cuántos días está quieto— y la etapa que cuenta como lead calificado para los anuncios (`qualified`; `none` = ninguna; sin la clave, `qualified` si el embudo la tiene). Aparte de `stages`, así editar las etapas no lo pierde (`StageRules::keepFor` deja solo las que siguen abiertas) |
+| `lead_pipelines` | `stage_rules` (json, null) | `{stages: {clave: {goal, questions, advance_when, stale_days}}, qualified?}`: lo de cada etapa abierta —qué hace la IA, las preguntas en orden, cuándo pasa un lead a ella y a los cuántos días está quieto— y la etapa que cuenta como lead calificado para los anuncios (`qualified`; `none` = ninguna; sin la clave, `qualified` si el embudo la tiene). Aparte de `stages`, así editar las etapas no lo pierde (`StageRules::keepFor` deja solo las que siguen abiertas). Desde la 0.92.0 también `asks`: `{clave: [{field, must, since}]}`, los datos que pide la etapa a quien mueve un lead (`Close\StageAsks`) |
 | `leads` | `qualified_conversion_at` (timestamp, null) | Cuándo salió el aviso de lead calificado (`QualifiedLead`, `Jobs\SendQualifiedLead`): una vez por lead |
 
 `conversation_events` suma el tipo `lead_stage` (`{from, to, label, reason}`, actor `ai`) y `lead_activities` el `why` del tipo `stage` y la actividad `conversion` con `kind = qualified`.
@@ -672,6 +672,7 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 | `reminded_at` | timestamp, null | El último «Recordar» (0.81.0): uno por enlace y por día |
 | `balance_for`, `note` | char 26 null, text null | La cita cuyo saldo paga (0.82.0, índice con `status`; nunca lleva `booking_id`) y la nota de un pago en el negocio, cifrada |
 | `package_purchase_id` | char 26, null | El paquete de sesiones que paga (0.83.0): es la única fila de dinero de ese paquete |
+| `sales_quote_id`, `sales_quote_version` | char 26, smallint, null | La cotización que paga y en qué versión iba (0.92.0, índice `payment_links_sales_quote`). Los crea solo `SalesQuotes\QuoteCharge`; `created_via = quote` si lo pidió el cliente en su página o si el equipo anotó lo que pagó por fuera |
 
 No guarda datos del pagador. `conversation_events` suma `payment_link` (`{link, status, amount, currency, kind,
 provider, concept, method?, left?}`; `left` es lo que queda si devolvieron solo una parte, 0.84.0). La exportación de una persona incluye sus `payment_links` sin la URL; borrarla quita la
@@ -1301,3 +1302,26 @@ La exportación de una persona incluye los suyos sin las notas del equipo. Al bo
 - `2027_11_22_910402`: `help_feedback`: lo que buscaron sin encontrar y si cada respuesta sirvió, **sumado por día y sin nada de la persona**. `kind` (`search`, `yes` o `no`), `ref` (`kns_…` o `profile:…`; vacío en una búsqueda), `query` **cifrada** y sin correos ni teléfonos, `query_hash` (la huella de
   sus palabras: «cambio de talla» y «cambios de tallas» son la misma), `times`, `last_at` y `done_at` (la respondieron o la descartaron). Única por negocio, día, tipo, respuesta y huella. Se borra a los 180 días.
 - Los ajustes van en `workspaces.settings.help_page` (`HelpPage\Support\HelpSettings`): `on`, `title`, `intro`, `index` (en Google) y `topics` (`[{key, name}]`, en su orden; sin guardar, los de fábrica según el negocio).
+
+### La cotización (0.92.0)
+
+`docs/diseno/venta-en-el-chat.md` §2 y §10. Los modelos usan `BelongsToWorkspace`. Las cambia solo `SalesQuotes\QuoteDesk`.
+
+- `2027_11_23_920001`: `sales_quotes` (prefijo `sqt`): la cabecera de una cotización o de una plantilla (`is_template`, sin persona). `number` es seguido por negocio (único por `workspace_id`) y se pone al mandarla: los borradores no dejan huecos. `version` sube cuando cambia algo de lo que ve el cliente; `revision`, con cada cambio, para que dos personas no se pisen. `status`: `draft`, `sent`, `viewed`, `accepted`, `declined`, `expired` o `cancelled` (la retiró el negocio); vencida es también la que pasó `expires_at` aunque la fila todavía no lo diga (`SalesQuote::state`). Lo que se ofrece: `currency`, `taxes` (`included`, `added` o `none`) con `tax_rate`, `deposit_type` y `deposit_value`, `terms`, `valid_days` o `valid_until` (el día en la hora del negocio; `expires_at` es el final de ese día en UTC). Los totales (`subtotal`, `saved`, `tax`, `total`, `deposit`) son una copia de lo que calcula `QuoteTotals`. Lo que pasó: `sent_at`, `first_viewed_at`, `last_viewed_at`, `views`, `warned_at` (ya se avisó que se vence), `reminded_at`, `accepted_at` con `accepted_by` (`contact`, `staff` o `payment`), `accepted_version`, `accepted_name` y `signature` (**cifrados**), `signature_kind` (`drawn` o `typed`) y `accepted_hash` (la huella de lo que aceptó); `declined_at`, `decline_reason` y `decline_note` (**cifrada**). `client_id` evita que dos toques hagan dos. El enlace del cliente no se guarda: va firmado.
+- `2027_11_23_920002`: `sales_quote_items` (prefijo `sqi`): los renglones, en orden (`position`): `name`, `detail`, `unit`, `quantity` (3 decimales), `price` (null: falta ponerlo; 0: sin costo), `discount_type` y `discount`, `tax_rate` (null: el de la cotización), `optional` y `chosen` (si lo dejó marcado el cliente). `source` con `product_id` o `booking_service_id` dice de dónde salió y `source_price` cuánto valía ese día, para señalar el que ya cambió.
+- `2027_11_23_920003`: `sales_quote_events` (prefijo `sqe`): la historia, que solo se agrega: `kind` (`created`, `sent`, `changed`, `viewed`, `accepted`, `declined`, `expired`, `renewed`, `cancelled`, `reminded`, `asked`), `version`, `user_id`, `data` sin datos personales y `snapshot` (**cifrada**): la copia de lo que veía el cliente en esa versión y de lo que aceptó.
+- `2027_11_23_920004`: `payment_links.sales_quote_id` y `sales_quote_version` (arriba).
+
+La exportación de una persona incluye las que se le mandaron, con lo que contestó. Al borrarla quedan el número, las fechas y los totales, sin a quién, sin textos y sin firma; la que seguía abierta se retira y los borradores se van enteros. Fusionar contactos las pasa al que queda.
+
+### El embudo que se llena solo (0.92.0)
+
+`docs/diseno/venta-en-el-chat.md` §3 a §7 y §10 (`Services\Leads\Close`).
+
+- `2027_11_23_920301`, en `leads`: `lost_reason_key` (varchar 40), el motivo de la lista del negocio (`lost_reason` sigue siendo lo que se escribió, ahora como detalle); `lost_reason_batch` (char 26), la vez en que se agruparon los textos viejos que le puso ese motivo, para deshacerla; `status_line` (**cifrada**), en qué quedó la conversación como dato y con su fecha, nunca como frase; `proposals` (**cifrada**), lo que la IA leyó en el chat y nadie ha confirmado, con la frase de donde salió.
+- `2027_11_23_920302`: `lead_tasks.outcome` (`answered`, `no_answer`, `will_tell`, `other` o null): cómo le fue en esa llamada o tarea. `source` suma `call`: la llamada de WhatsApp que se hizo desde la app, con su id en `source_ref`.
+- `2027_11_23_920303`, en `lead_settings`: `lost_reasons` (JSON `{on, list: [{key, label, off?}]}`; null: la lista de fábrica, apagada) y `ask_outcome` (preguntar «¿Cómo te fue?»; prendido).
+- `2027_11_23_920304`: `lead_files` (prefijo `lfi`): los archivos de un lead, una copia aparte en el disco privado (`leads/{espacio}/`). `message_id` y `conversation_id` dicen de dónde salió (null si lo subió el equipo) y `added_by`, quién lo guardó; `name` va **cifrado**; `sha256` es único por lead: el mismo archivo no se guarda dos veces.
+- Los datos que pide cada etapa van en `lead_pipelines.stage_rules.asks` (arriba).
+
+La exportación de una persona incluye en qué quedó cada lead, el motivo, cómo fue cada llamada y sus archivos. Al borrarla se borran con sus leads, y los archivos también del disco. Fusionar contactos los pasa al que queda.

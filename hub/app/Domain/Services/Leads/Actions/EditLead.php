@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Actions;
 
 use App\Domain\Commerce\Support\OrderActions;
+use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Support\LeadMoney;
@@ -22,6 +23,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 final class EditLead
 {
+    public function __construct(private readonly SetLostReason $reason) {}
+
     /**
      * @param  array<string, mixed>  $changes  solo lo que cambia: `owner_id` (`usr_…` o null), `value`, `service`, `next_step`, `next_step_at` y, en uno
      *                                         que ya se perdió, `lost_reason`
@@ -53,11 +56,13 @@ final class EditLead
         if (array_key_exists('next_step_at', $changes)) {
             $lead->next_step_at = $changes['next_step_at'] !== null ? NextStep::at($workspace, (string) $changes['next_step_at']) : null;
         }
-        if (array_key_exists('lost_reason', $changes) && $lead->lost_at !== null) {
-            $reason = trim((string) ($changes['lost_reason'] ?? ''));
-            $lead->lost_reason = $reason !== '' ? mb_substr($reason, 0, 120) : null;
-        }
         $lead->save();
+        if (array_key_exists('lost_reason', $changes) && $lead->lost_at !== null) {
+            // Si lo que dice es uno de los motivos del negocio, queda ese; si no, es el detalle del que ya tenía (0.92.0).
+            $list = LostReasons::for($workspace->id);
+            $text = is_string($changes['lost_reason']) && trim($changes['lost_reason']) !== '' ? $changes['lost_reason'] : null;
+            $this->reason->handle($list, $lead, $text === null ? null : ($list->read(null, $text)[0] ?? $lead->lost_reason_key), $text, $who->actor());
+        }
 
         return $lead;
     }

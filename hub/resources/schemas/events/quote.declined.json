@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/quote.declined.json",
+  "title": "quote.declined",
+  "description": "Generado en el hub (v26): dijeron que no a la cotización. Una vez por versión.",
+  "type": "object",
+  "required": [
+    "quote_id",
+    "version",
+    "value",
+    "currency",
+    "by"
+  ],
+  "properties": {
+    "quote_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "lead_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 40
+    },
+    "number": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "El número con el que el negocio la nombra."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "value": {
+      "type": "string",
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,2})?$",
+      "description": "El total de esa versión, con lo opcional que estaba marcado."
+    },
+    "currency": {
+      "type": "string",
+      "maxLength": 3
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-z0-9_]{1,40}$",
+      "description": "La clave del motivo en la lista del negocio; null si no lo dijo. Lo que escribió no va aquí."
+    },
+    "by": {
+      "enum": [
+        "contact",
+        "staff"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "reason": "price",
+      "by": "contact"
+    },
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "reason": null,
+      "by": "staff"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "reason": "Está muy caro para mí",
+      "by": "contact"
+    },
+    {
+      "quote_id": "sqt_01JE",
+      "lead_id": "ld_01JE",
+      "number": 1042,
+      "version": 1,
+      "value": "3400000.00",
+      "currency": "COP",
+      "reason": null
+    }
+  ]
+}

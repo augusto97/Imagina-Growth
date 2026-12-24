@@ -4,6 +4,7 @@ require_once dirname(__DIR__).'/Api/ApiHelpers.php';
 require_once dirname(__DIR__).'/Leads/LeadsHelpers.php';
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Mcp\GrowthServer;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
@@ -201,6 +202,48 @@ it('sacar uno ganado pide confirmarlo y perderlo guarda el motivo', function () 
 
     $beto = ($this->person)('Beto', 'Lara');
     expect(($this->tool)('update_lead', ['lead_id' => $beto->publicId(), 'stage' => 'lost'])['ask'])->toContain('por qué');
+});
+
+it('si la etapa pide datos, dice cuáles faltan y cómo mandarlos, y se puede mover sin ellos (0.92.0)', function () {
+    leadsRun($this, fn () => ContactField::query()->create(['workspace_id' => $this->ws->id, 'key' => 'metros', 'label' => 'Metros', 'type' => 'number', 'source' => 'manual', 'position' => 1]));
+    $funnel = leadsRun($this, fn () => Pipelines::default($this->ws->id));
+    $this->actingAs($this->owner)->putJson("/api/w/{$this->ws->publicId()}/leads/pipelines/{$funnel->publicId()}/asks", ['stages' => ['proposal' => [
+        ['field' => 'value', 'must' => true], ['field' => 'timing', 'must' => true], ['field' => 'custom.metros', 'must' => true], ['field' => 'budget', 'must' => false],
+    ]]])->assertOk();
+    $ana = ($this->person)('Ana', 'Ruiz');
+    ($this->connect)($this->owner);
+
+    $said = ($this->fails)('update_lead', ['lead_id' => $ana->publicId(), 'stage' => 'Propuesta', 'service' => 'Remodelación']);
+    expect($said)->toContain('Para pasar a «Propuesta» falta: Valor, Para cuándo y Metros.')->toContain('value; details con timing, custom.metros')->toContain('anyway=true')->not->toContain('Presupuesto')
+        ->and(($this->fresh)($ana)->only(['stage', 'service']))->toBe(['stage' => 'new', 'service' => null]); // todo o nada
+
+    // Con lo que dijo la persona queda en Propuesta y cada dato en su lugar; un dato que no sirve se dice.
+    $more = ['lead_id' => $ana->publicId(), 'stage' => 'Propuesta', 'value' => 900000, 'details' => ['timing' => 'En enero', 'custom.metros' => 'muchos']];
+    expect(($this->fails)('update_lead', $more))->toContain('Metros');
+    $out = ($this->tool)('update_lead', array_replace_recursive($more, ['details' => ['custom.metros' => 40]]));
+    $lead = ($this->fresh)($ana);
+    expect($out['lead'])->toMatchArray(['stage' => 'Propuesta', 'value' => '900000.00'])->and($lead->brief['timing']['value'])->toBe('En enero')
+        ->and(leadsRun($this, fn () => Contact::query()->findOrFail($lead->contact_id))->custom_attributes)->toMatchArray(['metros' => 40]);
+
+    // O sin ellos, si la persona lo dice: queda anotado qué le faltó.
+    $beto = ($this->person)('Beto', 'Lara');
+    expect(($this->tool)('update_lead', ['lead_id' => $beto->publicId(), 'stage' => 'Propuesta', 'anyway' => true])['lead']['stage'])->toBe('Propuesta')
+        ->and(leadsActivities($this, $beto)->last()->data['without'])->toBe(['Valor', 'Para cuándo', 'Metros']);
+});
+
+it('al perderlo usa la lista de motivos del negocio y dice cuáles son si no es uno de ellos (0.92.0)', function () {
+    $this->actingAs($this->owner)->putJson("/api/w/{$this->ws->publicId()}/leads/lost-reasons", ['on' => true])->assertOk();
+    $ana = ($this->person)('Ana', 'Ruiz');
+    ($this->connect)($this->owner);
+
+    $out = ($this->tool)('update_lead', ['lead_id' => $ana->publicId(), 'stage' => 'Perdido', 'lost_reason' => 'Se fue con el primo']);
+    expect($out['ask'])->toContain('Es caro, Compró en otro lado')->and($out['lead']['lost_reason'])->toBe('Se fue con el primo');
+    // Decir el motivo después lo deja con la clave de la lista y conserva lo que se escribió aparte.
+    $out = ($this->tool)('update_lead', ['lead_id' => $ana->publicId(), 'lost_reason' => 'compró en otro lado']);
+    expect($out['lead']['lost_reason'])->toBe('Compró en otro lado')->and(($this->fresh)($ana)->lost_reason_key)->toBe('competitor')
+        ->and(leadsActivities($this, $ana)->last()->kind)->toBe('lost_reason');
+    $out = ($this->tool)('update_lead', ['lead_id' => $ana->publicId(), 'lost_reason' => 'Con el primo']);
+    expect($out['lead']['lost_reason'])->toBe('Compró en otro lado · Con el primo')->and(($this->fresh)($ana)->lost_reason_key)->toBe('competitor');
 });
 
 it('cambia el responsable por su nombre, el valor y el próximo paso, todo o nada', function () {

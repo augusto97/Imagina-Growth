@@ -40,7 +40,8 @@
         "lead",
         "booking",
         "api",
-        "ai"
+        "ai",
+        "quote"
       ]
     },
     "payment_method": {

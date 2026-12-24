@@ -29,6 +29,8 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Jobs\EraseActivity;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
+use App\Domain\SalesQuotes\Support\QuotePrivacy;
+use App\Domain\Services\Leads\Close\LeadFiles;
 use App\Domain\Sheets\Exports\ExportQueue;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -105,7 +107,8 @@ final class DeleteContactData
             ->where(fn ($q) => $q->whereIn('id', DB::table('booking_holds')->select('payment_link_id')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('status', 'unplaced'))
                 ->orWhereIn('id', $refunds('payment_link_id'))
                 ->orWhere(fn ($q) => $q->whereNotNull('counts_in')->whereIn('balance_for', $refunds('id')))
-                ->orWhere(fn ($q) => $q->whereNotNull('balance_for')->where('review_reason', 'duplicate')))
+                // Pagó de más el saldo, o una cotización que ya estaba pagada (0.92.0).
+                ->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNotNull('balance_for')->orWhereNotNull('sales_quote_id'))->where('review_reason', 'duplicate')))
             ->pluck('id')->all();
         // Si al cancelar se acordó devolverle solo una parte (0.85.0), cuánto de cada pago.
         $parts = RefundPolicy::agreedByPayment(Appointment::query()->whereIn('contact_id', $ids));
@@ -293,6 +296,8 @@ final class DeleteContactData
                 $ws('lead_tasks')->whereIn('lead_id', $chunk)->delete();
             }
             $counts['lead_tasks'] = $ws('lead_tasks')->whereIn('contact_id', $ids)->delete();
+            // Los archivos de sus ventas (0.92.0), con lo que hay en el disco.
+            $counts['lead_files'] = LeadFiles::purge($workspace->id, 'contact_id', $ids);
             // Imagina Base (0.64.0): se olvida qué registro de Base era la persona y cada lead suyo (las huellas de lo que se
             // mandó). El registro en la lista de Base es del negocio y se queda allá; sus pedidos, ya sin la persona,
             // vuelven a pasar sin su nombre ni sus datos.
@@ -327,6 +332,8 @@ final class DeleteContactData
                     $q->orWhereIn('anonymous_id', $anonymous);
                 }
             })->delete();
+            // Las cotizaciones con renglones (0.92.0): quedan el número, las fechas y el total, sin ella.
+            $counts['sales_quotes'] = QuotePrivacy::forget($workspace->id, $ids);
             // Por la persona (0.80.0: los avisos de chats y cobros no están en ClickHouse); los que solo se encuentran por su
             // evento los borra `FinishErasure`.
             $counts['webhook_deliveries'] = $ws('webhook_deliveries')->whereIn('contact_id', $ids)->delete();

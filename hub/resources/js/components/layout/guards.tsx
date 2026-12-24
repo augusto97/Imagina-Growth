@@ -33,6 +33,7 @@ import { SkipLinks } from './SkipLinks';
 import { useRouteName } from './useRouteName';
 import { AssistantHost } from '@/features/assistant/AssistantHost';
 import { FixHost } from '@/features/brief/FixHost';
+import { OutcomeHost } from '@/features/outcome/OutcomeHost';
 import { NoticeHost } from '@/features/notices/NoticeBell';
 import { QuickHost } from '@/features/quick/QuickHost';
 import { MenuNotice } from './MenuNotice';
@@ -274,6 +275,8 @@ export function WorkspaceLayout() {
             {workspace.abilities.includes('useAi') ? <AssistantHost /> : null}
             <NoticeHost />
             <FixHost />
+            {/* 0.92.0: «¿Cómo te fue?» al terminar una tarea en «Hoy» o una llamada. */}
+            {workspace.abilities.includes('useLeads') ? <OutcomeHost /> : null}
             {/* 0.20.0: «El menú cambió», una sola vez para quien usó el menú de antes. */}
             <MenuNotice />
             {attendsInbox(workspace) ? (

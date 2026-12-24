@@ -1,0 +1,223 @@
+# La venta se cierra en el chat (0.92.0)
+
+*Aprobado por el dueño el 24 de diciembre de 2026 («sí, haz todo lo que recomiendas»). Sale de `docs/competencia-plataformas-2026-12.md`
+(0.92.0). Los nombres de los archivos son de `hub/`.*
+
+## 1. Qué cambia, en una frase por punto
+
+| | Hoy | Con la 0.92.0 |
+|---|---|---|
+| **Cotizar** | El cotizador de la web da un rango; el precio en firme se escribe a mano en el chat o en otro programa | Una cotización con renglones, hecha en un minuto desde el chat, con los precios del catálogo |
+| **Aceptar y pagar** | «Listo, hágale», y después se pide el anticipo por aparte | En la misma página la acepta, la firma y paga el anticipo |
+| **Saber en qué va** | Se escribe para preguntar si la vio | La app avisa cuando la abre, cuando la acepta y cuando se va a vencer |
+| **Los datos del embudo** | Cada quien llena lo que se acuerda | Cada etapa pide lo que necesita, ya escrito con lo que el cliente dijo en el chat |
+| **Por qué se pierden** | Texto libre: no se puede sumar | Una lista corta, con el motivo que la IA leyó ya marcado, y cuánto cuesta cada uno |
+| **Después de una llamada** | Se marca hecha y se olvida | «¿Cómo te fue?» y el siguiente paso, con un toque |
+| **Venir de otro CRM** | Se traen personas, no ventas en curso | Se trae el embudo completo, con una muestra antes y con deshacer |
+
+**Reglas de todas:** la IA propone y una persona confirma. **Ningún precio lo escribe la IA**: sale del catálogo, de la agenda o de una persona. Nada de esto obliga a cambiar cómo trabaja hoy quien ya tiene su embudo: los datos por etapa y la lista
+de motivos se prenden.
+
+## 2. La cotización
+
+### 2.1 Hacerla
+
+- **Acciones → «Cotizar»** en el chat, y el mismo botón en el lead y en el perfil. En una tienda y en un negocio de servicios.
+- **Los renglones vienen propuestos** con lo que la persona pidió: la IA lee el chat y busca en el catálogo y en los servicios de la agenda. Cada uno trae **el precio de hoy**. Lo que no está en el catálogo queda con el precio en blanco, señalado, y no se puede mandar así.
+- **Cada renglón:** nombre, detalle, cantidad (también 2,5), unidad si hace falta (m², hora), precio y descuento. Se agregan buscando, se ordenan arrastrando y se escriben a mano. Puede ser **opcional**: el cliente lo marca en la página y el total cambia.
+- **Arriba, tres cosas:** hasta cuándo vale (15 días si no se cambia), el anticipo (ninguno, un porcentaje o un valor) y las condiciones. Se recuerdan de la anterior.
+- **Impuestos:** «los precios ya los incluyen», «se suman aparte» con su porcentaje, o ninguno. Se elige una vez en los ajustes; un renglón puede llevar otro porcentaje o no llevar («Más» en el renglón), porque un mismo negocio vende cosas con IVA y sin IVA. El documento se llama **cotización** y dice que no es una factura.
+- **Guardar como plantilla** y **duplicar**, para lo que se cotiza siempre igual.
+- El total lo calcula el hub con aritmética exacta, y es el mismo en el panel, en la página y en el PDF.
+
+### 2.2 Mandarla
+
+- **Primero se ve tal como la verá el cliente**, en el celular. Sale por el chat con un botón «Ver la cotización»; si el chat está cerrado, con la plantilla «Tu cotización está lista»; si no, por correo. O se copia el enlace.
+- Lleva **un número** seguido por negocio, para hablar de ella.
+- **Cambiarla después de mandarla** hace otra versión: el enlace es el mismo y muestra la última. Una que ya se aceptó no se cambia: se hace otra. Si el cliente tenía abierta la anterior y la acepta, la página le muestra lo que cambió antes de seguir.
+
+### 2.3 Lo que ve el cliente
+
+- **Una página sin cuenta**, con el logo y el color del negocio: los renglones, el total, el anticipo, hasta cuándo vale y las condiciones. Se lee bien en un celular viejo, funciona sin JavaScript para leerla y se descarga en PDF.
+- **«Aceptar»** pide el nombre y la firma con el dedo (o escrita). Queda guardado **qué aceptó exactamente**, con su huella, la fecha, la hora y a quién se le mandó; la persona recibe su copia. No es una firma digital certificada y no se dice que lo sea.
+  Se puede pedir además un código al WhatsApp o al correo de la persona, el mismo de la 0.90.0, para comprobar que es ella.
+- **Y paga ahí mismo** el anticipo, o todo, con la pasarela del negocio. Sin pasarela, ve cómo pagar con lo que el negocio escribió. Lo que falta queda a la vista de los dos y se cobra con un toque.
+- **«Tengo una pregunta»** abre el chat con el número de la cotización ya escrito. **«No por ahora»** pregunta por qué con la lista de motivos (§4), y nada más.
+- **Vencida**, no se puede aceptar: «Pedir que la actualicen» le avisa a quien la hizo, que la renueva con un toque.
+
+### 2.4 Saber en qué va
+
+- **«Ana abrió tu cotización»**, la primera vez y, después, como mucho una al día. También cuando la acepta, cuando dice que no y el día antes de vencerse si no ha contestado. Le llega a quien la mandó, por donde recibe sus avisos.
+- **Abrirla es abrirla:** no cuentan la vista previa que arma WhatsApp, los robots de los correos ni alguien del propio equipo. Sin esto el aviso miente.
+- **En el chat y en el lead, una franja:** «Cotización 1042 · $3.400.000 · La abrió hace 10 minutos», con **Ver**, **Recordársela** (el mensaje ya escrito) y **Cobrar el anticipo**.
+- **Embudo → Cotizaciones:** todas, por estado (borrador, enviada, abierta, aceptada, vencida, no aceptada), con cuánto hay esperando respuesta y cuánto se aceptó en el mes.
+- **Al aceptarla:** el lead toma su valor. Si pagó, el pago lo gana, con la regla de siempre (`LeadMoney`: suma lo que ya pagó). Si no, le avisa a quien la hizo y él lo marca como ganado con un toque, o se elige en los ajustes que pase solo.
+- **La automatización «Cotización sin respuesta»** (la 22) arranca también con estas, una sola vez por cotización, y se detiene al aceptarla, al rechazarla o si la persona escribe.
+
+### 2.5 El agente la prepara
+
+- **Habilidad «Cotizar»**, apagada al actualizar. Cuando alguien pide precio de varias cosas, el agente la arma con el catálogo y **la deja lista para aprobar**: a tu equipo le llega «Ana pide 3 cosas, $2.400.000» con **Mandarla**, **Cambiar algo** o **No**. Es lo mismo de «El agente le pregunta a tu equipo» (0.87.0).
+- Se puede elegir que **la mande sola** cuando todos los renglones tienen precio en el catálogo y el total no pasa del valor que se ponga. Nunca pone un descuento.
+- Contesta «¿ya vieron mi cotización?», «¿hasta cuándo vale?» y «¿cómo pago?» con los datos de verdad.
+
+## 3. Los datos que pide cada etapa
+
+- **Embudo → Ajustes → Etapas:** en cada una, «Para llegar aquí hace falta…» y se marcan los datos: valor, servicio, próximo paso, lo que necesita, ciudad, para cuándo, presupuesto y los campos propios. Cada uno, **obligatorio** o **por si lo sabes**.
+- **Al mover la tarjeta** (arrastrando, desde el chat o en el celular) sale solo lo que falta, **ya escrito con lo que el cliente dijo**, con su frase debajo. Se confirma con un toque. Si no falta nada, no sale nada.
+- **Solo frena a las personas.** Un pago, un pedido, una automatización, el agente o la API mueven el lead igual, y lo que falte queda señalado en la tarjeta.
+- Al mover varios a la vez pasan los completos y la pantalla dice cuáles quedaron y qué les falta.
+- La app propone un juego por etapa según el oficio, sin prenderlo.
+
+**Cómo quedó, y por qué:**
+
+- **Las reglas nacen apagadas** y, al prenderlas, a los leads que ya estaban en la etapa no se les señala nada: prenderlo no llena el tablero de pendientes. Hasta 8 datos por etapa; «perdido» no pide datos (para eso están los motivos).
+- **Cuándo se pregunta:** al avanzar, al volver de perdido y al llegar de otro embudo. No al devolverla, al sacarla de ganado, al perderla ni al deshacer.
+- **«Moverla sin esto» lo puede usar cualquiera que pueda mover la tarjeta.** Queda en la historia quién la movió y sin qué, y la tarjeta lo sigue diciendo. Pedir un permiso aparte habría dejado a alguien trabado con el cliente al frente.
+- **Lo obligatorio que leyó la IA sale escrito para confirmarlo**; lo que es «por si lo sabes» y ya se leyó no se pregunta. Al mover varios a la vez, lo leído cuenta como completo: nadie confirma cincuenta uno por uno.
+- **Un rango nunca se vuelve un valor.** «Entre 2 y 3 palos», otra moneda o un número suelto muestran la frase y lo escribe la persona.
+- **Una propuesta no pisa lo que alguien escribió**: solo se guarda lo que la persona cambió o confirmó, y «Deshacer» devuelve también los datos que se llenaron al moverla. Con la misma hoja abierta en dos equipos, confirmar lo que salió escrito no cambia lo que otra persona ya puso; escribir otra cosa, sí.
+- Los datos van con la etapa aunque cambie el orden, y un campo propio que se borra deja de pedirse.
+- **Sin mouse:** la tarjeta cambia de columna y se pinta de nuevo, así que el foco se va con ella; al cerrar la hoja vuelve a su tarjeta, no al comienzo de la página.
+
+## 4. Por qué se pierden
+
+- **Una lista corta por negocio**, que se cambia: es caro, compró en otro lado, no volvió a contestar, no era el momento, no tenemos lo que busca, estamos lejos, otro. Debajo, un detalle si se quiere.
+- **La IA marca el que leyó en el chat**, con la frase. Sin nada claro, no marca ninguno.
+- **Lo que ya estaba escrito a mano no se pierde:** la app agrupa los textos parecidos («muy caro», «precio alto») y propone a qué motivo van; una persona dice que sí.
+- **«Por qué se pierden»**, en los indicadores del embudo: cuántos y **cuánto dinero** por cada motivo, en qué etapa y con qué cambió frente al periodo anterior. Con una sugerencia cuando hay con qué: si pesa «no volvió a contestar», el seguimiento automático.
+- El motivo va también en los filtros, en la exportación, en la API y en los grupos de clientes («perdidos por precio»), para volver a escribirles cuando cambie.
+
+**Cómo quedó, y por qué:**
+
+- **La lista nace apagada** y elegir un motivo nunca es obligatorio, tampoco con la lista prendida: quien tiene prisa no elige uno falso.
+- **Cada motivo tiene una clave que no cambia.** Cambiarle el nombre cambia también los informes de antes; quitarlo deja de ofrecerlo y lo que ya se perdió por él se sigue llamando igual. «Otro» siempre está.
+- **Agrupar lo escrito a mano lo propone un diccionario, no la IA:** no gasta, siempre da lo mismo y se puede explicar. Si un texto habla de dos motivos, no propone ninguno. Cada texto se puede mandar a otro motivo o dejarlo como está, y cada tanda se deshace sin tocar lo que alguien cambió después.
+- **El informe ordena por dinero** y dice cuántos no tenían valor, porque ahí puede haber más. «Sin clasificar» va al final y en gris. Al tocar un motivo se abre la lista con los mismos leads que se contaron: por eso la lista de cerrados cuenta los días igual que los indicadores y suma «Últimos 7 días».
+- La sugerencia sale solo si el motivo pesa (3 o más, y un cuarto de los que tienen motivo) y lo que propone todavía no está prendido.
+
+## 5. «¿Cómo te fue?» y lo que sigue
+
+- **Al marcar hecha una llamada o una tarea** salen dos preguntas de un toque: **cómo te fue** (contestó, no contestó, quedó de avisar, otro) y **qué sigue**: volver a llamar (mañana a la misma hora), escribirle (con el mensaje propuesto), agendar o nada. Se puede cerrar sin contestar.
+- Con «no contestó» varias veces, propone escribirle en vez de llamar otra vez.
+- Queda en la historia del lead, y el próximo paso ya no se pierde: **un lead abierto sin nada pendiente** se ve en el tablero.
+
+**Cómo quedó, y por qué:**
+
+- **Es una ventana pequeña en la esquina, no un diálogo:** no quita el foco y, si se marcan diez tareas seguidas, cambia a la última. En «Hoy», en el computador, sale sobre la lista y no sobre «Hecho»; en el celular, arriba de la barra de abajo. En la ficha de una venta sale ahí mismo, debajo de las tareas.
+- **Primero una sola pregunta.** «¿Qué sigue?» sale al contestar cómo te fue: la ventana ocupa poco y a quien no quiere contestar no le tapa nada.
+- **Sin mouse** se llega con F8, y al marcar «Hecho» el foco pasa a la siguiente persona de la lista.
+- **La primera respuesta se guarda al tocarla y la segunda cierra la ventana.** Tocar dos veces no crea dos tareas. La llamada que se deja para después trae «Deshacer».
+- **Sale también al terminar una llamada de WhatsApp** hecha o contestada desde la app, si esa persona tiene una venta abierta. Como la llamada ya dice si contestaron, solo pregunta qué sigue.
+- «Mañana a la misma hora» se salta los domingos y los festivos; a quien quedó de avisar se le propone a los 3 días. La hora se cambia ahí mismo.
+- **Cada persona la puede apagar** («No preguntarme más») y quien administra el embudo, para todo el negocio. A quien la deja pasar tres veces seguidas se le ofrece dejar de preguntarle. Se vuelve a prender en las tareas de cualquier venta.
+- **«Sin próximo paso» sale solo en los negocios que trabajan con tareas o próximos pasos:** en los demás lo tendrían todas las tarjetas y no diría nada.
+
+## 6. En qué va, en una línea
+
+- **Cada tarjeta dice en qué quedó**, sin abrirla: «Espera los colores que le ibas a mandar», «Pidió hablar el lunes». Sale de la misma lectura que ya llena la ficha del lead, sin gastar otra vez, y se renueva cuando hay mensajes nuevos.
+- **Si no hay IA o no hay nada claro, la escribe el código:** «Abrió la cotización hace 2 días», «Le escribiste hace 3 días y no ha contestado», «Cita mañana a las 3 p. m.».
+- Nunca trae una cifra ni una fecha que no esté en los datos (la misma regla de siempre).
+
+**Cómo quedó, y por qué:**
+
+- **Se guarda el dato y no la frase** (qué, qué día y dónde se dijo): la línea se escribe al mostrarla. Así «mañana», dicho ayer, hoy dice «hoy», y no envejece mal.
+- **La IA copia las palabras del cliente y el día lo saca el código**, no ella.
+- Lo más reciente manda: una cita por venir, lo que se prometió con su día, la cotización, el silencio o lo que falta contestar. Con esa línea, la tarjeta ya no repite el último mensaje.
+- **Debajo va lo que sigue:** el próximo paso o la próxima tarea o llamada, lo que toque antes; lo de hoy, con su hora. Así la llamada que queda en «¿Cómo te fue?» se ve en el tablero sin abrir la ficha. «Sin próximo paso» no sale si la tarjeta ya dice algo más urgente.
+- **Límite que se aceptó:** lo que el negocio promete después de la última lectura no se lee hasta que el cliente vuelva a escribir. Leer también cada mensaje del equipo habría sido gastar otra vez.
+
+## 7. Los archivos de la venta
+
+- En un archivo que llegó al chat, **«Guardar en el negocio»**: la foto del sitio, el plano, el comprobante. Aparece en **Archivos** del lead con quién lo guardó y de qué chat viene. También se suben ahí.
+- Se guarda aparte: no se borra cuando se vencen los archivos del chat. Se borra con los datos de la persona.
+
+**Cómo quedó, y por qué:**
+
+- **Del chat se guarda una copia**, no un enlace al archivo del chat. El mismo archivo no se guarda dos veces en una venta, venga de donde venga: dice que ya estaba.
+- Hasta 30 por venta, 10 a la vez y de 10 MB. Una foto se ve en la página; lo demás se baja.
+- Los ve, los sube y los borra quien puede abrir la venta. Del chat, cada quien guarda lo que puede ver.
+- **Si la persona no tiene una venta abierta**, no se guarda en el aire: dice que la agregue al embudo primero.
+
+## 8. Traer el embudo de otro CRM
+
+- **Embudo → Más acciones → «Traer mi embudo»:** se sube el archivo que baja Kommo, HubSpot, Pipedrive, Clientify, Bitrix24 o una hoja propia. En la pantalla, los pasos para bajarlo de cada uno, tal como están en su documentación.
+- **Uno o dos archivos.** Varios programas bajan los negocios sin el teléfono de la persona: se puede subir también el archivo de contactos, y se unen por lo que traigan en común (el identificador del contacto, el correo o el nombre). Si dos personas se llaman igual y no hay otra seña, no se adivina: queda en la lista de revisar. HubSpot manda los grandes en un ZIP con varios archivos: también se abre.
+- **Las columnas se reconocen por su nombre** en español, inglés y portugués, y se confirman. Los programas las cambian según el idioma y lo que cada quien eligió, así que nada se da por hecho.
+- **Las etapas se emparejan una por una:** cada etapa del archivo con una de aquí, o «crear esta etapa». Igual con los responsables y los motivos de pérdida.
+- **Antes de traer nada**, una muestra de cómo quedan las primeras filas y un resumen: cuántas personas nuevas, cuántas ya estaban, cuántas ventas abiertas, ganadas y perdidas, y qué filas tienen problemas.
+- **Entra en silencio:** sin avisos, sin bienvenidas, sin automatizaciones, sin webhooks y sin mandarles conversiones a los anuncios. Las ventas ganadas antes quedan en la historia de cada persona con su fecha, y **no se suman** a lo que generó la app.
+- **Nadie queda con permiso** para recibir promociones por venir en el archivo.
+- **Deshacer** durante 7 días: quita lo que trajo y nadie tocó.
+
+**Cómo baja su embudo cada programa** (leído de sus páginas el 24 de diciembre de 2026; los nombres van como los da cada una):
+
+| Programa | Dónde | Lo que hay que advertir |
+|---|---|---|
+| [Kommo](https://support.kommo.com/docs/data-export) | «Pipelines» → un embudo o «All leads» → los tres puntos → «Export» | Hace falta el permiso para exportar. No dice si trae el teléfono y el correo |
+| [HubSpot](https://knowledge.hubspot.com/es/import-and-export/export-records) | «CRM» → «Negocios» → la configuración de la vista → «Compartir» → «Exportar» → «Personalizar» → «Todas las propiedades y asociaciones de los registros» | Llega un enlace por correo que vence a los 30 días. Se elige el idioma de los títulos; los valores no se traducen |
+| [Pipedrive](https://support.pipedrive.com/es/article/exporting-data-from-pipedrive) | La lista de negocios → el filtro → el engranaje para elegir columnas (también las de la persona) → «...» → «Exportar resultados de filtro» | Solo quien tiene el permiso, y sale lo que esa persona puede ver. Queda 28 días en «Exportaciones generadas» |
+| [Bitrix24](https://helpdesk.bitrix24.com/open/19804796/) | «Deals» en vista de lista → «Settings» → el formato → «Export all deal fields» y «Export all contact and company fields» → «Run» | Cada embudo se baja aparte. Su ayuda está en inglés |
+| [Clientify](https://ayuda.clientify.com/es/articles/11138173-new-como-exportar-oportunidades) | «Ventas» → «Procesos de venta» → el proceso → la casilla de arriba (todas las páginas) → «Exportar» | Con más de 100 llega por correo |
+
+Ninguno dice los nombres exactos de sus columnas ni cómo escribe las fechas y los valores: por eso se reconocen por parecido, y las fechas se deducen de toda la columna o se preguntan.
+
+## 9. Lo que no entra
+
+- **Dos ventas abiertas de la misma persona** y la ficha de la empresa: después, cuando alguien lo pida.
+- **Contratos, firma digital certificada y factura electrónica.** Quien use Imagina Proposals sigue recibiendo aquí sus avisos.
+- **Aprobar descuentos por niveles** y paquetes de productos con reglas.
+- **Traer el embudo conectándose al otro CRM.** Con el archivo se resuelve en diez minutos y sin otra integración que cuidar.
+
+## 10. Datos
+
+| Tabla | Para qué |
+|---|---|
+| `sales_quotes` (`sqt_`) | Una cotización: número, versión, contacto, lead, chat, quién la hizo, moneda, impuestos, anticipo, condiciones, hasta cuándo vale, estado, totales, y la aceptación (nombre y firma cifrados, huella de lo aceptado, fecha). El enlace no se guarda: va firmado (`QuoteLink`) |
+| `sales_quote_items` | Sus renglones, con el producto o servicio del que salió, el precio de ese día, si es opcional y si el cliente lo eligió |
+| `sales_quote_events` | Qué pasó y cuándo: enviada, cambiada, abierta, aceptada, no aceptada, vencida, renovada, retirada. Solo se agrega. Lleva la copia de cada versión que vio el cliente |
+| `lead_files` (`lfi_`) | Archivos de la venta, privados |
+| `lead_imports` (`lim_`) | Una importación: columnas, etapas emparejadas, por dónde va y lo que trajo, para deshacerla |
+
+- `leads` suma `lost_reason_key` (el texto que ya existe queda como detalle) y `status_line`; `lead_tasks`, `outcome`; `lead_pipelines.stage_rules`, los datos que pide cada etapa; `payment_links`, `sales_quote_id` y `sales_quote_version` (qué versión paga).
+- Todo entra en la exportación, el borrado y la unión de contactos. Al borrar a una persona, la cotización queda con su número y su total, sin nombre, firma ni textos.
+- Eventos nuevos del contrato: `quote.viewed`, `quote.accepted` y `quote.declined`; `quote.sent` suma `source: document`.
+
+## 11. Quién construye qué
+
+**El contrato común ya está hecho**, con sus pruebas (`app/Domain/SalesQuotes`, `tests/Feature/SalesQuotes`): las tablas, los modelos, los eventos del contrato, los textos de auditoría, la privacidad (exportar, borrar, unir personas) y tres clases que mandan. Nadie más hace lo que hacen ellas:
+
+**Las cuentas** (`app/Domain/SalesQuotes/Totals`): `QuoteTotals::of($renglones, $condiciones)`. El panel hace la misma cuenta mientras se escribe (`features/sales-quotes/totals.ts`) y las dos pasan los mismos casos (`tests/fixtures/sales-quotes/totals.json`): una regla nueva empieza por un caso. La página del cliente le pregunta al hub. Lo que no se ve a simple vista:
+
+- Cada renglón se redondea a la moneda y el subtotal es la suma de los renglones que se ven. El precio de cada uno **no** se redondea: mil volantes a $85,50 valen $85.500; si el precio lleva decimales, se muestran.
+- El impuesto se calcula sobre la suma de los renglones con el mismo porcentaje. «Ya incluidos» sin porcentaje solo dice que lo están.
+- El anticipo va hacia arriba, como en las citas, y nunca pasa del total.
+- `price: null` es «falta el precio» (no se puede mandar) y `0` es «sin costo».
+- En un opcional, `change` es lo que de verdad cambia el total al marcarlo, con su impuesto: es la cifra que ve el cliente junto a la casilla.
+
+**Los pasos** (`QuoteDesk`): crear, duplicar, cambiar, mandar, abrir, aceptar, rechazar, renovar, retirar, borrar, recordar, preguntar, vencer y avisar. Cada uno con la fila bloqueada, su historia (`sales_quote_events`) y su aviso (`QuoteMoved`, después de guardar). Lo que no se puede, `QuoteRefused` con `reason` y el texto para la persona.
+
+- **`sent` va en la misma transacción que encola el mensaje**, para que nunca salga un enlace que no abre ni quede «enviada» una que no salió. Antes, quien manda revisa que el canal pueda (ventana, plantilla, correo).
+- **`change` pide la `revision`** que se abrió para editar: si otra persona la cambió mientras tanto, `conflict`.
+- **`opened` lo llama solo la página**, y solo cuando abre una persona: ni la vista previa de WhatsApp, ni un robot, ni alguien del equipo.
+- **`QuoteMoved`** dice qué pasó, en qué versión, quién lo hizo y si vale la pena contarlo (`tell`). De ahí salen los avisos, la franja del chat y el valor del lead. Trae dos que no están en la historia: `expiring` (mañana se vence) y `paid_anyway` (entró un pago de una que el negocio ya había cambiado o retirado: no quedó aceptada y hay que decirle al cliente qué sigue).
+- **El reloj** (`igr:sales-quotes:tick`, cada 15 minutos) vence, avisa las que se vencen mañana y retoma un pago cuya cotización no se enteró.
+- **El enlace del cliente** es `QuoteLink`: va firmado, no se guarda, y es el mismo en todas las versiones. Caddy ya lo tapa en los registros.
+
+**El dinero** (`QuoteMoney` y `QuoteCharge`): `QuoteMoney::of` dice cuánto ha pagado, cuánto falta y qué toca cobrar (el anticipo, todo o el resto). `QuoteCharge` es la única que cobra:
+
+- **`handle`** da el enlace para pagar lo que toca. Uno solo vigente: pedirlo otra vez devuelve el mismo, y si ya no es lo que toca (cambió la cotización, marcó un opcional, entró un pago), cierra el de antes aquí y en la pasarela. Va con su chat y su lead, para que la venta cuente donde nació.
+- **`record`** anota lo que pagaron por fuera (efectivo, transferencia, datáfono). También es aceptarla. Se deshace como los pagos de un lead.
+- **Pagar es aceptar la versión que cobraba ese enlace** (`payment_links.sales_quote_version`). Si el negocio la cambió mientras el pago venía en camino, el pago cuenta y la versión nueva **no** queda aceptada sola: nadie acepta lo que no vio.
+- Un pago que llega cuando ya no debe nada no suma: queda «por devolver» en Cobros y al cliente no se le dan las gracias por pagar dos veces.
+
+| Parte | Qué | Prefijo | Textos |
+|---|---|---|---|
+| **A** | La cotización en el panel: hacerla, mandarla, la franja, la lista, las plantillas, los ajustes y el PDF (§2.1, §2.2, §2.4) | `9201xx` | `sales-quotes.json` |
+| **B** | La página del cliente, la aceptación, el pago, los avisos, la automatización y el agente que la prepara (§2.3, §2.4, §2.5) | `9202xx` | `sales-quotes-public.json` |
+| **C** | Los datos por etapa, los motivos, «¿Cómo te fue?», en qué va y los archivos (§3 a §7) | `9203xx` | `leads-close.json` |
+| **D** | Traer el embudo (§8) | `9204xx` | `leads-import.json` |
+
+**Lo que cada parte tiene que recordar:**
+
+- **A:** cada quien ve las cotizaciones de las personas que puede ver. La vista previa del equipo no cuenta como abrirla. `Services/Queries/ServicesResults::quotes()` suma estas sin contar dos veces el lead que pasó por una etapa de cotización. En «Anotar un pago» del lead, si tiene una cotización aceptada que todavía debe, sale elegida y el pago va por `QuoteCharge::record`.
+- **B:** las rutas de la página van en la lista de `tests/Unit/Config/EdgeRoutingTest.php`. La automatización 22 corre una vez por cotización, también sin lead, y se detiene al aceptarla, al decir que no o si la persona escribe. Las variables `cotizacion.*` de los mensajes sirven para estas (enlace, número, hasta cuándo vale). «Cobros» y su CSV dicen de qué cotización es cada pago. El aviso de una que no salió de un chat abre la cotización.
