@@ -14,6 +14,9 @@ import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import type { AfterSend } from './bulk/afterSend';
+import { DoesLater } from './bulk/AfterSendLine';
+import { doesText } from './bulk/steps';
 import {
     customRange,
     editBody,
@@ -79,6 +82,7 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                                 {s.waiting ? <span className="igr:text-muted-foreground"> · {s.waiting}</span> : null}
                                 {s.cancel_on_reply ? <span className="igr:text-muted-foreground"> · {t('inbox.later.onReplyBadgeSend')}</span> : null}
                                 {!s.mine && s.by.name ? <span className="igr:text-muted-foreground"> · {t('inbox.later.by', { name: s.by.name })}</span> : null}
+                                {s.does && s.does.length > 0 ? <span className="igr:text-muted-foreground"> · {t('inboxBulk.after.later', { does: s.does.join(' · ') })}</span> : null}
                             </span>
                             {s.status === 'scheduled' ? (
                                 <>
@@ -194,7 +198,7 @@ export function LaterDialog({
 }: {
     c: ConversationDetail;
     mode: LaterMode;
-    draft?: { text: string; uploadId: string | null; fileName: string | null; fileKind: InboxUpload['kind'] | null; keepAi: boolean };
+    draft?: { text: string; uploadId: string | null; fileName: string | null; fileKind: InboxUpload['kind'] | null; keepAi: boolean; after?: AfterSend | null };
     editing?: LaterScheduled;
     onClose: () => void;
     onScheduled?: () => void;
@@ -289,6 +293,7 @@ export function LaterDialog({
                                 </p>
                             </div>
                             <SendsIn plan={plan} className="igr:block" />
+                            <DoesLater does={doesText(draft.after?.does)} />
                         </div>
                     ) : null}
                     {editing && editing.type !== 'template' ? (
@@ -310,6 +315,7 @@ export function LaterDialog({
                             <SendsInStatus plan={plan} />
                         </div>
                     ) : null}
+                    <DoesLater does={(editing?.does ?? []).join(' · ')} />
                     <fieldset className="igr:space-y-1.5">
                         <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('inbox.later.pickWhen')}</legend>
                         <div className="igr:grid igr:grid-cols-2 igr:gap-1.5">

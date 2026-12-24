@@ -80,7 +80,7 @@ export function QuickReplyMenu({ replies, disabled, className, onPick }: { repli
                                 <span className="igr:text-caption igr:font-medium">
                                     /{r.shortcut} · {r.title}
                                 </span>
-                                <span className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{r.body}</span>
+                                {r.body !== '' ? <span className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{r.body}</span> : null}
                                 <ReplyExtras reply={r} />
                             </DropdownMenuItem>
                         ))}

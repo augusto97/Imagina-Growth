@@ -19,6 +19,9 @@ import { isReviewSuggestion } from './aiReview';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { blockedByError } from '@/lib/staleQuery';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
+import { afterBody, type AfterSend, readAfterSend, setAfterSend, usedAfterSend, withWaits } from './bulk/afterSend';
+import { AfterSendLine } from './bulk/AfterSendLine';
+import { actionOnly } from './bulk/steps';
 import { LoadFailed } from './LoadFailed';
 import { QuoteBar, useComposerQuote } from './Bubble';
 import { startSendPerf, useComposerPremium } from './ChatPremium';
@@ -49,7 +52,7 @@ import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazyS
 import { pickMax, sendsPhotos } from './sellPhotos';
 import { SendsIn, SendsInStatus } from './SendsIn';
 import { sendPlan } from './textParts';
-import type { AiSuggestion, ConversationDetail, SendBody, SendResult } from './types';
+import type { AiSuggestion, ConversationDetail, QuickReplyPlace, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 import { dropUnsent, joinText, keepUnsent, putInComposer, restOf, tellUnsentElsewhere, unsentReason } from './unsent';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
@@ -101,6 +104,9 @@ const ACTIONS = 'igr:shrink-0 igr:gap-1 igr:px-2 igr:text-caption igr:pointer-co
  *
  * 0.87.0: «@» saca un archivo de la biblioteca (`useLibrary`), y una sugerencia de la IA lleva los suyos: «Enviar» los manda
  * después del texto y «Editar» los deja adjuntos.
+ *
+ * 0.88.0: una respuesta rápida puede además etiquetar, pasar, posponer o cerrar el chat (`bulk/afterSend.ts`): se dice arriba de lo escrito,
+ * va con lo último que sale y solo se hace si salió.
  */
 export function Composer({
     c,
@@ -200,6 +206,13 @@ export function Composer({
         setUpload: files.addStored,
         focus: () => window.requestAnimationFrame(() => textRef.current?.focus()),
     });
+    // Sin nada que mandar no hay después: si se borró lo escrito, lo que la respuesta rápida hacía con el chat se va con ella (0.88.0).
+    const empty = text.trim() === '' && files.files.length === 0 && quick.place === null;
+    useEffect(() => {
+        if (empty) setAfterSend(c.id, null);
+    }, [c.id, empty]);
+    // Las que no llevan mensaje sirven también cuando no se puede escribir.
+    const usableReplies = (replies.data?.data ?? []).filter((r) => canType || actionOnly(r));
     // En cuántos mensajes sale lo que hay en la caja, con la ubicación de una respuesta rápida, que va aparte.
     const plan = useMemo(() => {
         if (note || !canType) return null;
@@ -257,9 +270,10 @@ export function Composer({
         sendingRef.current = true;
         setSendingFiles(true);
         const written = latestText.current.trim();
-        const place = quick.place;
+        const { place } = quick;
         const keys = files.now().map((f) => f.key);
         const captioned = files.now().find((f) => mediaSendPlan(f.kind, written).caption !== undefined)?.key ?? null;
+        const textLater = captioned === null && written !== '';
         const clearWritten = () => {
             if (latestText.current.trim() === written) setText('');
         };
@@ -274,7 +288,11 @@ export function Composer({
                 break;
             }
             files.patch(key, { status: 'sending' });
-            const outcome = await send({ type: 'media', upload_id: upload.id, text: key === captioned ? written : undefined, ...quoted });
+            // Lo que se hace con el chat va en lo último: cerrarlo o pasarlo antes de que salga todo sería otra cosa.
+            const last = !textLater && place === null && !files.now().some((f) => f.key !== key && keys.includes(f.key));
+            const then = last ? stillAfter() : null;
+            const outcome = await send({ type: 'media', upload_id: upload.id, text: key === captioned ? written : undefined, ...quoted }, undefined, undefined, { after: then });
+            if (outcome !== 'failed') usedAfterSend(c.id, then);
             if (outcome === 'failed') {
                 files.patch(key, { status: 'failed' });
                 all = false;
@@ -293,36 +311,56 @@ export function Composer({
         sendingRef.current = false;
         setSendingFiles(false);
         if (!all) return;
-        const sendPlace = () => {
-            if (!place) return;
-            quick.clearPlace();
-            void send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
-        };
-        if (captioned === null && written !== '') {
+        if (textLater) {
             clearWritten();
-            void send({ type: 'text', text: written }, sendPlace);
+            sendText({ type: 'text', text: written }, place, null);
         } else {
-            sendPlace();
+            sendPlace(place);
         }
     };
 
+    /** La ubicación de una respuesta rápida, que siempre es lo último. */
+    const sendPlace = (place: QuickReplyPlace | null) => {
+        if (!place) return;
+        const then = stillAfter();
+        quick.clearPlace();
+        usedAfterSend(c.id, then);
+        const back = () => {
+            quick.restorePlace(place);
+            if (then !== null) setAfterSend(c.id, then);
+        };
+        void send({ type: 'location', location: place }, undefined, back, { after: then });
+    };
+    /** El texto y, si hay, la ubicación detrás. */
+    const sendText = (body: Omit<SendBody, 'client_id'>, place: QuickReplyPlace | null, quoted: ComposerQuote | null) => {
+        const then = place === null ? stillAfter() : null;
+        usedAfterSend(c.id, then);
+        void send(body, place ? () => sendPlace(place) : undefined, undefined, { quoted, after: then });
+    };
+
     /** `partly` (0.85.0): salió el primero de sus mensajes y otro no; lo que faltó queda en el chat. */
-    const send = async (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void, quoted: ComposerQuote | null = null): Promise<'sent' | 'partly' | 'failed'> => {
+    const send = async (
+        body: Omit<SendBody, 'client_id'>,
+        onDone?: () => void,
+        onFail?: () => void,
+        { quoted = null, after: then = null }: { quoted?: ComposerQuote | null; after?: AfterSend | null } = {},
+    ): Promise<'sent' | 'partly' | 'failed'> => {
         const clientId = clientIdFor(c.id, body);
         const keep = offerKeepAi && keepAi;
         const isText = body.type === 'text';
         if (isText) startSendPerf(clientId);
         // Lo mismo que no había salido: su burbuja vuelve a estar saliendo.
         dropUnsent(c.id, clientId);
+        let result: SendResult;
         try {
             // Con `mutateAsync` cada envío sabe cómo terminó el suyo, aunque salgan varios seguidos (0.78.0).
-            await actions.send.mutateAsync({ ...body, client_id: clientId, ...(keep ? { keep_ai: true } : {}) });
+            result = await actions.send.mutateAsync({ ...body, ...afterBody(then), client_id: clientId, ...(keep ? { keep_ai: true } : {}) });
         } catch (e) {
             settleAttempt(c.id, body, clientId, e);
-            const reason = unsentReason(e, t);
             const partly = restOf(e) !== null;
+            const reason = isText || partly ? withWaits(unsentReason(e, t), then, t) : unsentReason(e, t);
             // El texto se queda en su chat como «No salió» (0.84.0), aunque ya se haya abierto otro.
-            if (isText || partly) keepUnsent(c.id, { clientId, body, keepAi: keep, quote: quoted }, e, reason);
+            if (isText || partly) keepUnsent(c.id, { clientId, body, keepAi: keep, quote: quoted, after: then }, e, reason);
             const elsewhere = tellUnsentElsewhere(c.id, { t, name, reason, open: () => void navigate(`/w/${workspace.id}/bandeja/${c.id}`) });
             if (partly) {
                 setDialog(null);
@@ -345,6 +383,7 @@ export function Composer({
         }
         settleAttempt(c.id, body, clientId, null);
         onDone?.();
+        if (then !== null) quick.tell(result.steps ?? null, true);
         return 'sent';
     };
     const submit = () => {
@@ -360,19 +399,14 @@ export function Composer({
             });
             return;
         }
-        // La ubicación de una respuesta rápida sale después del texto o del archivo (o sola), 0.32.0.
-        const place = quick.place;
-        const sendPlace = () => {
-            if (!place) return;
-            quick.clearPlace();
-            void send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
-        };
         if (files.files.length > 0) {
             void sendFiles();
             return;
         }
+        // La ubicación de una respuesta rápida sale después del texto o del archivo (o sola), 0.32.0.
+        const { place } = quick;
         if (value === '') {
-            sendPlace();
+            sendPlace(place);
             return;
         }
         // Una respuesta de la IA que espera aprobación y se editó: enviarla la aprueba con este texto (0.22.0).
@@ -381,7 +415,7 @@ export function Composer({
         setText('');
         const quoted = quote.quote;
         quote.clear();
-        void send({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, place ? sendPlace : undefined, undefined, quoted);
+        sendText({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, place, quoted);
     };
     /** Una sugerencia ocupa la caja; si había algo escrito, se puede recuperar (0.84.0). */
     const placeSuggestion = (value: string) => {
@@ -438,6 +472,12 @@ export function Composer({
         },
     });
     const review = useComposerReview(c, { setText, focus: focusEditor });
+    // Lo que la respuesta rápida hace con el chat (0.88.0). Lo que se escribe para aprobar una respuesta de la IA sale por su propio
+    // camino, sin nada detrás.
+    const after = note || review.banner !== null ? null : quick.after;
+    const afterId = `inbox-composer-after-${c.id}`;
+    /** Lo mismo al enviar: lo pudieron quitar mientras salían los archivos. */
+    const stillAfter = () => (after !== null && readAfterSend(c.id) !== null ? after : null);
     // Un texto que llega de afuera (el envío de un pedido, lo que no salió, un cupón ya creado) se suma a lo escrito. Una nota
     // a medias no se toca ni se convierte en respuesta (0.84.0).
     useComposerText(c.id, (value) => {
@@ -585,6 +625,7 @@ export function Composer({
                     ) : null}
                     {/* 0.79.0: aquí las acciones salen en gris y dicen qué hacer primero. */}
                     <ChatActionsMenu c={c} className={ACTIONS} onPick={setAction} />
+                    {usableReplies.length > 0 ? <QuickReplyMenu replies={usableReplies} disabled={quick.loading} className={TOOL} onPick={quick.pick} /> : null}
                 </div>
                 {templateDialog}
                 <ChatActionDialogs c={c} action={action} onChange={setAction} />
@@ -716,6 +757,16 @@ export function Composer({
                 {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}
                 {!note ? <PendingFiles files={files.files} onRemove={files.remove} /> : null}
                 {quick.place && !note ? <PendingPlace place={quick.place} onRemove={quick.clearPlace} /> : null}
+                {after ? (
+                    <AfterSendLine
+                        id={afterId}
+                        after={after}
+                        onSkip={() => {
+                            setAfterSend(c.id, null);
+                            focusEditor();
+                        }}
+                    />
+                ) : null}
                 {c.task?.status === 'running' && !note ? <p className="igr:px-3 igr:pt-1.5 igr:text-caption igr:text-muted-foreground">{t('chatActions.bar.composer')}</p> : null}
                 {recording ? (
                     <VoiceRecordingBar elapsed={voice.elapsed} levels={voice.levels} preparing={voice.state === 'preparing'} onCancel={voice.cancel} onReview={voice.review} onSend={voice.send} />
@@ -732,7 +783,7 @@ export function Composer({
                         'igr:block igr:max-h-48 igr:min-h-11 igr:w-full igr:resize-none igr:bg-transparent igr:px-3 igr:pt-2 igr:pb-1 igr:text-body igr:outline-none igr:max-sm:text-base igr:[field-sizing:content] igr:disabled:opacity-60',
                         recording && 'igr:hidden',
                     )}
-                    aria-describedby={instruction ? `inbox-composer-left-${c.id}` : plan?.split ? planId : undefined}
+                    aria-describedby={(instruction ? [`inbox-composer-left-${c.id}`] : [...(plan?.split ? [planId] : []), ...(after ? [afterId] : [])]).join(' ') || undefined}
                     aria-invalid={tooLong || undefined}
                     {...slash.field}
                     {...library.field}
@@ -806,7 +857,7 @@ export function Composer({
                                     <Paperclip aria-hidden />
                                     <span className="igr:sr-only">{t('inbox.composer.attach')}</span>
                                 </Button>
-                                <QuickReplyMenu replies={replies.data?.data ?? []} disabled={!canType} className={TOOL} onPick={quick.pick} />
+                                <QuickReplyMenu replies={usableReplies} disabled={!canType && usableReplies.length === 0} className={TOOL} onPick={quick.pick} />
                                 {c.channel === 'whatsapp' ? (
                                     <Button size="sm" variant="ghost" className={DESKTOP_TOOL} onClick={() => pickTemplate(null)} title={t('inbox.composer.template')}>
                                         <FileText aria-hidden />
@@ -930,12 +981,13 @@ export function Composer({
                 <LaterDialog
                     c={c}
                     mode="schedule"
-                    draft={{ text, uploadId: firstFile?.upload?.id ?? null, fileName: firstFile?.name ?? null, fileKind: firstFile?.kind ?? null, keepAi: offerKeepAi && keepAi }}
+                    draft={{ text, uploadId: firstFile?.upload?.id ?? null, fileName: firstFile?.name ?? null, fileKind: firstFile?.kind ?? null, keepAi: offerKeepAi && keepAi, after }}
                     onClose={() => setLaterOpen(false)}
                     onScheduled={() => {
                         setText('');
                         files.clear();
                         quote.clear();
+                        usedAfterSend(c.id, after);
                     }}
                     onOfferTemplate={(when) => {
                         setLaterOpen(false);

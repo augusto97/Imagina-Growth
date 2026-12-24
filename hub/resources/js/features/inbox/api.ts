@@ -100,6 +100,7 @@ export const inboxKeys = {
     list: (ws: string, f: ListFilters) => ['ws', ws, 'inbox', 'list', f] as const,
     details: (ws: string) => ['ws', ws, 'inbox', 'conversation'] as const,
     detail: (ws: string, id: string) => ['ws', ws, 'inbox', 'conversation', id] as const,
+    panels: (ws: string) => ['ws', ws, 'inbox', 'panel'] as const,
     panel: (ws: string, id: string) => ['ws', ws, 'inbox', 'panel', id] as const,
     replies: (ws: string) => ['ws', ws, 'inbox', 'replies'] as const,
     templates: (ws: string, conversationId?: string) => ['ws', ws, 'inbox', 'templates', ...(conversationId ? [conversationId] : [])] as const,
@@ -696,8 +697,8 @@ export function useQuickReplies(ws: string) {
     });
 }
 
-/** Lo que se guarda de una respuesta rápida; el archivo va aparte (`attach`). */
-export type QuickReplyInput = Pick<QuickReply, 'shortcut' | 'title' | 'body'> & { location: QuickReplyPlace | null };
+/** Lo que se guarda de una respuesta rápida; el archivo va aparte (`attach`). Sin `steps` (0.88.0), los que tenía siguen igual. */
+export type QuickReplyInput = Pick<QuickReply, 'shortcut' | 'title' | 'body' | 'steps'> & { location: QuickReplyPlace | null };
 
 export function useQuickReplyActions(ws: string) {
     const qc = useQueryClient();
@@ -717,6 +718,7 @@ export function useQuickReplyActions(ws: string) {
                         if (value !== null && value !== undefined) form.append(`location[${key}]`, String(value));
                     }
                 }
+                if (r.steps) form.append('steps', JSON.stringify(r.steps));
                 form.append('file', file);
                 return api.post<QuickReply>(base, form);
             },

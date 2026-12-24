@@ -1,5 +1,6 @@
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
+import { leadKeys } from '@/features/leads/api';
 import { api } from '@/lib/api';
 import { once } from '@/lib/attempts';
 import { inboxKeys } from '../api';
@@ -7,9 +8,15 @@ import type { Picks } from './picks';
 import { picksBody } from './picks';
 import type { BulkRequest, BulkResult } from './results';
 
-/** Cambiaron varios chats: la lista, los chats abiertos, «Ahora» y las etiquetas que ya se usan. */
+/** Lo que cambia alrededor de un chat: «Ahora», las etiquetas que ya se usan, el perfil del lado y, por la etapa, los leads. */
+export function aroundChanged(qc: QueryClient, ws: string): void {
+    for (const queryKey of [inboxKeys.now(ws), inboxKeys.labels(ws), inboxKeys.panels(ws), leadKeys.all(ws)]) void qc.invalidateQueries({ queryKey });
+}
+
+/** Cambiaron varios chats: la lista, los que están abiertos y lo que hay alrededor. */
 export function chatsChanged(qc: QueryClient, ws: string): void {
-    for (const queryKey of [inboxKeys.lists(ws), inboxKeys.details(ws), inboxKeys.now(ws), inboxKeys.labels(ws)]) void qc.invalidateQueries({ queryKey });
+    for (const queryKey of [inboxKeys.lists(ws), inboxKeys.details(ws)]) void qc.invalidateQueries({ queryKey });
+    aroundChanged(qc, ws);
 }
 
 /**

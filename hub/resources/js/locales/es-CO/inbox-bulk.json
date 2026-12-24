@@ -123,6 +123,47 @@
             "steps_other": "no se pudo con esos chats",
             "failed_one": "algo falló; inténtalo otra vez",
             "failed_other": "algo falló; inténtalo otra vez"
+        },
+        "steps": {
+            "title": "Y además",
+            "help": "Lo que se hace con el chat apenas sale el mensaje. Si la respuesta no lleva mensaje, se hace de una vez.",
+            "add": "Agregar",
+            "remove": "Quitar «{{name}}»",
+            "names": {
+                "add": "Poner etiquetas",
+                "remove": "Quitar etiquetas",
+                "stage": "Cambiar la etapa",
+                "assign": "Pasar el chat",
+                "snooze": "Posponer el chat",
+                "close": "Cerrar el chat"
+            },
+            "pickLabels": "Elegir etiquetas",
+            "removeLabel": "Quitar {{label}}",
+            "maxLabels": "Hasta {{count}} etiquetas",
+            "pickWho": "Elige a quién",
+            "pickStage": "Elige la etapa"
+        },
+        "reply": {
+            "also": "Y además: {{does}}",
+            "noMessage": "Sin mensaje: {{does}}",
+            "review": "Revisa esta respuesta: {{why}}"
+        },
+        "after": {
+            "line": "Al enviar: {{does}}",
+            "wont": "No se hará: {{why}}",
+            "skip": "Esta vez no",
+            "later": "Al enviarlo: {{does}}",
+            "done": "Listo: {{does}}",
+            "doneFor": "{{name}}: {{does}}",
+            "missing": "Faltó algo: {{why}}",
+            "gone": "El chat ya no está en tu lista.",
+            "onlySent": "El mensaje salió, pero lo demás no se hizo",
+            "nothing": "No se hizo nada",
+            "changed": "Esa respuesta rápida cambió mientras escribías.",
+            "waits": "Lo demás se hará cuando salga: {{does}}.",
+            "undone": "El chat volvió a como estaba",
+            "stillSent": "El mensaje ya salió.",
+            "undoNone": "No se deshizo: alguien ya cambió este chat"
         }
     }
 }

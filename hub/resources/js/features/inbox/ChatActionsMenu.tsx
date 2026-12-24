@@ -184,7 +184,7 @@ export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, o
                       false,
                       <>
                           <span className="igr:font-medium">/{entry.reply.shortcut}</span> · {entry.reply.title}
-                          <span className="igr:mt-0.5 igr:block igr:truncate igr:text-muted-foreground">{entry.reply.body}</span>
+                          {entry.reply.body !== '' ? <span className="igr:mt-0.5 igr:block igr:truncate igr:text-muted-foreground">{entry.reply.body}</span> : null}
                           <ReplyExtras reply={entry.reply} />
                       </>,
                   ),

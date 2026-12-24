@@ -10,6 +10,7 @@ import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
+import type { LaterPresetKey } from './later';
 import type { OrderActionsOfOrder } from './orderActions';
 import type { ShipmentFacts } from './shipment';
 import type { PersonStatus } from './teamStatus';
@@ -1021,6 +1022,8 @@ export interface SendBody {
     reply_to?: string;
     /** `location` (0.32.0): la ubicación del local de una respuesta rápida. */
     location?: QuickReplyPlace;
+    /** La respuesta rápida que se usó (0.88.0): si el mensaje sale, el hub hace lo que dice su «Y además». */
+    quick_reply_id?: string;
 }
 
 export interface SendResult {
@@ -1036,6 +1039,8 @@ export interface SendResult {
     /** El texto que faltó (0.85.0): el primer mensaje salió y otro no. Lo que llegó no se vuelve a enviar. */
     rest?: string;
     message?: string;
+    /** Lo que hizo la respuesta rápida con el chat (0.88.0), si iba en el envío. */
+    steps?: StepsResult;
 }
 
 /** La ubicación del local de una respuesta rápida (0.32.0, C6). */
@@ -1054,6 +1059,37 @@ export interface QuickReply {
     body: string;
     attachment?: { name: string; kind: InboxUpload['kind']; size: number } | null;
     location?: QuickReplyPlace | null;
+    /** «Y además» (0.88.0): lo que hace con el chat después de enviarla. Sin mensaje, de una vez. */
+    steps?: ReplyStep[];
+    /** Lo mismo en palabras, en el mismo orden, con lo que ya no se puede. */
+    does?: ReplyDoes[];
+}
+
+/** Un paso de una respuesta rápida (0.88.0, `QuickReplySteps` del hub): uno de cada tipo, en el orden en que corren. */
+export type ReplyStep =
+    | { type: 'labels'; add: string[]; remove: string[] }
+    | { type: 'stage'; pipeline: string; stage: string }
+    | { type: 'assign'; user: string }
+    | { type: 'assign'; team: string }
+    | { type: 'snooze'; preset: LaterPresetKey }
+    | { type: 'close' };
+
+/** Un paso en palabras («pasa a Laura») y, si ya no se puede, por qué («Laura ya no está en el equipo»). */
+export interface ReplyDoes {
+    type: ReplyStep['type'];
+    text: string;
+    problem: string | null;
+}
+
+/** Lo que hicieron los pasos en un chat. */
+export interface StepsResult {
+    done: string[];
+    /** Lo que no se pudo, con su motivo. */
+    missing: string[];
+    /** Con qué se deshace, si algo cambió. */
+    undo: string | null;
+    /** El chat ya no le aparece a quien la usó: pasó a otra persona. */
+    gone: boolean;
 }
 
 /** Lo que devuelve «usar» una respuesta rápida en un chat (0.32.0): el texto con los datos de esa persona. */
@@ -1064,6 +1100,7 @@ export interface QuickReplyUse {
     attachment_blocked: 'channel' | 'missing' | null;
     /** Solo si el canal manda ubicaciones; si no, ya va como texto con el enlace de mapas. */
     location: QuickReplyPlace | null;
+    does?: ReplyDoes[];
 }
 
 export interface QuickRepliesMeta {

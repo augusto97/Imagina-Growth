@@ -143,9 +143,12 @@ export function placeBody(place: { lat: number; lng: number; name?: string | nul
     return { lat: place.lat, lng: place.lng, ...(name !== '' ? { name } : {}), ...(address !== '' ? { address } : {}) };
 }
 
-/** ¿Se puede guardar? Un atajo y algo que mandar: texto, archivo (el que ya tiene o el elegido) o ubicación. */
-export function canSaveReply(form: { shortcut: string; body: string }, hasFile: boolean, hasPlace: boolean): boolean {
-    return form.shortcut.trim() !== '' && (form.body.trim() !== '' || hasFile || hasPlace);
+/**
+ * ¿Se puede guardar? Un atajo y algo que mandar: texto, archivo (el que ya tiene o el elegido) o ubicación. Desde la 0.88.0 puede no mandar
+ * nada, si hace algo con el chat.
+ */
+export function canSaveReply(form: { shortcut: string; body: string }, hasFile: boolean, hasPlace: boolean, hasSteps = false): boolean {
+    return form.shortcut.trim() !== '' && (form.body.trim() !== '' || hasFile || hasPlace || hasSteps);
 }
 
 /** El aviso cuando el archivo de la respuesta no salió en este chat (null si salió o no tenía). */
