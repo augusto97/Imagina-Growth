@@ -46,7 +46,7 @@ return [
         'instagram' => 'Instagram',
         'web_chat' => 'Chat de la web',
         'booking' => 'Página de reservas',
-        'quote' => 'Cotizador',
+        'quote' => 'Cotizaciones',
         'landing' => 'Páginas de captura',
         'meta_lead_ads' => 'Formularios de Facebook e Instagram',
         'google_lead_form' => 'Formularios de Google Ads',

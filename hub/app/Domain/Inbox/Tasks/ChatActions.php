@@ -54,6 +54,8 @@ final class ChatActions
             self::action('booking', $booking?->reason, $booking?->by),
             self::action('questions', $questions?->reason, $questions?->by),
             self::action('charge', $written ?? (PaymentAccount::preferred() === null ? 'no_payments' : null)),
+            // «Cotizar» (0.92.0) se puede también con el chat cerrado: sale con su plantilla o por correo.
+            ...($contact !== null ? [self::action('quote', $this->entitlements->allows($workspace, 'services') ? null : 'plan')] : []),
             // Sin paquetes en venta por el chat (0.83.0), la acción no aparece.
             ...($contact !== null && $this->packages->offered($workspace, 'chat') !== [] ? [self::action('package', $written)] : []),
             self::action('access_link', $written ?? (! $this->entitlements->allows($workspace, 'bookings') ? 'plan' : ($services === [] ? 'no_services' : null))),

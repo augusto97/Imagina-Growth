@@ -125,7 +125,7 @@ return [
         'messenger' => 'Messenger',
         'instagram' => 'Instagram',
         'web_chat' => 'Chat de la web',
-        'quote' => 'Cotizador',
+        'quote' => 'Cotización',
         'booking' => 'Agenda',
         'manual' => 'Creado a mano',
         'api' => 'Integración',
