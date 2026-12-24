@@ -1,6 +1,7 @@
 import { AppWindow, Bell, BellRing, Check, Mail, Play, RotateCcw, Volume2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SegmentedControl } from '@/components/ui/segmented';
@@ -9,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/cn';
 import { useNoticeCenter } from '@/features/notices/model';
 import { useRadioGroup, type RadioOption } from '@/hooks/useRadioGroup';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import { BUBBLE_CLASS, BUBBLES, clampFontSize, FONT_SIZE, LINE_HEIGHTS, MESSAGE_SPACINGS, messageTextStyle, SPACING_CLASS, WALLPAPER_CLASS, WALLPAPERS } from './lib';
 import { useChatPrefs } from './prefs';
 import { playChime, unlockSound } from './sound';
@@ -43,7 +45,7 @@ export function PrefsDialog({ open, onOpenChange, initialTab = 'alerts' }: { ope
                         <TabsTrigger value="look">{t('inbox.prefs.tabs.look')}</TabsTrigger>
                     </TabsList>
                     <TabsContent value="alerts" className="igr:pt-4">
-                        <AlertsPrefs onOpenNotices={() => onOpenChange(false)} />
+                        <AlertsPrefs onLeave={() => onOpenChange(false)} />
                     </TabsContent>
                     <TabsContent value="look" className="igr:pt-4">
                         <LookPrefs />
@@ -54,8 +56,9 @@ export function PrefsDialog({ open, onOpenChange, initialTab = 'alerts' }: { ope
     );
 }
 
-function AlertsPrefs({ onOpenNotices }: { onOpenNotices: () => void }) {
+function AlertsPrefs({ onLeave }: { onLeave: () => void }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const prefs = useChatPrefs();
     const push = usePush();
     const openPreferences = useNoticeCenter((s) => s.openPreferences);
@@ -127,7 +130,13 @@ function AlertsPrefs({ onOpenNotices }: { onOpenNotices: () => void }) {
                         </Button>
                     )
                 }
-            />
+            >
+                <Button asChild size="sm" variant="link" className="igr:h-auto igr:px-0">
+                    <Link to={`/w/${workspace.id}/celular`} onClick={onLeave}>
+                        {t('nav.phoneLink')}
+                    </Link>
+                </Button>
+            </Row>
             <Row
                 icon={AppWindow}
                 title={t('inbox.prefs.titleCount')}
@@ -140,7 +149,7 @@ function AlertsPrefs({ onOpenNotices }: { onOpenNotices: () => void }) {
                     variant="link"
                     className="igr:h-auto igr:px-0"
                     onClick={() => {
-                        onOpenNotices();
+                        onLeave();
                         openPreferences();
                     }}
                 >

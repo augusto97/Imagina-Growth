@@ -46,7 +46,7 @@ final class ImpersonationGuard
         if (Impersonations::blocked($request)) {
             return response()->json([
                 'error' => 'impersonation_blocked',
-                'message' => __('Mientras entras como otra persona no puedes cambiar su contraseña, su correo, su verificación ni sus sesiones, ni crear negocios o accesos nuevos. Vuelve a tu cuenta para hacerlo desde Plataforma.'),
+                'message' => __('Mientras entras como otra persona no puedes cambiar su contraseña, su correo, su verificación ni sus sesiones, ni crear negocios o accesos nuevos, ni recibir sus notificaciones aquí. Vuelve a tu cuenta para hacerlo desde Plataforma.'),
             ], 403);
         }
 

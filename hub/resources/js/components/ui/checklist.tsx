@@ -50,7 +50,8 @@ export function withCurrentStep<T extends Pick<ChecklistStep, 'status'>>(steps: 
     return steps.map((s, i) => (i === index ? { ...s, status: 'current' as const } : s));
 }
 
-function StepMarker({ status, index }: { status: StepStatus; index: number }) {
+/** El número de un paso, o su visto bueno cuando ya está. */
+export function StepMarker({ status, index }: { status: StepStatus; index: number }) {
     if (status === 'done') {
         return (
             <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-success igr:text-success-foreground">

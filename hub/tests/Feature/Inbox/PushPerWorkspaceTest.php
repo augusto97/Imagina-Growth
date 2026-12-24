@@ -1,9 +1,14 @@
 <?php
 
+use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Push\PushMessage;
+use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Facades\DB;
+use Minishlink\WebPush\MessageSentReport;
 use Minishlink\WebPush\VAPID;
 use Minishlink\WebPush\WebPush;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
@@ -73,3 +78,39 @@ it('con dos negocios en el mismo navegador, cada aviso dice de cuál es; con uno
     expect($sent[0])->toBe('Ana Gómez')->and($sent[1])->toBe('Ana Gómez · Pinturas del Valle')
         ->and($sent[2])->toEndWith(' · Pinturas del Valle')->and(mb_strlen($sent[2]))->toBeLessThanOrEqual(PushMessage::TITLE_MAX);
 });
+
+it('el aviso de prueba sale solo al navegador que lo pide (0.85.0)', function () {
+    $push = FakePushNotifier::install();
+    $laptop = ['endpoint' => 'https://fcm.googleapis.com/fcm/send/otro', 'keys' => $this->sub['keys']];
+    $try = fn (array $body, $user = null) => $this->actingAs($user ?? $this->owner)->postJson(($this->url)($this->ws).'/test', $body);
+
+    $try($this->sub)->assertOk()->assertExactJson(['sent' => false, 'active' => false]); // sin activarlos no hay a quién probar
+    $this->postJson(($this->url)($this->ws), $this->sub)->assertCreated();
+    $this->postJson(($this->url)($this->ws), $laptop)->assertCreated();
+    $try($this->sub)->assertOk()->assertExactJson(['sent' => true, 'active' => true]);
+    $try($this->sub, $this->addMember($this->ws, WorkspaceRole::Agent))->assertOk()->assertExactJson(['sent' => false, 'active' => false]); // el de otra persona, no
+    $try($this->sub, $this->addMember($this->ws, WorkspaceRole::Viewer))->assertForbidden();
+    $try([])->assertUnprocessable();
+
+    expect($push->sent)->toHaveCount(1)->and($push->sent[0])->toMatchArray([
+        'workspace' => $this->ws->id, 'user' => $this->owner->id, 'title' => 'Así te llegan las notificaciones',
+        'url' => "/w/{$this->ws->publicId()}/celular", 'only' => hash('sha256', $this->sub['endpoint']),
+    ]);
+});
+
+it('si el servicio del navegador no lo recibe lo dice, y una suscripción vencida deja de estar activa', function (int $status, bool $active) {
+    $this->actingAs($this->owner)->postJson(($this->url)($this->ws), $this->sub)->assertCreated();
+    $this->postJson(($this->url)($this->ws), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/otro', 'keys' => $this->sub['keys']])->assertCreated();
+    $queued = [];
+    $client = Mockery::mock(WebPush::class);
+    $client->shouldReceive('queueNotification')->andReturnUsing(function ($sub) use (&$queued): void {
+        $queued[] = $sub->getEndpoint();
+    });
+    $client->shouldReceive('flush')->andReturnUsing(fn () => (function () use ($status) {
+        yield new MessageSentReport(new Request('POST', $this->sub['endpoint']), new Response($status), false, 'no');
+    })());
+    app()->instance(PushNotifier::class, new WebPushNotifier($client));
+
+    $this->postJson(($this->url)($this->ws).'/test', $this->sub)->assertOk()->assertExactJson(['sent' => false, 'active' => $active]);
+    expect($queued)->toBe([$this->sub['endpoint']]);
+})->with(['vencida' => [410, false], 'el servicio la rechaza' => [400, true]]);

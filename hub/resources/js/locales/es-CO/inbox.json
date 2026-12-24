@@ -780,12 +780,13 @@
             "addReply": "Agregar respuesta",
             "removeReply": "Borrar /{{shortcut}}",
             "push": "Avisos con la app cerrada",
-            "pushHelp": "Recibe un aviso en este navegador o en el celular (instala la bandeja como app) cuando te escriban, te asignen un chat o la IA te lo pase. El sonido, el aviso del sistema y la apariencia del chat están en «Avisos», arriba de la bandeja.",
+            "pushHelp": "Recibe un aviso en este navegador o en el celular cuando te escriban, te asignen un chat o la IA te lo pase. El sonido, el aviso del sistema y la apariencia del chat están en «Avisos», arriba de la bandeja.",
             "pushBlock": {
-                "install": "En el iPhone y el iPad funcionan desde la app instalada: toca Compartir, luego «Agregar a inicio», y abre la app desde ahí para activarlos.",
-                "update": "Para recibirlos aquí, actualiza tu iPhone o iPad a iOS 16.4 o una versión más nueva.",
-                "browser": "Este navegador no puede recibirlos. Prueba con Chrome, Edge, Firefox o Safari.",
-                "hub": "Todavía no están encendidos: quien administra la plataforma los activa en «Avisos en el celular»."
+                "install": "En el iPhone y el iPad llegan a la app instalada, no al navegador.",
+                "update": "Para que lleguen aquí, actualiza tu iPhone o iPad a iOS 16.4 o una versión más nueva.",
+                "browser": "Este navegador no permite notificaciones. Prueba con Chrome, Edge, Firefox o Safari.",
+                "hub": "Falta un ajuste de la plataforma: lo pone quien la administra, en «Avisos en el celular».",
+                "support": "Estás en la cuenta de otra persona: sus notificaciones se activan en sus propios dispositivos."
             },
             "pushEnable": "Activar notificaciones",
             "pushOn": "Notificaciones activadas",
@@ -1233,7 +1234,7 @@
             "desktopDenied": "El navegador bloqueó los avisos de esta página. Actívalos en el candado de la barra de direcciones › Notificaciones.",
             "desktopUnsupported": "Este navegador no muestra avisos del sistema.",
             "push": "Con la app cerrada",
-            "pushHelp": "Un aviso en este navegador o en el celular con quién te escribió y qué dijo, aunque no tengas la app abierta (en el celular, instala la bandeja como app). Para ocultar el mensaje, entra a «Mis avisos».",
+            "pushHelp": "Un aviso en este navegador o en el celular con quién te escribió y qué dijo, aunque no tengas la app abierta. Para ocultar el mensaje, entra a «Mis avisos».",
             "pushActive": "Activo en este navegador",
             "titleCount": "Número en la pestaña",
             "titleCountHelp": "La pestaña del navegador muestra cuántos chats tienen mensajes sin leer, por ejemplo «(3) Imagina Growth».",

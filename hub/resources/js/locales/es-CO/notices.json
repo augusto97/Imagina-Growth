@@ -58,7 +58,7 @@
                 "placeholder": "+57 300 123 4567",
                 "fromSeller": "Si lo dejas vacío usamos el de tu ficha de vendedor ({{phone}})."
             },
-            "pushHelp": "Los avisos en el celular o el navegador llegan donde los activaste, desde la bandeja.",
+            "pushHelp": "Las notificaciones llegan a los celulares y navegadores donde las activaste.",
             "save": "Guardar mis avisos",
             "saved": "Guardamos tus avisos."
         },

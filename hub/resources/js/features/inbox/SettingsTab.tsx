@@ -1,5 +1,6 @@
 import { BellRing, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeading } from '@/components/ui/card';
@@ -52,13 +53,21 @@ export function SettingsTab() {
 
 function PushCard() {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const push = usePush();
     return (
         <Card className="igr:overflow-hidden">
             <CardHeading
                 as="h3"
                 title={t('inbox.settings.push')}
-                description={t(push.block === null ? 'inbox.settings.pushHelp' : `inbox.settings.pushBlock.${push.block}`)}
+                description={
+                    <>
+                        {t(push.block === null ? 'inbox.settings.pushHelp' : `inbox.settings.pushBlock.${push.block}`)}{' '}
+                        <Link to={`/w/${workspace.id}/celular`} className="igr:font-medium igr:text-primary igr:hover:underline">
+                            {t('nav.phoneLink')}
+                        </Link>
+                    </>
+                }
                 action={
                     push.block !== null ? null : push.active ? (
                         <Button size="sm" variant="ghost" loading={push.pending} onClick={push.disable}>

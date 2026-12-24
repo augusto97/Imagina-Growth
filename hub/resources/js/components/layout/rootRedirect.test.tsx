@@ -36,6 +36,7 @@ describe('/bandeja (el aviso del celular que llegó sin datos, 0.77.0)', () => {
                 [
                     { path: '/', element: <RootRedirect /> },
                     { path: '/bandeja', element: <RootRedirect to="bandeja" /> },
+                    { path: '/celular', element: <RootRedirect to="celular" /> },
                     { path: '*', element: <Where /> },
                 ],
                 { initialEntries: [path] },
@@ -48,6 +49,10 @@ describe('/bandeja (el aviso del celular que llegó sin datos, 0.77.0)', () => {
         };
         go('/bandeja');
         expect(await screen.findByText('/w/ws_2/bandeja')).toBeInTheDocument();
+        cleanup();
+        // La dirección corta de «App en el celular» (0.85.0): la del QR y la que se manda al equipo.
+        go('/celular');
+        expect(await screen.findByText('/w/ws_2/celular')).toBeInTheDocument();
         cleanup();
         go('/');
         expect(await screen.findByText('/w/ws_2')).toBeInTheDocument();

@@ -1,0 +1,80 @@
+{
+    "phone": {
+        "subtitle": "Instálala como cualquier otra app y entérate cuando te escriban, aunque la tengas cerrada.",
+        "qr": {
+            "title": "En tu celular",
+            "help": "Apunta la cámara al código y entra con tu cuenta. Ahí tienes el botón para instalar la app y el de las notificaciones.",
+            "address": "O abre esta dirección en el celular",
+            "alt": "Código QR que abre la app en el celular"
+        },
+        "computer": {
+            "title": "En este computador",
+            "help": "Si atiendes desde aquí, también te puede avisar."
+        },
+        "team": {
+            "title": "Para tu equipo",
+            "help": "Manda esta dirección: cada persona entra con su cuenta y la instala en su celular.",
+            "address": "Dirección",
+            "message": "Instala la app en tu celular y activa las notificaciones:",
+            "whatsapp": "Enviar por WhatsApp"
+        },
+        "install": {
+            "title": "Instala la app",
+            "help": {
+                "phone": "Queda en la pantalla de inicio y se abre como las demás, sin la barra del navegador.",
+                "computer": "Se abre en su propia ventana, sin las pestañas del navegador. Es opcional."
+            },
+            "button": "Instalar la app",
+            "inside": "Ya la tienes: esta es la app instalada.",
+            "installed": {
+                "phone": "Ya está en este dispositivo. Ábrela desde la pantalla de inicio.",
+                "computer": "Ya está en este computador. Ábrela desde tus aplicaciones."
+            },
+            "other": {
+                "iphone": "Para instalarla, abre esta dirección en Safari",
+                "android": "Para instalarla, abre esta dirección en Chrome",
+                "computer": "Para instalarla, abre esta dirección en Chrome o Edge"
+            },
+            "steps": {
+                "iphone": {
+                    "share": "Toca «Compartir» en Safari. Si no lo ves, abre primero el menú de la página, junto a la dirección.",
+                    "add": "Elige «Agregar a Inicio». Si no aparece, baja hasta el final, toca «Editar acciones» y agrégalo.",
+                    "confirm": "Deja encendido «Abrir como app web» y toca «Agregar».",
+                    "open": "Abre la app desde la pantalla de inicio. Si te pide entrar, usa la misma cuenta."
+                },
+                "android": {
+                    "menu": "Toca el menú de Chrome: los tres puntos, junto a la dirección.",
+                    "install": "Elige «Instalar y crear acceso directo» y luego «Instalar». En otras versiones dice «Instalar app» o «Agregar a la pantalla principal».",
+                    "open": "Abre la app desde la pantalla de inicio."
+                },
+                "computer": {
+                    "bar": "Haz clic en el botón de instalar, al final de la barra de direcciones.",
+                    "menu": "Si no sale, en Chrome abre el menú de los tres puntos › «Transmitir, guardar y compartir» › «Instalar página como app…»."
+                }
+            }
+        },
+        "push": {
+            "title": "Activa las notificaciones",
+            "help": "Te dicen quién escribió y qué dijo, aunque la app esté cerrada.",
+            "allow": "Te va a pedir permiso: toca «Permitir».",
+            "on": "Activas en este dispositivo.",
+            "needsApp": "En el iPhone y el iPad llegan a la app instalada: haz el paso 1, ábrela desde la pantalla de inicio y actívalas ahí.",
+            "hubAction": "Abrir ese ajuste",
+            "perBusiness": "Se activan en cada negocio por separado: estas son las de {{name}}.",
+            "choose": "Elegir de qué me avisa",
+            "test": "Enviar una de prueba",
+            "testSent": "Enviada. Te llega en unos segundos.",
+            "testTip": "¿No te llegó? Revisa que el dispositivo no esté en «No molestar» y que sus ajustes permitan las notificaciones de la app o del navegador.",
+            "testLost": "Este dispositivo dejó de recibirlas. Actívalas otra vez.",
+            "testFailed": "No salió. Espera un minuto e inténtalo otra vez.",
+            "denied": {
+                "title": "Las notificaciones están bloqueadas",
+                "iphone": "Abre los Ajustes del iPhone, entra a «Notificaciones», busca esta app y enciende «Permitir notificaciones». Después vuelve aquí.",
+                "android": "Toca el ícono a la izquierda de la dirección, entra a «Permisos» y permite las notificaciones. Después vuelve aquí.",
+                "androidApp": "Mantén presionado el ícono de la app, toca «Información de la app», entra a «Notificaciones» y enciéndelas. Después vuelve aquí.",
+                "computer": "Haz clic en el ícono a la izquierda de la dirección y permite las notificaciones. Después vuelve aquí.",
+                "computerApp": "Abre el menú de los tres puntos de esta ventana, entra a la información de la app y permite las notificaciones. Después vuelve aquí."
+            }
+        }
+    }
+}

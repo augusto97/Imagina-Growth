@@ -34,6 +34,7 @@ import {
     Share2,
     Shapes,
     ShieldCheck,
+    Smartphone,
     Sparkles,
     SquareKanban,
     Store,
@@ -588,6 +589,14 @@ export const SECTIONS: NavSection[] = [
                 to: 'consentimiento',
                 icon: ShieldCheck,
                 tone: 'emerald',
+                ability: 'viewWorkspace',
+            },
+            {
+                // Instalar la app y activar las notificaciones (0.85.0): de cada persona, así que lo ven todos los perfiles.
+                key: 'phone',
+                to: 'celular',
+                icon: Smartphone,
+                tone: 'sky',
                 ability: 'viewWorkspace',
             },
             {

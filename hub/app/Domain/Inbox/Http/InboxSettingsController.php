@@ -7,6 +7,8 @@ namespace App\Domain\Inbox\Http;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
+use App\Domain\Inbox\Push\PushMessage;
+use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Inbox\Support\ReadReceipts;
@@ -291,6 +293,27 @@ final class InboxSettingsController
                 ->where('endpoint_hash', hash('sha256', (string) $endpoint))->exists(),
             'key' => config('services.webpush.public_key'),
         ]);
+    }
+
+    /**
+     * POST inbox/push/subscriptions/test {endpoint}: un aviso de prueba, solo a este navegador (0.85.0). `sent` en falso: el servicio de
+     * avisos del navegador no lo recibió; `active` en falso: la suscripción ya no existe (venció) y hay que activarlos otra vez.
+     */
+    public function tryPush(Request $request, PushNotifier $push): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $hash = hash('sha256', (string) $request->validate(['endpoint' => ['required', 'string', 'max:1000']])['endpoint']);
+        $userId = (string) $request->user()?->getAuthIdentifier();
+        $own = fn (): bool => PushSubscription::query()->where('user_id', $userId)->where('endpoint_hash', $hash)->exists();
+        if (! $own()) {
+            return response()->json(['sent' => false, 'active' => false]);
+        }
+        $ws = $this->current->get();
+        $message = new PushMessage(__('Así te llegan las notificaciones'), '/w/'.$ws->publicId().'/celular',
+            __('Este dispositivo ya las recibe, aunque la app esté cerrada.'), 'igr-test');
+        $sent = $push->notify($ws->id, $userId, $message, $hash);
+
+        return response()->json(['sent' => $sent > 0, 'active' => $own()]);
     }
 
     /** DELETE inbox/push/subscriptions {endpoint}: solo en este negocio */

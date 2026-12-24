@@ -161,6 +161,10 @@ it('no se cambia lo delicado de la cuenta ni se crean accesos nuevos', function 
     impSpa($this)->postJson("{$this->wsUrl}/close")->assertForbidden();
     impSpa($this)->postJson("{$this->wsUrl}/invitations", ['email' => 'nueva@cliente.co', 'role' => 'agent'])
         ->assertForbidden();
+    // 0.85.0: las notificaciones de la persona no quedan llegando al navegador de quien entró.
+    impSpa($this)->postJson("{$this->wsUrl}/inbox/push/subscriptions", ['endpoint' => 'https://fcm.googleapis.com/fcm/send/abc'])
+        ->assertForbidden()->assertJsonPath('error', 'impersonation_blocked');
+    impSpa($this)->postJson("{$this->wsUrl}/inbox/push/subscriptions/check", ['endpoint' => null])->assertOk();
 
     expect(DB::table('workspace_invitations')->count())->toBe(0)
         ->and(DB::table('users')->where('id', $this->owner->id)->value('two_factor_confirmed_at'))->not->toBeNull();

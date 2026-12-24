@@ -12,6 +12,7 @@ import { CopyFallback } from '@/components/ui/copy-fallback';
 import { Toaster } from '@/components/ui/toaster';
 import { watchNetwork } from '@/lib/connection';
 import { setDestination } from '@/lib/deployRecovery';
+import { watchInstall } from '@/lib/installApp';
 import { listenNoticeClicks } from '@/lib/noticeClicks';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { applyTheme, effectiveTheme, useEffectiveTheme, useUi } from '@/stores/ui';
@@ -30,6 +31,9 @@ function ThemeSync() {
     }, [theme]);
     return null;
 }
+
+// El navegador avisa una sola vez, al cargar, que la app se puede instalar: se guarda para «App en el celular».
+watchInstall();
 
 // Sin conexión se espera y se avisa; si falta un archivo porque hay otra versión, se recarga yendo a donde la persona iba.
 watchNetwork();

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Platform\Http;
 
+use App\Domain\Capture\Support\QrImage;
 use App\Domain\Platform\Branding\AppIcons;
 use App\Domain\Platform\Branding\BrandAssets;
 use App\Domain\Platform\Branding\BrandManifest;
@@ -23,6 +24,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  *   instalada (`AppIcons`; `m=1` y `adaptable` son los que Android recorta con su forma).
  * - `/favicon.ico`: lleva al favicon de ahora (lo piden los navegadores y las notificaciones).
  * - `/inbox.webmanifest` y los de cada tema: el manifiesto de la app instalada con la marca del dominio.
+ * - `/marca/app-qr.svg`: el QR que abre «App en el celular» (0.85.0).
  */
 final class BrandAssetController
 {
@@ -40,6 +42,17 @@ final class BrandAssetController
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => self::CSP,
             'Cross-Origin-Resource-Policy' => 'cross-origin',
+        ]);
+    }
+
+    /** El QR de `/celular` en el dominio por el que se entró (también el de una agencia): quien lo escanea sigue en su marca. */
+    public function appQr(): Response
+    {
+        return response(QrImage::svg(url('/celular')), 200, [
+            'Content-Type' => QrImage::mime('svg'),
+            'Cache-Control' => 'private, max-age=86400',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => self::CSP,
         ]);
     }
 

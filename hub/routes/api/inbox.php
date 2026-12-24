@@ -70,6 +70,7 @@ Route::put('inbox/auto-reply', [InboxSettingsController::class, 'autoReply']);
 Route::put('inbox/service', [InboxSettingsController::class, 'service']);
 Route::post('inbox/push/subscriptions', [InboxSettingsController::class, 'subscribe']);
 Route::post('inbox/push/subscriptions/check', [InboxSettingsController::class, 'subscribed']);
+Route::post('inbox/push/subscriptions/test', [InboxSettingsController::class, 'tryPush'])->middleware('throttle:10,1');
 Route::delete('inbox/push/subscriptions', [InboxSettingsController::class, 'unsubscribe']);
 Route::get('inbox/quick-replies', [QuickReplyController::class, 'index']);
 Route::post('inbox/quick-replies', [QuickReplyController::class, 'store']);
