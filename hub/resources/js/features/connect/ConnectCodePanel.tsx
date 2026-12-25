@@ -53,11 +53,12 @@ function Step({ n, title, children }: { n: number; title: string; children?: Rea
     );
 }
 
-export function ConnectCodePanel({ workspaceId, waiting, store }: { workspaceId: string; waiting: boolean; store: boolean }) {
+/** `siteUrl`: la dirección que ya escribió la persona (0.95.0): si es una web de aquí, no se le pregunta cuál es. */
+export function ConnectCodePanel({ workspaceId, waiting, store, siteUrl }: { workspaceId: string; waiting: boolean; store: boolean; siteUrl?: string }) {
     const { t } = useTranslation();
     const [round, setRound] = useState(0);
     const [copied, setCopied] = useState(false);
-    const same = useSameSite(workspaceId);
+    const same = useSameSite(workspaceId, siteUrl);
     const code = useQuery({
         queryKey: ['connect-code', workspaceId, round, same.answer],
         queryFn: () => api.post<ConnectCode>(`/api/w/${workspaceId}/sites/connect-codes`, same.body),
@@ -94,7 +95,7 @@ export function ConnectCodePanel({ workspaceId, waiting, store }: { workspaceId:
             <Step n={3} title={t('connect.panel.paste')}>
                 {same.asking ? (
                     <div className="igr:mb-4">
-                        <SameSiteQuestion same={same} manual />
+                        <SameSiteQuestion same={same} manual={siteUrl === undefined} />
                     </div>
                 ) : null}
                 <div className={cn('igr:rounded-xl igr:border igr:bg-muted/40 igr:p-4', same.asking && !same.ready && 'igr:hidden')}>

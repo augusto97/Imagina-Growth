@@ -1,0 +1,15 @@
+HTTP/2 200
+content-type: text/html; charset=UTF-8
+
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<title>Accesorios Demo</title>
+<link rel="preload" as="style" href="//dcdn-us.mitiendanube.com/stores/001/234/567/themes/amazonas/dart-style.css">
+<script>window.LS = window.LS || {}; LS.store = {"id":1234567,"url":"accesoriosdemo.mitiendanube.com"}; LS.theme = {"name":"amazonas"};</script>
+</head>
+<body>
+<nav><a href="/productos/">Productos</a> <a href="/productos/collar-dorado/">Collar dorado</a> <a href="/contacto/">Contacto</a></nav>
+<img src="//acdn-us.mitiendanube.com/stores/001/234/567/products/collar.webp" alt="Collar">
+</body>
+</html>

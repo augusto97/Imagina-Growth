@@ -61,7 +61,8 @@ final class AlertStates
                 $thing instanceof AiProviderKey => $thing->status === 'active' ? self::BACK : self::DOWN,
                 $thing instanceof Site => match (true) {
                     $thing->removed_at !== null || ! in_array($thing->status, [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED], true) => self::GONE,
-                    default => isset(($thing->alerts ?? [])[SiteAlerts::SILENT]) ? self::DOWN : self::BACK,
+                    // Dejó de enviar datos o, sin el plugin, ya no tiene el código (0.95.0).
+                    default => array_intersect_key($thing->alerts ?? [], [SiteAlerts::SILENT => 1, SiteAlerts::LINE_GONE => 1]) !== [] ? self::DOWN : self::BACK,
                 },
                 default => self::GONE,
             };

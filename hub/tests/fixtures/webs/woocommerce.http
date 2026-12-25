@@ -1,0 +1,15 @@
+HTTP/1.1 200 OK
+content-type: text/html; charset=UTF-8
+link: <https://pinturas.com/wp-json/>; rel="https://api.w.org/"
+
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="UTF-8"><title>Pinturas Demo</title>
+<meta name="generator" content="WooCommerce 9.5.0">
+<link rel="stylesheet" id="woocommerce-general-css" href="https://pinturas.com/wp-content/plugins/woocommerce/assets/css/woocommerce.css?ver=9.5.0">
+<script id="wc-add-to-cart-js-extra">var wc_add_to_cart_params = {"ajax_url":"\/wp-admin\/admin-ajax.php"};</script>
+<script src="https://pinturas.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script>
+</head>
+<body class="home woocommerce-no-js theme-tienda"><a href="https://pinturas.com/producto/pintura-azul/">Pintura azul</a></body>
+</html>

@@ -1,0 +1,10 @@
+HTTP/2 200
+content-type: text/html; charset=utf-8
+server: nginx
+
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Gimnasio Demo</title><link rel="stylesheet" href="/_next/static/css/a1.css"></head>
+<body><div id="__next"><header><a href="/">Inicio</a> <a href="/planes">Planes</a> <a href="/contacto">Contacto</a> <a href="https://www.instagram.com/gimnasiodemo">Instagram</a></header><main><h1>Entrena a tu ritmo</h1></main></div>
+<script src="/_next/static/chunks/main.js" defer></script></body>
+</html>

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Site } from '@/api/types';
-import { pluginUrl, SiteHealthPanel } from './SiteHealth';
+import { pluginUrl, SiteHealthBadge, SiteHealthPanel } from './SiteHealth';
 
 const del = vi.hoisted(() => vi.fn());
 const get = vi.hoisted(() => vi.fn());
@@ -95,4 +95,19 @@ it('lo que no se pudo enviar se vuelve a enviar con un botón o, con un plugin a
 
     show('button', false);
     expect(screen.queryByRole('button', { name: 'Volver a enviarlos' })).toBeNull();
+});
+
+it('una web con la línea de código dice cómo está su código (0.95.0)', () => {
+    const line = (status: string, cause: string | null) => ({ ...site, install: 'script', status, health_status: { state: 'ok', causes: cause === null ? [] : [{ key: cause, severity: 'error', params: {} }] } }) as unknown as Site;
+    for (const [status, cause, text] of [
+        ['pending', 'line_missing', 'Falta pegar el código'],
+        ['connected', 'line_gone', 'Ya no está el código'],
+        ['connected', 'line_blocked', 'No deja cargar el chat'],
+        ['disconnected', 'line_off', 'Desconectada'],
+        ['connected', null, 'Funciona'],
+    ] as const) {
+        const view = render(<SiteHealthBadge site={line(status, cause)} />);
+        expect(view.container.textContent).toBe(text);
+        view.unmount();
+    }
 });

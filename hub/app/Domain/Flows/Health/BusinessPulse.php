@@ -30,8 +30,8 @@ final class BusinessPulse
 
     private const LOOK_BACK_DAYS = 90;
 
-    /** Las causas de `SiteHealth` con las que no llega nada del sitio. */
-    private const NO_DATA = ['disconnected', 'pending', 'never_received', 'server_silent', 'address_instead'];
+    /** Las causas de `SiteHealth` con las que no llega nada del sitio; las `line_*`, de una web sin el plugin (0.95.0). */
+    private const NO_DATA = ['disconnected', 'pending', 'never_received', 'server_silent', 'address_instead', ...SiteHealth::LINE_CAUSES];
 
     private const NO_VISITS = ['browser_missing', 'browser_late'];
 

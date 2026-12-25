@@ -1,0 +1,12 @@
+HTTP/2 200
+content-type: text/html; charset=utf-8
+powered-by: Shopify
+
+<!doctype html>
+<html lang="es">
+<head><title>Ropa Demo</title><script>var Shopify = Shopify || {}; Shopify.shop = "ropa-demo.myshopify.com";</script></head>
+<body class="template-password">
+<h1>Abrimos pronto</h1>
+<form method="post" action="/password" id="login_form" class="storefront-password-form"><input type="password" name="password"><button>Entrar</button></form>
+</body>
+</html>

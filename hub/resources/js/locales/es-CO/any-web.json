@@ -1,0 +1,224 @@
+{
+    "anyWeb": {
+        "title": "Conectar una web",
+        "description": "Para tener ahí el chat, los formularios y saber quién la visita.",
+        "back": "Atrás",
+        "openWeb": "Abrir tu web",
+        "failed": "No se pudo guardar",
+        "names": {
+            "woocommerce": "WooCommerce",
+            "wordpress": "WordPress",
+            "shopify": "Shopify",
+            "tiendanube": "Tiendanube",
+            "wix": "Wix",
+            "webflow": "Webflow",
+            "squarespace": "Squarespace",
+            "other": "Otra o hecha a la medida"
+        },
+        "address": {
+            "title": "¿Cuál es la dirección de tu web?",
+            "label": "Dirección de tu web",
+            "placeholder": "minegocio.com",
+            "hint": "La que ven tus clientes. La miramos para darte los pasos exactos.",
+            "submit": "Continuar",
+            "looking": "Mirando tu web…",
+            "none": "No tengo una web",
+            "contact": "Crear mi página",
+            "useGuess": "Sí, es {{address}}",
+            "problem": {
+                "incomplete": "Escribe la dirección completa, por ejemplo minegocio.com.",
+                "private": "Esa dirección solo se abre en tu computador. Escribe la que ven tus clientes.",
+                "editor": "Ese es el panel de {{where}}. Escribe la dirección que ven tus clientes.",
+                "email": "Eso es un correo. Escribe la dirección de tu web."
+            },
+            "elsewhere": {
+                "title": "Es tu página de {{where}}, no una web tuya",
+                "body": "Ahí no se puede poner el chat. Te damos una página con tu formulario y un QR: comparte su enlace en tus redes o imprímelo para tu local."
+            }
+        },
+        "platform": {
+            "web": "Tu web está hecha con {{platform}}",
+            "shop": "Tu tienda está en {{platform}}",
+            "ask": "¿Con qué está hecha tu web?",
+            "askHelp": "La miramos y no lo pudimos saber.",
+            "change": "No es esa",
+            "legend": "Con qué está hecha",
+            "otherAddress": "Cambiar la dirección",
+            "redirected": "{{from}} lleva a {{address}}: conectamos esa.",
+            "pickAndGo": "Elige con qué está hecha y sigue.",
+            "pick": "Elige con qué está hecha tu web. Si no sabes, elige «Otra».",
+            "continue": "Continuar",
+            "reading": {
+                "not_found": "No encontramos {{address}}. Revisa que esté bien escrita.",
+                "unreachable": "{{address}} no abrió.",
+                "timeout": "{{address}} tardó demasiado en abrir.",
+                "too_large": "No pudimos leer {{address}}: su página de inicio es muy pesada.",
+                "http_error": "{{address}} respondió con un error.",
+                "blocked": "Un firewall no nos dejó mirar {{address}}. El chat funciona igual.",
+                "password": "{{address}} pide una contraseña. El chat se verá cuando la abras al público."
+            },
+            "needsDomain": {
+                "title": "En Wix hace falta un dominio propio",
+                "body": "{{address}} es una dirección prestada y ahí Wix no deja pegar el código. Conecta tu dominio en Wix y vuelve con esa dirección."
+            },
+            "known": {
+                "back": "Esta web ya estuvo aquí. Al conectarla vuelve con todo su historial.",
+                "silent": "Está conectada con el plugin de WordPress, pero hace más de un día no envía datos. Al conectarla otra vez sigue con todo su historial.",
+                "connected": {
+                    "title": "Esta web ya está conectada",
+                    "body": "{{address}} está en tus webs. No hay que hacer nada más.",
+                    "open": "Ver esta web"
+                }
+            }
+        },
+        "abilities": {
+            "works": "Qué va a funcionar",
+            "missing": "Qué no",
+            "missingWordPress": "Qué te pierdes sin el plugin",
+            "yes": "Sí",
+            "no": "No",
+            "withPlugin": "Solo con el plugin",
+            "sales": "Lo que cobras en el chat con un enlace de pago sí cuenta en tus resultados.",
+            "can": {
+                "widgets": "El chat con tu agente, el botón de WhatsApp y los formularios",
+                "visits": "Saber qué mira cada persona y de qué anuncio llegó",
+                "product_feed": "Tus productos, con foto y precio, en las respuestas del agente",
+                "orders": "Ver tus pedidos, recuperar carritos y consultar las existencias",
+                "coupons": "Cupones, puntos, saldo y referidos en tu tienda",
+                "product_page": "Reseñas, preguntas y «Avísame cuando llegue» en cada producto",
+                "push": "Avisos en el navegador",
+                "own_forms": "Recibir lo que llenan en los formularios que tu web ya tiene"
+            }
+        },
+        "cookies": {
+            "title": "No podemos leer la respuesta del aviso de cookies de tu web",
+            "body": "Contamos las visitas, pero no las usamos para anuncios. Si prefieres pedir permiso antes, cámbialo en Consentimiento.",
+            "link": "Abrir Consentimiento"
+        },
+        "plugin": {
+            "title": "Conéctala con el plugin",
+            "titleShop": "Conecta tu tienda con el plugin",
+            "body": "Es lo más completo para WordPress y se pone al día solo.",
+            "cant": "No puedo instalar plugins",
+            "switch": "Pasar al plugin",
+            "switchBody": "Es la misma web, con todo su historial. Cuando el plugin quede conectado, borra el código que pegaste.",
+            "without": {
+                "title": "También puedes tener el chat sin el plugin",
+                "body": "Pegas un código una sola vez. Después puedes pasar al plugin sin perder nada.",
+                "use": "Seguir sin el plugin",
+                "stay": "Volver al plugin"
+            }
+        },
+        "who": {
+            "legend": "¿Quién lo va a poner?",
+            "me": "Yo",
+            "meHelp": "Te decimos dónde va, paso a paso.",
+            "other": "Otra persona",
+            "otherHelp": "Le mandas un enlace con los pasos."
+        },
+        "install": {
+            "title": "Pon este código en {{address}}",
+            "body": "Se pone una sola vez. Lo que cambies después aquí se ve en tu web sin volver a tocarla.",
+            "via": "Dónde lo vas a pegar",
+            "viaCode": "En {{platform}}",
+            "viaCodeOther": "En mi web",
+            "viaTag": "En Google Tag Manager",
+            "copyStep": "Copia el código.",
+            "copy": "Copiar el código",
+            "before": "Antes de empezar",
+            "steps": "Los pasos",
+            "help": "Ver la ayuda de {{name}}",
+            "checkStep": "Cuando esté, compruébalo aquí.",
+            "check": "Ya lo pegué",
+            "checkOther": "Comprobar si ya está",
+            "checkAgain": "Comprobar otra vez",
+            "checkFailed": "No pudimos comprobarla",
+            "waiting": "Esperando a tu web… Cuando la veamos funcionar, esta pantalla avanza sola.",
+            "addAddress": "Sumar {{address}}"
+        },
+        "share": {
+            "body": "Le llega un enlace con los pasos, el código y un botón para comprobar que quedó. No necesita una cuenta.",
+            "create": "Crear el enlace",
+            "link": "Enlace para quien maneja tu web",
+            "expires": "Sirve hasta el {{date}}.",
+            "whatsapp": "Mandar por WhatsApp",
+            "mail": "Mandar por correo",
+            "message": "Hola. Para poner el chat en {{address}} hay que pegar un código. Aquí están los pasos:",
+            "subject": "Un código para {{address}}",
+            "revoke": "Anular el enlace",
+            "revokeTitle": "¿Anular el enlace?",
+            "revokeBody": "Quien lo tenga ya no podrá ver los pasos. Puedes crear otro cuando quieras.",
+            "revoked": "Enlace anulado"
+        },
+        "done": {
+            "title": "¡Tu web ya está conectada!",
+            "body": "Desde ahora vemos qué miran tus clientes ahí.",
+            "nextTitle": "Lo que sigue",
+            "chat": "El chat con tu agente",
+            "chatHelp": "Contesta en tu web a cualquier hora.",
+            "chatTurnOn": "Encender el chat",
+            "chatOn": "El chat ya se ve en tu web",
+            "chatReady": "Encendido",
+            "chatSee": "Ver qué falta",
+            "form": "Un formulario",
+            "formHelp": "Pide el WhatsApp o el correo de quien te visita.",
+            "formCreate": "Crear un formulario",
+            "pages": "Lo que dice tu web",
+            "pagesHelp": "Para que el agente responda con la información de tus páginas.",
+            "pagesBring": "Traer páginas de mi web"
+        },
+        "page": {
+            "about": "Esta web",
+            "platform": "Con qué está hecha",
+            "platformChanged": "Listo: los pasos ya son los de tu web",
+            "showCode": "Ver el código y los pasos",
+            "abilities": "Qué funciona en esta web",
+            "status": {
+                "visit": "La última visita fue {{when}}",
+                "none": "Todavía no la visita nadie",
+                "seen": "Vimos el código en tu página {{when}}."
+            },
+            "gone": {
+                "title": "El código ya no está en tu web",
+                "body": "Por eso ahí no se ven el chat ni tus formularios."
+            },
+            "blocked": {
+                "title": "Tu web no deja cargar el chat",
+                "body": "Quien la maneja lo arregla con lo que dice aquí abajo."
+            },
+            "off": {
+                "title": "Esta web está desconectada",
+                "body": "El chat y los formularios no se ven ahí. Si la conectas otra vez, sigue con todo su historial."
+            },
+            "reconnect": "Volver a conectar",
+            "reconnected": "Conectada otra vez",
+            "disconnectTitle": "¿Desconectar {{address}}?",
+            "disconnectBody": "El chat y los formularios dejan de verse en esa web y ya no contamos sus visitas. Lo que llegó se conserva y puedes volver a conectarla cuando quieras.",
+            "disconnected": "Desconectaste {{address}}",
+            "remove": "Quitar esta web"
+        },
+        "addresses": {
+            "title": "Direcciones",
+            "body": "El chat y los formularios solo funcionan en estas.",
+            "main": "La principal, con www y sin www",
+            "since": "Desde el {{date}}",
+            "add": "Sumar otra dirección",
+            "label": "Otra dirección de esta web",
+            "hint": "Por ejemplo, la de otro país.",
+            "save": "Sumar",
+            "added": "El chat ya funciona en {{address}}",
+            "actions": "Opciones de {{address}}",
+            "makeMain": "Volverla la principal",
+            "madeMain": "{{address}} ahora es la principal",
+            "remove": "Quitar",
+            "removed": "Quitaste {{address}}",
+            "question": "Alguien abrió tu web desde {{address}}. ¿Es tuya?",
+            "questionHelp": "Mientras no respondas, ahí el chat no conversa ni contamos las visitas.",
+            "yes": "Sí, es otra dirección mía",
+            "moved": "Sí, me cambié a esa",
+            "no": "No es mía",
+            "movedDone": "Tu web ahora es {{address}}",
+            "noDone": "Listo. No preguntamos más por {{address}}"
+        }
+    }
+}

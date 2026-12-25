@@ -11,8 +11,8 @@ use App\Domain\Sites\Actions\RemoveSite;
 use App\Domain\Sites\Actions\RotateSiteSecret;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Addresses\DecideSiteAddress;
-use App\Domain\Sites\Addresses\SiteAddressView;
 use App\Domain\Sites\Health\SiteHealth;
+use App\Domain\Sites\Http\SitePresenter;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Models\SiteAddress;
 use App\Domain\Sites\Queries\ConnectOptions;
@@ -20,6 +20,7 @@ use App\Domain\Sites\Queries\ReconciliationQuery;
 use App\Domain\Sites\Sales\SiteSales;
 use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Sites\Support\RotationInProgress;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Http\Controllers\Spa\Concerns\Presenters;
@@ -33,7 +34,7 @@ use Throwable;
 
 final class SiteController
 {
-    public function __construct(private readonly CurrentWorkspace $current) {}
+    public function __construct(private readonly CurrentWorkspace $current, private readonly SitePresenter $presenter) {}
 
     /** GET /api/w/{workspace}/sites — con el semáforo de salud de cada sitio (U4). */
     public function index(SiteHealth $health): JsonResponse
@@ -74,10 +75,14 @@ final class SiteController
     }
 
     /** GET /api/w/{workspace}/sites/{site} */
-    public function show(string $site, ReconciliationQuery $reconciliation, SiteHealth $health): JsonResponse
+    public function show(string $site, ReconciliationQuery $reconciliation): JsonResponse
     {
         Gate::authorize('ws.viewSites');
         $model = $this->find($site);
+        // Con la línea de código no hay pedidos que cuadrar ni lotes que rechazar (0.95.0).
+        if (! $model->can(SiteCapabilities::COMMANDS)) {
+            return response()->json(['site' => $this->present($model), 'reconciliation' => null, 'rejections' => [], 'events_24h' => []]);
+        }
 
         $rejections = DB::table('ingest_rejections')
             ->where('workspace_id', $model->workspace_id)->where('site_id', $model->id)
@@ -98,7 +103,7 @@ final class SiteController
         }
 
         return response()->json([
-            'site' => $this->present($model, $health),
+            'site' => $this->present($model),
             'reconciliation' => $reconciliation->handle($model),
             'rejections' => $rejections,
             'events_24h' => $events24h,
@@ -106,17 +111,18 @@ final class SiteController
     }
 
     /** PUT /api/w/{workspace}/sites/{site}/addresses/{address} {answer: copy|moved|both} — qué es la otra dirección (0.84.0). */
-    public function address(Request $request, string $site, string $address, DecideSiteAddress $decide, SiteHealth $health): JsonResponse
+    public function address(Request $request, string $site, string $address, DecideSiteAddress $decide): JsonResponse
     {
         Gate::authorize('ws.manageSites');
         $model = $this->find($site);
         $row = SiteAddress::findByPublicId($address);
-        abort_if($row === null || $row->site_id !== $model->id, 404);
+        // Las de una web con la línea de código tienen las suyas (`WebSiteController`): aquí nada espera ni se guarda aparte.
+        abort_if($row === null || $row->site_id !== $model->id || ! $model->can(SiteCapabilities::COMMANDS), 404);
         $data = $request->validate(['answer' => ['required', 'string', 'in:'.implode(',', DecideSiteAddress::ANSWERS)]]);
         /** @var User $user */
         $user = $request->user();
 
-        return response()->json(['site' => $this->present($decide->handle($model, $row, (string) $data['answer'], $user->id), $health)]);
+        return response()->json(['site' => $this->present($decide->handle($model, $row, (string) $data['answer'], $user->id))]);
     }
 
     /** GET /api/w/{workspace}/sites/connect-options?site_url= — ¿es una tienda que ya tenías en otra dirección? (0.84.0). */
@@ -214,13 +220,9 @@ final class SiteController
     }
 
     /** @return array<string, mixed> */
-    private function present(Site $site, SiteHealth $health): array
+    private function present(Site $site): array
     {
-        return Presenters::site($site, detail: true) + [
-            'health_status' => $health->forSite($this->current->get(), $site),
-            'addresses' => SiteAddressView::for($site),
-            'moved' => SiteAddressView::moved($site),
-        ];
+        return $this->presenter->detail($this->current->get(), $site);
     }
 
     private function find(string $publicId, bool $removed = false): Site

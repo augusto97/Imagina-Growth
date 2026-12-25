@@ -1,0 +1,14 @@
+HTTP/1.1 200 OK
+content-type: text/html; charset=utf-8
+server: Apache
+
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Taller Demo</title><link rel="stylesheet" href="/css/estilos.css"></head>
+<body>
+<h1>Taller de motos</h1>
+<p>Antes teníamos la web en Wix.</p>
+<img src="https://static.wixstatic.com/media/9f8e7d~mv2.png" alt="El taller">
+<a href="servicios.html">Servicios</a> <a href="contacto.php">Contacto</a>
+</body>
+</html>

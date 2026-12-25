@@ -5,7 +5,9 @@ use App\Domain\Flows\Health\FlowHealthText;
 use App\Domain\Flows\Health\TriggerKind;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Sites\Models\WebInstall;
 use App\Ingest\Pipeline\PiiSanitizer;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -48,6 +50,22 @@ it('dice qué le pasa a la web y lleva a ella', function (array $site, string $m
     'no manda datos' => [['silent' => '2026-11-24 12:00'], 'Tu web tienda.co no manda datos desde el martes.', 'Revisa que la web abra y que el plugin Imagina Growth siga activo.', 'Revisar tu web'],
     'desconectada' => [['status' => 'disconnected'], 'Tu web tienda.co está desconectada.', null, 'Reconectar'],
     'a medio conectar' => [['status' => 'pending'], 'Tu web tienda.co quedó a medio conectar.', null, 'Terminar de conectarla'],
+]);
+
+it('una web con la línea de código dice lo suyo: nada de plugins', function (array $site, array $line, string $message, ?string $hint, string $label) {
+    $flow = $this->liveFlow();
+    $this->site->forceFill($site + ['platform' => 'shopify', 'install' => 'script', 'secret' => null, 'plugin_version' => null, 'status' => 'connected'])->save();
+    if ($line !== []) {
+        app(CurrentWorkspace::class)->run($this->site->workspace, fn () => WebInstall::for($this->site)->forceFill($line)->save());
+    }
+    $health = ($this->quiet)($flow);
+    expect($health)->toMatchArray(['state' => 'stopped', 'cause' => 'site', 'message' => $message, 'hint' => $hint])
+        ->and($health['action'])->toBe(['label' => $label, 'path' => 'sitios/'.$this->site->publicId()]);
+})->with([
+    'sin pegar' => [['status' => 'pending'], [], 'En tu web tienda.co falta pegar el código.', null, 'Ver los pasos'],
+    'desconectada aquí' => [['status' => 'disconnected'], [], 'Tu web tienda.co está desconectada.', null, 'Reconectar'],
+    'ya no está' => [[], ['missing_since' => '2026-11-24 15:00:00', 'misses' => 2], 'Tu web tienda.co ya no tiene el código.', 'Sin él no llega nada de ahí.', 'Ver los pasos'],
+    'su web no la deja cargar' => [[], ['last_check' => ['result' => 'csp', 'allow' => []], 'checked_at' => '2026-11-26 10:00:00'], 'Tu web tienda.co no deja cargar nuestro código.', null, 'Ver qué permitir'],
 ]);
 
 it('sin ninguna web, lo dice', function () {

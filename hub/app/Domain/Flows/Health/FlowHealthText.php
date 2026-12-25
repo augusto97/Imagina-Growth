@@ -159,6 +159,11 @@ final class FlowHealthText
             'pending' => self::words(__('Tu web :host quedó a medio conectar.', $values), null, __('Terminar de conectarla'), $path),
             'never_received' => self::words(__('Tu web :host está conectada, pero no ha mandado datos.', $values), __('Revisa que el plugin Imagina Growth siga activo.'), __('Revisar tu web'), $path),
             'address_instead' => self::words(__('Los datos de :host llegan desde otra dirección: :address.', $values), __('Dinos si es la tuya.'), __('Revisar tu web'), $path),
+            // Una web sin el plugin (0.95.0).
+            'line_off' => self::words(__('Tu web :host está desconectada.', $values), null, __('Reconectar'), $path),
+            'line_missing' => self::words(__('En tu web :host falta pegar el código.', $values), null, __('Ver los pasos'), $path),
+            'line_gone' => self::words(__('Tu web :host ya no tiene el código.', $values), __('Sin él no llega nada de ahí.'), __('Ver los pasos'), $path),
+            'line_blocked' => self::words(__('Tu web :host no deja cargar nuestro código.', $values), null, __('Ver qué permitir'), $path),
             'browser_missing', 'browser_late' => self::words(__('No llegan visitas de tu web :host desde :when.', $values), __('El código que las cuenta no está cargando.'), __('Revisar tu web'), $path),
             default => self::words(__('Tu web :host no manda datos desde :when.', $values), __('Revisa que la web abra y que el plugin Imagina Growth siga activo.'), __('Revisar tu web'), $path),
         };

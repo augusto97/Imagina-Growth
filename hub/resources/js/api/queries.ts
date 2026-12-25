@@ -75,10 +75,12 @@ export function useSite(ws: string, site: string) {
     return useQuery({
         queryKey: keys.site(ws, site),
         queryFn: ({ signal }) => api.get<SiteShowResponse>(`${w(ws)}/sites/${encodeURIComponent(site)}`, signal),
-        // Mientras corre la importación, el progreso se refresca solo.
+        // Mientras corre la importación, el progreso se refresca solo; y mientras falta ver el código en una web (0.95.0), la espera también.
         refetchInterval: (query) => {
-            const status = query.state.data?.site.backfill?.status;
-            return status === 'running' || status === 'queued' ? 4000 : false;
+            const site = query.state.data?.site;
+            const line = site?.web?.line.state;
+            if (line === 'pending' || line === 'gone' || line === 'blocked') return 5000;
+            return site?.backfill?.status === 'running' || site?.backfill?.status === 'queued' ? 4000 : false;
         },
     });
 }

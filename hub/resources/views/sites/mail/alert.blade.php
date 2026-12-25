@@ -63,10 +63,22 @@
 {{ __('Es el tope de un día. Los siguientes se crean más despacio y les llegan a las personas por el canal que dejaron.') }}
 
 {{ __('Si no esperabas tanto movimiento, revisa el formulario: lo puedes pausar cuando quieras.') }}
+@elseif ($state === 'line_gone')
+# {{ __(':site ya no tiene el código', ['site' => $host]) }}
+
+{{ __('Lo miramos dos días seguidos y no está en tus páginas. Desde entonces nadie ha visto ahí el chat ni tus formularios.') }}
+
+{{ $data['why'] }}
+
+{{ __('En la pantalla de tu web están los pasos y el código para copiarlo. Al terminar, toca «Ya lo pegué» y te decimos si quedó.') }}
+@elseif ($state === 'line_back')
+# {{ __(':site ya tiene el código otra vez', ['site' => $host]) }}
+
+{{ __('El chat y tus formularios vuelven a aparecer. No tienes que hacer nada.') }}
 @endif
 
 <x-mail::button :url="$url">
-{{ match ($state) { 'address', 'returned' => __('Responder'), 'coupon_cap' => __('Ver el formulario'), default => __('Ver mi sitio') } }}
+{{ match ($state) { 'address', 'returned' => __('Responder'), 'coupon_cap' => __('Ver el formulario'), 'line_gone' => __('Ver los pasos'), default => __('Ver mi sitio') } }}
 </x-mail::button>
 
 {{ __('Te avisamos una sola vez por cada cambio. Si ya lo resolviste, ignora este correo.') }}

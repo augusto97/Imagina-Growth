@@ -13,6 +13,8 @@ const site = (over: Partial<Site> = {}): Site => ({
     url: 'https://tienda.co',
     host: 'tienda.co',
     platform: 'woocommerce',
+    install: 'plugin',
+    can: ['widgets', 'visits', 'orders', 'coupons', 'loyalty', 'product_page', 'push', 'restock', 'live_stock', 'own_forms', 'commands'],
     status: 'connected',
     plugin_version: '0.2.0',
     wp_version: null,
@@ -52,6 +54,10 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
         expect(webStatus([site({ health_status: { state: 'no_data', causes: [], checked_at: '' } })]).label).toBe('webNoData');
         expect(webStatus([site({ status: 'degraded' })]).label).toBe('webLagging');
         expect(webStatus([site()])).toMatchObject({ tone: 'on', label: 'webOk', detail: 'tienda.co' });
+        // Con la línea de código (0.95.0) lo que falla es el código, no «los datos».
+        const line = (cause: string) => site({ install: 'script', platform: 'shopify', health_status: { state: 'no_data', causes: [{ key: cause, severity: 'error', params: {} }], checked_at: '' } as never });
+        expect(webStatus([line('line_gone')])).toMatchObject({ tone: 'attention', label: 'webCode' });
+        expect(webStatus([line('line_blocked')])).toMatchObject({ tone: 'attention', label: 'webCode' });
     });
 
     it('canales: la cuenta activa y su número; solo los problemas piden atención', () => {

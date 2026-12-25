@@ -1,0 +1,21 @@
+HTTP/2 200
+content-type: text/html; charset=utf-8
+powered-by: Shopify
+x-shopid: 5551234
+server: cloudflare
+
+<!doctype html>
+<html class="no-js" lang="es">
+<head>
+<meta charset="utf-8"><title>Ropa Demo</title>
+<link rel="canonical" href="https://mitienda.com/">
+<link rel="preconnect" href="https://cdn.shopify.com" crossorigin>
+<script src="//mitienda.com/cdn/shop/t/12/assets/theme.js?v=1" defer></script>
+<meta id="shopify-digital-wallet" name="shopify-digital-wallet" content="/5551234/digital_wallets/dialog">
+<script>var Shopify = Shopify || {}; Shopify.shop = "ropa-demo.myshopify.com"; Shopify.theme = {"name":"Dawn","id":1};</script>
+</head>
+<body class="template-index">
+<div id="shopify-section-header" class="shopify-section"><a href="/collections/all">Todo</a> <a href="/products/camiseta-azul">Camiseta azul</a> <a href="/pages/contacto">Contacto</a></div>
+<img src="//mitienda.com/cdn/shop/files/portada.jpg?v=1&width=800" alt="Portada">
+</body>
+</html>

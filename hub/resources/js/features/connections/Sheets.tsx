@@ -10,9 +10,10 @@ import { copyText } from '@/components/ui/copy-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
-import { ServiceMark } from '@/components/ui/service-mark';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { ConnectWebDialog } from '@/features/any-web/ConnectWebDialog';
+import { lineState } from '@/features/any-web/logic';
 import { qrDownloadUrl, useLandingMutations, useLandingPages } from '@/features/capture/api';
 import { AccountCard } from '@/features/channels/AccountCard';
 import { type ChannelAccount, type ChannelsResponse, offersUnofficialWhatsApp } from '@/features/channels/api';
@@ -27,14 +28,14 @@ import { emailChoices, isEmailApiProvider, platformEmailAllowed } from '@/featur
 import { type Destination, useSaveDestination } from '@/features/measurement/api';
 import { DestinationParts, MissingHalf } from '@/features/measurement/DestinationParts';
 import { destinationErrors, missingHalf, onlySpend, showsParts } from '@/features/measurement/logic';
-import { ConnectManualDialog } from '@/features/sites/ConnectManualDialog';
-import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { RemovedSites } from '@/features/sites/RemovedSites';
 import { RemoveSiteButton } from '@/features/sites/RemoveSite';
 import { causeAction, causeTitle, ReconnectSteps, SiteHealthBadge } from '@/features/sites/SiteHealth';
+import { SiteMark } from '@/features/sites/SiteMark';
 import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
@@ -94,18 +95,26 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                 <SheetSection title={t('connections.hub.sheet.yourSites')}>
                     <ul className="igr:space-y-2">
                         {list.map((site) => {
-                            const cause = site.status !== 'disconnected' ? site.health_status?.causes[0] : undefined;
+                            // Con la línea de código (0.95.0) no hay plugin: lo último es una visita, y volver a conectarla se hace en su página.
+                            const line = site.install === 'script';
+                            const cause = line || site.status !== 'disconnected' ? site.health_status?.causes[0] : undefined;
+                            const last = line ? (site.script_seen_at ?? null) : site.last_event_at;
+                            // Sin nombre propio, el título ya es la dirección: no se repite abajo.
+                            const named = site.name !== null && site.name !== site.host;
+                            const detail = [
+                                named || !line ? site.host : null,
+                                site.plugin_version ? t('connections.hub.sheet.plugin', { version: site.plugin_version }) : null,
+                                last ? t(line ? 'connections.hub.sheet.lastVisit' : 'connections.hub.sheet.lastData', { when: formatRelative(last, workspace.locale) }) : null,
+                            ].filter(Boolean);
                             return (
                                 <li key={site.id} className="igr:space-y-2 igr:rounded-lg igr:border igr:p-3">
                                     <div className="igr:flex igr:items-start igr:gap-2.5">
-                                        <ServiceMark service={site.platform} />
+                                        <SiteMark site={site} />
                                         <div className="igr:min-w-0 igr:flex-1">
                                             <p className="igr:truncate igr:text-support igr:font-medium">{site.name ?? site.host}</p>
-                                            <p className="igr:truncate igr:text-caption igr:text-muted-foreground">
-                                                {site.host}
-                                                {site.plugin_version ? ` · ${t('connections.hub.sheet.plugin', { version: site.plugin_version })}` : ''}
-                                                {site.last_event_at ? ` · ${t('connections.hub.sheet.lastData', { when: formatRelative(site.last_event_at, workspace.locale) })}` : ''}
-                                            </p>
+                                            {detail.length > 0 ? (
+                                                <p className={cn('igr:truncate igr:text-caption igr:text-muted-foreground', line && !named && 'igr:first-letter:uppercase')}>{detail.join(' · ')}</p>
+                                            ) : null}
                                         </div>
                                         <SiteHealthBadge site={site} />
                                     </div>
@@ -114,12 +123,12 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                                             <span className="igr:font-medium igr:text-foreground">{causeTitle(t, cause)}</span> {causeAction(t, cause)}
                                         </p>
                                     ) : null}
-                                    {site.status === 'disconnected' ? (
+                                    {!line && site.status === 'disconnected' ? (
                                         <ReconnectSteps site={site}>{canManage ? <RemoveSiteButton workspaceId={workspace.id} site={site} locale={workspace.locale} /> : null}</ReconnectSteps>
                                     ) : null}
-                                    <Button asChild size="sm" variant={site.status === 'disconnected' ? 'ghost' : 'outline'}>
+                                    <Button asChild size="sm" variant={!line && site.status === 'disconnected' ? 'ghost' : 'outline'}>
                                         <Link to={`/w/${workspace.id}/sitios/${site.id}`}>
-                                            {t('connections.hub.sheet.siteDetail')}
+                                            {t(line ? `connections.hub.sheet.line.${lineState(site)}` : 'connections.hub.sheet.siteDetail')}
                                             <ArrowRight aria-hidden />
                                         </Link>
                                     </Button>
@@ -141,27 +150,24 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                 </SheetSection>
             )}
             <SheetSection title={list.length > 0 ? t('connections.hub.sheet.another') : t('connections.hub.sheet.connect')}>
-                <div className="igr:flex igr:flex-wrap igr:gap-2">
-                    {canManage ? (
-                        <Button onClick={() => onConnectOpen(true)} variant={list.length > 0 ? 'outline' : 'default'}>
-                            <Plug aria-hidden />
-                            {list.length > 0 ? t('connections.hub.sheet.web.another') : t('connections.hub.sheet.web.connect')}
-                        </Button>
-                    ) : (
-                        <p className="igr:text-support igr:text-muted-foreground"><AskWho what="site" /></p>
-                    )}
-                    <PluginDownloadButton />
-                </div>
+                {canManage ? (
+                    <Button onClick={() => onConnectOpen(true)} variant={list.length > 0 ? 'outline' : 'default'}>
+                        <Plug aria-hidden />
+                        {list.length > 0 ? t('connections.hub.sheet.web.another') : t('connections.hub.sheet.web.connect')}
+                    </Button>
+                ) : (
+                    <p className="igr:text-support igr:text-muted-foreground"><AskWho what="site" /></p>
+                )}
             </SheetSection>
-            <SheetSection title={t('connections.hub.sheet.web.noWordpress')}>
-                <p className="igr:text-support igr:text-muted-foreground">{t('connections.hub.sheet.web.noWordpressHelp')}</p>
+            <SheetSection title={t('connections.hub.sheet.web.noWeb')}>
+                <p className="igr:text-support igr:text-muted-foreground">{t('connections.hub.sheet.web.noWebHelp')}</p>
                 <Button variant="outline" onClick={onCapture}>
                     <QrCode aria-hidden />
                     {t('connections.hub.sheet.web.toCapture')}
                 </Button>
             </SheetSection>
             {canManage ? <RemovedSites workspaceId={workspace.id} locale={workspace.locale} /> : null}
-            {canManage ? <ConnectManualDialog workspaceId={workspace.id} open={connectOpen} onOpenChange={onConnectOpen} /> : null}
+            {canManage ? <ConnectWebDialog workspaceId={workspace.id} open={connectOpen} onOpenChange={onConnectOpen} onNone={onCapture} /> : null}
         </>
     );
 }

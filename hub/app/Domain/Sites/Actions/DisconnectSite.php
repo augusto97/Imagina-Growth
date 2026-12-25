@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sites\Actions;
 
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteKeys;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 
@@ -17,7 +18,8 @@ final class DisconnectSite
     {
         $site->forceFill([
             'status' => Site::STATUS_DISCONNECTED,
-            'secret' => SiteKeys::secret(),
+            // Con la línea de código no hay clave (0.95.0): ahí nada se firma.
+            'secret' => $site->can(SiteCapabilities::COMMANDS) ? SiteKeys::secret() : null,
             'previous_secret' => null,
             'previous_secret_expires_at' => null,
             'pending_secret' => null,

@@ -307,7 +307,7 @@
                 "web": {
                     "title": "Tu web",
                     "description": "Para saber quién visita, qué compra o qué formulario llena, y poner popups y el botón de WhatsApp.",
-                    "descriptionServices": "Para saber quién visita y qué formulario llena, y poner formularios y el botón de WhatsApp. ¿Sin WordPress? Usa una página de captura."
+                    "descriptionServices": "Para saber quién visita y qué formulario llena, y poner formularios y el botón de WhatsApp. ¿Sin una web? Usa una página de captura."
                 },
                 "conversations": {
                     "title": "Conversaciones",
@@ -336,21 +336,21 @@
             },
             "cards": {
                 "web": {
-                    "name": "Tu web (WordPress)",
-                    "row": "Visitas, compras y formularios de tu WordPress, en el perfil de cada cliente.",
-                    "rowServices": "Visitas y formularios de tu WordPress, en el perfil de cada persona.",
-                    "allows": "Conecta tu WordPress o WooCommerce con el plugin: visitas, compras, formularios y lo que pasa en tu web, en el perfil de cada cliente.",
+                    "name": "Tu web",
+                    "row": "El chat y los formularios en tu web, y qué mira cada cliente.",
+                    "rowServices": "El chat y los formularios en tu web, y qué mira cada persona.",
+                    "allows": "Conecta tu web, esté hecha con lo que esté: WordPress, WooCommerce, Shopify, Tiendanube, Wix u otra.",
                     "bullets": [
-                        "Sabe quién visita tu web, qué mira y qué formulario llena.",
+                        "El chat con tu agente, el botón de WhatsApp y tus formularios, en tu web.",
+                        "Sabe quién la visita, qué mira y de qué anuncio llegó.",
                         "Con WooCommerce: pedidos, carritos y productos, y trae tu historial.",
-                        "Pone popups, formularios y el botón de WhatsApp sin tocar código.",
-                        "No pone lenta tu web: todo sale por detrás, en lotes."
+                        "No pone lenta tu web."
                     ]
                 },
                 "capture": {
                     "name": "Página de captura y QR",
-                    "row": "Una página con tu formulario y un QR para tu local, sin WordPress.",
-                    "allows": "¿No tienes WordPress o una buena web? Una página con tu formulario y un QR para imprimir en tu local.",
+                    "row": "Una página con tu formulario y un QR para tu local, aunque no tengas una web.",
+                    "allows": "¿No tienes una web, o no una buena? Una página con tu formulario y un QR para imprimir en tu local.",
                     "bullets": [
                         "Una página propia con tu logo, un formulario corto y las casillas de consentimiento.",
                         "Un QR para el local, el volante o el empaque que abre la página.",
@@ -509,8 +509,9 @@
                 "webPending": "Conexión sin terminar",
                 "webDisconnected": "Desconectada (tus datos siguen)",
                 "webNoData": "No está enviando datos",
+                "webCode": "El código no está funcionando",
                 "webLagging": "Hay algo por revisar",
-                "captureAlways": "Para negocios sin WordPress",
+                "captureAlways": "Para negocios sin una web",
                 "emailDomain": "Enviando desde tu dominio",
                 "emailSmtp": "Enviando por tu servidor",
                 "emailDns": "Falta verificar el dominio",
@@ -553,19 +554,27 @@
                 "connect": "Conectar",
                 "another": "Agregar otra",
                 "howTo": "Cómo se conecta",
-                "yourSites": "Tus sitios",
+                "yourSites": "Tus webs",
                 "numbers": "Tus números",
                 "plugin": "plugin {{version}}",
                 "lastData": "último dato {{when}}",
+                "lastVisit": "última visita {{when}}",
+                "line": {
+                    "pending": "Ver los pasos",
+                    "off": "Volver a conectar",
+                    "gone": "Ver los pasos",
+                    "blocked": "Ver qué hacer",
+                    "ok": "Ver esta web"
+                },
                 "siteDetail": "Ver estado e importación",
                 "web": {
-                    "step1": "Descarga el plugin de Imagina Growth y súbelo a tu WordPress (Plugins › Añadir nuevo).",
-                    "step2": "Toca «Conectar tu web» aquí y copia el código de conexión.",
-                    "step3": "Pégalo en el plugin: tu web queda conectada y empieza a traer tu historial.",
+                    "step1": "Escribe la dirección de tu web y te decimos con qué está hecha.",
+                    "step2": "Sigue los pasos: un plugin si es WordPress o un código que se pega una sola vez. También se los puedes mandar a quien la maneja.",
+                    "step3": "Aquí mismo compruebas que quedó.",
                     "connect": "Conectar tu web",
-                    "another": "Conectar otro sitio",
-                    "noWordpress": "¿No tienes WordPress?",
-                    "noWordpressHelp": "Crea una página de captura con tu formulario y un QR para tu local: los contactos llegan igual, con su origen.",
+                    "another": "Conectar otra web",
+                    "noWeb": "¿No tienes una web?",
+                    "noWebHelp": "Crea una página de captura con tu formulario y un QR para tu local: los contactos llegan igual, con su origen.",
                     "toCapture": "Usar una página de captura"
                 },
                 "capture": {

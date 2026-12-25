@@ -650,16 +650,6 @@
             "reviews": "Reseñas",
             "subscriptions": "Suscripciones"
         },
-        "manual": {
-            "title": "Conectar con un código",
-            "description": "Usa este código en el plugin si no puedes conectar con el botón.",
-            "expiresIn": "Vence en {{time}}",
-            "expired": "El código venció. Genera otro.",
-            "regenerate": "Generar otro código",
-            "step1": "En tu WordPress, instala y activa el plugin «Imagina Growth Connector».",
-            "step2": "Entra a «Imagina Growth» en el menú de la izquierda de tu WordPress y busca «¿Tienes un código de conexión?».",
-            "step3": "Pega el código y toca «Conectar con el código». Aquí verás el sitio en cuanto se conecte."
-        },
         "actions": {
             "title": "Acciones",
             "diagnostics": "Revisar el plugin",
@@ -688,6 +678,7 @@
             "remove": "Eliminar sitio",
             "removeTitle": "¿Eliminar {{host}}?",
             "removeDescription": "Deja de recibir datos y desaparece de tus listas. Sus clientes y pedidos se conservan. Si lo conectas de nuevo, vuelve con su historial.",
+            "removeDescriptionLine": "Sale de tus listas y ahí ya no se ven el chat ni los formularios. Sus clientes se conservan, y si la conectas de nuevo vuelve con su historial. Borra también el código de tu web.",
             "removed": "Sitio eliminado",
             "removedHelp": "Tus clientes, pedidos y ventas siguen aquí.",
             "failed": "No se pudo completar",
@@ -740,6 +731,13 @@
             "unnamed": "Dato sin nombre"
         },
         "downloadPlugin": "Descargar plugin",
+        "line": {
+            "pending": "Falta pegar el código",
+            "off": "Desconectada",
+            "gone": "Ya no está el código",
+            "blocked": "No deja cargar el chat",
+            "ok": "Funciona"
+        },
         "health": {
             "title": "Salud del sitio",
             "state": {
@@ -756,6 +754,22 @@
                 "button": "Abrir el plugin en WordPress"
             },
             "causes": {
+                "line_off": {
+                    "title": "Esta web está desconectada",
+                    "action": "El chat y los formularios no se ven ahí. Vuelve a conectarla cuando quieras."
+                },
+                "line_missing": {
+                    "title": "Falta pegar el código en tu web",
+                    "action": "Sigue los pasos o mándaselos a quien la maneja."
+                },
+                "line_gone": {
+                    "title": "El código ya no está en tu web",
+                    "action": "Ahí ya no se ven el chat ni tus formularios. Ábrela para ver los pasos."
+                },
+                "line_blocked": {
+                    "title": "Tu web no deja cargar el chat",
+                    "action": "Una regla de seguridad de tu web lo detiene. Ábrela para ver qué hay que permitir."
+                },
                 "disconnected": {
                     "title": "El sitio está desconectado",
                     "action": "Vuelve a conectarlo desde el WordPress del sitio. Lo que ya llegó se conserva."

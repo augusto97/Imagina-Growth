@@ -29,6 +29,8 @@ const AGN_DYNAMIC_AUDIT_ACTIONS = [
     'Domain/Platform/Http/PlatformSettingsController.php' => ['platform.settings_updated', 'platform.settings_generated'],
     'Domain/Platform/Support/Impersonations.php' => ['support.impersonation_started', 'support.impersonation_ended'],
     'Domain/Sites/Addresses/DecideSiteAddress.php' => ['site.address_copy', 'site.address_moved', 'site.address_both'],
+    'Domain/Sites/Web/ConnectWeb.php' => ['site.web_added', 'site.web_restored', 'site.web_switched'],
+    'Domain/Sites/Web/WebAddresses.php' => ['site.web_address_added', 'site.web_address_refused', 'site.web_address_main', 'site.web_address_removed'],
     'Domain/Surveys/Http/NpsController.php' => ['surveys.nps_updated', 'surveys.csat_updated'],
 ];
 

@@ -931,17 +931,21 @@
         "connections": {
             "web": {
                 "need": [
-                    "Ser administrador de tu WordPress, para instalar un plugin.",
-                    "Si tienes tienda, WooCommerce 8.5 o más nuevo.",
-                    "Si usas caché (LiteSpeed, WP Rocket, Cloudflare) no hay que cambiar nada: el seguimiento funciona con la página en caché."
+                    "La dirección de tu web: te decimos con qué está hecha y qué pasos seguir.",
+                    "Poder entrar a donde se edita, o a quién mandarle el enlace con los pasos.",
+                    "Si es WordPress, poder instalar un plugin. Con tienda, WooCommerce 8.5 o más nuevo."
                 ],
                 "problems": [
                     {
-                        "problem": "Dice «Sin datos» horas después",
+                        "problem": "Pegué el código en mi web y no aparece el chat",
+                        "fix": "Entra a esa web desde aquí y toca «Ya lo pegué»: te decimos si falta publicar, si es el código de otra web o si una regla de seguridad lo detiene."
+                    },
+                    {
+                        "problem": "Con el plugin, dice «Sin datos» horas después",
                         "fix": "Revisa que WP-Cron corra (algunos hostings lo apagan) y que tu sitio pueda salir a internet. La hoja del sitio dice la causa."
                     },
                     {
-                        "problem": "El código de conexión no funciona",
+                        "problem": "El código de conexión del plugin no funciona",
                         "fix": "Los códigos vencen: pide uno nuevo y pégalo enseguida."
                     },
                     {

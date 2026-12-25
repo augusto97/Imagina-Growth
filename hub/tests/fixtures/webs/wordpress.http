@@ -1,0 +1,15 @@
+HTTP/1.1 200 OK
+content-type: text/html; charset=UTF-8
+link: <https://abogados.com/wp-json/>; rel="https://api.w.org/"
+
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="UTF-8"><title>Abogados Demo</title>
+<meta name="generator" content="WordPress 6.8.1">
+<link rel="https://api.w.org/" href="https://abogados.com/wp-json/">
+<link rel="stylesheet" href="https://abogados.com/wp-content/themes/estudio/style.css?ver=1.2">
+<script src="https://abogados.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script>
+</head>
+<body class="home page wp-custom-logo"><a href="https://abogados.com/servicios/">Servicios</a> <a href="https://abogados.com/contacto/">Contacto</a></body>
+</html>

@@ -7,11 +7,13 @@ namespace App\Domain\Sites\Alerts;
 use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Sites\Addresses\MoveEvidence;
 use App\Domain\Sites\Addresses\StoreAddress;
 use App\Domain\Sites\Mail\SiteAlertMail;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Models\SiteAddress;
+use App\Domain\Sites\Web\WebGuide;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
@@ -30,8 +32,10 @@ use Throwable;
  *   más de dos días callada no avisa: no es una novedad.
  * - **No nos deja crear cupones** (`coupons`): tres seguidos sin poder crearlos (`CouponTrouble`).
  * - **Se acabaron los cupones de hoy** (`coupon_cap`): un formulario llegó a su tope del día. Los demás se siguen creando.
+ * - **Ya no tiene el código** (`line_gone`, 0.95.0): una web sin el plugin donde el chat, el botón de WhatsApp o un formulario estaban
+ *   funcionando; y otra vez cuando vuelve (`line_back`). Si ahí no funcionaba nada, se ve en la pantalla y no se avisa.
  *
- * Que dejó de enviar datos y que volvió también lo sabe la agencia del negocio (0.87.0, `AgencyAlerts`).
+ * Que dejó de enviar datos o perdió el código, y que volvió, también lo sabe la agencia del negocio (0.87.0, `AgencyAlerts`).
  */
 class SiteAlerts
 {
@@ -48,6 +52,10 @@ class SiteAlerts
     public const COUPONS = 'coupons';
 
     public const COUPON_CAP = 'coupon_cap';
+
+    public const LINE_GONE = 'line_gone';
+
+    public const LINE_BACK = 'line_back';
 
     /** Pasadas estas horas sin datos ya no es una novedad. */
     private const SILENT_NEWS_HOURS = 48;
@@ -95,6 +103,7 @@ class SiteAlerts
     public function review(Workspace $workspace, Site $site, array $causes, bool $settling = false): void
     {
         $by = array_column($causes, 'params', 'key');
+        $this->line($workspace, $site, isset($by['line_gone']), $settling);
         $silentAt = ($site->alerts ?? [])[self::SILENT]['at'] ?? null;
         if (isset($by['server_silent'])) {
             $hours = (int) ($by['server_silent']['hours'] ?? 0);
@@ -116,6 +125,33 @@ class SiteAlerts
             $this->send($workspace, $site, self::COUPONS, __(':site no nos deja crear cupones', ['site' => $site->host]), self::couponReason($coupons['reason']),
                 $site->publicId().':'.$coupons['since'], $coupons);
         }
+    }
+
+    /** Una web sin el plugin perdió el código o ya lo tiene otra vez (0.95.0). `told`: si se avisó, para contar también que volvió. */
+    private function line(Workspace $workspace, Site $site, bool $gone, bool $settling): void
+    {
+        $known = ($site->alerts ?? [])[self::LINE_GONE] ?? null;
+        if ($gone && $known === null && ! $settling) {
+            $told = self::inUse($site);
+            SiteAlertState::change($site, self::LINE_GONE, fn (): array => ['at' => now()->toIso8601String(), 'told' => $told]);
+            if ($told) {
+                $this->send($workspace, $site, self::LINE_GONE, __(':site ya no tiene el código', ['site' => $site->host]),
+                    __('Ahí ya no aparecen el chat ni tus formularios.').' '.WebGuide::gone($site->platform), $site->publicId().':'.now()->getTimestamp(), ['why' => WebGuide::gone($site->platform)]);
+            }
+        } elseif (! $gone && $known !== null) {
+            SiteAlertState::change($site, self::LINE_GONE, fn (): ?array => null);
+            if ($known['told'] ?? false) {
+                $this->send($workspace, $site, self::LINE_BACK, __(':site ya tiene el código otra vez', ['site' => $site->host]), __('El chat y tus formularios vuelven a aparecer. No tienes que hacer nada.'),
+                    $site->publicId().':'.now()->getTimestamp());
+            }
+        }
+    }
+
+    /** ¿Había algo encendido que la gente viera en esa web? */
+    private static function inUse(Site $site): bool
+    {
+        return OnsiteWidget::query()->where('status', 'active')->where(fn ($q) => $q->whereNull('site_id')->orWhere('site_id', $site->id))->whereNotIn('kind', OnsiteWidget::CONVERSION_KINDS)->get()
+            ->contains(fn (OnsiteWidget $widget): bool => $widget->isLive());
     }
 
     /** Un formulario llegó a su tope de cupones del día: se avisa una vez al día. */
