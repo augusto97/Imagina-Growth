@@ -162,6 +162,17 @@ it('encuentra de quién era un correo reenviado a mano', function () {
     expect(MailText::forwarded($thunderbird)?->from->email)->toBe('paola@cliente.example')->and(MailText::forwarded($thunderbird)?->text)->toBe('¿Abren mañana?');
 });
 
+it('un reenviado que trae otro del mismo negocio se sigue hasta quien escribió de afuera', function () {
+    $client = "---------- Forwarded message ---------\nDe: Paola Vega <paola@cliente.example>\nDate: mié, 23 dic 2026 a las 18:02\nSubject: Consulta\nTo: <gerencia@negocio.example>\n\n\n¿Abren mañana?";
+    $ours = "---------- Forwarded message ---------\nDe: Gerencia <gerencia@negocio.example>\nDate: jue, 24 dic 2026 a las 8:10\nSubject: Fwd: Consulta\nTo: <marcela@negocio.example>\n\n\nMarcela, atiéndela tú.";
+    $twice = mailWith("{$ours}\n\n{$client}");
+
+    expect(MailText::forwarded($twice)?->from->email)->toBe('gerencia@negocio.example')
+        ->and(MailText::forwarded($twice, ['negocio.example']))->from->email->toBe('paola@cliente.example')->subject->toBe('Consulta')->text->toBe('¿Abren mañana?')
+        // Lo que escribió el negocio no es de un cliente, aunque alguien lo reenvíe.
+        ->and(MailText::forwarded(mailWith($ours), ['gerencia@negocio.example']))->toBeNull();
+});
+
 it('una respuesta no es un reenvío, aunque traiga uno citado', function () {
     expect(MailText::forwarded(mailFile('gmail-respuesta')))->toBeNull()->and(MailText::forwarded(mailFile('outlook-escritorio')))->toBeNull()
         ->and(MailText::forwarded(mailFile('samsung')))->toBeNull()

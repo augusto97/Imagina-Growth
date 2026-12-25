@@ -65,7 +65,7 @@ No hay un número fijo de días: a `ventas@` de una tienda le escriben cada hora
 - **Lo que se recordó** está en Ajustes de la bandeja, una fila por dirección, con «Olvidar».
 - **Lo que se rescata a mano no lo contesta nadie solo:** ni la IA ni las automatizaciones. Una persona ya lo está mirando.
 - **Quién los ve:** quien ve todos los chats, todos. Los demás, los de las direcciones sin destino, las suyas y las de sus equipos. Los que traen con qué entrar a una cuenta (un código, un enlace para cambiar la clave) solo los abre quien administra: muchos negocios tienen sus cuentas a nombre de `ventas@`, y ese buzón antes lo leía una sola persona.
-- **Reenviado a mano:** la app propone quién lo escribió y una persona lo confirma antes de usarlo. Al reenviar un correo se puede cambiar lo que decía: la pantalla lo advierte, y lo que quede en el chat no prueba nada. El correo personal de alguien del equipo cuenta como del negocio únicamente cuando reenvía.
+- **Reenviado a mano:** la app propone quién lo escribió y una persona lo confirma antes de usarlo. Al reenviar un correo se puede cambiar lo que decía: la pantalla lo advierte, y lo que quede en el chat no prueba nada. Si pasó por varias manos (de la gerencia a la recepción y de ahí aquí), es de quien escribió de afuera; si no hay nadie de afuera, es un correo del negocio. El correo personal de alguien del equipo cuenta como del negocio únicamente cuando reenvía.
 - **Un spam de una dirección que se recordó entra solo si su dominio lo firmó.** Uno con virus, nunca.
 
 ## 4. Leer y responder
@@ -137,7 +137,7 @@ El contrato común ya está en la rama: el lector de correos con su colección d
 | `InboundMail::writer($propios)` | **Con quién es la conversación.** Manda «responder a» sobre el remitente: el formulario de la web sale de `wordpress@negocio.co` y se le contesta al cliente, y quien se haga pasar por otro queda con su propia dirección, sin nada de lo que se sabe de la otra persona. `$propios` son los dominios del negocio y sus direcciones; de un correo gratuito va la dirección, **nunca** el dominio |
 | `InboundMail::topic()` | El asunto sin «Re:», «RV:», «Fwd:» |
 | `MailText::body($texto)` → `MailBody` | Lo nuevo (`text`), la firma o el aviso legal (`signature`) y lo citado (`previous`). Si contestó entre lo citado, la pregunta se queda con su respuesta |
-| `MailText::forwarded($correo)` → `ForwardedMail` | De quién era un correo reenviado a mano. Sirve para preguntar «¿es de Ana?», nunca para darlo por cierto |
+| `MailText::forwarded($correo, $propios)` → `ForwardedMail` | De quién era un correo reenviado a mano. Sirve para preguntar «¿es de Ana?», nunca para darlo por cierto. Con `$propios`, si lo escribió el negocio busca el que traiga adentro |
 | `MailKind::of($correo, $propios)` | `person`, `automatic`, `bulk` o `bounce`. Solo `person` es un chat y **solo a `person` se le contesta**. `ventas@` puede ser un grupo de Google del negocio: con `$propios`, lo que llega por ahí es de una persona |
 | `DkimCheck::senderDomain($crudo)` | El dominio que firmó, si es el de quien dice que lo escribió; null si no se puede confiar. Es lo que exige §5: sin esto, el aviso de un banco no propone nada. Mira el DNS, así que va en la cola |
 | `MailAttachment` | Un archivo sin copiar el correo: `content()`, `size()`, `inline` (sale dentro del texto) y `risky()` (programas, macros, páginas: no se ofrece para abrir) |

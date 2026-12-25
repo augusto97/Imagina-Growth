@@ -162,12 +162,12 @@ final class HandleInboundEmail
         if ($writer === null) {
             return $this->other($email, 'no_sender', $mail);
         }
-        if (Mailboxes::isOwn($writer->email, $own)) {
-            // Lo mandó alguien del negocio. Si es el correo de un cliente reenviado a mano, se pregunta de quién es: eso se puede escribir a mano.
-            return $this->other($email, MailText::forwarded($mail) !== null ? 'forwarded' : 'own', $mail);
-        }
-        if (self::teammate($workspace, $writer) && MailText::forwarded($mail) !== null) {
-            return $this->other($email, 'forwarded', $mail); // lo mismo, desde su correo personal
+        if (Mailboxes::isOwn($writer->email, $own) || (MailText::forwarded($mail) !== null && self::teammate($workspace, $writer))) {
+            // Lo mandó alguien del negocio, o lo reenvió desde su correo personal. Si es el de un cliente, se pregunta de quién es: eso se puede
+            // escribir a mano.
+            $passed = MailText::forwarded($mail, $own)?->from;
+
+            return $this->other($email, $passed !== null ? 'forwarded' : 'own', $mail, $passed);
         }
         if ($said?->goes_to === InboundMailSender::OTHER && ! $this->answersSince($workspace, $mail, $said)) {
             $this->obeyOptOut($workspace, $mail, $writer);
@@ -216,7 +216,7 @@ final class HandleInboundEmail
     {
         $this->wroteIt($workspace, $email, $writer);
         $contact = EmailContact::findOrCreate($workspace, $writer->email, $writer->name);
-        $passed = $forwarded ? MailText::forwarded($mail) : null;
+        $passed = $forwarded ? MailText::forwarded($mail, Mailboxes::own($workspace)) : null;
         $body = MailText::body($passed->text ?? $mail->text);
         $answered = MailThread::answered($workspace->id, $mail);
         $message = $this->inbound->handleEmail($account, $contact, new MailIn(
@@ -239,12 +239,14 @@ final class HandleInboundEmail
         return $email;
     }
 
-    /** @param InboundMail|null $mail para guardar lo que decía, y leerlo sin abrir el correo; sin esto, solo quién y el asunto */
-    private function other(InboundEmail $email, string $reason, ?InboundMail $mail = null): InboundEmail
+    /**
+     * @param  InboundMail|null  $mail  para guardar lo que decía, y leerlo sin abrir el correo; sin esto, solo quién y el asunto
+     * @param  MailAddress|null  $passed  de quién dice ser el que reenvió alguien del negocio
+     */
+    private function other(InboundEmail $email, string $reason, ?InboundMail $mail = null, ?MailAddress $passed = null): InboundEmail
     {
         $email->forceFill(['state' => InboundEmail::OTHER, 'reason' => $reason]);
         if ($mail !== null) {
-            $passed = $reason === 'forwarded' ? MailText::forwarded($mail)?->from : null;
             $email->forceFill(['envelope' => ['files' => count(array_filter($mail->attachments, fn (MailAttachment $a): bool => ! $a->inline)), 'access' => MailAccess::brings($mail->subject, $mail->text),
                 'passed' => $passed !== null ? ['email' => $passed->email, 'name' => $passed->name] : null] + (array) $email->envelope]);
             $email->keepContent(null, (string) self::cut($mail->text));

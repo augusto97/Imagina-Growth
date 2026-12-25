@@ -105,16 +105,35 @@ final class MailText
 
     /**
      * Si alguien reenvió un correo a mano, de quién era y qué decía. Null si no lo parece o no dice la dirección de quien lo escribió.
+     *
+     * @param  list<string>  $own  los dominios del negocio y sus direcciones: si lo escribió él, vale el que traiga adentro (de la gerencia a la
+     *                             recepción y de ahí aquí), y null si no hay nadie de afuera
      */
-    public static function forwarded(InboundMail $mail): ?ForwardedMail
+    public static function forwarded(InboundMail $mail, array $own = []): ?ForwardedMail
     {
-        $lines = explode("\n", self::tidy($mail->text));
+        $own = array_map(strtolower(...), $own);
+        [$text, $says] = [$mail->text, $mail->saysForwarded()];
+        for ($inside = 0; $inside < 5; $inside++) {
+            $found = self::passedOn($text, $says);
+            if ($found === null || ! (in_array($found->from->email, $own, true) || in_array($found->from->domain(), $own, true))) {
+                return $found;
+            }
+            [$text, $says] = [$found->text, InboundMail::forwardSubject((string) $found->subject)];
+        }
+
+        return null;
+    }
+
+    /** @param bool $says el asunto dice que es un reenviado: con eso bastan sus cabeceras, sin el renglón que lo anuncia */
+    private static function passedOn(string $text, bool $says): ?ForwardedMail
+    {
+        $lines = explode("\n", self::tidy($text));
         foreach ($lines as $i => $line) {
             if (self::wrote($lines, $i) > 0) {
                 return null; // de aquí para abajo es otro correo: contestó uno que traía un reenvío
             }
-            $marked = preg_match(self::FORWARD, trim($line)) === 1 || ($mail->saysForwarded() && preg_match(self::ORIGINAL, trim($line)) === 1);
-            if (! $marked && ! ($mail->saysForwarded() && self::headerBlock($lines, $i) !== null)) {
+            $marked = preg_match(self::FORWARD, trim($line)) === 1 || ($says && preg_match(self::ORIGINAL, trim($line)) === 1);
+            if (! $marked && ! ($says && self::headerBlock($lines, $i) !== null)) {
                 continue;
             }
             $at = $marked ? self::nextText($lines, $i + 1) : $i;

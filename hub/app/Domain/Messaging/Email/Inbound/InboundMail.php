@@ -92,6 +92,11 @@ final readonly class InboundMail
     /** ¿Lo reenvió una persona, según el asunto? */
     public function saysForwarded(): bool
     {
-        return preg_match('/^\s*(?:rv|fw|fwd|enc|wg|tr|i)\s*(?:\[\d+\]|\(\d+\))?\s*:/iu', $this->subject) === 1;
+        return self::forwardSubject($this->subject);
+    }
+
+    public static function forwardSubject(string $subject): bool
+    {
+        return preg_match('/^\s*(?:rv|fw|fwd|enc|wg|tr|i)\s*(?:\[\d+\]|\(\d+\))?\s*:/iu', $subject) === 1;
     }
 }

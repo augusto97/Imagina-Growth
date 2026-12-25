@@ -170,6 +170,24 @@ it('uno que reenvió alguien del equipo dice de quién es, y va al chat de esa p
         ->and($message->payload['no_ai'] ?? null)->toBeTrue()->and($this->mailNow($email)->proven())->toBeFalse();
 })->with(['desde el correo del negocio' => 'marcela@tienda.co', 'desde su correo personal' => 'marcela.personal@gmail.com']);
 
+it('lo que escribió el mismo negocio no se propone como el correo de un cliente, aunque alguien lo reenvíe', function (string $from) {
+    $marcela = User::factory()->create(['email' => 'marcela.personal@gmail.com', 'name' => 'Marcela']);
+    $this->ws->users()->attach($marcela->id, ['role' => 'admin']);
+    $ours = "---------- Forwarded message ---------\nDe: Gerencia <gerencia@tienda.co>\nDate: jue, 17 dic 2026 a las 8:10\nSubject: Fwd: Domicilio\nTo: <marcela@tienda.co>\n\n\nAtiéndela tú.";
+    $client = "---------- Forwarded message ---------\nDe: Luisa Gómez <luisa@cliente.example>\nDate: mié, 16 dic 2026 a las 18:02\nSubject: Domicilio\nTo: <gerencia@tienda.co>\n\n\n¿Hacen domicilios en Chía?";
+    $email = $this->arrives($this->mail($ours, from: "Marcela <{$from}>", subject: 'Fwd: Domicilio'));
+
+    expect($email->reason)->toBe('own')->and($this->mailChats())->toHaveCount(0)
+        ->and($this->actingAs($this->owner)->getJson("{$this->api}/inbox/other-mail/{$email->publicId()}")->assertOk()->json('data.forwarded'))->toBeNull();
+
+    // Si adentro viene el de un cliente, es ese.
+    $email = $this->arrives($this->mail("{$ours}\n\n{$client}", from: "Marcela <{$from}>", subject: 'Fwd: Domicilio, otra vez'));
+    expect($email->reason)->toBe('forwarded')->and($email->envelope['passed'])->toBe(['email' => 'luisa@cliente.example', 'name' => 'Luisa Gómez']);
+    ($this->rescues)($email)->assertOk();
+    $chat = $this->mailChats()->sole();
+    expect($chat->subject)->toBe('Domicilio')->and($this->mailMessages($chat->id)->sole()->payload['text'])->toBe('¿Hacen domicilios en Chía?');
+})->with(['desde el correo del negocio' => 'marcela@tienda.co', 'desde su correo personal' => 'marcela.personal@gmail.com']);
+
 it('en el chat queda quién lo trajo', function () {
     ($this->rescues)($this->arrives(($this->portal)('Una')))->assertOk();
     $events = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$this->mailChats()->sole()->publicId()}")->assertOk()->json('events');
