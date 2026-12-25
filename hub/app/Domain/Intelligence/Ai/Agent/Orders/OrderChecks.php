@@ -23,6 +23,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -82,7 +83,7 @@ final class OrderChecks
         if ($c === null || $run->isTest || $followUp || $run->channel() === Channel::Web) {
             return;
         }
-        $run->checksOrders = $mode === 'auto' && $run->site?->platform === 'woocommerce' && (string) $run->contact?->phone !== '';
+        $run->checksOrders = $mode === 'auto' && $run->site?->can(SiteCapabilities::ORDERS) === true && (string) $run->contact?->phone !== '';
         $rows = self::inChat($c->id)->whereIn('status', ['pending', 'team', 'expired'])->where('created_at', '>=', now()->subHours(self::REMEMBER_HOURS))->orderBy('id')->get();
         if ($rows->isEmpty()) {
             return;

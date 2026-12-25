@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Onsite\Http;
 
 use App\Domain\Capture\Support\WhatsAppNumber;
+use App\Domain\Commerce\Support\CouponStore;
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
@@ -20,11 +21,13 @@ use App\Domain\Onsite\Queries\WidgetStats;
 use App\Domain\Onsite\Support\LauncherStyle;
 use App\Domain\Onsite\Support\WidgetImages;
 use App\Domain\Onsite\Support\WidgetSchema;
+use App\Domain\Onsite\Support\WidgetSites;
 use App\Domain\Onsite\Support\WidgetTemplates;
 use App\Domain\Onsite\Support\WidgetValidator;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Support\BrandKit;
@@ -78,7 +81,8 @@ final class WidgetController
         Gate::authorize('ws.viewDashboards');
         $ws = $this->current->get();
         $sites = Site::query()->listed()->orderBy('created_at')->get()
-            ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->getAttribute('name') ?: $s->getAttribute('host')), 'url' => $s->getAttribute('url'), 'status' => $s->getAttribute('status')])->values();
+            ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->getAttribute('name') ?: $s->getAttribute('host')), 'url' => $s->getAttribute('url'), 'status' => $s->getAttribute('status'),
+                'can' => SiteCapabilities::of($s), 'coupons' => CouponStore::for($s) !== null])->values();
         $segments = Segment::query()->orderBy('is_system')->orderBy('name')->get()
             ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'member_count' => $s->member_count])->values();
         $templates = DB::table('templates')->where('workspace_id', $ws->id)->whereNull('campaign_id')->where('channel', 'email')->where('status', '!=', 'archived')
@@ -87,10 +91,15 @@ final class WidgetController
             ->orderBy('name')->limit(500)->get(['external_id', 'name'])->map(fn ($c) => ['id' => (string) $c->external_id, 'name' => (string) $c->name])->values();
         $brands = DB::table('products')->where('workspace_id', $ws->id)->whereNotNull('brand')->where('brand', '!=', '')
             ->distinct()->orderBy('brand')->limit(200)->pluck('brand')->values();
-        $connected = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get();
+        // Las que tienen nuestro plugin: a una con la línea de código (0.95.0) nadie le pide actualizarlo, lo suyo lo sirve el hub al día.
+        $connected = Site::query()->whereCan(SiteCapabilities::COMMANDS)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get();
 
         return response()->json([
             'kinds' => OnsiteWidget::KINDS,
+            // Dónde puede salir cada tipo (0.95.0, `WidgetSites`): lo que necesita, contra lo que puede cada web (`sites.can`, y `sites.coupons` si promete
+            // un cupón); y si el negocio tiene dónde crear cupones, para no ofrecerle las plantillas que los dan.
+            'needs' => WidgetSites::NEEDS,
+            'coupons' => ! CouponStore::missing((string) $ws->id),
             'page_types' => WidgetSchema::PAGE_TYPES,
             'devices' => WidgetSchema::DEVICES,
             'triggers' => WidgetSchema::TRIGGERS,
@@ -110,25 +119,25 @@ final class WidgetController
                 'agent_name' => WebChat::agentName($ws),
                 'has_whatsapp' => WhatsAppNumber::digits($ws, WhatsAppNumber::account(null)) !== null,
                 'min_plugin' => PluginRelease::WEB_CHAT_MIN,
-                'outdated_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::WEB_CHAT_MIN)),
+                'outdated_sites' => self::chatSites($connected, fn (Site $s) => PluginRelease::behind($s, PluginRelease::WEB_CHAT_MIN)),
                 'redesign_plugin' => PluginRelease::WEB_CHAT_REDESIGN,
-                'old_chat_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::WEB_CHAT_MIN)
-                    && PluginRelease::older($v, PluginRelease::WEB_CHAT_REDESIGN)),
+                'old_chat_sites' => self::chatSites($connected, fn (Site $s) => ! PluginRelease::behind($s, PluginRelease::WEB_CHAT_MIN)
+                    && PluginRelease::behind($s, PluginRelease::WEB_CHAT_REDESIGN)),
                 // 0.32.0 (C9): los sitios con el chat rediseñado pero sin fotos ni PDF del negocio (reciben el enlace).
                 'media_plugin' => PluginRelease::WEB_CHAT_MEDIA,
-                'no_media_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::WEB_CHAT_REDESIGN)
-                    && PluginRelease::older($v, PluginRelease::WEB_CHAT_MEDIA)),
+                'no_media_sites' => self::chatSites($connected, fn (Site $s) => ! PluginRelease::behind($s, PluginRelease::WEB_CHAT_REDESIGN)
+                    && PluginRelease::behind($s, PluginRelease::WEB_CHAT_MEDIA)),
                 // 0.59.0 (chat-web.md §8): los sitios que todavía no aplican el diseño a la medida (lo ven como antes).
                 'style_plugin' => PluginRelease::WEB_CHAT_STYLE,
-                'old_style_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::WEB_CHAT_MEDIA)
-                    && PluginRelease::older($v, PluginRelease::WEB_CHAT_STYLE)),
+                'old_style_sites' => self::chatSites($connected, fn (Site $s) => ! PluginRelease::behind($s, PluginRelease::WEB_CHAT_MEDIA)
+                    && PluginRelease::behind($s, PluginRelease::WEB_CHAT_STYLE)),
                 'icons' => array_keys(LauncherStyle::ICONS),
                 'icon_paths' => LauncherStyle::ICONS,
                 'fonts' => LauncherStyle::FONTS,
                 // 0.90.0 (chat-web.md §10): por dónde puede salir el código para comprobar quién es, y las webs que no muestran la tarjeta.
                 'check' => $check->for($ws) + [
                     'plugin' => PluginRelease::WEB_CHAT_CHECK,
-                    'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::WEB_CHAT_CHECK)),
+                    'old_sites' => self::chatSites($connected, fn (Site $s) => PluginRelease::behind($s, PluginRelease::WEB_CHAT_CHECK)),
                 ],
             ],
             // Widgets de la tienda (0.26.1): con un plugin anterior al 0.1.9 el clic en un elemento no abre nada, la barra
@@ -138,24 +147,24 @@ final class WidgetController
             'calls' => [
                 'available' => CallingAccount::anyEnabled($ws->id),
                 'plugin' => PluginRelease::WA_CALLS,
-                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::WA_CALLS)),
+                'old_sites' => self::chatSites($connected, fn (Site $s) => PluginRelease::behind($s, PluginRelease::WA_CALLS)),
             ],
             'store_widgets' => [
                 'plugin' => PluginRelease::STORE_WIDGETS,
-                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS)),
+                'old_sites' => self::chatSites($connected, fn (Site $s) => PluginRelease::behind($s, PluginRelease::STORE_WIDGETS)),
             ],
             // Conversión en la tienda (0.55.0): la barra de envío gratis, «sale hoy» o la cuenta regresiva, el botón de
             // compra fijo, los sugeridos al agregar al carrito y la popularidad necesitan el plugin 0.1.18; con uno anterior
             // no se publican.
             'conversion_widgets' => [
                 'plugin' => PluginRelease::CONVERSION_WIDGETS,
-                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::CONVERSION_WIDGETS)),
+                'old_sites' => self::chatSites($connected, fn (Site $s) => PluginRelease::behind($s, PluginRelease::CONVERSION_WIDGETS)),
             ],
             // Popup al nivel de Privy (0.30.0, W2 a W4): con un plugin anterior al 0.1.10 el popup no toma la marca ni la
             // hoja inferior en el celular, y no muestra «No, gracias», el vencimiento ni «Recíbelo por WhatsApp».
             'popup_widgets' => [
                 'plugin' => PluginRelease::STORE_WIDGETS_V2,
-                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V2)),
+                'old_sites' => self::chatSites($connected, fn (Site $s) => PluginRelease::behind($s, PluginRelease::STORE_WIDGETS_V2)),
             ],
             // Estilos de diseño (0.34.0, W11): con un plugin anterior al 0.1.12 el widget sale con la forma clásica (los
             // colores, la imagen y los textos sí llegan).
@@ -164,11 +173,11 @@ final class WidgetController
                 'kinds' => WidgetSchema::STYLE_KINDS,
                 'image_kinds' => WidgetSchema::IMAGE_KINDS,
                 'plugin' => PluginRelease::STORE_WIDGETS_V3,
-                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V3)),
+                'old_sites' => self::chatSites($connected, fn (Site $s) => PluginRelease::behind($s, PluginRelease::STORE_WIDGETS_V3)),
                 // Ajustes finos (0.59.0): el tamaño, el fondo, la letra y el título centrado llegan con el plugin 0.1.21.
                 'look_new' => WidgetSchema::LOOK_NEW,
                 'look_plugin' => PluginRelease::WIDGET_LOOK,
-                'look_old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::WIDGET_LOOK)),
+                'look_old_sites' => self::chatSites($connected, fn (Site $s) => PluginRelease::behind($s, PluginRelease::WIDGET_LOOK)),
             ],
             // Días y horas (0.59.0): el horario de atención guardado del negocio para la opción «En tu horario de atención».
             'business_hours' => BusinessHours::describe(BusinessHours::orDefault($ws)),
@@ -180,11 +189,11 @@ final class WidgetController
                 'brand_color' => BrandKit::color($ws),
                 'whatsapp_color' => BrandKit::WHATSAPP_GREEN,
                 'plugin' => PluginRelease::STORE_WIDGETS_V2,
-                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V2)),
+                'old_sites' => self::chatSites($connected, fn (Site $s) => PluginRelease::behind($s, PluginRelease::STORE_WIDGETS_V2)),
                 // 0.59.0: la forma, el tamaño, la sombra, la animación y cuándo aparece llegan con el plugin 0.1.21.
                 'style_plugin' => PluginRelease::WEB_CHAT_STYLE,
-                'old_style_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V2)
-                    && PluginRelease::older($v, PluginRelease::WEB_CHAT_STYLE)),
+                'old_style_sites' => self::chatSites($connected, fn (Site $s) => ! PluginRelease::behind($s, PluginRelease::STORE_WIDGETS_V2)
+                    && PluginRelease::behind($s, PluginRelease::WEB_CHAT_STYLE)),
             ],
         ]);
     }
@@ -211,7 +220,11 @@ final class WidgetController
         }
         /** @var User $user */
         $user = $request->user();
-        $overrides = $template !== null ? WidgetTemplates::overrides($template, $this->current->get()) : [];
+        $overrides = match (true) {
+            $template !== null => WidgetTemplates::overrides($template, $this->current->get()),
+            CouponStore::missing($this->current->id()) => WidgetTemplates::withoutCoupon($kind),
+            default => [],
+        };
         $widget = $create->handle((string) $data['name'], $kind, $siteId, $user->id, $overrides);
 
         return response()->json(WidgetPresenter::make($widget->load('quiz'), true), 201);
@@ -234,21 +247,22 @@ final class WidgetController
             throw ValidationException::withMessages(['status' => __('El widget está archivado. Duplícalo para volver a usarlo.')]);
         }
         $attributes = $validator->validate($model, $request->all());
+        $gave = WidgetSchema::givesCoupon($model);
         $quiz = $attributes['quiz'] ?? null;
         unset($attributes['quiz']);
         if ($request->has('ab_auto_winner')) {
             $attributes['stats'] = array_merge((array) ($model->stats ?? []), ['auto_winner' => $request->boolean('ab_auto_winner')]);
         }
 
-        DB::transaction(function () use ($model, $attributes, $quiz, $validator): void {
+        DB::transaction(function () use ($model, $attributes, $quiz, $validator, $gave): void {
             $model->forceFill($attributes)->save();
             if (is_array($quiz)) {
                 Quiz::query()->updateOrCreate(['widget_id' => $model->id], $quiz);
                 $model->load('quiz');
             }
-            // Un widget activo no puede quedar incompleto en el sitio.
+            // Un widget activo no puede quedar incompleto en el sitio. Al que ya estaba con su cupón se le puede cambiar un texto (0.95.0).
             if ($model->status === 'active') {
-                $validator->assertActivatable($model);
+                $validator->assertActivatable($model, ! $gave);
             }
         });
         $this->audit->handle('onsite_widget.updated', $model, ['fields' => array_keys($attributes)], $this->current->id());
@@ -445,17 +459,16 @@ final class WidgetController
      * Los sitios conectados cuyo plugin cumple `$matches` (por su versión), como los lee el editor del chat.
      *
      * @param  Collection<int, Site>  $sites
-     * @param  callable(?string): bool  $matches
+     * @param  callable(Site): bool  $matches
      * @return list<array{id: string, name: string, plugin_version: string|null}>
      */
     private static function chatSites(Collection $sites, callable $matches): array
     {
         $out = [];
         foreach ($sites as $site) {
-            $version = $site->getAttribute('plugin_version');
-            $version = is_string($version) && $version !== '' ? $version : null;
-            if ($matches($version)) {
-                $out[] = ['id' => $site->publicId(), 'name' => (string) ($site->getAttribute('name') ?: $site->getAttribute('host')), 'plugin_version' => $version];
+            if ($matches($site)) {
+                $version = $site->getAttribute('plugin_version');
+                $out[] = ['id' => $site->publicId(), 'name' => (string) ($site->getAttribute('name') ?: $site->getAttribute('host')), 'plugin_version' => is_string($version) && $version !== '' ? $version : null];
             }
         }
 

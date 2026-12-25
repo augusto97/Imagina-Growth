@@ -8,6 +8,7 @@ use App\Domain\Agency\Alerts\AgencyAlerts;
 use App\Domain\Agency\Support\ClientFigures;
 use App\Domain\Agency\Support\ClientHealth;
 use App\Domain\Billing\Usage\BillingStatus;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -57,7 +58,7 @@ final class AgencyOverview
         $conversations = $this->conversations->forWorkspaces($workspaces->all(), $figures);
         // El de cada cliente (0.81.0): uno que se pasó del volumen no pinta a los demás de la agencia.
         $billing = BillingStatus::forWorkspaces($ids);
-        $sites = DB::table('sites')->whereIn('workspace_id', $ids)->whereNull('removed_at')->get(['workspace_id', 'status', 'last_event_at', 'platform'])->groupBy('workspace_id');
+        $sites = DB::table('sites')->whereIn('workspace_id', $ids)->whereNull('removed_at')->get(['workspace_id', 'status', 'last_event_at', 'platform', 'install'])->groupBy('workspace_id');
         $critical = DB::table('insights')->whereIn('workspace_id', $ids)->where('severity', 'critical')->whereIn('status', ['new', 'seen'])
             ->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>', now()))
             ->groupBy('workspace_id')->selectRaw('workspace_id, COUNT(*) AS n')->pluck('n', 'workspace_id');
@@ -72,7 +73,7 @@ final class AgencyOverview
             $chats = $conversations[$ws->id];
             $fallen = ClientHealth::fallen($down[$ws->id] ?? [], $chats);
             $state = ClientHealth::state($chats, $health, $fallen);
-            $usage = $this->usage($mine, $used[$ws->id] ?? null, $web->contains('platform', 'woocommerce') ? 'orders' : 'contacts');
+            $usage = $this->usage($mine, $used[$ws->id] ?? null, $web->contains(fn (stdClass $s): bool => in_array(SiteCapabilities::ORDERS, SiteCapabilities::from((string) $s->install, (string) $s->platform), true)) ? 'orders' : 'contacts');
             $insights = (int) ($critical[$ws->id] ?? 0);
             $clients[] = [
                 'id' => $ws->publicId(),

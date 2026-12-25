@@ -29,13 +29,15 @@ final class AssistantPlan
         $web = (string) ($state['web'] ?? '');
         $services = str_starts_with((string) ($state['negocio']['tipo'] ?? ''), 'servicios');
         if (str_starts_with($web, 'pendiente')) {
-            $add(__('Termina de conectar tu web: pega el código de conexión en el plugin de WordPress.'), 'connections_web');
+            $add(str_contains($web, 'en la web')
+                ? __('Termina de conectar tu web: pega el código y ábrela una vez.')
+                : __('Termina de conectar tu web: pega el código de conexión en el plugin de WordPress.'), 'connections_web');
         } elseif (str_starts_with($web, 'desconectada')) {
-            $add(__('Vuelve a conectar tu web: pide un código nuevo y pégalo en el plugin.'), 'connections_web');
+            $add(__('Vuelve a conectar tu web: ahí están los pasos según con qué está hecha.'), 'connections_web');
         } elseif ($web === 'sin conectar') {
             $add($services
-                ? __('Conecta tu web con el plugin de WordPress (o, si no tienes WordPress, crea una página de captura con QR).')
-                : __('Conecta tu tienda con el plugin de WordPress para traer tus pedidos y clientes.'), 'connections_web');
+                ? __('Conecta tu web, esté hecha con lo que esté (o, si no tienes una, crea una página de captura con QR).')
+                : __('Conecta tu tienda: si es WooCommerce llegan también tus pedidos y clientes; en Shopify y las demás se pega un código una sola vez.'), 'connections_web');
         }
         $whatsapp = (string) ($state['whatsapp'] ?? 'sin conectar');
         $email = (string) ($state['correo'] ?? 'sin conectar');

@@ -26,6 +26,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { DataRequestsTable } from '@/features/privacy/DataRequestsTable';
 import { useDataRequests } from '@/features/privacy/api';
 import { blockedByError } from '@/lib/staleQuery';
+import { websCan } from '@/lib/webs';
 import { ConsentReachSection } from './ConsentReachSection';
 import { ModeCard } from './ModeCard';
 import { PrivacyPolicyGuide } from './PrivacyPolicyGuide';
@@ -127,7 +128,7 @@ export function ConsentPage() {
                                     <ModeCard current={settings.data.mode} canManage={canManage} />
                                     <PolicyCard current={settings.data.privacy_policy_url} canManage={canManage} />
                                 </div>
-                                {store ? <EarlyCaptureCard state={settings.data.early_capture} minPlugin={settings.data.plugin_min_for_early_capture} canManage={canManage} /> : null}
+                                {store && websCan(workspace, 'orders') ? <EarlyCaptureCard state={settings.data.early_capture} minPlugin={settings.data.plugin_min_for_early_capture} canManage={canManage} /> : null}
                             </section>
                         </div>
                     )}

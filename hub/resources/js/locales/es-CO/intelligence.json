@@ -180,6 +180,14 @@
                         "c": "Revisa las búsquedas que no encuentran nada en tu tienda"
                     }
                 },
+                "byChat": {
+                    "what": "Vendiste más que la semana anterior, casi todo por los chats. Llegaron más contactos, sobre todo por WhatsApp, y 9 siguen sin respuesta.",
+                    "actions": {
+                        "a": "Responde los chats que llevan más de un día esperando",
+                        "b": "Escríbeles a los 5 contactos que pidieron precio y no compraron",
+                        "c": "Prende «Atiende en tu web con tu agente» para no perder a quien pregunta de noche"
+                    }
+                },
                 "services": {
                     "what": "Llegaron más contactos que la semana anterior y casi todos por WhatsApp. Se ganaron menos negocios porque 4 personas no llegaron a su cita de valoración.",
                     "actions": {

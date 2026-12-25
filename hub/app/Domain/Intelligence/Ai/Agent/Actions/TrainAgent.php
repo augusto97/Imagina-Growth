@@ -28,6 +28,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
@@ -297,7 +298,7 @@ final class TrainAgent
         if (BusinessHours::of($workspace) !== null) {
             $filled['hours'] = 'business_hours';
         }
-        $store = DB::table('sites')->where('workspace_id', $workspace->id)->where('platform', 'woocommerce')->whereIn('status', ['connected', 'degraded'])->exists();
+        $store = DB::table('sites')->where('workspace_id', $workspace->id)->whereIn('status', ['connected', 'degraded'])->tap(SiteCapabilities::onlyShops(...))->exists();
         foreach (GenerateAgentQuestions::PROFILE_ASKS as $key) {
             if (isset($filled[$key]) || in_array('profile:'.$key, $asked, true) || (! $store && in_array($key, GenerateAgentQuestions::STORE_ONLY, true))) {
                 continue;

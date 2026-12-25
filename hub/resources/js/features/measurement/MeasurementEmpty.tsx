@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
-import { resultsAudience } from '@/features/analytics/results';
+import { exampleKind } from '@/features/analytics/results';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney } from '@/lib/format';
 import type { Platform } from './api';
@@ -13,7 +13,7 @@ import { PlatformMark, PlatformName } from './bits';
 const PLATFORMS: readonly Platform[] = ['meta', 'google', 'tiktok', 'linkedin'];
 
 /** Los envíos del ejemplo: qué pasó en la tienda o el negocio, a qué plataforma fue y con qué nombre llegó. */
-const SAMPLE: Record<'store' | 'services', { what: string; amount?: number; platform: Platform; event: string }[]> = {
+const SAMPLE: Record<ReturnType<typeof exampleKind>, { what: string; amount?: number; platform: Platform; event: string }[]> = {
     store: [
         { what: 'purchase', amount: 245000, platform: 'meta', event: 'Purchase' },
         { what: 'lead', platform: 'google', event: 'Lead' },
@@ -24,6 +24,11 @@ const SAMPLE: Record<'store' | 'services', { what: string; amount?: number; plat
         { what: 'lead', platform: 'google', event: 'Lead' },
         { what: 'booking', platform: 'meta', event: 'Schedule' },
     ],
+    byChat: [
+        { what: 'won', amount: 245000, platform: 'meta', event: 'Purchase' },
+        { what: 'lead', platform: 'google', event: 'Lead' },
+        { what: 'whatsapp', platform: 'tiktok', event: 'Contact' },
+    ],
 };
 
 /**
@@ -33,7 +38,7 @@ const SAMPLE: Record<'store' | 'services', { what: string; amount?: number; plat
 export function MeasurementEmpty({ canManage, onManual }: { canManage: boolean; onManual: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const kind = resultsAudience(workspace).store ? 'store' : 'services';
+    const kind = exampleKind(workspace);
     const currency = workspace.currency;
 
     return (

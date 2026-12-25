@@ -44,6 +44,7 @@
                 "plan": "No está en tu plan",
                 "site": "Necesita tu web conectada",
                 "channel": "Necesita un canal conectado",
+                "web": "Tu web no manda esos datos",
                 "generic": "Todavía no está lista"
             },
             "plan": {
@@ -52,11 +53,17 @@
                 "included": "Viene en el plan {{plan}} y en los superiores.",
                 "action": "Ver planes"
             },
+            "web": {
+                "title": "Para usar {{name}} hace falta nuestro plugin para WooCommerce",
+                "requirement": "Tu tienda WooCommerce conectada con el plugin",
+                "why": "Tu web se conectó con un código. Por ahí llegan las visitas, el chat y los formularios, pero no los pedidos.",
+                "action": "Ver lo que sí puedes usar"
+            },
             "site": {
                 "title": "Conecta tu web para usar {{name}}",
                 "requirement": "Tu web conectada",
-                "how": "Instala el plugin de Imagina Growth en tu WordPress y pega el código de conexión. Toma unos minutos.",
-                "pending": "La conexión ya empezó: termínala desde el plugin en tu WordPress.",
+                "how": "En WordPress, con nuestro plugin. En Shopify, Wix y las demás, con un código que se pega una vez. Toma unos minutos.",
+                "pending": "La conexión ya empezó. En la tarjeta de tu web está lo que falta.",
                 "action": "Conectar tu web",
                 "finish": "Terminar la conexión"
             },
@@ -67,6 +74,7 @@
                 "action": "Conectar un canal"
             },
             "askAdmin": {
+                "web": "Pregúntale a quien administra la cuenta con qué está hecha la web.",
                 "plan": "Pídele a quien administra la cuenta que cambie el plan.",
                 "site": "Pídele a quien administra la cuenta que conecte la web.",
                 "channel": "Pídele a quien administra la cuenta que conecte un canal."

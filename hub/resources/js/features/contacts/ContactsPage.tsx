@@ -22,7 +22,7 @@ import { useSaveToSheet } from '@/features/sheets/useSaveToSheet';
 import { blockedByError } from '@/lib/staleQuery';
 import { useContactAbilities } from './abilities';
 import { type ContactFilters, type ContactSelection, type ContactSort, contactsExportUrl, useContactList } from './api';
-import { useBusiness, usePersonTerms } from './business';
+import { businessText, useBusiness, usePersonTerms } from './business';
 import { canEnroll } from './enroll';
 import { useContactFields } from './fields';
 import { ColumnsMenu, useVisibleColumns } from './list/ColumnsMenu';
@@ -176,7 +176,7 @@ export function ContactsPage() {
     const canAddPerson = can.edit || workspace.abilities.includes('useLeads');
     // «Guardar en una hoja» (0.90.0): cada persona nueva.
     const toSheet = useSaveToSheet({ subject: 'contacts' });
-    const description = business.servicesOnly ? t('contacts.list.descriptionServices', { many: terms.many }) : t('contacts.list.descriptionStore');
+    const description = t(`contacts.list.description${businessText(business)}`, { many: terms.many });
 
     return (
         <>
@@ -325,7 +325,7 @@ export function ContactsPage() {
                     <EmptyState
                         illustration="customers"
                         title={t('contacts.empty.title', { many: terms.many })}
-                        description={t(business.servicesOnly ? 'contacts.empty.descriptionServices' : 'contacts.empty.descriptionStore')}
+                        description={t(`contacts.empty.description${businessText(business)}`)}
                         action={
                             siteMissing && canConnect ? (
                                 <Button asChild>

@@ -94,6 +94,16 @@ abstract class TestCase extends BaseTestCase
         return [$site, $secret];
     }
 
+    /** Una web conectada con la línea de código (0.95.0): sin plugin, sin clave secreta y sin nada que la app le pueda mandar. */
+    public function scriptSite(Workspace $ws, string $host = 'mitienda.com', string $platform = 'other'): Site
+    {
+        return app(CurrentWorkspace::class)->run($ws, fn () => Site::query()->create([
+            'workspace_id' => $ws->id, 'platform' => $platform, 'install' => 'script', 'name' => $host, 'url' => 'https://'.$host, 'host' => $host,
+            'domains' => [$host, 'www.'.$host], 'public_key' => SiteKeys::publicKey(), 'status' => Site::STATUS_CONNECTED, 'timezone' => 'America/Bogota',
+            'currency' => $ws->currency, 'connected_at' => now(), 'script_seen_at' => now(),
+        ]));
+    }
+
     /**
      * Sobre de evento válido según hub/resources/schemas/events/_envelope.json.
      *

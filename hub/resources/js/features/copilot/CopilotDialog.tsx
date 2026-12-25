@@ -13,6 +13,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { businessKind } from '@/features/flows/business';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { sellsByChat } from '@/lib/webs';
 import { useApplyDraft, useCopilotIdeas, useDiscardDraft, usePropose } from './api';
 import { BY_HAND, CopilotOff, useCopilotOff } from './CopilotOff';
 import { ideaPrompts, mergeExamples, type ExampleItem } from './ideas';
@@ -32,7 +33,7 @@ export function useExamples(kind: 'campaign' | 'flow'): ExampleItem[] {
     const business = businessKind(workspace);
     const vertical = workspace.vertical ?? null;
     const context =
-        vertical !== null && vertical !== 'store' && i18n.exists(`copilot.examples.${kind}_${vertical}`) ? vertical : business === 'services' ? 'services' : undefined;
+        vertical !== null && vertical !== 'store' && i18n.exists(`copilot.examples.${kind}_${vertical}`) ? vertical : sellsByChat(workspace) && workspace.business_type !== 'both' ? 'byChat' : business === 'services' ? 'services' : undefined;
     const list = t(`copilot.examples.${kind}`, { returnObjects: true, context });
     return mergeExamples(ideaPrompts(t, ideas.data, kind, workspace.locale), Array.isArray(list) ? (list as string[]) : []);
 }

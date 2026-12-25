@@ -53,6 +53,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
+use App\Domain\Intelligence\Ai\Agent\Products\StaleCatalog;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfigView;
@@ -109,8 +110,8 @@ use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Messaging\WebChat\ChatStore;
 use App\Domain\SalesQuotes\Chat\QuoteButtonReply;
-use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -317,7 +318,7 @@ final class SalesAgent implements ConversationAgent
         $previous = null;
         for ($hop = 0; ; $hop++) {
             $view = AgentConfig::forAgent($team, $current?->key);
-            $run = new AgentRun($workspace, $view->settings, self::site($workspace->id), null, null, true);
+            $run = new AgentRun($workspace, $view->settings, ChatStore::of($workspace->id, null), null, null, true);
             $run->situation = $situation;
             $run->withoutMoments = ! $moments;
             $run->procedures = $view->procedures;
@@ -375,7 +376,7 @@ final class SalesAgent implements ConversationAgent
         // El seguimiento lo escribe el agente del chat (0.23.0) y no pasa el chat a otro agente.
         $team = self::team($workspace->id, $settings);
         $view = AgentConfig::forAgent($team, self::agentOf($conversation, $team)?->key);
-        $run = new AgentRun($workspace, $view->settings, self::site($workspace->id, $conversation), $conversation, $contact);
+        $run = new AgentRun($workspace, $view->settings, ChatStore::of($workspace->id, $conversation), $conversation, $contact);
         [$run->procedures, $run->proceduresLoaded] = [$view->procedures, true];
         if ($team->agents !== []) {
             self::joinTeam($run, $view);
@@ -413,7 +414,7 @@ final class SalesAgent implements ConversationAgent
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         $team = self::team($workspace->id, $settings);
         $view = AgentConfig::forAgent($team, self::agentOf($conversation, $team)?->key);
-        $run = new AgentRun($workspace, $view->settings, self::site($workspace->id, $conversation), $conversation, $contact);
+        $run = new AgentRun($workspace, $view->settings, ChatStore::of($workspace->id, $conversation), $conversation, $contact);
         [$run->procedures, $run->proceduresLoaded] = [$view->procedures, true];
         if ($team->agents !== []) {
             self::joinTeam($run, $view);
@@ -457,7 +458,7 @@ final class SalesAgent implements ConversationAgent
         $team = self::team($workspace->id, $settings);
         $multi = $team->agents !== [];
         $agent = ! $multi ? null : ($route ? $this->routeChat($conversation, $inbound, $team, $workspace, $contact) : self::agentOf($conversation, $team));
-        $site = self::site($workspace->id, $conversation);
+        $site = ChatStore::of($workspace->id, $conversation);
         $history = $this->history($conversation, $inbound);
         $previous = null;
         // Con un traspaso a otro agente, el agente nuevo responde el mismo mensaje en la siguiente vuelta (los topes de
@@ -590,7 +591,7 @@ final class SalesAgent implements ConversationAgent
         // Varios agentes (0.23.0): la función del agente y a quién puede pasar el chat; sin agentes, null (el mismo system).
         $team = $run->multiAgent ? ['name' => $run->agent?->name, 'description' => $run->agent?->description, 'targets' => $run->transferTargets] : null;
         $request = new AiRequest($run->workspace->id, 'sales_agent', $this->prompts->system($run->workspace, $run->settings, $channel,
-            array_map(fn (AiTool $t) => $t->name, $tools), AgentLessons::prompt($lessons), $run->procedures, $team), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
+            array_map(fn (AiTool $t) => $t->name, $tools), AgentLessons::prompt($lessons), $run->procedures, $team, $run->productFile() !== null), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
         $calls = [];
         $usage = ['in' => 0, 'out' => 0, 'cached' => 0, 'cost' => 0.0];
         $model = null;
@@ -658,13 +659,18 @@ final class SalesAgent implements ConversationAgent
             $tellsNow = $mode === 'auto' && $reply !== '' && $run->handoffReason === null && ! self::skipsNews($run, $reply);
             $untold = $tellsNow ? TeamQuestions::untold($run, $reply) : [];
             $untoldOrders = $tellsNow ? OrderChecks::untold($run, $reply) : [];
+            // Dio como seguro un precio o un «sí hay» de un catálogo de hace días (0.95.0): la tienda no está en vivo.
+            $old = StaleCatalog::in($run, $reply, [...$prior, ...$calls], $said);
+            $stale = $old?->unsure === true ? $old->correction($run) : '';
             $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : []) + ($caseClaims !== [] ? ['case_claim' => $caseClaims] : []) + ($unfinished ? ['unfinished' => true] : [])
-                + ($loose ? ['loose_promise' => true] : []) + ($untold !== [] ? ['untold' => count($untold)] : []) + ($untoldOrders !== [] ? ['untold_orders' => count($untoldOrders)] : [])];
+                + ($loose ? ['loose_promise' => true] : []) + ($untold !== [] ? ['untold' => count($untold)] : []) + ($untoldOrders !== [] ? ['untold_orders' => count($untoldOrders)] : [])
+                + ($stale !== '' ? ['stale_catalog' => true] : [])];
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa), un pago dado por bueno y,
             // de paso, cómo suena.
-            if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims || $caseClaims !== [] || $loose || $untold !== [] || $untoldOrders !== [])))) {
-                $correction = trim(($loose ? TeamPromises::CORRECTION : ($unfinished ? (SendFileTools::claims($run, $reply) ? SendFileTools::CORRECTION : ReplyStyle::UNFINISHED) : '')).' '.(! $check['ok'] ? self::correction($check) : ''));
+            if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims || $caseClaims !== [] || $loose || $untold !== [] || $untoldOrders !== [] || $stale !== '')))) {
+                $correction = trim(($loose ? TeamPromises::CORRECTION : ($unfinished ? (SendFileTools::claims($run, $reply) ? SendFileTools::CORRECTION : ReplyStyle::UNFINISHED) : '')).' '.(! $check['ok'] ? self::correction($check, in_array('get_product', array_map(fn (AiTool $t) => $t->name, $tools), true)) : ''));
                 $correction = trim($correction.' '.($untold !== [] ? TeamQuestions::untoldCorrection($untold) : '').' '.($untoldOrders !== [] ? OrderChecks::untoldCorrection($untoldOrders) : ''));
+                $correction = trim($correction.' '.$stale);
                 $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($caseClaims !== [] ? CaseClaims::correction($caseClaims, $run) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
                 $retry = $this->ai->withTools($request->followUp($reply !== '' ? $reply : '…', $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
@@ -713,6 +719,12 @@ final class SalesAgent implements ConversationAgent
                 [$reply, $unfinished, $style] = [CaseClaims::safe($run), false, []];
                 $attempts[] = ['case_claim' => 'replaced'];
                 $check = $this->guard->check('', [], [], []);
+            }
+            // Si la corrección lo volvió a dar como seguro, o si nadie ha dicho de cuándo es, lo dice el código (0.95.0).
+            $old = $reply !== '' && ! $result->refused() ? StaleCatalog::in($run, $reply, [...$prior, ...$calls], $said) : null;
+            if ($old !== null) {
+                $reply = $old->fix($run, $reply, $last);
+                $attempts[] = ['stale_catalog' => 'dated'];
             }
             // Si le pregunta al equipo (0.87.0), el cliente se entera de que se lo van a confirmar y, con el negocio cerrado, de cuándo.
             $loose = self::loosePromise($run, $reply, $last);
@@ -1152,15 +1164,15 @@ final class SalesAgent implements ConversationAgent
 
     /**
      * Lo que se le pide corregir: un precio o una disponibilidad sin consultar, cifras sin respaldo, un espacio sin llenar
-     * (0.89.0, `UnfilledBlanks`) y enlaces que no son del negocio (0.67.0, E3).
+     * (0.89.0, `UnfilledBlanks`) y enlaces que no son del negocio (0.67.0, E3). `$variations`: si en ese turno puede ver las tallas y colores de un producto.
      *
      * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>, blanks: list<string>, reviews?: list<string>}  $check
      */
-    private static function correction(array $check): string
+    private static function correction(array $check, bool $variations): string
     {
         $parts = [];
         if ($check['needs_lookup']) {
-            $parts[] = 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products (o get_product para una variación). Reescribe la respuesta con esos datos.';
+            $parts[] = 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products'.($variations ? ' (o get_product para una variación)' : '').'. Reescribe la respuesta con esos datos.';
         } elseif ($check['unknown'] !== []) {
             $parts[] = 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.';
         }
@@ -1795,19 +1807,5 @@ final class SalesAgent implements ConversationAgent
         }
 
         return $conversation->window_expires_at !== null && $conversation->window_expires_at->isFuture();
-    }
-
-    /** El sitio del chat: el de la cuenta en el chat de la web (0.21.0); si no, la tienda del negocio (`mainSite`). */
-    private static function site(string $workspaceId, ?Conversation $conversation = null): ?Site
-    {
-        $account = $conversation !== null ? ChannelAccount::query()->find($conversation->channel_account_id) : null;
-        if ($account?->channel === Channel::Web) {
-            $site = Site::query()->where('workspace_id', $workspaceId)->whereKey((string) $account->external_id)->first();
-            if ($site !== null) {
-                return $site;
-            }
-        }
-
-        return Site::query()->where('workspace_id', $workspaceId)->mainSite()->first();
     }
 }

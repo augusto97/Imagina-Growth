@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Api\Http\V1;
 
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Ingest\Http\EnvelopeChecker;
 use App\Ingest\Http\IngestResult;
 use App\Ingest\IngestStream;
@@ -84,7 +85,7 @@ final class EventsController
                 'event_id' => $eventId,
                 'event' => $name,
                 'occurred_at' => isset($raw['occurred_at']) ? date(DATE_RFC3339_EXTENDED, (int) strtotime((string) $raw['occurred_at'])) : now()->format(DATE_RFC3339_EXTENDED),
-                'source' => ['type' => 'server', 'platform' => $site->platform === 'woocommerce' ? 'woocommerce' : 'wordpress', 'site_id' => $site->publicId(), 'sdk' => 'hub/api-v1'],
+                'source' => ['type' => 'server', 'platform' => SiteCapabilities::source($site), 'site_id' => $site->publicId(), 'sdk' => 'hub/api-v1'],
                 'identity' => (object) array_intersect_key((array) ($raw['identity'] ?? []), array_flip(['anonymous_id', 'customer_ref', 'email', 'phone'])),
                 'properties' => (object) ($raw['properties'] ?? []),
             ];

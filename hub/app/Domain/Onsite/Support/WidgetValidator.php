@@ -106,9 +106,15 @@ final class WidgetValidator
     }
 
     /** Lo mínimo para activar el widget: si falta algo, ValidationException con el motivo. */
-    public function assertActivatable(OnsiteWidget $widget): void
+    public function assertActivatable(OnsiteWidget $widget, bool $promisesCoupon = true): void
     {
         $this->errors = [];
+        // Un cupón que ninguna de sus webs puede crear (0.95.0): se dice antes de publicarlo, no cuando alguien se queda esperando el suyo.
+        if ($promisesCoupon && WidgetSites::promisesInVain($widget)) {
+            $this->error('coupon_config', $widget->kind === 'spin_wheel'
+                ? __('En tu web no podemos crear cupones, y la ruleta los necesita. Usa un popup y escribe el código que crees en tu tienda en su mensaje de gracias.')
+                : __('En tu web no podemos crear cupones. Apaga el cupón y, si quieres dar uno, créalo en tu tienda y escribe el código en el mensaje de gracias.'));
+        }
         foreach (WidgetSchema::variants($widget) as $variant) {
             $content = $variant['content'];
             $keys = array_column((array) ($content['fields'] ?? []), 'key');

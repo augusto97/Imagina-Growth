@@ -8,6 +8,7 @@ use App\Domain\Loyalty\Contracts\LoyaltyLedger;
 use App\Domain\Referrals\Actions\SaveReferralProgram;
 use App\Domain\Referrals\Models\ReferralProgram;
 use App\Domain\Referrals\Support\ProgramSettings;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Strategies\Support\StrategyNotReady;
@@ -32,7 +33,7 @@ final class ReferralProgramBlock implements StrategyBlock
     {
         $program = $this->program($ctx);
         if ($program?->status === 'active') {
-            return BlockState::on('referidos', $ctx->hasStore() ? [] : ['site_down']);
+            return BlockState::on('referidos', $ctx->hasStore() ? [] : [$ctx->webCan(SiteCapabilities::LOYALTY) ? 'site_down' : 'web_cannot']);
         }
 
         return $program?->status === 'paused' ? BlockState::paused('referidos') : BlockState::off('referidos');

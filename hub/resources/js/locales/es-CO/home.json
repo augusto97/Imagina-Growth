@@ -81,6 +81,7 @@
             "title": "Prende tu primera estrategia",
             "body": "Recupera carritos, cobra pagos pendientes y trae de vuelta a tus clientes. Aquí verás cada peso que genere.",
             "bodyServices": "Responde al instante a cada contacto, haz seguimiento sin olvidar a nadie y agenda citas solo. Aquí verás lo que genere.",
+            "bodyByChat": "Responde al instante a quien pregunta por un producto y haz seguimiento sin olvidar a nadie. Aquí verás lo que genere.",
             "cta": "Ver estrategias",
             "connectTitle": "Conecta tu tienda y empieza a vender más",
             "connectTitleServices": "Conecta tu web y convierte más contactos en clientes",
@@ -93,6 +94,7 @@
             "title_other": "Tus {{count}} estrategias ya están trabajando",
             "body": "Aquí verás cada peso que generen. Las primeras ventas recuperadas suelen llegar en los primeros días.",
             "bodyServices": "Aquí verás lo que generen. Los primeros contactos respondidos y las primeras citas suelen llegar en los primeros días.",
+            "bodyByChat": "Aquí verás lo que generen. Los primeros contactos respondidos suelen llegar en los primeros días.",
             "cta": "Ver tus estrategias"
         },
         "strategies": {
@@ -108,6 +110,7 @@
             "title": "Tu negocio este mes",
             "subtitle": "Ventas, pedidos y clientes, contra el mismo tramo del mes anterior.",
             "subtitleServices": "Contactos, respuesta, citas y cierres, contra el mismo tramo del mes anterior.",
+            "subtitleByChat": "Ventas, contactos y respuesta, contra el mismo tramo del mes anterior.",
             "more": "Ver resultados",
             "vsPrevious": "vs. mes anterior",
             "vsPeriod": "vs. {{period}}",
@@ -189,7 +192,8 @@
             "appointmentsToday_one": "cita hoy",
             "appointmentsToday_other": "citas hoy",
             "quietToday": "Hoy la IA todavía no atendió chats: aquí verás lo que atienda y lo que resuelva sola.",
-            "quietTodayServices": "Hoy todavía no hay chats atendidos, contactos ni citas nuevas: aquí los verás."
+            "quietTodayServices": "Hoy todavía no hay chats atendidos, contactos ni citas nuevas: aquí los verás.",
+            "quietTodayByChat": "Hoy todavía no hay chats atendidos ni contactos nuevos: aquí los verás."
         },
         "channels": {
             "whatsapp": "WhatsApp",
@@ -392,6 +396,7 @@
                 "other_sales": "Lo demás que generó la plataforma",
                 "replied": "Chats con respuesta",
                 "linked": "Chats con enlace o carrito",
+                "linked_link": "Chats con enlace de pago",
                 "strategy_sales": "Pedidos de una estrategia"
             },
             "period": {

@@ -18,6 +18,7 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { useUnsaved } from '@/hooks/useUnsaved';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { websCan } from '@/lib/webs';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { SaveBar } from '@/components/SaveBar';
@@ -139,12 +140,19 @@ export function PageTab({ data, onServices }: { data: BookingOverview; onService
                                             </Button>
                                         </div>
                                         <div className="igr:min-w-0 igr:space-y-1">
-                                            <p className="igr:font-medium">{t('agenda.page.onSite')}</p>
-                                            <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.page.onSiteHelp')}</p>
-                                            <div className="igr:flex igr:items-center igr:gap-1.5">
-                                                <code className="igr:min-w-0 igr:flex-1 igr:truncate igr:rounded igr:bg-muted igr:px-2 igr:py-1.5 igr:text-caption">{shortcode}</code>
-                                                <CopyButton value={shortcode} variant="ghost" size="icon" className="igr:size-8 igr:shrink-0" />
-                                            </div>
+                                            {/* El código corto es del plugin (0.95.0): en otra web, el enlace de arriba en un botón. */}
+                                            {websCan(workspace, 'commands') ? (
+                                                <>
+                                                    <p className="igr:font-medium">{t('agenda.page.onSite')}</p>
+                                                    <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.page.onSiteHelp')}</p>
+                                                    <div className="igr:flex igr:items-center igr:gap-1.5">
+                                                        <code className="igr:min-w-0 igr:flex-1 igr:truncate igr:rounded igr:bg-muted igr:px-2 igr:py-1.5 igr:text-caption">{shortcode}</code>
+                                                        <CopyButton value={shortcode} variant="ghost" size="icon" className="igr:size-8 igr:shrink-0" />
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.page.onOtherSite')}</p>
+                                            )}
                                             <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.page.domainHelp')}</p>
                                         </div>
                                     </div>

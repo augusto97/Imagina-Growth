@@ -99,7 +99,7 @@
             },
             "sites": {
                 "label": "Webs conectadas",
-                "help": "Sitios de WordPress con el plugin conectado."
+                "help": "Las webs que tienes conectadas."
             },
             "channels": {
                 "label": "Canales conectados",
@@ -132,7 +132,7 @@
             },
             "finish_site": {
                 "title": "Termina de conectar tu web",
-                "why": "Tu web pidió conectarse: falta confirmarlo en el plugin.",
+                "why": "Empezaste a conectar tu web: falta el último paso.",
                 "action": "Ver la conexión"
             },
             "import_contacts": {

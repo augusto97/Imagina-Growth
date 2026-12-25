@@ -91,7 +91,7 @@ final class WebChatController
             if ($wait !== null) {
                 return PublicLimit::response($wait, [], $headers);
             }
-            WebChatPresence::seen($idle['ws'], $idle['cnv'], $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null, $live);
+            WebChatPresence::seen($idle['ws'], $idle['cnv'], $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null, $live, $page['key'] ?? null);
 
             return response()->json($this->chat->again($idle['body'], $idle['ws'], $idle['cnv'], $seen, $live, $request->getHttpHost()))->withHeaders($headers);
         }

@@ -10,6 +10,7 @@ use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Support\MoneyText;
 use App\Domain\Loyalty\Support\ProgramRules;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\StrategyContext;
 
@@ -37,7 +38,7 @@ final class LoyaltyProgramBlock implements StrategyBlock
     {
         $program = $this->program($ctx);
         if ($program?->status === 'active') {
-            return BlockState::on('fidelizacion', $ctx->hasStore() ? [] : ['site_down']);
+            return BlockState::on('fidelizacion', $ctx->hasStore() ? [] : [$ctx->webCan(SiteCapabilities::LOYALTY) ? 'site_down' : 'web_cannot']);
         }
 
         return $program?->status === 'paused' ? BlockState::paused('fidelizacion') : BlockState::off('fidelizacion');

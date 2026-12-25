@@ -4,6 +4,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { SIDE_SECTIONS, SideSection } from '@/components/ui/side-section';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { websCan } from '@/lib/webs';
 import { sellsOnline } from '../lib';
 import { CartSection, OrderLine } from '../PanelPurchases';
 import { ShipmentRow } from '../ShipmentRow';
@@ -29,7 +30,7 @@ export function NamedPanel({ conversationId, seed, data, children }: { conversat
             </div>
             {children}
             {store && cart ? <CartSection cart={cart} /> : null}
-            {store ? (
+            {store && (orders.length > 0 || websCan(workspace, 'orders')) ? (
                 <SideSection title={t('inbox.panel.lastOrders')}>
                     {orders.length > 0 ? (
                         <ul className="igr:divide-y">

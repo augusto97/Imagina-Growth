@@ -41,7 +41,7 @@ final class VerticalCatalog
      */
     private const PROFILES = [
         'store' => [
-            'description' => 'Vendes productos en tu tienda WooCommerce: recupera carritos, haz que vuelvan a comprar y junta reseñas.',
+            'description' => 'Vendes productos en tu tienda en línea: atiende por el chat, recupera carritos y haz que vuelvan a comprar.',
             'terms' => ['client' => 'cliente', 'clients' => 'clientes', 'prospect' => 'interesado', 'prospects' => 'interesados'],
             // 0.41.0: el embudo de los posibles compradores de la tienda (desde el chat); «Compró» llega solo con el pedido pagado.
             'pipeline' => ['name' => 'Posibles compradores', 'stages' => [

@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { resultsAudience } from '@/features/analytics/results';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { websCan } from '@/lib/webs';
 import type { InsightCategory } from './api';
 import { SeverityBadge } from './severity';
 import { watchedCategories } from './watch';
@@ -29,7 +30,7 @@ export function InsightsEmpty({ base }: { base: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const audience = resultsAudience(workspace);
-    const categories = watchedCategories(audience);
+    const categories = watchedCategories(audience, websCan(workspace, 'orders'));
     const kind = audience.store ? 'store' : 'services';
     return (
         <Card className="igr:overflow-hidden">

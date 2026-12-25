@@ -15,6 +15,8 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\Verticals;
+use App\Domain\Sites\Support\BusinessWebs;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Strategies\Models\WorkspaceStrategy;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
@@ -76,7 +78,7 @@ final class StrategyContext
     public function sites(): Collection
     {
         return $this->remember('sites', fn () => DB::table('sites')->where('workspace_id', $this->id())->where('status', '!=', 'disconnected')
-            ->orderBy('created_at')->get(['id', 'host', 'platform', 'status', 'backfill_state']));
+            ->orderBy('created_at')->get(['id', 'host', 'platform', 'install', 'status', 'backfill_state']));
     }
 
     /** @return Collection<int, \stdClass> */
@@ -90,9 +92,35 @@ final class StrategyContext
         return $this->connectedSites()->isNotEmpty();
     }
 
+    /** ¿Hay una tienda que nos mande sus pedidos? La que se conectó con la línea de código vende, pero no los manda (0.95.0). */
     public function hasStore(): bool
     {
-        return $this->connectedSites()->contains('platform', 'woocommerce');
+        return $this->connectedSites()->contains(fn (\stdClass $s): bool => self::ordersFrom($s));
+    }
+
+    /**
+     * ¿Alguna de sus webs puede eso (`SiteCapabilities`)? Verdadero si todavía no se sabe (`BusinessWebs`): sin una web conectada, o con un WordPress que
+     * puede tener su tienda mañana, todo sigue como siempre.
+     */
+    public function webCan(string $what): bool
+    {
+        // La que se está conectando con la línea de código también cuenta (`Site::answers`): ya se sabe con qué está hecha.
+        $can = $this->remember('web_can', fn (): ?array => BusinessWebs::together($this->sites()->filter(fn (\stdClass $s): bool => $s->status !== 'pending' || SiteCapabilities::byLine((string) $s->install))));
+
+        return $can === null || in_array($what, $can, true);
+    }
+
+    /** ¿Su web (la que ya contesta o, si no hay, la que se está conectando) va con la línea de código y no con nuestro plugin? */
+    public function byLine(): bool
+    {
+        $webs = $this->hasSite() ? $this->connectedSites() : $this->sites();
+
+        return $webs->isNotEmpty() && $webs->every(fn (\stdClass $s): bool => SiteCapabilities::byLine((string) $s->install));
+    }
+
+    private static function ordersFrom(\stdClass $site): bool
+    {
+        return in_array(SiteCapabilities::ORDERS, SiteCapabilities::from((string) $site->install, (string) $site->platform), true);
     }
 
     /**
@@ -108,7 +136,7 @@ final class StrategyContext
     public function siteId(bool $preferStore = false): ?string
     {
         $sites = $this->connectedSites();
-        $site = $preferStore ? ($sites->firstWhere('platform', 'woocommerce') ?? $sites->first()) : $sites->first();
+        $site = $preferStore ? ($sites->first(fn (\stdClass $s): bool => self::ordersFrom($s)) ?? $sites->first()) : $sites->first();
 
         return $site !== null ? (string) $site->id : null;
     }
@@ -417,6 +445,20 @@ final class StrategyContext
             ?? $this->detectedBusinessType();
     }
 
+    /** De qué hablan sus cifras (0.95.0, `WorkspaceFeatures::salesType`): una tienda que no nos manda sus pedidos vende en el chat, con leads, citas y cobros por enlace. */
+    public function salesType(): string
+    {
+        $orders = $this->webCan(SiteCapabilities::ORDERS) || $this->remember('has_orders', fn (): bool => DB::table('orders')->where('workspace_id', $this->id())->exists());
+
+        return (string) WorkspaceFeatures::salesType($this->businessType(), $orders);
+    }
+
+    /** Vende productos, pero en una web que no manda sus pedidos (0.95.0): sus ventas son los cobros por enlace, los leads ganados y lo que llega por la API. */
+    public function sellsByChat(): bool
+    {
+        return $this->businessType() !== 'services' && $this->salesType() === 'services';
+    }
+
     /**
      * A qué se dedica (docs/diseno/rediseno-v2.md §11.1): la guardada en el espacio de trabajo; si no, la que sugiere
      * su industria; si no, `store` para una tienda y `other` para servicios.
@@ -447,6 +489,10 @@ final class StrategyContext
     {
         $type = $this->businessType();
         if ($type !== 'both' && ! in_array($type, $definition->businessTypes(), true)) {
+            return false;
+        }
+        // La que empieza con un pedido o un carrito, en una web que no los manda (0.95.0): no aparece, y su requisito dice por qué.
+        if (in_array('store', $definition->requires, true) && ! $this->webCan(SiteCapabilities::ORDERS)) {
             return false;
         }
         if ($definition->verticals === null) {

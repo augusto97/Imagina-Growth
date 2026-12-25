@@ -14,6 +14,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { foldMarks } from '@/lib/fold';
 import { formatDateTime } from '@/lib/format';
+import { websCan } from '@/lib/webs';
 import { toast } from '@/stores/toast';
 import type { AiFix } from '@/features/agent/reply';
 import { agentNames, inboxAgentOptions } from './aiAgents';
@@ -341,7 +342,7 @@ export function ChatMessages({
     const canMarketing = useCan('manageMarketing');
     // Eso y corregir a la IA son de quien lleva el chat (0.88.0): a quien solo nombraron no se le ofrecen.
     const guest = isGuest(c);
-    const qaOn = !guest && sellsOnline(workspace) && (workspace.modules === undefined || workspace.modules.includes('reviews')) && (canInbox || canMarketing);
+    const qaOn = !guest && sellsOnline(workspace) && websCan(workspace, 'product_page') && (workspace.modules === undefined || workspace.modules.includes('reviews')) && (canInbox || canMarketing);
     const [qaId, setQaId] = useState<string | null>(null);
     const [qaOpen, setQaOpen] = useState(false);
     const saveQuestion = useCallback((id: string) => {

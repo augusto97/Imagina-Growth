@@ -32,8 +32,8 @@ export interface HelpPage {
     counts: HelpCounts;
     /** Por dónde escribe quien no encontró lo que buscaba. */
     ways: { key: string; label: string }[];
-    /** La web conectada y si su plugin ya trae el bloque. */
-    site: { url: string; plugin: string | null; ready: boolean; needs: string } | null;
+    /** La web conectada y si su plugin ya trae el bloque. Con `plugin_site` falso (0.95.0) no hay plugin: se pone un enlace en su menú. */
+    site: { url: string; plugin: string | null; plugin_site?: boolean; ready: boolean; needs: string } | null;
     can_manage: boolean;
 }
 

@@ -9,6 +9,7 @@ use App\Domain\Reviews\Support\ProductQa;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -66,11 +67,7 @@ final class SyncProductQaToSite implements ShouldBeUniqueUntilProcessing, Should
             return;
         }
         $site = Site::query()->find($product->site_id);
-        if ($site === null || ! $site->isActive() || $site->platform !== 'woocommerce') {
-            return;
-        }
-        $version = $site->getAttribute('plugin_version');
-        if (PluginRelease::older(is_string($version) ? $version : null, PluginRelease::PRODUCT_QA)) {
+        if ($site === null || ! $site->isActive() || ! $site->can(SiteCapabilities::PRODUCT_PAGE) || PluginRelease::behind($site, PluginRelease::PRODUCT_QA)) {
             return;
         }
 

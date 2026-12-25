@@ -86,6 +86,19 @@ final class DetectorCatalog
         return self::ENTRIES;
     }
 
+    /** De los temas de los chats, los mensajes y la medición, los que también miran pedidos o carritos (0.95.0). */
+    private const FROM_ORDERS = ['essential_flow_inactive', 'data_drift'];
+
+    /**
+     * Los que pueden encontrar algo donde no llegan pedidos (0.95.0): los de ventas y clientes salen todos de lo que se compró en la tienda.
+     *
+     * @return list<array{number: int, key: string, category: string, cadence: 'nightly'|'weekly', class: class-string<Detector>|null, phase: int}>
+     */
+    public static function withoutOrders(): array
+    {
+        return array_values(array_filter(self::ENTRIES, fn (array $e): bool => ! in_array($e['category'], ['sales', 'customers'], true) && ! in_array($e['key'], self::FROM_ORDERS, true)));
+    }
+
     /** @return array{number: int, key: string, category: string, cadence: 'nightly'|'weekly', class: class-string<Detector>|null, phase: int}|null */
     public static function find(string $key): ?array
     {

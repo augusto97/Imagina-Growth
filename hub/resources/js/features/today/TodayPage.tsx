@@ -28,6 +28,7 @@ import { useTeam } from '@/features/leads/api';
 import { TemperatureTag } from '@/features/leads/TemperatureTag';
 import { askHowItWent } from '@/features/outcome/store';
 import { blockedByError } from '@/lib/staleQuery';
+import { websCan } from '@/lib/webs';
 import { LastMessage } from './LastMessage';
 import { PaceCard } from './PaceCard';
 import { useDoneToday, useSendToday, useSnoozeToday, useSuggestion, useToday, useTodayKinds } from './api';
@@ -79,7 +80,8 @@ export function TodayPage() {
     const { workspace } = useWorkspace();
     const [params] = useSearchParams();
     const storeToday = workspace.abilities.includes('viewAllContacts') && workspace.abilities.includes('useInbox');
-    if (workspace.business_type === 'store' && storeToday && params.get('ver') !== 'embudo') {
+    // Donde los pedidos no llegan (0.95.0) esa página saldría vacía: su día es el de sus conversaciones.
+    if (workspace.business_type === 'store' && websCan(workspace, 'orders') && storeToday && params.get('ver') !== 'embudo') {
         return <Navigate to={`/w/${workspace.id}/hoy/tienda`} replace />;
     }
     return <FunnelToday />;

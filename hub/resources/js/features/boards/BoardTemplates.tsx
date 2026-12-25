@@ -25,7 +25,7 @@ const SAMPLE_CARDS = [3, 2, 2, 1];
 export function BoardTemplates({ onPick, onBlank }: { onPick: (draft: BoardDraft) => void; onBlank: () => void }) {
     const { t } = useTranslation();
     const business = useBusiness();
-    const order = templateOrder(business.store, business.services);
+    const order = templateOrder(business.products !== false, business.services);
     const labels = (key: BoardTemplateKey) => [1, 2, 3, 4].map((n) => t(`boards.templates.${key}.c${n}`));
 
     return (

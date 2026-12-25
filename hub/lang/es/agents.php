@@ -83,6 +83,7 @@ return [
 
     'unavailable' => [
         'no_store' => 'Necesita una tienda en línea conectada.',
+        'no_orders' => 'Cobra los pedidos de tu tienda, y los tuyos no llegan aquí.',
         'no_services' => 'Es para negocios que agendan citas.',
     ],
 

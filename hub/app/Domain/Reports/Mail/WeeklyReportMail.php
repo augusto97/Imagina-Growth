@@ -83,7 +83,7 @@ final class WeeklyReportMail extends Mailable implements ShouldBeEncrypted, Shou
             'insights' => array_map(fn (array $i): string => '**['.$i['title'].']('.$base.'hallazgos/'.$i['id'].')**'.self::stake($i['impact'], $currency, ' — '), array_values($others)),
             'leads' => $leads,
             'conversations' => $conversations,
-            'notes' => self::notes((string) ($this->facts['kind'] ?? 'store'), $stakes !== [], $ai || ($conversations['ai'] ?? false) || in_array(true, array_column($leads, 'ai'), true)),
+            'notes' => self::notes((string) ($this->facts['kind'] ?? 'store'), in_array('revenue', array_column((array) $this->facts['numbers'], 'metric'), true), $stakes !== [], $ai || ($conversations['ai'] ?? false) || in_array(true, array_column($leads, 'ai'), true)),
             'urls' => [
                 'inbox' => $base.'bandeja', 'quality' => $base.'bandeja/agente?seccion=calidad', 'leads' => $base.'leads?tab=indicadores',
                 'today' => $base.'hoy', 'insights' => $base.'hallazgos', 'results' => $base.'resultados', 'reports' => $base.'reportes?tipo=semanal#correo',
@@ -127,11 +127,12 @@ final class WeeklyReportMail extends Mailable implements ShouldBeEncrypted, Shou
      *
      * @return list<string>
      */
-    private static function notes(string $kind, bool $stakes, bool $ai): array
+    private static function notes(string $kind, bool $sales, bool $stakes, bool $ai): array
     {
-        $notes = [$kind === 'services'
-            ? (string) __('Los contactos nuevos son las consultas que llegaron en la semana y los ganados, los que se cerraron como venta.')
-            : (string) __('Las ventas son todo lo que te pagaron en la semana, por la fecha del pago: pedidos, cobros y clientes que marcaste como ganados.')];
+        $notes = array_values(array_filter([
+            $sales ? (string) __('Las ventas son todo lo que te pagaron en la semana, por la fecha del pago: pedidos, cobros y clientes que marcaste como ganados.') : null,
+            $kind === 'services' ? (string) __('Los contactos nuevos son las consultas que llegaron en la semana y los ganados, los que se cerraron como venta.') : null,
+        ]));
         if ($stakes) {
             $notes[] = (string) __('Lo que está en juego es un estimado; en cada recomendación ves cómo se calcula.');
         }

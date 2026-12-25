@@ -27,7 +27,7 @@ import { EnterNowDialog } from './EnterNowDialog';
 import { IdeaPicker } from './GroupIdeas';
 import { PreviewPanel } from './PreviewPanel';
 import type { Condition, Group, SegmentDetail } from './types';
-import { useBusiness } from '@/features/contacts/business';
+import { businessText, useBusiness } from '@/features/contacts/business';
 import { useCopilotStatus } from '@/features/copilot/api';
 import { useAutoCrumbs } from '@/components/ui/page-header';
 import { blockedByError } from '@/lib/staleQuery';
@@ -253,7 +253,7 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
                                         value={draft.name}
                                         disabled={!editable}
                                         maxLength={160}
-                                        placeholder={t(business.servicesOnly ? 'segments.form.namePlaceholderServices' : 'segments.form.namePlaceholder')}
+                                        placeholder={t(business.servicesOnly ? `segments.form.namePlaceholder${businessText(business)}` : 'segments.form.namePlaceholder')}
                                         onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                                     />
                                 )}
@@ -344,14 +344,14 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
     );
 }
 
-/** Las primeras condiciones que se ofrecen, según el negocio: compras y carritos en una tienda; leads y citas sin ella. */
-export function quickStarts(store: boolean, services: boolean): { key: string; make: () => Condition }[] {
+/** Las primeras condiciones que se ofrecen, según el negocio: compras y carritos en una tienda; leads y citas sin ella; y lo que miró quien compra en el chat. */
+export function quickStarts(store: boolean, services: boolean, byChat = false): { key: string; make: () => Condition }[] {
     const city = { key: 'city', make: () => defaultCondition('attribute') };
     const whatsapp = { key: 'whatsapp', make: (): Condition => ({ type: 'consent', channel: 'whatsapp', purpose: 'marketing', status: 'granted' }) };
     const servicesQuick = [
         { key: 'leadHot', make: (): Condition => ({ type: 'lead', field: 'temperature', operator: 'in', value: ['hot'] }) },
         { key: 'leadOpen', make: () => defaultCondition('lead') },
-        { key: 'upcoming', make: () => defaultCondition('service') },
+        byChat ? { key: 'viewed', make: () => defaultCondition('event') } : { key: 'upcoming', make: () => defaultCondition('service') },
     ];
     if (services && !store) {
         return [...servicesQuick, city, whatsapp];
@@ -382,7 +382,7 @@ function StartHere({
     const canAi = useCan('useAi');
     // Sin la IA disponible no se deja el separador de «Descríbelo con tus palabras» vacío arriba (0.61.0).
     const ai = useCopilotStatus(workspace.id, canAi && onDescribed !== undefined);
-    const quick = quickStarts(business.store, business.services);
+    const quick = quickStarts(business.store, business.services, business.byChat);
     return (
         <div className="igr:py-6 igr:text-center">
             {editable && onDescribed && canAi && ai.data?.available === true ? (

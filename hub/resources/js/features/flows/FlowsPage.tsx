@@ -44,6 +44,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatChange, formatMoney, formatNumber } from '@/lib/format';
+import { sellsByChat } from '@/lib/webs';
 import { toast } from '@/stores/toast';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
 import { useArchivedFlows, useCreateFlow, useDuplicateFlow, useFlowLibrary, useFlowOptions, useFlows, useFlowStatus, useUpdateFlow } from './api';
@@ -51,9 +52,10 @@ import { useActivateFlow } from './EntryDialog';
 import { calmText, CONDITION_LOOK, HealthBadge, HealthNote, troubleOf } from './Health';
 import { actsQuietly, timesText, worksInside } from './runWords';
 import { PHONE_QUERY } from './builder/prefs';
-import { businessKind, servesAudience } from './business';
+import { businessKind } from './business';
 import { triggerText } from './catalog';
 import { LibraryCard, LibraryGallery, sortLibrary } from './LibraryGallery';
+import { libraryFits } from './libraryFits';
 import { LibraryPreviewSheet } from './LibraryPreviewSheet';
 import { byAttention, changeVs, conditionOf, filterFlows, hasTrend, isStatusFilter, lastDays, STATUS_FILTERS, type StatusFilter, statusCounts } from './listView';
 import { SuggestionBoard } from './Suggestion';
@@ -106,7 +108,7 @@ export function FlowsPage() {
         <div>
             <PageHeader
                 title={t('flows.title')}
-                description={t('flows.description', { context: kind === 'services' ? 'services' : undefined })}
+                description={t('flows.description', { context: sellsByChat(workspace) ? 'byChat' : kind === 'services' ? 'services' : undefined })}
                 actions={
                     canManage ? (
                         <>
@@ -327,7 +329,7 @@ function EmptyFlows({ onLibrary, services }: { onLibrary: () => void; services: 
     const { workspace } = useWorkspace();
     const library = useFlowLibrary(workspace.id);
     const kind = businessKind(workspace);
-    const starters = library.data ? sortLibrary(library.data.flows.filter((f) => servesAudience(kind, f.audience) && !f.module), kind).slice(0, 3) : [];
+    const starters = library.data ? sortLibrary(library.data.flows.filter((f) => libraryFits(workspace, f) && !f.module), kind).slice(0, 3) : [];
     const [preview, setPreview] = useState<string | null>(null);
     const selected = library.data?.flows.find((f) => f.key === preview) ?? null;
 

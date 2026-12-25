@@ -38,9 +38,11 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
+import { websCan } from '@/lib/webs';
 import { toast } from '@/stores/toast';
 import { useCreateFromLibrary, useFlowLibrary } from './api';
 import { businessKind, servesAudience } from './business';
+import { libraryFits } from './libraryFits';
 import { plain } from './listView';
 import { MiniDiagram } from './MiniDiagram';
 import { LibraryPreviewSheet } from './LibraryPreviewSheet';
@@ -98,13 +100,13 @@ export function LibraryGallery({
         return sortLibrary(
             flows.filter(
                 (f) =>
-                    (scope === 'all' || servesAudience(kind, f.audience)) &&
+                    (scope === 'all' || libraryFits(workspace, f)) &&
                     (goal === 'all' || f.goal === goal) &&
                     (q === '' || plain(`${f.name} ${f.description}`).includes(q)),
             ),
             kind,
         );
-    }, [library.data, scope, goal, kind, query]);
+    }, [library.data, scope, goal, kind, query, workspace]);
 
     if (blockedByError(library)) {
         return <ErrorState error={library.error} onRetry={() => void library.refetch()} />;
@@ -124,10 +126,10 @@ export function LibraryGallery({
     }
     // En un negocio de servicios, primero convertir contactos y las citas.
     const order: LibraryGoal[] = kind === 'services' ? ['convert_leads', 'appointments', ...library.data.meta.goals.filter((g) => g !== 'convert_leads' && g !== 'appointments')] : library.data.meta.goals;
-    const goals = order.filter((g) => library.data.flows.some((f) => f.goal === g && (scope === 'all' || servesAudience(kind, f.audience))));
+    const goals = order.filter((g) => library.data.flows.some((f) => f.goal === g && (scope === 'all' || libraryFits(workspace, f))));
     const searching = plain(query) !== '';
     const recommended = goal === 'all' && !searching ? visible.filter((f) => f.rank !== null).slice(0, 3) : [];
-    const inScope = library.data.flows.filter((f) => scope === 'all' || servesAudience(kind, f.audience));
+    const inScope = library.data.flows.filter((f) => scope === 'all' || libraryFits(workspace, f));
     const rest = visible.filter((f) => !recommended.includes(f));
     const selected = library.data.flows.find((f) => f.key === preview) ?? null;
 
@@ -327,6 +329,8 @@ function LibraryRow({ flow: f, onPreview, showAudience }: { flow: LibraryFlow; o
 /** Por dónde escribe, cuántos mensajes, el cupón que da y lo que le falta: igual en la tarjeta y en la fila. */
 function LibraryMeta({ flow: f, showAudience, className }: { flow: LibraryFlow; showAudience: boolean; className?: string }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const noOrders = f.needs_orders === true && !websCan(workspace, 'orders');
     const words = [
         f.channels.length > 0 ? t('flows.library.messagesCount', { count: f.messages }) : null,
         // El descuento se dice antes de abrirla: es plata de cada venta (0.84.0).
@@ -345,9 +349,11 @@ function LibraryMeta({ flow: f, showAudience, className }: { flow: LibraryFlow; 
                     <span>{words.join(' · ')}</span>
                 </span>
             ) : null}
-            {f.missing_templates.length > 0 && !f.created_flow_id ? <Missing>{t('flows.library.missingShort', { count: f.missing_templates.length })}</Missing> : null}
+            {/* Lo que no arrancaría nunca (0.95.0) se dice antes de abrirla: esta tienda no manda sus pedidos. */}
+            {noOrders ? <Missing>{t('flows.library.needsOrders')}</Missing> : null}
+            {f.missing_templates.length > 0 && !f.created_flow_id && !noOrders ? <Missing>{t('flows.library.missingShort', { count: f.missing_templates.length })}</Missing> : null}
             {/* Sin eso se puede dejar lista, pero nadie entra (0.93.0). */}
-            {lacks[0] && !f.created_flow_id ? (
+            {lacks[0] && !f.created_flow_id && !noOrders ? (
                 <Missing>{lacks.length === 1 ? t('flowsWaiting.library.missing', { what: lacks[0].text.charAt(0).toLocaleLowerCase() + lacks[0].text.slice(1) }) : t('flowsWaiting.library.missingMore', { count: lacks.length })}</Missing>
             ) : null}
         </>

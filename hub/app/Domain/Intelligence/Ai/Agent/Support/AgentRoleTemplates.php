@@ -14,7 +14,8 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
  * cada chat». En blanco usa todo lo del principal.
  *
  * Un negocio sin tienda no ve Cobranza de pedidos, y Ventas no arma carritos; Citas es para negocios de servicios
- * (`available` y `reason`, con el tipo de negocio de `StrategyContext::businessType`).
+ * (`available` y `reason`, con el tipo de negocio de `StrategyContext::businessType`). Una tienda que no nos manda sus pedidos (`$orders` en false, 0.95.0)
+ * tampoco ve Cobranza, y Soporte atiende sin prometer que los revisa.
  */
 final class AgentRoleTemplates
 {
@@ -45,13 +46,13 @@ final class AgentRoleTemplates
      * @param  string  $businessType  store | services | both
      * @return list<array{role: string, name: string, avatar: string, description: string, available: bool, reason: string|null}>
      */
-    public static function all(string $businessType): array
+    public static function all(string $businessType, bool $orders = true): array
     {
         $out = [];
         foreach (self::KEYS as $key) {
-            $reason = self::unavailable($key, $businessType);
+            $reason = self::unavailable($key, $businessType, $orders);
             $out[] = ['role' => $key, 'name' => (string) __("agents.templates.{$key}.name"), 'avatar' => self::AVATARS[$key],
-                'description' => self::text($key, 'description', $businessType), 'available' => $reason === null,
+                'description' => self::text($key, 'description', self::wording($key, $businessType, $orders)), 'available' => $reason === null,
                 'reason' => $reason !== null ? (string) __('agents.unavailable.'.$reason) : null];
         }
 
@@ -59,13 +60,20 @@ final class AgentRoleTemplates
     }
 
     /** Por qué una plantilla no aplica al negocio (null si aplica). */
-    public static function unavailable(string $key, string $businessType): ?string
+    public static function unavailable(string $key, string $businessType, bool $orders = true): ?string
     {
         return match (true) {
             $key === 'collections' && $businessType === 'services' => 'no_store',
+            $key === 'collections' && ! $orders => 'no_orders',
             $key === 'booking' && $businessType === 'store' => 'no_services',
             default => null,
         };
+    }
+
+    /** Con qué textos nace: Soporte, sin pedidos que revisar, con los de quien no tiene tienda. */
+    private static function wording(string $key, string $businessType, bool $orders): string
+    {
+        return $key === 'support' && ! $orders ? 'services' : $businessType;
     }
 
     /**
@@ -73,10 +81,11 @@ final class AgentRoleTemplates
      *
      * @return array{role: string, name: string, avatar: string, description: string, instruction_sections: list<array<string, mixed>>|null, skills: array<string, bool>|null, actions: list<string>|null, transfer: array{enabled: bool, to: null, when: string|null}}
      */
-    public static function fields(string $key, string $businessType, string $workspaceId): array
+    public static function fields(string $key, string $businessType, string $workspaceId, bool $orders = true): array
     {
         $key = in_array($key, self::KEYS, true) ? $key : 'blank';
-        $sections = array_values(array_filter((array) self::text($key, 'sections', $businessType, true), 'is_array'));
+        $wording = self::wording($key, $businessType, $orders);
+        $sections = array_values(array_filter((array) self::text($key, 'sections', $wording, true), 'is_array'));
         $skills = null;
         if (isset(self::SKILLS[$key])) {
             $on = self::SKILLS[$key];
@@ -93,13 +102,13 @@ final class AgentRoleTemplates
         $actions = $key === 'support'
             ? array_values(array_map('strval', AgentAction::query()->where('workspace_id', $workspaceId)->where('kind', 'read')->orderBy('created_at')->pluck('key')->all()))
             : null;
-        $when = trim((string) self::text($key, 'transfer_when', $businessType));
+        $when = trim((string) self::text($key, 'transfer_when', $wording));
 
         return [
             'role' => $key === 'blank' ? 'custom' : $key,
             'name' => (string) __("agents.templates.{$key}.name"),
             'avatar' => self::AVATARS[$key],
-            'description' => self::text($key, 'description', $businessType),
+            'description' => self::text($key, 'description', $wording),
             'instruction_sections' => $sections !== [] ? AgentSettings::normalizeSections($sections) : null,
             'skills' => $skills,
             'actions' => $actions,

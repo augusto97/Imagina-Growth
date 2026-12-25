@@ -30,7 +30,8 @@ use Illuminate\Support\Facades\DB;
  * (lunes a domingo, zona del espacio de trabajo). Las cifras son las del negocio (0.26.1, E18), con la misma regla del
  * Inicio (`StrategyContext::businessType`): una tienda, ventas, pedidos, ticket, clientes nuevos y conversión; un negocio
  * de servicios, personas nuevas, contactos nuevos (leads), citas agendadas, ganados y valor ganado (nunca «Ventas $0,
- * Pedidos 0»); «tienda + servicios», las de la tienda más contactos, citas y valor ganado.
+ * Pedidos 0»); «tienda + servicios», las de la tienda más contactos, citas y valor ganado; y una tienda que no manda sus pedidos
+ * (0.95.0, conectada con la línea de código), lo que le pagaron y sus contactos.
  *
  * `chats` (0.29.0, R3): la métrica que guía, lo vendido desde conversaciones (la IA y el equipo), los chats, los que
  * atendió y resolvió sola la IA y el tiempo ahorrado, con la semana anterior (`ChatResults`, las cifras del Inicio). Null
@@ -43,6 +44,9 @@ final class WeeklyReport
 
     /** Las de un negocio de servicios (MariaDB, las mismas consultas de los Resultados de servicios). */
     public const SERVICES_METRICS = ['contacts', 'leads', 'appointments_booked', 'won', 'won_value'];
+
+    /** Las de una tienda que no manda sus pedidos (0.95.0): lo que le pagaron (cobros, leads ganados y la API) y sus contactos. */
+    public const CHAT_METRICS = ['revenue', 'contacts', 'leads', 'won'];
 
     /** Lo de servicios que suma una tienda que también vende servicios. */
     public const BOTH_EXTRA = ['leads', 'appointments_booked', 'won_value'];
@@ -121,8 +125,9 @@ final class WeeklyReport
     public function facts(Workspace $workspace, CarbonImmutable $weekStart): array
     {
         return $this->current->run($workspace, function () use ($workspace, $weekStart): array {
-            $kind = StrategyContext::for($workspace)->businessType();
-            $metrics = self::metricsFor($kind);
+            $ctx = StrategyContext::for($workspace);
+            $kind = $ctx->salesType();
+            $metrics = $ctx->sellsByChat() ? self::CHAT_METRICS : self::metricsFor($kind);
             $period = Period::make($workspace->timezone, $weekStart->toDateString(), $weekStart->addDays(6)->toDateString(), 'previous', 'day')
                 ->since($kind === 'services' ? HistoryStart::services($workspace) : HistoryStart::of($workspace));
             $now = $this->totals($workspace, $period, $metrics);

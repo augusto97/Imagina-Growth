@@ -11,6 +11,7 @@ use App\Domain\Reviews\Support\ReviewSettings;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -68,7 +69,7 @@ final class SyncReviewToSite implements ShouldQueue, WorkspaceAware
             return;
         }
         $site = Site::query()->find($review->site_id);
-        if ($site === null || ! $site->isActive() || $site->platform !== 'woocommerce') {
+        if ($site === null || ! $site->isActive() || ! $site->can(SiteCapabilities::PRODUCT_PAGE)) {
             $review->forceFill(['sync_status' => 'skipped', 'sync_error' => null])->save();
 
             return;
@@ -167,8 +168,6 @@ final class SyncReviewToSite implements ShouldQueue, WorkspaceAware
 
     private static function canEditReply(Site $site): bool
     {
-        $version = $site->getAttribute('plugin_version');
-
-        return ! PluginRelease::older(is_string($version) ? $version : null, PluginRelease::REVIEW_REPLY_EDIT);
+        return ! PluginRelease::behind($site, PluginRelease::REVIEW_REPLY_EDIT);
     }
 }

@@ -39,6 +39,7 @@ import { DetailSheet } from '@/features/home/DetailSheet';
 import { DetailOpenerProvider, Figure } from '@/features/home/Figure';
 import type { DetailMetric } from '@/features/home/types';
 import { SeverityBadge } from '@/features/insights/severity';
+import { useBusiness } from '@/features/contacts/business';
 import { useServicesResults } from '@/features/services/api';
 import type { ServicesResults } from '@/features/services/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -60,7 +61,7 @@ import { previousValues } from '../trend';
 import { useConclusion, useLabels } from '../dashboards/shared';
 import { ConversationsSummary } from './ConversationsSummary';
 import { GeneratedHero, SeeStrategiesButton, StartStrategyButton } from './GeneratedHero';
-import { ServicesTiles } from './ServicesTiles';
+import { SERVICES_TILES, ServicesTiles } from './ServicesTiles';
 import { leadSourceName, servicesDrop, servicesNarrative, storeNarrative } from './narrative';
 
 /*
@@ -535,6 +536,10 @@ function ServicesSummary({
     const appts = results.appointments;
     const quotes = results.quotes;
     const canQuote = useCan('useLeads');
+    // Una tienda que vende en el chat (0.95.0) no agenda ni usa el cotizador: esas tarjetas salen si ya tiene de lo que hablar.
+    const { byChat } = useBusiness();
+    const showAppts = !byChat || appts.booked > 0 || appts.upcoming > 0;
+    const showQuotes = !byChat || quotes.sent > 0;
     const sourceName = (row: ServicesResults['leads']['by_source'][number]) =>
         leadSourceName(row, (c) => t(`analytics.summary.services.source.${c}`, { defaultValue: t(`analytics.channel.${c}`, { defaultValue: c }) }));
     type Source = ServicesResults['leads']['by_source'][number];
@@ -564,7 +569,7 @@ function ServicesSummary({
                         fmt={fmt}
                         layers={false}
                         eyebrow={t('analytics.summary.services.heroEyebrow')}
-                        narrative={<Sentences items={servicesNarrative(results, fmt, generated.total)} context={workspace.vertical} />}
+                        narrative={<Sentences items={servicesNarrative(results, fmt, generated.total, generated.store_total)} context={workspace.vertical} />}
                         facts={[
                             {
                                 value: (
@@ -593,7 +598,7 @@ function ServicesSummary({
                 <h2 className="igr:text-section igr:font-semibold">{t('analytics.summary.services.sectionTitle')}</h2>
             )}
 
-            <ServicesTiles results={results} fmt={fmt} />
+            <ServicesTiles results={results} fmt={fmt} {...(showAppts ? {} : { keys: SERVICES_TILES.filter((k) => !k.startsWith('appointments_')), className: 'igr:lg:grid-cols-4' })} />
 
             {/* Dos columnas que se llenan solas (0.84.0): con una sola fila, «De dónde salió lo ganado» dejaba media tarjeta en blanco al lado
                 del embudo. En el celular van en orden: el embudo, lo ganado, las citas y las cotizaciones. */}
@@ -625,7 +630,7 @@ function ServicesSummary({
                             {lost && lost.leads > 0 ? <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">{t('analytics.summary.services.lost', { count: lost.leads, label: lost.label })}</p> : null}
                         </CardContent>
                     </Card>
-                    <Card className="igr:overflow-hidden igr:max-lg:order-3">
+                    {showQuotes ? <Card className="igr:overflow-hidden igr:max-lg:order-3">
                         <CardHeader className="igr:pb-4 igr:sm:pb-4">
                             <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.quotes')}</p>
                             <CardTitle>
@@ -661,7 +666,7 @@ function ServicesSummary({
                                 ))}
                             </FigureStrip>
                         )}
-                    </Card>
+                    </Card> : null}
                 </div>
                 <div className={COLUMN}>
                     <Card className="igr:max-lg:order-1">
@@ -704,7 +709,7 @@ function ServicesSummary({
                             ) : null}
                         </CardContent>
                     </Card>
-                    <Card className="igr:overflow-hidden igr:max-lg:order-2">
+                    {showAppts ? <Card className="igr:overflow-hidden igr:max-lg:order-2">
                         <CardHeader className="igr:pb-4 igr:sm:pb-4">
                             <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.appointments')}</p>
                             <CardTitle>
@@ -721,7 +726,7 @@ function ServicesSummary({
                         {appts.upcoming > 0 ? (
                             <p className="igr:border-t igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground igr:sm:px-5">{t('analytics.summary.services.upcoming', { count: appts.upcoming })}</p>
                         ) : null}
-                    </Card>
+                    </Card> : null}
                 </div>
             </div>
 

@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Cache;
  * Lo que el hub sabe del visitante del chat de la web mientras está en la página (docs/diseno/chat-web.md §3.3):
  *
  * - `seen`: la última consulta del navegador, con la URL sin parámetros y el título de la página (7 días), y si tiene la
- *   conexión abierta (0.72.0): entonces consulta cada minuto y sigue «en línea» entre una y otra.
+ *   conexión abierta (0.72.0): entonces consulta cada minuto y sigue «en línea» entre una y otra. `key` es la huella de la
+ *   dirección completa (`ProductPage::key`, 0.95.0), para saber qué producto mira sin guardar lo que llevaba la consulta.
  * - `typing`: «escribiendo…» mientras el agente prepara la respuesta (20 s o hasta que sale).
  * - `source`: el canal por el que llegó el visitante, calculado una vez por conversación.
  *
@@ -29,10 +30,14 @@ final class WebChatPresence
 
     private const SEEN_TTL = 604800;
 
-    public static function seen(string $workspaceId, string $conversationId, ?string $url, ?string $title, ?string $type = null, ?string $productId = null, bool $live = false): void
+    public static function seen(string $workspaceId, string $conversationId, ?string $url, ?string $title, ?string $type = null, ?string $productId = null, bool $live = false, ?string $key = null): void
     {
-        $previous = self::lastSeen($workspaceId, $conversationId);
-        $page = $url !== null && $url !== '' ? ['url' => $url, 'title' => $title, 'type' => $type, 'product_id' => $productId] : ($previous['page'] ?? null);
+        $before = self::lastSeen($workspaceId, $conversationId)['page'] ?? null;
+        $page = $url !== null && $url !== '' ? ['url' => $url, 'title' => $title, 'type' => $type, 'product_id' => $productId, 'key' => $key] : $before;
+        if ($page !== null && $before !== null && $type === null && $productId === null && $before['url'] === $page['url'] && $before['key'] === $page['key']) {
+            // La consulta de cada rato no dice qué producto es: en la misma página sigue valiendo lo que dijo con el mensaje (0.95.0).
+            $page = ['type' => $before['type'], 'product_id' => $before['product_id']] + $page;
+        }
         Cache::put(self::key($workspaceId, 'seen', $conversationId), ['at' => CarbonImmutable::now()->getTimestamp(), 'page' => $page] + ($live ? ['live' => true] : []), self::SEEN_TTL);
     }
 
@@ -44,7 +49,7 @@ final class WebChatPresence
         return $seen !== null && $seen['live'] && $seen['at'] > CarbonImmutable::now()->getTimestamp() - self::ONLINE_LIVE_SECONDS;
     }
 
-    /** @return array{at: int, live: bool, page: array{url: string, title: string|null, type: string|null, product_id: string|null}|null}|null */
+    /** @return array{at: int, live: bool, page: array{url: string, title: string|null, type: string|null, product_id: string|null, key: string|null}|null}|null */
     public static function lastSeen(string $workspaceId, string $conversationId): ?array
     {
         $value = Cache::get(self::key($workspaceId, 'seen', $conversationId));
@@ -58,6 +63,7 @@ final class WebChatPresence
             'title' => is_string($page['title'] ?? null) ? $page['title'] : null,
             'type' => is_string($page['type'] ?? null) ? $page['type'] : null,
             'product_id' => is_string($page['product_id'] ?? null) ? $page['product_id'] : null,
+            'key' => is_string($page['key'] ?? null) ? $page['key'] : null,
         ] : null];
     }
 

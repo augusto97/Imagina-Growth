@@ -88,6 +88,7 @@ it('lo que espera a otro sistema va al panel, y los avisos y eventos, a las rép
         'p/{publicKey}/cotizacion/{token}/total',
         'p/{publicKey}/cotizar/{calculator}',
         'p/{publicKey}/cotizar/{calculator}/r/{quote}/{signature}',
+        'p/{publicKey}/instalar/{token}',
         'p/{publicKey}/me/redeem',
         'p/{publicKey}/pqr',
         'p/{publicKey}/pqr/archivo',
@@ -129,6 +130,15 @@ it('ninguna dirección pública que crea un cupón en la tienda espera en las r�
         }
     }
     expect($found)->toContain('p/{publicKey}/widgets/{widgetId}/submit', 'p/{publicKey}/me/redeem', 'v1/s/wallet/redeem', 'p/{publicKey}/affiliate/code');
+});
+
+it('la línea de código de una web y los archivos que carga los atienden las réplicas, no el panel', function () {
+    $lane = ingestLane();
+
+    // Los pide cada visita de cada web sin nuestro plugin (0.95.0): desde el dominio de la agencia también, porque el borde es el mismo.
+    expect(collect(['/p/pk_0a1b2c/web.js', '/p/js/0123456789ab/igr-web.js', '/p/js/0123456789ab/igr-w-chat.js', '/v1/b'])->reject($lane)->all())->toBe([]);
+    $caddyfile = (string) file_get_contents(dirname(base_path()).'/infra/caddy/Caddyfile');
+    expect($caddyfile)->toMatch('#^https:// \{(?:(?!^\}).)*import routes#ms');
 });
 
 it('el panel sigue respondiendo si growth-app no está, y la conexión abierta del chat es solo suya', function () {

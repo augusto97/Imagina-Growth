@@ -70,6 +70,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatChange, formatMoney, formatNumber, formatPercent, formatPoints } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
+import { sellsByChat, websCan } from '@/lib/webs';
 import { useAgentPerformance } from './api';
 import type { Friction } from './frictions';
 import { AVATARS, type ReviewCounts, type StudioSection, agentInboxLink, periodChange, personalityPreview, handoffReasons, secondsLabel, sentenceCase, visibleSkills } from './logic';
@@ -807,17 +808,19 @@ const SKILL_ICON: Record<AgentSkill, LucideIcon> = {
 /** «Habilidades» (en «Cómo atiende», 0.14.0): lo que puede hacer en el chat; pasar a una persona siempre está. */
 export function SkillsCard({ s, set, store, services, bookings }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void; store: boolean; services: boolean; bookings: boolean }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const context = sellsByChat(workspace) ? 'byChat' : undefined;
     return (
         <StudioCard title={t('agent.studio.skills.title')} description={t('agent.studio.skills.help')}>
             <ul className="igr:divide-y">
-                {visibleSkills({ store, services, bookings }).map((skill) => {
+                {visibleSkills({ store, services, bookings, can: (what) => websCan(workspace, what) }).map((skill) => {
                     const Icon = SKILL_ICON[skill];
                     return (
                         <li key={skill} className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:first:pt-0 igr:last:pb-0">
                             <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                             <div className="igr:min-w-0 igr:flex-1">
                                 <p className="igr:text-support igr:font-medium">{t(`agent.studio.skills.items.${skill}.title`)}</p>
-                                <p className="igr:text-caption igr:text-muted-foreground">{t(`agent.studio.skills.items.${skill}.help`)}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t(`agent.studio.skills.items.${skill}.help`, { context })}</p>
                                 {skill === 'quotes' && s.skills.quotes ? <OwnPermissionLine what="quote" /> : null}
                             </div>
                             <Switch

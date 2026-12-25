@@ -1,14 +1,19 @@
 import type { Workspace } from '@/api/types';
+import { sellsByChat } from '@/lib/webs';
 
 /*
  * Tienda, servicios o los dos, con la misma regla que el menú (components/layout/nav.ts `itemVisible`): lo que eligió
  * el asistente (o implica la vertical); sin eso, lo que dicen los sitios (`capabilities`); sin ninguna señal, los dos.
- * Lo usan las pantallas de Mensajes para hablar como el negocio (nunca «carrito» ni «pedido» sin tienda).
+ * Lo usan las pantallas de Mensajes para hablar como el negocio (nunca «carrito» ni «pedido» sin tienda, ni donde la tienda no los
+ * manda, 0.95.0: ahí los grupos y los datos de un pedido saldrían siempre vacíos).
  */
 
 export type BusinessKind = 'store' | 'services' | 'both';
 
 export function businessKind(workspace: Pick<Workspace, 'business_type' | 'capabilities'>): BusinessKind {
+    if (sellsByChat(workspace)) {
+        return 'services';
+    }
     const declared = workspace.business_type ?? null;
     if (declared === 'store' || declared === 'services' || declared === 'both') {
         return declared;

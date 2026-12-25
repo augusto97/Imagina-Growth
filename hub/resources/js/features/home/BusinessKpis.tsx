@@ -7,6 +7,7 @@ import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatCard } from '@/components/ui/stat-card';
+import { useBusiness } from '@/features/contacts/business';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatChange, formatMoney, formatNumber, formatPercent, formatPoints } from '@/lib/format';
@@ -72,6 +73,7 @@ export function BusinessKpis({ home, base }: { home: Pick<Home, 'kpis' | 'worksp
     const { workspace } = useWorkspace();
     const k = home.kpis;
     const services = home.business_type === 'services';
+    const { byChat } = useBusiness();
     const site = workspace.connections?.site;
     const noSite = site === 'none' || site === 'pending';
     const many = k.applicable.length > 4;
@@ -83,7 +85,7 @@ export function BusinessKpis({ home, base }: { home: Pick<Home, 'kpis' | 'worksp
                     <h2 id="home-business" className="igr:text-section igr:font-semibold igr:text-foreground">
                         {t('home.kpis.title')}
                     </h2>
-                    <p className="igr:text-support igr:text-muted-foreground">{t(services ? 'home.kpis.subtitleServices' : 'home.kpis.subtitle')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{t(byChat ? 'home.kpis.subtitleByChat' : services ? 'home.kpis.subtitleServices' : 'home.kpis.subtitle')}</p>
                 </div>
                 <Button asChild variant="ghost" size="sm" className="igr:shrink-0">
                     <Link to={`${base}/resultados`}>

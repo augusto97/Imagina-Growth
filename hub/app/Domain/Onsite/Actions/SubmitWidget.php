@@ -9,6 +9,7 @@ use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
 use App\Domain\Commerce\Jobs\FinishCoupon;
 use App\Domain\Commerce\Models\CouponIssued;
+use App\Domain\Commerce\Support\CouponStore;
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Contacts\Actions\CaptureContact;
 use App\Domain\Contacts\Data\CaptureInput;
@@ -206,7 +207,10 @@ final class SubmitWidget
         $notForBuyer = false;
         // Su cupón se usó o venció y no sabemos si es la misma persona: uno nuevo, como a cualquiera, que solo vale si no ha comprado.
         // Lo revisa el plugin al pagar: con uno anterior serviría otra vez, así que ahí sigue siendo uno por persona.
-        $checksAtStore = ! PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::FIRST_PURCHASE);
+        // La tienda que lo crea puede ser otra (0.95.0, `CouponStore`): quien deja sus datos en una página en Wix lo usa en la tienda del negocio. Sin
+        // ninguna que lo cree, sus datos quedan y no se le promete nada: el editor ya lo dijo antes de publicar.
+        $shop = CouponStore::for($site);
+        $checksAtStore = $shop !== null && ! PluginRelease::behind($shop, PluginRelease::FIRST_PURCHASE);
         $renew = $checksAtStore && ! $recognized && $step === 1 && $existing?->coupon_id !== null && $pending === null && ! $lost && WidgetCoupons::usable($existing) === null;
         if ($widget->kind === 'spin_wheel') {
             if ($existing?->prize !== null && ! $renew) {
@@ -239,11 +243,14 @@ final class SubmitWidget
             }
         }
 
+        if ($couponSpec !== null && $shop === null) {
+            $couponSpec = $prize = null;
+        }
         $couponFailed = false;
         /** @var list<CouponIssued> $late los que la tienda no alcanzó a crear en esta visita */
         $late = [];
-        if ($couponSpec !== null) {
-            $coupon = $this->issue($site, $widget, $renew ? ['first_purchase_only' => true] + $couponSpec : $couponSpec, $contact->id, SiteLine::VISIT_SECONDS);
+        if ($couponSpec !== null && $shop !== null) {
+            $coupon = $this->issue($shop, $widget, $renew ? ['first_purchase_only' => true] + $couponSpec : $couponSpec, $contact->id, SiteLine::VISIT_SECONDS);
             if ($coupon === null) {
                 // La captura queda; el cupón (o el giro de la ruleta) se puede pedir otra vez.
                 $couponFailed = true;
@@ -259,7 +266,7 @@ final class SubmitWidget
         if (is_string($code) && preg_match('/^[A-Za-z0-9_-]{3,32}$/', $code) === 1) {
             try {
                 $referralCoupon = $this->referrals->onFriendCaptured($contact->id, $code, $anonymousId, $result->wasKnown, $site->id, $ip)
-                    ?? ($checksAtStore && ! $recognized && WidgetCoupons::hasBought($contact) ? $this->friendGift($contact, $code, $site) : null);
+                    ?? ($checksAtStore && ! $recognized && WidgetCoupons::hasBought($contact) ? $this->friendGift($contact, $code, $shop ?? $site) : null);
             } catch (Throwable $e) {
                 report($e);
             }
@@ -323,8 +330,8 @@ final class SubmitWidget
         return [200, array_filter([
             'ok' => true,
             'message' => $message,
-            'coupon' => $shown !== null ? self::couponOut($shown, $site) : null,
-            'referral_coupon' => $referralCoupon?->status === 'active' && $shown?->id !== $referralCoupon->id ? self::couponOut($referralCoupon, $site) : null,
+            'coupon' => $shown !== null ? self::couponOut($shown, $shop ?? $site) : null,
+            'referral_coupon' => $referralCoupon?->status === 'active' && $shown?->id !== $referralCoupon->id ? self::couponOut($referralCoupon, $shop ?? $site) : null,
             // El cupón que la tienda no alcanzó a crear (0.84.0): su ID, para preguntar por él unos segundos más, y por dónde le llega.
             'pending' => $waiting ? ['coupon' => $gift->publicId(), 'sent_by' => $sentBy] : null,
             // No se pudo crear ni dejar pendiente (0.84.0): el navegador se lo vuelve a mostrar.
@@ -351,6 +358,7 @@ final class SubmitWidget
         return Cache::lock('igr-onsite:submit:'.$widget->id.':'.$contact->id, 20)->block(10, function () use ($site, $widget, $contact, $variantKey, $anonymousId, $referralCode, $wasKnown): array {
             $variant = WidgetSchema::variant($widget, $variantKey);
             $existing = WidgetCoupons::capture($widget, $contact);
+            $shop = CouponStore::for($site);
             if (WidgetCoupons::pending($existing) !== null) {
                 return ['status' => 'already', 'coupon' => null, 'text' => __('Seguimos creando tu cupón. Te lo mandamos por aquí apenas esté listo.')];
             }
@@ -361,7 +369,7 @@ final class SubmitWidget
             $spec = null;
             if ($widget->kind === 'spin_wheel') {
                 if ($existing?->prize !== null) {
-                    return $this->already($site, $widget, $contact, $existing);
+                    return $this->already($shop ?? $site, $widget, $contact, $existing);
                 }
                 $prize = $this->draw((array) ($widget->coupon_config['prizes'] ?? []));
                 $spec = is_array($prize['coupon'] ?? null) ? $prize['coupon'] : null;
@@ -370,11 +378,14 @@ final class SubmitWidget
                     return ['status' => 'already', 'coupon' => null, 'text' => self::notForBuyerText()];
                 }
                 if ($existing?->coupon_id !== null) {
-                    return $this->already($site, $widget, $contact, $existing);
+                    return $this->already($shop ?? $site, $widget, $contact, $existing);
                 }
                 $spec = (array) $widget->coupon_config;
             }
-            $coupon = $spec !== null ? $this->issue($site, $widget, $spec, $contact->id, 10) : null;
+            if ($spec !== null && $shop === null) {
+                $spec = $prize = null;   // nadie lo puede crear (0.95.0): queda registrado, sin prometerle un código
+            }
+            $coupon = $spec !== null && $shop !== null ? $this->issue($shop, $widget, $spec, $contact->id, 10) : null;
             if ($spec !== null && $coupon === null) {
                 return ['status' => 'failed', 'coupon' => null, 'text' => ''];
             }
@@ -397,7 +408,7 @@ final class SubmitWidget
             }
             $text = self::message($variant['content'], $widget, $coupon, $prize, null, false);
 
-            return ['status' => 'delivered', 'coupon' => $coupon, 'text' => $coupon !== null ? $this->chatCoupon($text, $coupon, $site) : $text];
+            return ['status' => 'delivered', 'coupon' => $coupon, 'text' => $coupon !== null ? $this->chatCoupon($text, $coupon, $shop ?? $site) : $text];
         });
     }
 
@@ -674,13 +685,15 @@ final class SubmitWidget
     /**
      * El lead del contacto (M18) cuando el negocio vende servicios: el mismo de siempre si ya tiene uno abierto. Sin
      * tienda, cualquier widget; con tienda y servicios, solo uno que no regala nada y donde la persona dejó su
-     * WhatsApp. La fuente sale de la URL de la página (UTM e identificadores de clic). Si falla, la captura queda.
+     * WhatsApp. Una tienda que no manda sus pedidos (0.95.0) vende conversando: como en servicios. La fuente sale de la URL
+     * de la página (UTM e identificadores de clic). Si falla, la captura queda.
      *
      * @param  array<string, mixed>  $body
      */
     private function lead(Workspace $workspace, Site $site, OnsiteWidget $widget, Contact $contact, array $body, bool $rewarded): void
     {
-        $type = $this->features->for($workspace)['business_type'];
+        $features = $this->features->for($workspace);
+        $type = WorkspaceFeatures::salesType($features['business_type'], $features['capabilities']['orders']);
         $gives = $rewarded || in_array($widget->kind, ['spin_wheel', 'referral_welcome'], true) || (bool) ($widget->coupon_config['enabled'] ?? false);
         $phone = is_array($body['fields'] ?? null) && is_string($body['fields']['phone'] ?? null) && trim($body['fields']['phone']) !== '';
         if ($type !== 'services' && ($type !== 'both' || $gives || ! $phone)) {
@@ -754,7 +767,7 @@ final class SubmitWidget
      */
     private static function message(array $content, OnsiteWidget $widget, ?CouponIssued $coupon, ?array $prize, ?array $outcome, bool $couponFailed): string
     {
-        if ($widget->kind === 'spin_wheel' && $coupon === null && $prize !== null) {
+        if ($widget->kind === 'spin_wheel' && $coupon === null && ! $couponFailed) {
             return (string) ($content['lose'] ?? '') ?: __('¡Gracias por participar!');
         }
         $text = $outcome !== null && $outcome['message'] !== '' ? $outcome['message'] : (string) ($content['success'] ?? '');

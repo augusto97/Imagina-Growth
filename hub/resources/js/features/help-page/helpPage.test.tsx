@@ -474,6 +474,14 @@ describe('en la web', () => {
         expect(screen.getByRole('link', { name: 'Abrir el plugin' }).getAttribute('href')).toBe('https://pinturas.test/wp-admin/admin.php?page=imagina-growth&tab=onsite');
     });
 
+    it('en una web sin nuestro plugin, un enlace para su menú', async () => {
+        state.page = page({ site: { url: 'https://mitienda.com', plugin: null, plugin_site: false, ready: true, needs: '0.1.32' } });
+        show();
+        expect(await screen.findByRole('textbox', { name: 'Enlace para tu menú' })).toHaveProperty('value', PAGE_URL);
+        expect(screen.queryByRole('link', { name: 'Abrir el plugin' })).toBeNull();
+        expect(screen.queryByText(/WordPress|Elementor/)).toBeNull();
+    });
+
     it('con un plugin anterior, dice qué versión falta; sin web conectada, no sale', async () => {
         state.page = page({ site: { url: 'https://pinturas.test', plugin: '0.1.30', ready: false, needs: '0.1.32' } });
         show();

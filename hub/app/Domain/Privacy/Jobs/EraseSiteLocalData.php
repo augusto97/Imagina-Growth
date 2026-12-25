@@ -7,6 +7,7 @@ namespace App\Domain\Privacy\Jobs;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
@@ -64,7 +65,7 @@ final class EraseSiteLocalData implements ShouldBeEncrypted, ShouldQueue, Worksp
     /** ¿Ese sitio entiende el comando? Activo y con el plugin 0.1.15 o más nuevo. */
     public static function supports(Site $site): bool
     {
-        return $site->isActive() && ! PluginRelease::older($site->plugin_version, PluginRelease::ERASE_LOCAL);
+        return $site->isActive() && $site->can(SiteCapabilities::COMMANDS) && ! PluginRelease::behind($site, PluginRelease::ERASE_LOCAL);
     }
 
     public function handle(SendSiteCommand $command): void

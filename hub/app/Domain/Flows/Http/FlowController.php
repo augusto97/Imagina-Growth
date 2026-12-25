@@ -60,6 +60,7 @@ use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Verticals\VerticalCatalog;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Ingest\Schema\SchemaRegistry;
@@ -397,13 +398,14 @@ final class FlowController
         $created = LibraryCopies::ids();
         $profile = VerticalCatalog::forWorkspace($this->current->get());
         $vertical = $profile['vertical'];
+        $byChat = StrategyContext::for($this->current->get())->sellsByChat();
 
         $hasWhatsapp = LibraryAdapter::hasWhatsapp($workspaceId);
         $hasEmail = LibraryAdapter::hasEmail($workspaceId);
         $hasPush = LibraryAdapter::hasPush($workspaceId);
         $needs = app(LibraryNeeds::class);
 
-        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $hasEmail, $hasPush, $vertical, $needs) {
+        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $hasEmail, $hasPush, $vertical, $byChat, $needs) {
             $f = LibraryAdapter::forWorkspace($f, $workspaceId, $hasWhatsapp, $hasEmail, null, $hasPush);
             $graph = is_array($f['graph']) ? $f['graph'] : null;
             $keys = $graph !== null ? LibraryAdapter::templateKeys($graph) : [];
@@ -421,8 +423,9 @@ final class FlowController
                 'steps' => count((array) ($f['graph']['nodes'] ?? [])),
                 'goal' => LibraryCatalog::goal($f['key']),
                 'audience' => LibraryCatalog::audience($f['key']),
+                'needs_orders' => LibraryCatalog::needsOrders($f['key']),
                 'verticals' => LibraryCatalog::verticals($f['key']),
-                'rank' => LibraryCatalog::rank($f['key'], $vertical),
+                'rank' => LibraryCatalog::rank($f['key'], $vertical, $byChat),
                 'strategy' => LibraryCatalog::strategy($f['key']),
                 'channels' => LibraryCatalog::channels($graph),
                 'messages' => LibraryCatalog::messages($graph),

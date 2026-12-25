@@ -9,7 +9,9 @@ use App\Domain\Capture\Support\WhatsAppNumber;
 use App\Domain\Cases\Support\CaseForm;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
+use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\WorkspaceLocale;
@@ -89,16 +91,23 @@ final class HelpLinks
     }
 
     /**
-     * Cómo está la web del negocio para poner en ella la ayuda y el formulario: el bloque, el widget y el código llegan con el plugin 0.1.32.
+     * Cómo está la web del negocio para poner en ella la ayuda y el formulario: el bloque, el widget y el código llegan con el plugin 0.1.32. En una web
+     * sin plugin (0.95.0, `plugin_site` falso) se pone un enlace en su menú. Con varias manda la tienda.
      *
-     * @return array{url: string, plugin: string|null, ready: bool, needs: string}|null
+     * @return array{url: string, plugin: string|null, plugin_site: bool, ready: bool, needs: string}|null
      */
     public static function inStore(Workspace $workspace): ?array
     {
-        $site = BookingSettings::site($workspace);
-        $version = $site?->getAttribute('plugin_version');
+        $site = self::site($workspace);
 
-        return $site === null ? null : ['url' => $site->url, 'plugin' => $version, 'ready' => ! PluginRelease::older($version, PluginRelease::HELP_PAGE), 'needs' => PluginRelease::HELP_PAGE];
+        return $site === null ? null : ['url' => $site->url, 'plugin' => $site->getAttribute('plugin_version'), 'plugin_site' => $site->can(SiteCapabilities::COMMANDS),
+            'ready' => ! PluginRelease::behind($site, PluginRelease::HELP_PAGE), 'needs' => PluginRelease::HELP_PAGE];
+    }
+
+    /** La web del negocio: la tienda, o la más antigua que ya contesta. */
+    private static function site(Workspace $workspace): ?Site
+    {
+        return Site::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->storeFirst()->first();
     }
 
     /** Sin nada conectado: cómo contactarlo, como lo escribió en sus datos. */
@@ -110,8 +119,8 @@ final class HelpLinks
     /** El chat vive en el sitio del negocio: se abre allá, si su plugin ya sabe abrirlo y sale en la página de inicio. */
     private static function chat(Workspace $workspace): ?string
     {
-        $site = BookingSettings::site($workspace);
-        if ($site === null || ! str_starts_with($site->url, 'https://') || PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::HELP_PAGE)) {
+        $site = self::site($workspace);
+        if ($site === null || ! str_starts_with($site->url, 'https://') || PluginRelease::behind($site, PluginRelease::HELP_PAGE)) {
             return null;
         }
         $live = app(PublicWidgetConfig::class)->live($site, 'home', '/')->contains(fn (OnsiteWidget $widget): bool => $widget->kind === 'web_chat');

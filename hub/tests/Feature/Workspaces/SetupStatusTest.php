@@ -38,7 +38,7 @@ it('sin nada conectado dice qué falta, en orden, y trae las señales de operaci
     $status = SetupStatus::for($this->ws);
 
     expect($status['workspace']['id'])->toBe($this->ws->publicId())
-        ->and($status['site'])->toBe(['state' => 'none', 'store' => false, 'history_import' => 'not_applicable'])
+        ->and($status['site'])->toBe(['state' => 'none', 'store' => false, 'line' => false, 'history_import' => 'not_applicable'])
         ->and($status['channels']['whatsapp'])->toBe(['state' => 'none', 'kind' => null, 'providers' => []])
         ->and($status['channels']['email'])->toBe(['state' => 'none'])
         ->and($status['ads'])->toBe(['meta' => false, 'google' => false, 'tiktok' => false])

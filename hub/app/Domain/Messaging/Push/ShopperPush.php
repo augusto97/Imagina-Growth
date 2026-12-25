@@ -15,6 +15,7 @@ use App\Domain\Recommendations\Models\ProductWatch;
 use App\Domain\Recommendations\Support\VisitorResolver;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -69,7 +70,7 @@ final class ShopperPush
 
     public static function enabledFor(Site $site, ?Workspace $workspace = null): bool
     {
-        if ($site->platform !== 'woocommerce' || ! $site->isActive()) {
+        if (! $site->can(SiteCapabilities::PUSH) || ! $site->isActive()) {
             return false;
         }
         $workspace ??= Workspace::query()->find($site->workspace_id);
@@ -80,7 +81,7 @@ final class ShopperPush
     /** Por qué el negocio no puede usarlo: `no_store` (sin tienda WooCommerce conectada), `plan` (sin `onsite`) o null. */
     public static function unavailableReason(Workspace $workspace): ?string
     {
-        $store = Site::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->where('platform', 'woocommerce')
+        $store = Site::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->whereCan(SiteCapabilities::PUSH)
             ->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->exists();
         if (! $store) {
             return 'no_store';
@@ -378,7 +379,7 @@ final class ShopperPush
      */
     public static function widget(Site $site, Workspace $workspace): ?array
     {
-        if (PluginRelease::older((string) $site->getAttribute('plugin_version'), PluginRelease::SHOPPER_PUSH) || ! self::enabledFor($site, $workspace)) {
+        if (PluginRelease::behind($site, PluginRelease::SHOPPER_PUSH) || ! self::enabledFor($site, $workspace)) {
             return null;
         }
         $key = ShopperPushAccounts::vapid(ShopperPushAccounts::for($site))['publicKey'] ?? null;

@@ -12,6 +12,7 @@ import { StatCardSkeleton } from '@/components/ui/stat-card';
 import { preloadAssistant } from '@/features/assistant/AssistantHost';
 import { useAssistant } from '@/features/assistant/model';
 import { useConnectionAlerts } from '@/features/connections/api';
+import { useBusiness } from '@/features/contacts/business';
 import { useNoticeCenter } from '@/features/notices/model';
 import { PhoneStrip } from '@/features/phone/PhoneStrip';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -90,6 +91,7 @@ const COLUMNS = 'igr:grid igr:gap-4 igr:max-lg:contents igr:lg:grid-cols-[minmax
  * espera, 2 «Para hoy», 3 el dinero, 4 y 5 los chats, 6 la primera semana del agente, 7 las estrategias).
  */
 function Blocks({ data, base, recap }: { data: Home; base: string; recap: ReactNode }) {
+    const { byChat } = useBusiness();
     const mode = conversationsMode(data.conversations);
     const conv = data.conversations;
     const live = mode === 'live' && conv !== null;
@@ -121,7 +123,7 @@ function Blocks({ data, base, recap }: { data: Home; base: string; recap: ReactN
                 <div className="igr:min-w-0 igr:max-lg:contents">
                     {live ? (
                         <div className="igr:max-lg:order-5">
-                            <ConversationSales conversations={conv} currency={data.workspace.currency} services={data.business_type === 'services'} />
+                            <ConversationSales conversations={conv} currency={data.workspace.currency} services={data.business_type === 'services' && !byChat} />
                         </div>
                     ) : (
                         strategies

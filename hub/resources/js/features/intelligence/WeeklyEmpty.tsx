@@ -3,12 +3,12 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
-import { resultsAudience } from '@/features/analytics/results';
+import { exampleKind } from '@/features/analytics/results';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 
 /** Las 5 cifras del ejemplo: valor y variación frente a la semana anterior (marcadas «Ejemplo», nunca datos reales). */
-const FIGURES: Record<'store' | 'services', { key: string; value: number; money: boolean; change: number }[]> = {
+const FIGURES: Record<ReturnType<typeof exampleKind>, { key: string; value: number; money: boolean; change: number }[]> = {
     store: [
         { key: 'sales', value: 12480000, money: true, change: 0.08 },
         { key: 'orders', value: 64, money: false, change: 0.05 },
@@ -23,6 +23,13 @@ const FIGURES: Record<'store' | 'services', { key: string; value: number; money:
         { key: 'wonValue', value: 9600000, money: true, change: 0.11 },
         { key: 'chats', value: 120, money: false, change: 0.04 },
     ],
+    byChat: [
+        { key: 'sales', value: 6480000, money: true, change: 0.08 },
+        { key: 'leads', value: 42, money: false, change: 0.09 },
+        { key: 'won', value: 14, money: false, change: 0.17 },
+        { key: 'generated', value: 3920000, money: true, change: 0.12 },
+        { key: 'chats', value: 132, money: false, change: 0.1 },
+    ],
 };
 
 /**
@@ -32,7 +39,7 @@ const FIGURES: Record<'store' | 'services', { key: string; value: number; money:
 export function WeeklyEmpty({ action, canGenerate }: { action: ReactNode; canGenerate: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const kind = resultsAudience(workspace).store ? 'store' : 'services';
+    const kind = exampleKind(workspace);
     const currency = workspace.currency;
     const actions = Object.values(t(`intelligence.reports.example.${kind}.actions`, { returnObjects: true }) as Record<string, string>);
 

@@ -2,12 +2,12 @@ import { Inbox, Monitor, Pause, Pencil, Plus, QrCode, Rocket, Save, Trash2, Undo
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
+import { useSites } from '@/api/queries';
 import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -20,9 +20,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { LinkChip } from '@/features/capture/LinkChip';
 import { QrShare } from '@/features/capture/QrShare';
 import { errorMessage } from '@/features/contacts/errors';
+import { EmbedCode } from '@/features/onsite/EmbedCode';
 import { MissingOrError } from '@/features/onsite/Missing';
 import { useUnsaved } from '@/hooks/useUnsaved';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
@@ -118,6 +119,7 @@ function Editor({
 }) {
     const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
+    const webs = useSites(workspace.id, useCan('viewSites'));
     const navigate = useNavigate();
     const { save, remove, preview } = useQuoteMutations(workspace.id);
     const tr = (k: string, o?: Record<string, unknown>) => t(k, o ?? {});
@@ -673,11 +675,8 @@ function Editor({
                         </div>
                     </div>
                 </Part>
-                <Part title={t('quotes.share.wordpress')} description={t('quotes.editor.embedHelp')}>
-                    <div className="igr:flex igr:gap-2">
-                        <code className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:truncate igr:rounded-md igr:border igr:bg-muted igr:px-2.5 igr:font-mono igr:text-support">{calc.shortcode}</code>
-                        <CopyButton value={calc.shortcode} label={t('quotes.editor.copyShortcode')} />
-                    </div>
+                <Part title={t('quotes.share.wordpress')}>
+                    <EmbedCode slot="quote" id={calc.id} code={calc.shortcode} label={t('quotes.editor.embed')} help={t('quotes.editor.embedHelp')} sites={webs.data} siteId={siteId === '' ? null : siteId} />
                 </Part>
                 <Part title={t('quotes.share.title')} description={t('quotes.share.description')}>
                     <div>

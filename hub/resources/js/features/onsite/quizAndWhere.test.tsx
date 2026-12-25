@@ -9,6 +9,7 @@ import '@/lib/i18n';
 import { QuizEditor } from './editors/QuizEditor';
 import { WidgetCard } from './OnsitePage';
 import type { Quiz, WidgetSummary } from './types';
+import type { SiteCan } from '@/api/types';
 import { WhereItAppears } from './WhereItAppears';
 import { BANNER_SHORTCODES, embedPlace } from './where';
 
@@ -84,6 +85,29 @@ describe('dónde aparece en la tienda: pantalla', () => {
         cleanup();
         const other = render(<WhereItAppears kind="popup" widgetId="wg_01ABC" />, { wrapper });
         expect(other.container).toBeEmptyDOMElement();
+    });
+});
+
+describe('dónde aparece en una web sin nuestro plugin (0.95.0)', () => {
+    const wix = { id: 'st_2', name: 'Mi página', url: 'https://pagina.com', status: 'connected', can: ['widgets', 'visits', 'product_feed'] as SiteCan[] };
+    const store = { id: 'st_1', name: 'Mi tienda', url: 'https://tienda.co', status: 'connected', can: ['widgets', 'orders', 'commands'] as SiteCan[] };
+    const tag = `<div data-igr-slot="form" data-igr-ctx='{"widgetId":"wg_01ABC"}'></div>`;
+
+    it('da la etiqueta que llena la línea de código, sin hablar de bloques de WordPress', () => {
+        render(<WhereItAppears kind="embedded_form" widgetId="wg_01ABC" sites={[wix]} />, { wrapper });
+        expect(screen.getByRole('textbox', { name: 'Código del formulario' })).toHaveValue(tag);
+        expect(screen.queryByDisplayValue('[igr_form id="wg_01ABC"]')).toBeNull();
+        expect(screen.queryByText(/WordPress/)).toBeNull();
+    });
+
+    it('con una tienda y otra página salen las dos, cada una con su nombre; con una elegida, solo la suya', () => {
+        render(<WhereItAppears kind="embedded_form" widgetId="wg_01ABC" sites={[store, wix]} />, { wrapper });
+        expect(screen.getByRole('textbox', { name: 'En tu WordPress' })).toHaveValue('[igr_form id="wg_01ABC"]');
+        expect(screen.getByRole('textbox', { name: 'En tus otras webs' })).toHaveValue(tag);
+        cleanup();
+        render(<WhereItAppears kind="embedded_form" widgetId="wg_01ABC" sites={[store, wix]} siteId="st_1" />, { wrapper });
+        expect(screen.getByRole('textbox', { name: 'Código del formulario' })).toHaveValue('[igr_form id="wg_01ABC"]');
+        expect(screen.queryByDisplayValue(tag)).toBeNull();
     });
 });
 

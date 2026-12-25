@@ -9,7 +9,7 @@
             "kinds": {
                 "store": {
                     "title": "Tienda online",
-                    "help": "Vendes productos en tu web (WooCommerce)."
+                    "help": "Vendes productos en tu web, con WooCommerce, Shopify o la plataforma que uses."
                 },
                 "services": {
                     "title": "Servicios",

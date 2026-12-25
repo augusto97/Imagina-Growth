@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Sites\Actions;
 
+use App\Domain\Commerce\Feed\Support\FeedLookup;
 use App\Domain\Sites\Alerts\BlockedBySite;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\DemoSite;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Support\Hmac\RequestSignature;
@@ -37,6 +39,14 @@ final class SendSiteCommand
         // La tienda de la demo no tiene un WordPress detrás: responde con su catálogo (0.59.0, nunca en producción).
         if (DemoSite::is($site)) {
             return DemoSite::answer($site, $command, $args);
+        }
+        // Sin plugin, los productos salen del catálogo que llegó en su archivo (0.95.0): la misma respuesta, con la fecha del dato (`as_of`).
+        if ($command === 'product.lookup' && ($catalog = FeedLookup::answer($site, $args)) !== null) {
+            return $catalog;
+        }
+        // Con la línea de código no hay a quién mandárselo (0.95.0). Quien llama pregunta antes con `$site->can()`; esto es lo que lo asegura.
+        if ($site->secret === null || ! $site->can(SiteCapabilities::COMMANDS)) {
+            throw SiteCommandRejected::noPlugin($site);
         }
         $url = self::secureUrl($site->commandsUrl() ?? throw new RuntimeException(__('El sitio no informó su URL de comandos.')));
 

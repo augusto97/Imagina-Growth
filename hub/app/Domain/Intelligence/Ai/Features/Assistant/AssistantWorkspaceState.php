@@ -42,9 +42,11 @@ final class AssistantWorkspaceState
             'puede_configurar' => $canManage,
         ];
         if (is_array($status['site'] ?? null)) {
+            // Con la línea de código (0.95.0) no hay plugin que instalar ni pedidos que esperar: el asistente no puede mandar a buscar eso.
+            $line = (bool) ($status['site']['line'] ?? false);
             $facts['web'] = match ($status['site']['state']) {
-                'connected' => 'conectada',
-                'pending' => 'pendiente: falta pegar el código de conexión en el plugin',
+                'connected' => $line ? 'conectada con el código: por ahí no llegan pedidos ni carritos' : 'conectada',
+                'pending' => $line ? 'pendiente: falta pegar el código en la web y abrirla una vez' : 'pendiente: falta pegar el código de conexión en el plugin',
                 'disconnected' => 'desconectada: hay que volver a conectarla',
                 default => 'sin conectar',
             };

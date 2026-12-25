@@ -1,3 +1,5 @@
+import type { WebLine } from '@/features/any-web/types';
+
 /** Formas JSON de la API interna (hub/app/Http/Controllers/Spa). */
 
 export type WorkspaceRole = 'owner' | 'admin' | 'marketing' | 'agent' | 'viewer';
@@ -139,10 +141,14 @@ export type PlanModule =
     | 'white_label';
 
 export interface WorkspaceCapabilities {
-    /** Tiene una tienda WooCommerce conectada (false: solo sitios WordPress; null: sin sitios). */
+    /** Tiene una web que vende productos: WooCommerce o, desde la 0.95.0, Shopify y Tiendanube (false: solo páginas; null: sin webs). */
     store: boolean | null;
     /** Vende servicios (leads, agenda, cotizador). false: solo tienda; null: sin datos. */
     services: boolean | null;
+    /** Lo que puede alguna de sus webs (0.95.0; se pregunta con `websCan`). null: todavía no se sabe. */
+    can?: SiteCan[] | null;
+    /** ¿Ve pedidos? De una web que los manda, de antes o por la API. */
+    orders?: boolean | null;
 }
 
 export interface WorkspaceBranding {
@@ -235,7 +241,12 @@ export type SiteHealthCauseKey =
     | 'address_instead'
     | 'coupons_failing'
     | 'requests_blocked'
-    | 'consent_unreadable';
+    | 'consent_unreadable'
+    // Una web con la línea de código (0.95.0): desconectada, sin pegar, ya no está o su web no la deja cargar.
+    | 'line_off'
+    | 'line_missing'
+    | 'line_gone'
+    | 'line_blocked';
 
 export interface SiteHealthCause {
     key: SiteHealthCauseKey;
@@ -249,12 +260,33 @@ export interface SiteHealthStatus {
     checked_at: string;
 }
 
+/** Con qué está hecha una web (0.95.0). `other`: a la medida, o una que no reconocimos. */
+export type SitePlatform = 'woocommerce' | 'wordpress' | 'shopify' | 'tiendanube' | 'wix' | 'webflow' | 'squarespace' | 'other';
+
+/** Qué puede una web (App\\Domain\\Sites\\Support\\SiteCapabilities): el panel pregunta por esto, nunca por la plataforma. */
+export type SiteCan =
+    | 'widgets'
+    | 'visits'
+    | 'product_feed'
+    | 'orders'
+    | 'coupons'
+    | 'loyalty'
+    | 'product_page'
+    | 'push'
+    | 'restock'
+    | 'live_stock'
+    | 'own_forms'
+    | 'commands';
+
 export interface Site {
     id: string;
     name: string | null;
     url: string;
     host: string;
-    platform: 'woocommerce' | 'wordpress';
+    platform: SitePlatform;
+    /** Con el plugin de WordPress o con la línea de código (0.95.0). */
+    install: 'plugin' | 'script';
+    can: SiteCan[];
     status: SiteStatus;
     plugin_version: string | null;
     wp_version: string | null;
@@ -262,6 +294,8 @@ export interface Site {
     connected_at: string | null;
     last_seen_at: string | null;
     last_event_at: string | null;
+    /** La última visita con la línea de código funcionando (0.95.0); con el plugin, null. */
+    script_seen_at?: string | null;
     backfill: Backfill | null;
     health_status?: SiteHealthStatus | null;
 }
@@ -299,6 +333,8 @@ export interface SiteMoved {
 export interface SiteDetail extends Site {
     addresses?: SiteAddress[];
     moved?: SiteMoved | null;
+    /** Solo una web con la línea de código (0.95.0): los pasos, el código, cómo está y sus direcciones. */
+    web?: WebLine | null;
     public_key: string;
     rest_url: string | null;
     timezone: string | null;
@@ -355,7 +391,8 @@ export interface IngestRejection {
 
 export interface SiteShowResponse {
     site: SiteDetail;
-    reconciliation: Reconciliation;
+    /** null: una web con la línea de código no manda pedidos que conciliar (0.95.0). */
+    reconciliation: Reconciliation | null;
     rejections: IngestRejection[];
     events_24h: { event: string; c: number }[];
 }

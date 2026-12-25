@@ -7,6 +7,7 @@ namespace App\Domain\Sites\Console;
 use App\Domain\Sites\Jobs\RefreshSiteConfig;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteConfig;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\Pii;
@@ -36,7 +37,7 @@ final class PushSiteConfigCommand extends Command
     {
         $told = 0;
         $sites = Site::withoutWorkspaceScope()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('id')->get()
-            ->filter(fn (Site $s) => $s->commandsUrl() !== null && ! PluginRelease::older($s->getAttribute('plugin_version'), PluginRelease::CONFIG_REFRESH))
+            ->filter(fn (Site $s) => $s->can(SiteCapabilities::COMMANDS) && $s->commandsUrl() !== null && ! PluginRelease::behind($s, PluginRelease::CONFIG_REFRESH))
             ->groupBy('workspace_id');
         foreach (Workspace::query()->whereIn('id', $sites->keys()->all())->get() as $workspace) {
             foreach ($sites->get($workspace->id, []) as $site) {

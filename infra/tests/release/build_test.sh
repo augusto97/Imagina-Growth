@@ -54,6 +54,10 @@ has hub/public/downloads/imagina-growth-connector.zip
 # Los paquetes de widgets para la vista previa fiel del editor (W1, 0.30.0).
 has hub/resources/widget-bundles/igr-widgets.js
 has hub/resources/widget-bundles/igr-w-wa.js
+# Los de una web sin el plugin de WordPress (0.95.0), que sirve el hub en /p/js/.
+has hub/resources/web-bundles/igr-web.js
+has hub/resources/web-bundles/igr-widgets.js
+has hub/resources/web-bundles/igr-w-chat.js
 has VERSION
 has release.json
 has hub/artisan

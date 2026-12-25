@@ -35,7 +35,7 @@ export function StatsPanel({ widget, sites = [] }: { widget: WidgetDetail; sites
 function WidgetStats({ widget, sites }: { widget: WidgetDetail; sites: OnsiteOptions['sites'] }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { store } = useAudience();
+    const { orders: store } = useAudience();
     const [days, setDays] = useState<Days>('30');
     const stats = useWidgetStats(workspace.id, widget.id, Number(days));
     const fmt = useMemo(() => makeFormatters(workspace.locale, stats.data?.currency ?? workspace.currency), [workspace.locale, workspace.currency, stats.data?.currency]);

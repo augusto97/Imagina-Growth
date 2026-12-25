@@ -8,6 +8,7 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Billing\Platform\InstallationDoctor;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onboarding\Queries\OnboardingState;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Strategies\Support\Requirement;
@@ -137,7 +138,7 @@ final class SetupStatus
         }
     }
 
-    /** @return array{state: string, store: bool, history_import: string} */
+    /** @return array{state: string, store: bool, line: bool, history_import: string} `line`: su web se conectó (o se está conectando) con la línea de código y no con el plugin (0.95.0) */
     private function site(StrategyContext $ctx): array
     {
         $state = match (true) {
@@ -151,8 +152,9 @@ final class SetupStatus
         return [
             'state' => $state,
             'store' => $ctx->hasStore(),
+            'line' => $ctx->byLine(),
             'history_import' => match (true) {
-                ! $ctx->hasSite() => 'not_applicable',
+                ! $ctx->hasSite(), $import === null && ! $ctx->webCan(SiteCapabilities::ORDERS) => 'not_applicable',
                 $import === null => 'none',
                 in_array($import, ['completed', 'failed'], true) => $import,
                 default => 'running',

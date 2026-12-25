@@ -6,7 +6,10 @@ namespace App\Domain\Workspaces\Queries;
 
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Services\Leads\Support\LeadMoney;
+use App\Domain\Sites\Support\BusinessWebs;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  *   4. El flujo de carrito abandonado activo → 5. La primera venta recuperada, con el monto.
  *
  * Un negocio de servicios sin tienda (sitios WordPress sin WooCommerce) sigue el mismo camino con el flujo «Lead de
- * servicios» y el primer lead ganado que captó la plataforma. Las ventas recuperadas son las de MoneyGenerated:
+ * servicios» y el primer lead ganado que captó la plataforma. Una tienda que no nos manda sus pedidos (0.95.0: Shopify y las demás con la línea de
+ * código) no tiene historial que traer ni carritos que recuperar: su flujo es el que le responde a quien pregunta y su primera venta, la primera que cierra en el chat. Las ventas recuperadas son las de MoneyGenerated:
  * pedidos pagados atribuidos a los flujos de carrito o checkout abandonado, o que cerraron un carrito abandonado.
  */
 final class GettingStarted
@@ -36,9 +40,11 @@ final class GettingStarted
     {
         $ws = $workspace->id;
         $sites = DB::table('sites')->where('workspace_id', $ws)->where('status', '!=', 'disconnected')
-            ->orderBy('created_at')->get(['id', 'host', 'platform', 'status', 'backfill_state']);
+            ->orderBy('created_at')->get(['id', 'host', 'platform', 'install', 'status', 'backfill_state']);
         $connected = $sites->whereIn('status', ['connected', 'degraded']);
-        $store = $sites->isEmpty() || $sites->contains('platform', 'woocommerce');
+        $store = $sites->isEmpty() || $sites->contains(fn (\stdClass $s): bool => SiteCapabilities::isShop((string) $s->platform));
+        $can = BusinessWebs::together($connected);
+        $orders = $can === null || in_array(SiteCapabilities::ORDERS, $can, true);
 
         // 2. Importación: la del sitio más avanzado.
         $import = ['status' => null, 'progress' => null, 'site_id' => null];
@@ -61,18 +67,22 @@ final class GettingStarted
             ->whereIn('channel', ['whatsapp', 'email'])->distinct()->pluck('channel')->map(fn ($c) => (string) $c)->sort()->values()->all();
 
         // 4. El flujo que recupera ventas.
-        $keys = $store ? self::CART_FLOWS : [self::SERVICES_FLOW];
+        $keys = $store && $orders ? self::CART_FLOWS : [self::SERVICES_FLOW];
         $flows = DB::table('flows')->where('workspace_id', $ws)->whereIn('template_key', $keys)->where('status', '!=', 'archived')
             ->orderByRaw("FIELD(status, 'active', 'paused', 'draft')")->orderBy('created_at')->get(['id', 'status', 'template_key']);
         $flow = $flows->first();
 
         // 5. La primera venta recuperada (o el primer lead ganado).
-        $sale = $store ? $this->recoveredSales($ws, $keys) : $this->wonLeads($ws);
+        $sale = match (true) {
+            ! $store => $this->wonLeads($ws),
+            $orders => $this->recoveredSales($ws, $keys),
+            default => $this->chatSales($ws),
+        };
 
         $steps = [
             ['key' => 'connect_site', 'done' => $connected->isNotEmpty(), 'site_id' => ($s = $connected->first() ?? $sites->first()) !== null ? 'st_'.$s->id : null,
                 'pending' => $connected->isEmpty() && $sites->isNotEmpty()],
-            ['key' => 'import', 'done' => $import['status'] === 'completed'] + $import,
+            ...($orders || $import['status'] !== null ? [['key' => 'import', 'done' => $import['status'] === 'completed'] + $import] : []),
             ['key' => 'channel', 'done' => $channels !== [], 'channels' => $channels],
             ['key' => 'flow', 'done' => $flow?->status === 'active', 'status' => $flow !== null ? (string) $flow->status : 'missing',
                 'flow_id' => $flow !== null ? 'fl_'.$flow->id : null, 'library_key' => $keys[0]],
@@ -123,6 +133,23 @@ final class GettingStarted
             'first_at' => $first !== null ? self::iso($first->won_at) : null,
             'first_revenue' => $first !== null ? number_format((float) $first->sold, 2, '.', '') : null,
         ];
+    }
+
+    /**
+     * Lo que vendió quien no nos manda sus pedidos: los leads ganados y los cobros por enlace que no son de uno.
+     *
+     * @return array{count: int, revenue: string, first_at: string|null, first_revenue: string|null}
+     */
+    private function chatSales(string $ws): array
+    {
+        $won = $this->wonLeads($ws);
+        $paid = DB::table('payment_links')->where('workspace_id', $ws)->where('status', 'paid')->where('counts_in', 'charge');
+        $totals = (clone $paid)->selectRaw('COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS revenue')->first();
+        $first = (clone $paid)->orderBy('paid_at')->first(['paid_at', 'paid_amount']);
+        $charge = $first !== null ? ['first_at' => self::iso($first->paid_at), 'first_revenue' => number_format((float) $first->paid_amount, 2, '.', '')] : null;
+        $earliest = $charge !== null && ($won['first_at'] === null || $charge['first_at'] < $won['first_at']) ? $charge : ['first_at' => $won['first_at'], 'first_revenue' => $won['first_revenue']];
+
+        return ['count' => $won['count'] + (int) ($totals->n ?? 0), 'revenue' => Decimal::add($won['revenue'], number_format((float) ($totals->revenue ?? 0), 2, '.', ''))] + $earliest;
     }
 
     private static function iso(mixed $value): ?string

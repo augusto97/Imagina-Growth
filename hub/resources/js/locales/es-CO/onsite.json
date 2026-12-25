@@ -539,7 +539,7 @@
             "addOption": "Agregar respuesta",
             "removeOption": "Quitar respuesta",
             "optionImage": "Foto de la respuesta {{n}}",
-            "optionImageHelp": "Con foto, las respuestas salen en tarjetas (plugin 0.1.12). Pega un enlace https o sube una imagen.",
+            "optionImageHelp": "Con foto, las respuestas salen en tarjetas. Pega un enlace https o sube una imagen.",
             "addQuestion": "Agregar pregunta",
             "removeQuestion": "Quitar pregunta",
             "outcomes": "Resultados",
@@ -751,6 +751,8 @@
             "emptyTitle": "Empieza con una plantilla",
             "emptyStore": "Un popup con cupón convierte a quien solo mira en un contacto con permiso para escribirle. Elige el objetivo: se crea en borrador para que lo revises antes de prenderlo.",
             "emptyServices": "Que quien visita tu web te deje sus datos o te escriba por WhatsApp. Elige una plantilla: se crea en borrador para que la revises antes de prenderla.",
+            "emptyNoCoupons": "Que quien mira tus productos te deje sus datos o te escriba. Elige una plantilla: se crea en borrador para que la revises antes de prenderla.",
+            "noCoupons": "Las que dan un cupón no salen aquí: tu web no puede crearlos desde esta app. Si quieres dar un descuento, crea el código en tu tienda y escríbelo en el mensaje de gracias.",
             "objective": "Objetivo",
             "objectives": {
                 "all": "Todas",
@@ -1005,6 +1007,12 @@
                 "paused": "Prende el chat para que tus visitantes puedan escribirle a tu agente desde la web."
             }
         },
+        "leftOut": {
+            "title": "No va a salir en {{webs}}",
+            "coupon": "Ahí no se pueden crear cupones desde esta app. Quítale el cupón y sí sale; si quieres dar un descuento, crea el código en tu tienda y escríbelo en el mensaje de gracias.",
+            "store": "Lee el carrito y los pedidos de la tienda, y eso funciona con WooCommerce y nuestro plugin.",
+            "loyalty": "Usa los referidos de la tienda, y eso funciona con WooCommerce y nuestro plugin."
+        },
         "where": {
             "title": "Dónde aparece en tu tienda",
             "required": "Solo se ve donde pongas su código: pégalo en la página o la entrada que quieras.",
@@ -1017,7 +1025,11 @@
                 "form": "También sirve el bloque «Formulario de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}.",
                 "quiz": "También sirve el bloque «Quiz de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}."
             },
-            "titleWeb": "Dónde aparece en tu web"
+            "titleWeb": "Dónde aparece en tu web",
+            "inWordpress": "En tu WordPress",
+            "inOther": "En tus otras webs",
+            "html": "Pégalo en el código de la página, donde quieras que se vea. Si tu plataforma mete lo que pegas en un recuadro aparte, ahí no se muestra: usa un popup, que sale por su cuenta.",
+            "htmlQuote": "Pégalo en el código de la página, donde quieras que se vea. Si tu plataforma mete lo que pegas en un recuadro aparte, ahí no se muestra: comparte el enlace o el QR del cotizador."
         },
         "store": {
             "content": "Textos",

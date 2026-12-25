@@ -615,12 +615,16 @@ export const EMAIL_BLOCKS: EmailBlock[] = [
 /** Los bloques con datos que solo hay en automatizaciones (0.84.0): el producto visto, el carrito, el pedido, la cita, la cotización y el evento. */
 export const AUTOMATION_BLOCKS = ['igr-product', 'igr-cart', 'igr-order', 'igr-appointment', 'igr-quote', 'igr-event'];
 
+/** Los de tienda que salen de sus pedidos o de sus cupones: a quien vende en el chat (0.95.0) le quedarían vacíos. */
+const ORDER_BLOCKS = ['igr-cart', 'igr-coupon', 'igr-points', 'igr-order', 'igr-sec-promo'];
+
 /**
  * Los bloques que ve un negocio: sin tienda no hay carrito, cupón, puntos ni pedidos; sin servicios, ni citas ni cotizaciones. En una
- * campaña no van los de automatizaciones: a todas las personas les saldrían vacíos.
+ * campaña no van los de automatizaciones: a todas las personas les saldrían vacíos. `products`: vende productos en una web que no manda los pedidos.
  */
-export function blocksFor(business: { store: boolean; services: boolean }, scope: MessageScope = 'library'): EmailBlock[] {
-    return EMAIL_BLOCKS.filter((b) => (b.audience === 'store' ? business.store : b.audience === 'services' ? business.services : true)).filter(
+export function blocksFor(business: { store: boolean; services: boolean; products?: boolean | undefined }, scope: MessageScope = 'library'): EmailBlock[] {
+    const store = (b: EmailBlock) => business.store || (business.products === true && !ORDER_BLOCKS.includes(b.id));
+    return EMAIL_BLOCKS.filter((b) => (b.audience === 'store' ? store(b) : b.audience === 'services' ? business.services : true)).filter(
         (b) => scope !== 'campaign' || !AUTOMATION_BLOCKS.includes(b.id),
     );
 }

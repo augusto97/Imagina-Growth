@@ -22,6 +22,14 @@ export function embedPlace(kind: WidgetKind, widgetId: string, design?: Pick<Wid
 }
 
 /**
+ * Lo mismo en una web sin nuestro plugin (0.95.0): una etiqueta que la línea de código llena al cargar la página. El JSON lleva comillas dobles: el atributo va
+ * con sencillas.
+ */
+export function slotHtml(slot: 'form' | 'quiz' | 'quote', id: string): string {
+    return `<div data-igr-slot="${slot}" data-igr-ctx='{"${slot === 'quote' ? 'calculatorId' : 'widgetId'}":"${id}"}'></div>`;
+}
+
+/**
  * Los códigos de los banners: «Arriba de la página» sale solo en los temas que llaman a `wp_body_open` y «Mi cuenta»
  * en la pestaña de Recompensas; con el código se ponen en cualquier otra página (o arriba en un tema que no lo llama).
  */

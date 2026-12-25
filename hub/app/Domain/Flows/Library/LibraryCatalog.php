@@ -66,6 +66,18 @@ final class LibraryCatalog
         'ai_reactivate' => ['sell_again', 'both'],
     ];
 
+    /**
+     * Las de tienda que también sirven en una web que no manda los pedidos (0.95.0, Shopify con la línea de código): no esperan uno, ni un carrito, ni regalan
+     * un cupón que ahí nadie puede crear (la bienvenida y el cumpleaños son eso).
+     */
+    private const WITHOUT_ORDERS = ['browse_abandonment'];
+
+    /** ¿Necesita los pedidos o los cupones de la tienda? En una web que no los tiene no arrancaría, o prometería algo que no va a llegar (0.95.0). */
+    public static function needsOrders(string $key): bool
+    {
+        return self::audience($key) === 'store' && ! in_array($key, self::WITHOUT_ORDERS, true);
+    }
+
     public static function goal(string $key): string
     {
         return self::META[$key][0] ?? 'sell_again';
@@ -96,11 +108,19 @@ final class LibraryCatalog
         return $definition?->verticals;
     }
 
-    /** Su lugar en «Recomendadas para ti» para la vertical (el de su estrategia), o null. */
-    public static function rank(string $key, ?string $vertical): ?int
+    /** Las que se le recomiendan a una tienda que vende conversando (0.95.0), en orden: la que le responde a quien pregunta y las que lo siguen. */
+    private const BY_CHAT = ['service_lead', 'quote_followup', 'browse_abandonment'];
+
+    /** Su lugar en «Recomendadas para ti» para la vertical (el de su estrategia), o null. `$byChat`: vende, pero sus pedidos no llegan. */
+    public static function rank(string $key, ?string $vertical, bool $byChat = false): ?int
     {
         if ($vertical === null) {
             return null;
+        }
+        if ($byChat) {
+            $at = array_search($key, self::BY_CHAT, true);
+
+            return $at === false ? null : $at + 1;
         }
         $strategy = self::strategy($key);
 

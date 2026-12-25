@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Strategies;
 
+use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Strategies\Blocks\AdConversionsBlock;
 use App\Domain\Strategies\Blocks\AudiencesBlock;
 use App\Domain\Strategies\Blocks\BookingRemindersBlock;
@@ -56,6 +57,12 @@ final class StrategyRegistry
      */
     public const ON_BY_DEFAULT = ['back_in_stock', 'inbox_assignment'];
 
+    /**
+     * Las que recomienda a quien vende productos en una web que no nos manda sus pedidos (0.95.0: Shopify y las demás con la línea de código), en
+     * orden: ahí se vende conversando. Las de `store` esperan carritos o compras que no van a llegar.
+     */
+    public const WITHOUT_ORDERS = ['web_chat', 'ai_sales_agent', 'whatsapp_button', 'welcome_popup', 'product_quiz', 'after_hours'];
+
     /** Los kinds de widget que cuentan como «popup de bienvenida». */
     private const POPUP_KINDS = ['popup', 'two_step', 'spin_wheel', 'teaser', 'bar', 'embedded_form'];
 
@@ -98,7 +105,7 @@ final class StrategyRegistry
                 [new WidgetBlock(self::POPUP_KINDS), new FlowBlock('welcome', true)], 'visitors', recommendedFor: ['store' => 5, 'hospitality' => 6]),
             new StrategyDefinition('whatsapp_button', 'capture', 'both', ['onsite'], ['site', 'wa_number'], [new WidgetBlock(['wa_widget'])], 'visitors',
                 recommendedFor: ['hospitality' => 7, 'real_estate' => 7, 'automotive' => 7]),
-            new StrategyDefinition('product_quiz', 'capture', 'store', ['onsite'], ['store'], [new WidgetBlock(['quiz'])], 'visitors'),
+            new StrategyDefinition('product_quiz', 'capture', 'store', ['onsite'], ['catalog'], [new WidgetBlock(['quiz'])], 'visitors'),
             // ── Reputación ───────────────────────────────────────────────────
             new StrategyDefinition('review_request', 'reputation', 'store', ['reviews'], ['store'], [new ReviewRequestBlock], 'unreviewed_orders', recommendedFor: ['store' => 6]),
             new StrategyDefinition('nps', 'reputation', 'store', ['reviews'], ['store'], [new NpsSurveyBlock], 'recent_customers'),
@@ -173,12 +180,16 @@ final class StrategyRegistry
     }
 
     /**
-     * Las estrategias recomendadas para una vertical, de la primera a la última (`recommendedFor`).
+     * Las estrategias recomendadas para una vertical, de la primera a la última (`recommendedFor`). Sin pedidos (`$orders` en false), las de una tienda
+     * son `WITHOUT_ORDERS`.
      *
      * @return list<string>
      */
-    public static function rankedFor(string $vertical): array
+    public static function rankedFor(string $vertical, bool $orders = true): array
     {
+        if ($vertical === Verticals::STORE && ! $orders) {
+            return self::WITHOUT_ORDERS;
+        }
         $ranked = [];
         foreach (self::all() as $definition) {
             if (($rank = $definition->rankFor($vertical)) !== null) {

@@ -6,6 +6,8 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Cases\Support\CaseMark;
+use App\Domain\Commerce\Feed\Support\FeedLookup;
+use App\Domain\Commerce\Support\ProductPage;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
@@ -15,6 +17,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Messaging\WebChat\WebChatPresence;
+use App\Domain\Sites\Models\Site;
 use Carbon\CarbonImmutable;
 
 /**
@@ -66,7 +69,7 @@ final class AgentContext
         // Los avisos del momento (0.93.0): «Hoy cerramos a las 3» manda sobre el horario de siempre.
         array_push($lines, ...AgentMoments::lines($run->moments));
         if ($channel === Channel::Web && ! $run->isTest && $run->conversation !== null) {
-            $page = self::webPage($run->workspace->id, $run->conversation->id);
+            $page = self::webPage($run->web(), $run->workspace->id, $run->conversation->id);
             if ($page !== null) {
                 $lines[] = $page;
             }
@@ -167,9 +170,10 @@ final class AgentContext
     /**
      * La página que el visitante del chat de la web está mirando (0.21.0): la más reciente entre la última consulta del
      * navegador (`WebChatPresence`) y la que llegó con su último mensaje (`payload.page`). Título, tipo y producto los
-     * manda el navegador: van recortados, en una línea y entre comillas, como dato y no como orden.
+     * manda el navegador: van recortados, en una línea y entre comillas, como dato y no como orden. El producto es el que el
+     * agente puede consultar (`ProductPage::viewed`, 0.95.0): en una web sin nuestro plugin, el que tenga esa dirección.
      */
-    private static function webPage(string $workspaceId, string $conversationId): ?string
+    private static function webPage(?Site $site, string $workspaceId, string $conversationId): ?string
     {
         $seen = WebChatPresence::lastSeen($workspaceId, $conversationId);
         $page = $seen['page'] ?? null;
@@ -177,18 +181,23 @@ final class AgentContext
         $sent = $last !== null ? (((array) ($last->payload ?? []))['page'] ?? null) : null;
         if ($last !== null && is_array($sent) && is_string($sent['url'] ?? null) && ($page === null || ($seen['at'] ?? 0) < (int) $last->created_at?->getTimestamp())) {
             $page = ['url' => $sent['url'], 'title' => is_string($sent['title'] ?? null) ? $sent['title'] : null,
-                'type' => is_string($sent['type'] ?? null) ? $sent['type'] : null, 'product_id' => is_string($sent['product_id'] ?? null) ? $sent['product_id'] : null];
+                'type' => is_string($sent['type'] ?? null) ? $sent['type'] : null, 'product_id' => is_string($sent['product_id'] ?? null) ? $sent['product_id'] : null,
+                'key' => is_string($sent['key'] ?? null) ? $sent['key'] : null];
         }
         if ($page === null) {
             return null;
         }
+        $said = $page['type'] === 'product' ? $page['product_id'] : null;
+        $product = $site !== null ? ProductPage::viewed($site, $page['key'], $said) : $said;
         $clean = fn (?string $v, int $max): string => UntrustedText::line((string) $v, $max);
         $title = $clean($page['title'], 120);
         $line = 'La persona está mirando la página '.($title !== '' ? '«'.$title.'» ' : '').'('.$clean($page['url'], 200).')';
-        $line .= match ($page['type']) {
-            'product' => $page['product_id'] !== null ? ': la ficha del producto con id '.$clean($page['product_id'], 32).' (si pregunta por «este» producto, búscalo con get_product)' : ': la ficha de un producto',
-            'cart' => ': el carrito',
-            'checkout' => ': el pago',
+        $line .= match (true) {
+            $page['type'] === 'cart' => ': el carrito',
+            $page['type'] === 'checkout' => ': el pago',
+            // `get_product` le pregunta a la tienda o a su archivo: donde no se puede, está en el catálogo.
+            $product !== null => ': la ficha del producto con id '.$clean($product, 64).' (si pregunta por «este» producto, búscalo con '.($site !== null && ! FeedLookup::answers($site) ? 'search_products' : 'get_product').')',
+            $page['type'] === 'product' => ': la ficha de un producto',
             default => '',
         };
 

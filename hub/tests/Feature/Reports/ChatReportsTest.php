@@ -179,13 +179,26 @@ it('el reporte mensual lleva lo de los chats en los hechos, en su texto sin IA y
     expect($facts['conversaciones']['mes']['vendido'])->toEqual(150000)
         ->and($facts['conversaciones']['mes_anterior']['vendido'])->toEqual(0)
         ->and($facts['conversaciones']['cambio_vendido_pct'])->toBeNull()
-        ->and($report->summary)->toContain('Por tus chats se vendieron '.Money::format(150000, 'COP'))
+        ->and($report->summary)->toContain('Por tus chats se vendieron '.Money::format(150000, 'COP').': ')
         ->and(MonthlyReportSummary::system())->toContain('«conversaciones»')
         ->and(json_encode($facts))->not->toContain('@');
 
     $html = view('agency.monthly-report-pdf', ['report' => $report, 'facts' => $facts, 'brand' => app(Branding::class)->for($this->ws),
         'logo' => null, 'barColor' => '#4F46E5', 'lang' => 'es'])->render();
-    expect($html)->toContain('Ventas por tus chats')->and($html)->toContain('La IA atendió 3 y resolvió sola 2');
+    expect($html)->toContain('Ventas por tus chats')->and($html)->toContain('La IA atendió 3 y resolvió sola 2')->toContain('Quién lo logró');
+});
+
+it('quién logró lo vendido por los chats son solo las partes que hay, también los clientes ganados', function () {
+    $of = fn (float $ai, float $team, float $won) => ChatResults::parts(['vendido_por_la_ia' => $ai, 'vendido_por_el_equipo' => $team, 'negocios_cerrados_por_chat' => $won]);
+    expect($of(0, 0, 0))->toBe([])
+        ->and($of(0, 0, 900.0))->toBe([['key' => 'negocios_cerrados_por_chat', 'who' => 'Clientes ganados', 'amount' => 900.0]])
+        ->and(array_column($of(5, 6, 7), 'who'))->toBe(['La IA', 'Tu equipo', 'Clientes ganados']);
+
+    $facts = ['mes' => 'noviembre de 2026', 'moneda' => 'COP', 'dinero_generado' => ['total' => 24570000, 'pedidos' => 5, 'por_modulo' => []],
+        'conversaciones' => ['mes' => ['vendido' => 24570000, 'vendido_por_la_ia' => 0, 'vendido_por_el_equipo' => 0, 'negocios_cerrados_por_chat' => 24570000]]];
+    expect(MonthlyReportSummary::template($facts))->toContain('Por tus chats se vendieron '.Money::format(24570000, 'COP').', en clientes ganados.');
+    $facts['conversaciones']['mes'] = ['vendido' => 300, 'vendido_por_la_ia' => 100, 'vendido_por_el_equipo' => 200];
+    expect(MonthlyReportSummary::template($facts))->toContain(': la IA '.Money::format(100, 'COP').' y tu equipo '.Money::format(200, 'COP').'.');
 });
 
 it('una tienda sin chats recibe su informe de siempre, sin bloques vacíos', function () {

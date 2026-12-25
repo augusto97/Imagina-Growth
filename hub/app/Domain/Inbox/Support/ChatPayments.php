@@ -12,6 +12,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 
@@ -38,13 +39,11 @@ final class ChatPayments
     /** @return 'site_off'|'plugin_old'|null por qué el sitio de ese pedido no deja confirmarlo (null: sí deja) */
     public static function blocked(?Site $site): ?string
     {
-        if ($site === null || ! $site->isActive()) {
+        if ($site === null || ! $site->isActive() || ! $site->can(SiteCapabilities::ORDERS)) {
             return 'site_off';
         }
 
-        $version = $site->getAttribute('plugin_version');
-
-        return PluginRelease::older(is_string($version) ? $version : null, PluginRelease::CHAT_PAYMENTS) ? 'plugin_old' : null;
+        return PluginRelease::behind($site, PluginRelease::CHAT_PAYMENTS) ? 'plugin_old' : null;
     }
 
     /** El motivo de `blocked()` en palabras (el botón y la respuesta del hub dicen lo mismo). */

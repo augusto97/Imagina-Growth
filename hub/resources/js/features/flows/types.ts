@@ -413,6 +413,8 @@ export interface LibraryFlow {
     /** Objetivo en la galería (LibraryCatalog::GOALS). */
     goal: LibraryGoal;
     audience: 'store' | 'services' | 'both';
+    /** Empieza o termina con lo que manda la tienda (0.95.0): donde los pedidos no llegan, no arrancaría nunca. */
+    needs_orders?: boolean;
     /** null = todas las verticales de su tipo de negocio. */
     verticals: string[] | null;
     /** Lugar en «Recomendadas para ti» para la vertical del espacio de trabajo. */

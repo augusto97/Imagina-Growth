@@ -89,7 +89,7 @@ final class HomeOverview
             'workspace' => ['name' => $workspace->name, 'currency' => $currency, 'timezone' => $tz],
             'greeting' => ['name' => $first !== '' ? $first : null],
             'period' => ['key' => 'month', 'from' => $results['month']['from'], 'to' => $results['month']['to']],
-            'business_type' => $ctx->businessType(),
+            'business_type' => $ctx->salesType(),
             'setup' => $setup,
             'alerts' => MorningBrief::alerts($workspace, $today, $this->conversations),
             'conversations' => $chats ? $this->conversations->conversations($workspace, $ctx, $tz, $names, $texts) : null,
@@ -247,7 +247,8 @@ final class HomeOverview
     /**
      * «Tu negocio»: los KPI que aplican según el tipo de negocio (`applicable`, en orden, con su unidad y su ayuda en
      * `definitions`): una tienda ve ventas, pedidos y clientes; un negocio sin tienda, contactos, primera respuesta,
-     * citas, tasa de cierre y valor ganado (nada de pedidos ni carritos, §11.2); «tienda + servicios», los dos grupos.
+     * citas, tasa de cierre y valor ganado (nada de pedidos ni carritos, §11.2); «tienda + servicios», los dos grupos. Una tienda
+     * que no manda sus pedidos (0.95.0, `StrategyContext::sellsByChat`), lo que le pagaron y sus contactos, sin citas.
      *
      * @return array<string, mixed>
      */
@@ -255,16 +256,22 @@ final class HomeOverview
     {
         $now = CarbonImmutable::now($tz);
         // Contra el mismo tramo del mes anterior (del 1 al mismo día), no contra los días de antes (0.26.1).
-        $type = $ctx->businessType();
+        $type = $ctx->salesType();
         $month = Period::make($tz, $now->startOfMonth()->toDateString(), $now->toDateString(), 'month', 'day')
             ->since($type === 'services' ? HistoryStart::services($workspace) : HistoryStart::of($workspace));
         $series = Period::make($tz, $now->subDays(29)->toDateString(), $now->toDateString(), 'none', 'day');
+        $services = $type === 'services' || $type === 'both'
+            ? MetricQueryRunner::remember($workspace, 'home:kpis:services:'.$now->toDateString(), fn () => $this->servicesKpis($workspace, $month, $series)) : null;
         $parts = [];
         if ($type === 'store' || $type === 'both') {
             $parts[] = $this->storeKpis($workspace, $month, $series);
         }
-        if ($type === 'services' || $type === 'both') {
-            $parts[] = MetricQueryRunner::remember($workspace, 'home:kpis:services:'.$now->toDateString(), fn () => $this->servicesKpis($workspace, $month, $series));
+        if ($services !== null && $ctx->sellsByChat()) {
+            // Lo que le pagaron ya trae lo de sus leads ganados. Quien además atiende por citas las sigue viendo.
+            $own = $ctx->businessType() === 'both' ? ['leads', 'first_response_minutes', 'appointments_booked', 'appointments_attended', 'close_rate'] : ['leads', 'first_response_minutes', 'close_rate'];
+            $parts = [self::only($this->storeKpis($workspace, $month, $series), ['revenue']), self::only($services, $own)];
+        } elseif ($services !== null) {
+            $parts[] = $services;
         }
         $applicable = [];
         $metrics = [];
@@ -340,6 +347,21 @@ final class HomeOverview
 
         return ['available' => true, 'units' => ServicesKpis::UNITS, 'metrics' => $metrics, 'series_keys' => ['leads', 'won_value'],
             'series' => self::fill($series, ServicesKpis::daily($ws, $series), ['leads', 'won_value']), 'lead_sources' => ServicesKpis::origins($ws, $month)];
+    }
+
+    /**
+     * Esos indicadores de un grupo y nada más.
+     *
+     * @param  array{available: bool, units: array<string, string>, metrics: array<string, array{value: float|null, previous: float|null, change_pct: float|null}>, series_keys: list<string>, series: list<array<string, float|string>>, lead_sources: list<array<string, mixed>>}  $part
+     * @param  list<string>  $keys
+     * @return array{available: bool, units: array<string, string>, metrics: array<string, array{value: float|null, previous: float|null, change_pct: float|null}>, series_keys: list<string>, series: list<array<string, float|string>>, lead_sources: list<array<string, mixed>>}
+     */
+    private static function only(array $part, array $keys): array
+    {
+        $keep = array_flip($keys);
+
+        return ['units' => array_intersect_key($part['units'], $keep), 'metrics' => array_intersect_key($part['metrics'], $keep), 'series_keys' => array_values(array_intersect($part['series_keys'], $keys)),
+            'series' => array_map(fn (array $point): array => array_intersect_key($point, $keep + ['date' => true]), $part['series'])] + $part;
     }
 
     /** @return array{value: float|null, previous: float|null, change_pct: float|null} */

@@ -21,6 +21,7 @@
         "changeLabel": "Cambiar el descuento de «{{name}}»",
         "changeThere": "Cambiar el cupón",
         "noStore": "Cada cupón lo crea tu tienda en línea. Conéctala para que estos mensajes salgan.",
+        "webCannot": "Tu web no puede crear cupones desde aquí. Apágalo y, si quieres dar un descuento, crea el código en tu tienda y escríbelo en el mensaje.",
         "connectStore": "Conectar la tienda",
         "confirmTitle": "¿Prender «{{name}}»?",
         "confirmBody": "Queda funcionando con los valores recomendados y la puedes ajustar o pausar cuando quieras.",

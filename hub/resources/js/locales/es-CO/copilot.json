@@ -19,6 +19,16 @@
                 "Agradece la segunda compra y regala 200 puntos",
                 "Avisa al equipo cuando un cliente VIP abandona el carrito"
             ],
+            "campaign_byChat": [
+                "Escribe por WhatsApp a quienes preguntaron por un producto este mes y no compraron",
+                "Anuncia la nueva colección a tus clientes de los últimos 90 días",
+                "Anuncia por correo el horario de fin de año a todos tus clientes"
+            ],
+            "flow_byChat": [
+                "Cuando alguien llene el formulario, respóndele al instante y avísale al vendedor",
+                "Si alguien miró un producto y no escribió, ofrécele ayuda por WhatsApp",
+                "Si una cotización lleva 5 días sin respuesta, recuérdasela por WhatsApp"
+            ],
             "campaign_services": [
                 "Invita a los contactos de los últimos 90 días a agendar una primera cita sin costo",
                 "Recuerda a quienes pidieron cotización el mes pasado que el precio vale hasta el 31",

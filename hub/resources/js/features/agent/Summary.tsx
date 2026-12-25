@@ -110,13 +110,13 @@ export function TodayStrip() {
 }
 
 /** Qué hace el agente (0.10.0): solo la primera vez, con `TodayOrIntro`. */
-export function AgentIntro({ store }: { store: boolean }) {
+export function AgentIntro({ store, byChat = false }: { store: boolean; byChat?: boolean }) {
     const { t } = useTranslation();
     return (
         <>
-            <p className="igr:max-w-prose igr:text-body igr:text-muted-foreground">{t(store ? 'agent.page.what' : 'agent.page.whatServices')}</p>
+            <p className="igr:max-w-prose igr:text-body igr:text-muted-foreground">{t(byChat ? 'agent.page.whatByChat' : store ? 'agent.page.what' : 'agent.page.whatServices')}</p>
             <ul className="igr:mt-3 igr:space-y-1.5 igr:text-support">
-                {(['answers', store ? 'sells' : 'books', 'handoff'] as const).map((k) => (
+                {(['answers', byChat ? 'tells' : store ? 'sells' : 'books', 'handoff'] as const).map((k) => (
                     <li key={k} className="igr:flex igr:gap-2">
                         <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                         <span>{t(`agent.page.does.${k}`)}</span>

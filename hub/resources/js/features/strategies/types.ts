@@ -96,7 +96,7 @@ export interface StrategyRequirement {
     to: string | null;
 }
 
-export type StrategyProblemCode = 'channel_down' | 'no_channel' | 'template_rejected' | 'wa_template' | 'site_down' | 'ai_unavailable' | 'destination_error' | 'no_pixel';
+export type StrategyProblemCode = 'channel_down' | 'no_channel' | 'template_rejected' | 'wa_template' | 'site_down' | 'web_cannot' | 'ai_unavailable' | 'destination_error' | 'no_pixel';
 
 export interface StrategyProblem {
     code: StrategyProblemCode;

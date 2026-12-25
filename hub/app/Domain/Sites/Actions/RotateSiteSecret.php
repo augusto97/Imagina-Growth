@@ -8,6 +8,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Sites\Support\RotationInProgress;
 use App\Domain\Sites\Support\SecretBox;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Domain\Sites\Support\SiteKeys;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -47,6 +48,9 @@ final class RotateSiteSecret
     private function rotate(Site $site): Site
     {
         $old = $site->secret;
+        if ($old === null || ! $site->can(SiteCapabilities::COMMANDS)) {
+            throw SiteCommandRejected::noPlugin($site);
+        }
         $pending = $site->pending_secret;
         if ($pending === null && $site->previous_secret !== null && $site->previous_secret_expires_at?->isFuture()) {
             throw new RotationInProgress(__('La clave de este sitio se cambió hace menos de 24 horas y la anterior todavía vale. Podrás cambiarla otra vez cuando pasen. Si crees que se filtró, desconecta el sitio y vuelve a conectarlo.'));
@@ -86,7 +90,7 @@ final class RotateSiteSecret
 
     private function send(Site $site, string $new, string $signWith): void
     {
-        $args = PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::SECRET_BOX)
+        $args = PluginRelease::behind($site, PluginRelease::SECRET_BOX)
             ? ['secret' => $new]
             : ['secret_box' => SecretBox::seal($new, $signWith)];
         $this->command->handle($site, 'secret.rotate', $args, signWith: $signWith);

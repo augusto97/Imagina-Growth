@@ -8,6 +8,7 @@ use App\Domain\Messaging\Push\Queries\PushStats;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -69,9 +70,9 @@ final class PushSettingsController
     /** @return array<string, mixed> */
     private function payload(Workspace $workspace): array
     {
-        $old = Site::query()->where('platform', 'woocommerce')->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])
+        $old = Site::query()->whereCan(SiteCapabilities::PUSH)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])
             ->orderBy('created_at')->get()
-            ->filter(fn (Site $s) => PluginRelease::older((string) $s->getAttribute('plugin_version'), PluginRelease::SHOPPER_PUSH))
+            ->filter(fn (Site $s) => PluginRelease::behind($s, PluginRelease::SHOPPER_PUSH))
             ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->name ?: $s->host), 'plugin_version' => $s->getAttribute('plugin_version')])
             ->values()->all();
         $reason = ShopperPush::unavailableReason($workspace);

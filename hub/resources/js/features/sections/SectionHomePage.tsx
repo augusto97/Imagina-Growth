@@ -174,6 +174,7 @@ function SectionLockNotice({ lock, base }: { lock: NavLock; base: string }) {
     const { workspace } = useWorkspace();
     const fix = lockResolution(lock);
     const canFix = workspace.abilities.includes(fix.ability);
+    if (lock.kind === 'web') return null;
     const copy = lock.kind === 'site' ? 'connectFirst' : lock.kind === 'channel' ? 'channelFirst' : 'planFirst';
     return (
         <Callout

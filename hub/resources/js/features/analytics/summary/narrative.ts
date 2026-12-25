@@ -96,7 +96,7 @@ function lowerFirst(label: string): string {
  * Servicios: cuántos contactos llegaron, cuántos se ganaron y cuánto trajo la plataforma (y por dónde). `platform` es el
  * dinero generado de la tarjeta (`generated.total`), el mismo del Inicio y del informe.
  */
-export function servicesNarrative(r: ServicesResults, fmt: Formatters, platform: number): Conclusion[] {
+export function servicesNarrative(r: ServicesResults, fmt: Formatters, platform: number, sales = 0): Conclusion[] {
     const out: Conclusion[] = [];
     const leads = r.kpis.leads;
     const leadsChange = changeOf(leads.value ?? 0, leads.previous);
@@ -106,7 +106,7 @@ export function servicesNarrative(r: ServicesResults, fmt: Formatters, platform:
             : { key: `leads${direction(leadsChange)}`, values: { count: leads.value ?? 0, formatted: fmt.number(leads.value ?? 0), change: fmt.percent(Math.abs(leadsChange), 0) } },
     );
     const wonValue = Number(r.won.value);
-    out.push(r.won.count > 0 ? { key: 'won', values: { count: r.won.count, formatted: fmt.number(r.won.count), amount: fmt.money(wonValue) } } : { key: 'wonNone', values: {} });
+    out.push(r.won.count > 0 ? { key: 'won', values: { count: r.won.count, formatted: fmt.number(r.won.count), amount: fmt.money(wonValue) } } : sales > 0 ? { key: 'sales', values: { amount: fmt.money(sales) } } : { key: 'wonNone', values: {} });
     if (platform > 0) {
         const top = [...r.attribution.groups].filter((g) => g.key !== 'other' && Number(g.value) > 0).sort((a, b) => Number(b.value) - Number(a.value))[0];
         out.push(top ? { key: 'platformVia', values: { amount: fmt.money(platform), source: lowerFirst(top.label) } } : { key: 'platform', values: { amount: fmt.money(platform) } });
