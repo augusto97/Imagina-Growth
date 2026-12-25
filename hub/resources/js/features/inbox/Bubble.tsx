@@ -148,7 +148,7 @@ function ProductCard({ card }: { card: Extract<ChatCard, { kind: 'product' }> })
             <span className="igr:min-w-0">
                 <span className="igr:line-clamp-2 igr:font-medium igr:break-words">{card.title}</span>
                 <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-1.5 igr:text-caption igr:tabular-nums">
-                    <span className="igr:font-semibold">{formatMoney(card.price, currency, workspace.locale)}</span>
+                    {card.price ? <span className="igr:font-semibold">{formatMoney(card.price, currency, workspace.locale)}</span> : null}
                     {card.regular_price ? <s className="igr-bubble-meta">{formatMoney(card.regular_price, currency, workspace.locale)}</s> : null}
                     {card.out_of_stock ? <span className="igr:font-medium igr:text-destructive">{t('inbox.bubble.outOfStock')}</span> : null}
                 </span>

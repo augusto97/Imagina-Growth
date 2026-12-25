@@ -18,23 +18,25 @@ final class CatalogDrop extends Drop
     /** @var array<string, list<array<string, mixed>>> */
     private array $categories = [];
 
+    /** @param array<string, mixed> $own la moneda y la configuración regional del negocio (`TemplateVariables::register`) */
     public function __construct(
         private readonly string $workspaceId,
         private readonly bool $escape,
+        private readonly array $own,
     ) {}
 
     /** @return list<array<string, mixed>> */
     #[Cache]
     public function novedades(): array
     {
-        return EmailCatalog::cards($this->workspaceId, 'novedades', $this->escape);
+        return EmailCatalog::cards($this->workspaceId, 'novedades', $this->escape, $this->own);
     }
 
     /** @return list<array<string, mixed>> */
     #[Cache]
     public function enOferta(): array
     {
-        return EmailCatalog::cards($this->workspaceId, 'en_oferta', $this->escape);
+        return EmailCatalog::cards($this->workspaceId, 'en_oferta', $this->escape, $this->own);
     }
 
     /** `categoria_<id>`: los productos de una categoría de la tienda. */
@@ -44,6 +46,6 @@ final class CatalogDrop extends Drop
             return parent::liquidMethodMissing($name);
         }
 
-        return $this->categories[$name] ??= EmailCatalog::cards($this->workspaceId, $name, $this->escape);
+        return $this->categories[$name] ??= EmailCatalog::cards($this->workspaceId, $name, $this->escape, $this->own);
     }
 }

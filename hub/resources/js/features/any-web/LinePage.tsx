@@ -17,6 +17,7 @@ import { PickMenu } from '@/components/ui/pick-menu';
 import { TOUCH_LINE } from '@/components/ui/touch';
 import { AskWho } from '@/features/connections/AskWho';
 import { RemoveSiteDialog } from '@/features/sites/RemoveSite';
+import { ProductsCard } from '@/features/product-feed/ProductsCard';
 import { SiteHealthBadge } from '@/features/sites/SiteHealth';
 import { SiteMark } from '@/features/sites/SiteMark';
 import { useNow } from '@/hooks/useNow';
@@ -86,7 +87,7 @@ export function LinePage({ site, web, canManage, onRemoved }: { site: SiteDetail
                             <NextSteps className="igr:border-t" />
                         </Card>
                     ) : null}
-                    {/* «Tus productos» (`site.can` con `product_feed`): la lista que lee el agente va aquí. */}
+                    <ProductsCard site={site} />
                 </div>
                 <div className="igr:min-w-0 igr:space-y-4">
                     <Platform site={site} canManage={canManage} />

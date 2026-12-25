@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Sites\Actions;
 
+use App\Domain\Commerce\Feed\Actions\RemoveProductFeed;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Sales\SiteSales;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -25,6 +26,7 @@ final class RemoveSite
         $site->forceFill(['removed_at' => now()])->save();
         $this->audit->handle('site.removed', $site, ['host' => $site->host], $site->workspace_id);
         $this->sales->decide($site, $sales);
+        app(RemoveProductFeed::class)->withSite($site); // los productos de su archivo (0.95.0)
 
         return $site;
     }

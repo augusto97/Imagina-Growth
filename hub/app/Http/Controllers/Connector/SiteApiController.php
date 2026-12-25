@@ -77,6 +77,8 @@ final class SiteApiController
         $query = ($type === 'product' ? Product::query() : ProductCategory::query())
             ->where('site_id', $site->id)
             ->whereNull('deleted_at')
+            // Lo que sale del archivo de la tienda (0.95.0) no es del plugin, que lo daría por borrado. El código de esas categorías empieza por «c».
+            ->when($type === 'product', fn ($q) => $q->whereNull('product_feed_id'), fn ($q) => $q->where('external_id', 'not like', 'c%'))
             ->when($cursor !== '', fn ($q) => $q->where('external_id', '>', $cursor))
             ->orderBy('external_id')
             ->limit($limit + 1);

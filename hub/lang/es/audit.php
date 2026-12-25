@@ -502,6 +502,12 @@ return [
         'site.web_address_removed' => 'Quitó una dirección de una web',
         'site.web_link_created' => 'Creó el enlace con los pasos para quien maneja una web',
         'site.web_link_revoked' => 'Anuló el enlace con los pasos para quien maneja una web',
+        'product_feed.used' => 'Trajo los productos de una web desde su archivo',
+        'product_feed.answered' => 'Dijo cómo leer los precios del archivo de productos',
+        'product_feed.change_accepted' => 'Aceptó un cambio grande que llegó en el archivo de productos',
+        'product_feed.change_refused' => 'Dejó los productos que estaban y no los que llegaron en el archivo',
+        'product_feed.removed' => 'Quitó el archivo de productos de una web',
+        'product_feed.restored' => 'Volvió a poner el archivo de productos de una web',
         'channel.created' => 'Conectó un canal de mensajes',
         'channel.updated' => 'Cambió un canal de mensajes',
         'channel.token_changed' => 'Cambió el token de Meta de un canal conectado a mano',
@@ -990,6 +996,10 @@ return [
         // Los textos de los ajustes de las cotizaciones (0.92.0).
         'pay_by_hand' => 'Cómo te pagan sin un enlace',
         'terms' => 'Condiciones',
+        // Los productos desde un archivo (0.95.0).
+        'products' => 'Productos',
+        'decimal' => 'Los centavos van después de',
+        'arrived' => 'Qué llegó',
     ],
     'values' => [
         'true' => 'Sí',
@@ -1017,6 +1027,10 @@ return [
                 'store' => 'Tienda online',
                 'services' => 'Servicios',
                 'both' => 'Tienda y servicios',
+            ],
+            'arrived' => [
+                'fewer' => 'Menos de la mitad de los productos',
+                'prices' => 'Precios muy distintos',
             ],
             'taxes' => [
                 'none' => 'No se cobran',

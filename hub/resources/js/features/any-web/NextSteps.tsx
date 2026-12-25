@@ -2,9 +2,11 @@ import { ArrowRight, BookOpen, Check, FileText, type LucideIcon, MessagesSquare 
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
+import type { Site } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { CARD_ROW } from '@/components/ui/card';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
+import { ProductsStep } from '@/features/product-feed/ProductsStep';
 import { activationProblem, canActivate, canManage, isOn, useActivateStrategy, useStrategies } from '@/features/strategies/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -33,9 +35,19 @@ function Row({ icon, tone, title, help, action }: { icon: LucideIcon; tone: Icon
 
 /**
  * Lo que sigue cuando la web ya funciona (0.95.0): encender el chat, pedir los datos de quien visita y que el agente aprenda de sus páginas. Nada de
- * esto se prende solo. Los productos de la tienda (`product_feed`) van aquí, antes de las páginas.
+ * esto se prende solo. En una tienda, lo primero son sus productos: sin ellos el agente no puede vender.
  */
-export function NextSteps({ onLeave, className }: { /** Al irse a otra pantalla: cerrar la ventana donde está. */ onLeave?: () => void; className?: string }) {
+export function NextSteps({
+    site,
+    onLeave,
+    className,
+}: {
+    /** La web que se acaba de conectar, si sus productos no están ya en la misma pantalla. */
+    site?: Pick<Site, 'id' | 'can'>;
+    /** Al irse a otra pantalla: cerrar la ventana donde está. */
+    onLeave?: () => void;
+    className?: string;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
@@ -68,6 +80,7 @@ export function NextSteps({ onLeave, className }: { /** Al irse a otra pantalla:
     const { strategy } = chat;
     return (
         <ul className={cn('igr:divide-y', className)}>
+            {site ? <ProductsStep site={site} onLeave={onLeave} /> : null}
             {strategy ? (
                 <Row
                     icon={MessagesSquare}

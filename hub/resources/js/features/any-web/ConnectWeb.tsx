@@ -177,7 +177,7 @@ function Installing({
                         </Title>
                         <p className="igr:mx-auto igr:mt-1 igr:max-w-md igr:text-support igr:text-muted-foreground">{t('anyWeb.done.body')}</p>
                     </div>
-                    {next ? <NextSteps onLeave={onLeave} className="igr:mt-5 igr:rounded-xl igr:border" /> : null}
+                    {next ? <NextSteps site={site} onLeave={onLeave} className="igr:mt-5 igr:rounded-xl igr:border" /> : null}
                 </div>
             ) : (
                 <div className="igr:space-y-5">

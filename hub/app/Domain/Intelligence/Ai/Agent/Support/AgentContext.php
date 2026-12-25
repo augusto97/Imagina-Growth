@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Cases\Support\CaseMark;
+use App\Domain\Commerce\Feed\Support\FeedLookup;
 use App\Domain\Commerce\Support\ProductPage;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
@@ -17,7 +18,6 @@ use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
 use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Sites\Models\Site;
-use App\Domain\Sites\Support\SiteCapabilities;
 use Carbon\CarbonImmutable;
 
 /**
@@ -195,8 +195,8 @@ final class AgentContext
         $line .= match (true) {
             $page['type'] === 'cart' => ': el carrito',
             $page['type'] === 'checkout' => ': el pago',
-            // `get_product` le pregunta a la tienda: donde no se puede, está en el catálogo.
-            $product !== null => ': la ficha del producto con id '.$clean($product, 64).' (si pregunta por «este» producto, búscalo con '.($site?->can(SiteCapabilities::LIVE_STOCK) === false ? 'search_products' : 'get_product').')',
+            // `get_product` le pregunta a la tienda o a su archivo: donde no se puede, está en el catálogo.
+            $product !== null => ': la ficha del producto con id '.$clean($product, 64).' (si pregunta por «este» producto, búscalo con '.($site !== null && ! FeedLookup::answers($site) ? 'search_products' : 'get_product').')',
             $page['type'] === 'product' => ': la ficha de un producto',
             default => '',
         };

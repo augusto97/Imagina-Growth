@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Ai\Agent\Runners\ActionRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\HttpRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\Own\ChargeRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\Own\CouponRunner;
+use App\Domain\Intelligence\Ai\Agent\Runners\Own\ProductChargeRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\SheetAppendRunner;
 use App\Domain\Intelligence\Ai\Agent\Runners\SheetLookupRunner;
 use App\Domain\Intelligence\Ai\AnthropicAiGateway;
@@ -40,6 +41,8 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->app->tag([SheetLookupRunner::class, SheetAppendRunner::class], ActionRunner::TAG);
         // Lo que ya sabía hacer y ahora lleva su permiso (0.90.0, `OwnThings`): un cupón y un cobro. Las citas y los paquetes, en Bookings.
         $this->app->tag([CouponRunner::class, ChargeRunner::class], ActionRunner::TAG);
+        // El cobro de un producto que sale de un archivo (0.95.0): lo deja listo la IA y lo manda una persona.
+        $this->app->tag([ProductChargeRunner::class], ActionRunner::TAG);
         // Fase 4: predicciones (comando y horarios propios).
         $this->app->register(PredictionsServiceProvider::class);
     }

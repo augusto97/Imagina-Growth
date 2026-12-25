@@ -302,7 +302,7 @@ it('las recomendaciones dicen qué revisan de verdad: sin pedidos, nada de carri
         ->not->toContain('cart_abandonment_products', 'valuable_at_risk', 'data_drift', 'essential_flow_inactive');
     $this->connectedSite($this->ws, 'tienda.co');
     $settings = ($this->read)('insights/settings');
-    expect($settings['detectors'])->toHaveCount(29)->and($settings['assumptions'])->toHaveCount(9);
+    expect($settings['detectors'])->toHaveCount(30)->and($settings['assumptions'])->toHaveCount(9);
 })->with(['shopify', 'wix']);
 
 it('la biblioteca no le recomienda una automatización que regala un cupón que nadie puede crear', function () {

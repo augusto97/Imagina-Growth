@@ -30,6 +30,8 @@ const PLATFORM_ALLOWED = [
     'app/Domain/Consent/Support/CookieBanner.php' => 'dónde se prende el aviso cambia con cada plataforma',
     'app/Domain/Consent/Queries/CookieBanners.php' => 'qué aviso tiene cada web',
     'app/Domain/Consent/Http/CookieBannersController.php' => 'nuestro aviso solo se guarda en una web con la línea',
+    'app/Domain/Commerce/Feed/Support/FeedProblemText.php' => 'dónde está el archivo de productos cambia con cada plataforma',
+    'app/Domain/Commerce/Feed/Http/ProductFeedView.php' => 'en Shopify se propone el enlace de su lista',
     // Hablan de la versión del plugin de una web que ya se sabe que lo tiene.
     'app/Domain/Reviews/Support/ProductQa.php' => 'compara la versión de antes con la de ahora: el plugin se actualizó',
     'app/Domain/Sites/Health/SiteHealth.php' => 'los datos que el plugin no pudo mandar',
@@ -43,6 +45,7 @@ const PLATFORM_ALLOWED_PANEL = [
     'resources/js/features/sites/' => 'la marca y los pasos de cada plataforma (conectar y salud de la web)',
     'resources/js/features/connect/' => 'los pasos para conectar cambian con cada plataforma',
     'resources/js/features/any-web/' => 'conectar una web con la línea: la guía y la marca de cada plataforma',
+    'resources/js/features/product-feed/SourceForm.tsx' => 'dónde está el enlace de los productos cambia con cada plataforma',
     'resources/js/features/connections/hub.ts' => 'la tarjeta «Tu web» dice si la línea dejó de verse',
     'resources/js/features/connections/Sheets.tsx' => 'la ficha de una web: con la línea o con el plugin',
     'resources/js/features/onboarding/steps/ConnectStep.tsx' => 'la primera vez: qué sigue después de conectarla',
