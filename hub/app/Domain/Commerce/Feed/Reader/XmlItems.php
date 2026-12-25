@@ -47,7 +47,8 @@ final class XmlItems
                 }
             }
             $error = libxml_get_last_error();
-            if (! $complete) {
+            // En un archivo cortado, el lector de libxml 2.9 cierra solo lo que quedó abierto, como si estuviera completo: lo delata el error.
+            if (! $complete || ($error !== false && $error->level === LIBXML_ERR_FATAL)) {
                 throw new FeedProblem('broken', $error !== false && $error->line > 0 ? ['line' => $error->line] : []);
             }
         } finally {
