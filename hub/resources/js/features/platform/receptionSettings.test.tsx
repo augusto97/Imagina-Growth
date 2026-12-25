@@ -99,7 +99,7 @@ describe('El correo que entra en los ajustes de la plataforma', () => {
         const post = vi.spyOn(api, 'post').mockResolvedValue({ sections: [section], result: setup(list, 'incomplete') });
         show(section);
         const items = screen.getAllByRole('listitem');
-        const bucket = items.find((li) => li.textContent?.includes('s3:CreateBucket')) as HTMLElement;
+        const bucket = items.find((li) => li.textContent.includes('s3:CreateBucket')) as HTMLElement;
         expect(within(bucket).getByText(t('platformSettings.inbound.steps.bucket'))).toBeVisible();
         expect(bucket).toHaveTextContent(t('platformSettings.inbound.status.missing'));
         // La política se abre sola cuando falta un permiso.

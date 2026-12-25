@@ -98,7 +98,7 @@ describe('conectar un correo', () => {
         await press(t('emailIn.intro.start'));
         await userEvent.type(await screen.findByLabelText(t('emailIn.field.email')), email);
     };
-    const where = async () => (await screen.findByLabelText(t('emailIn.field.where'), {}, { timeout: 2500 })) as HTMLSelectElement;
+    const where = async () => await screen.findByLabelText<HTMLSelectElement>(t('emailIn.field.where'), {}, { timeout: 2500 });
 
     it('se escribe el correo, se ve dónde está y se manda con su nombre y a quién le llega', async () => {
         const post = connects();
@@ -283,7 +283,9 @@ describe('cómo va cada una', () => {
         // Llega: al cerrar ya no dice que dejaron de llegar.
         list = { ...list, data: [box({ last_received_at: new Date().toISOString() })] };
         live = { ...live, last: seen() };
-        act(() => window.dispatchEvent(new Event('visibilitychange')));
+        act(() => {
+            window.dispatchEvent(new Event('visibilitychange'));
+        });
         await text('emailIn.arrived.works.title');
         await waitFor(() => expect(screen.queryByText('No llega ningún correo desde el lunes.')).toBeNull());
     });
