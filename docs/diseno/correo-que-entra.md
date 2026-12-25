@@ -62,10 +62,10 @@ No hay un número fijo de días: a `ventas@` de una tienda le escriben cada hora
 - **Dice por qué** no es un chat cada uno, y se busca por quién lo mandó o por el asunto. Lo de afuera no se carga: el texto va sin sus enlaces (aparte, con el nombre del sitio al que llevan), sin imágenes ni archivos. Del spam, solo quién y el asunto.
 - **«Este sí es un chat»** lo pasa a la bandeja y recuerda la dirección. De un boletín se recuerda el remitente; de una persona, la dirección a la que se le contesta. En un spam la casilla viene sin marcar, y si no se pudo comprobar el dominio se dice.
 - **«No es un chat»,** en el menú de cualquier chat de correo, hace lo contrario. Una respuesta a algo que el equipo escribió después entra igual, y una baja clara se cumple aunque el correo se quede aparte.
-- **Lo que se recordó** está en Ajustes de la bandeja, una fila por dirección, con «Quitar».
+- **Lo que se recordó** está en Ajustes de la bandeja, una fila por dirección, con «Olvidar».
 - **Lo que se rescata a mano no lo contesta nadie solo:** ni la IA ni las automatizaciones. Una persona ya lo está mirando.
 - **Quién los ve:** quien ve todos los chats, todos. Los demás, los de las direcciones sin destino, las suyas y las de sus equipos. Los que traen con qué entrar a una cuenta (un código, un enlace para cambiar la clave) solo los abre quien administra: muchos negocios tienen sus cuentas a nombre de `ventas@`, y ese buzón antes lo leía una sola persona.
-- **Reenviado a mano:** la app propone quién lo escribió y se confirma antes de usarlo; se puede corregir. El correo personal de alguien del equipo cuenta como del negocio únicamente cuando reenvía.
+- **Reenviado a mano:** la app propone quién lo escribió y una persona lo confirma antes de usarlo. Al reenviar un correo se puede cambiar lo que decía: la pantalla lo advierte, y lo que quede en el chat no prueba nada. El correo personal de alguien del equipo cuenta como del negocio únicamente cuando reenvía.
 - **Un spam de una dirección que se recordó entra solo si su dominio lo firmó.** Uno con virus, nunca.
 
 ## 4. Leer y responder
