@@ -70,7 +70,7 @@
             "channel": {
                 "title": "Conecta WhatsApp, Messenger o Instagram para usar {{name}}",
                 "requirement": "Un canal de conversación conectado",
-                "how": "WhatsApp se conecta con un clic desde tu cuenta de Meta. Messenger e Instagram, igual.",
+                "how": "WhatsApp, Messenger e Instagram se conectan con tu cuenta de Meta. También sirve el chat de tu web: créalo en Popups y formularios.",
                 "action": "Conectar un canal"
             },
             "askAdmin": {
