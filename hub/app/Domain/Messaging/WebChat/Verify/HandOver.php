@@ -208,7 +208,7 @@ final class HandOver
             return;
         }
         $seen = WebChatPresence::lastSeen($workspaceId, $from);
-        WebChatPresence::seen($workspaceId, $to, $seen['page']['url'] ?? null, $seen['page']['title'] ?? null, $seen['page']['type'] ?? null, $seen['page']['product_id'] ?? null, $seen['live'] ?? false);
+        WebChatPresence::seen($workspaceId, $to, $seen['page']['url'] ?? null, $seen['page']['title'] ?? null, $seen['page']['type'] ?? null, $seen['page']['product_id'] ?? null, $seen['live'] ?? false, $seen['page']['key'] ?? null);
         $source = WebChatPresence::source($workspaceId, $from);
         if ($source !== null && ! WebChatPresence::sourceKnown($workspaceId, $to)) {
             WebChatPresence::rememberSource($workspaceId, $to, $source);

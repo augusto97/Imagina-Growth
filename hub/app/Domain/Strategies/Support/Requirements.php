@@ -6,6 +6,7 @@ namespace App\Domain\Strategies\Support;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Reviews\Support\ReviewSettings;
+use App\Domain\Sites\Support\SiteCapabilities;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -16,7 +17,7 @@ use InvalidArgumentException;
 final class Requirements
 {
     public const KEYS = [
-        'site', 'store', 'history', 'channel', 'email', 'whatsapp', 'inbox_channel', 'ai', 'ad_destination',
+        'site', 'store', 'catalog', 'history', 'channel', 'email', 'whatsapp', 'inbox_channel', 'ai', 'ad_destination',
         'booking_service', 'quote_calculator', 'qualification_set', 'agent_on', 'google_url', 'wa_number',
     ];
 
@@ -25,7 +26,10 @@ final class Requirements
     {
         return match ($key) {
             'site' => new Requirement('site', $ctx->hasSite(), true, self::siteLink($ctx)),
-            'store' => new Requirement('store', $ctx->hasStore(), true, self::siteLink($ctx)),
+            'store' => self::store($ctx),
+            // Productos para mostrar (0.95.0): los de la tienda o los de su archivo.
+            'catalog' => new Requirement('catalog', $ctx->hasStore() || self::count($ctx, 'products', fn ($q) => $q->whereNull('deleted_at')) > 0, true,
+                ($id = $ctx->siteId()) !== null ? 'sitios/st_'.$id : self::siteLink($ctx)),
             'history' => new Requirement('history', $ctx->historyImported(), true,
                 ($id = $ctx->import()['site_id'] ?? $ctx->siteId()) !== null ? 'sitios/st_'.$id : 'sitios?conectar=1'),
             'channel' => new Requirement('channel', $ctx->hasChannel('whatsapp', 'email'), true, 'canales'),
@@ -88,6 +92,14 @@ final class Requirements
         $reason = $ctx->aiReason() ?? 'disabled';
 
         return new Requirement('ai', false, true, in_array($reason, ['plan', 'budget'], true) ? 'facturacion' : 'ia', [], 'ai_'.$reason);
+    }
+
+    /** Con una web que no manda pedidos, conectar otra vez no arregla nada: se dice qué hace falta (0.95.0). */
+    private static function store(StrategyContext $ctx): Requirement
+    {
+        $web = $ctx->webCan(SiteCapabilities::ORDERS) ? null : $ctx->siteId();
+
+        return new Requirement('store', $ctx->hasStore(), true, $web !== null ? 'sitios/st_'.$web : self::siteLink($ctx), [], $web !== null ? 'store_line' : null);
     }
 
     private static function siteLink(StrategyContext $ctx): string

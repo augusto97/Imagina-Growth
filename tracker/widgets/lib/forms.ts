@@ -3,7 +3,7 @@
  * contenedor (modal, esquina, barra o slot) accesible, campos con etiqueta, casillas
  * de consentimiento sin marcar con el texto y la versión del hub, envío y mensaje final.
  */
-import { copyButton, h, loc, overlayHost, shadow, uid } from './dom';
+import { copyButton, h, loc, overlayHost, place, shadow, uid, type Placed } from './dom';
 import type { ConsentText, Coupon, Ctx, Design, Field, Live, Res, Step, SubmitResult } from './types';
 
 export const FORM_CSS =
@@ -35,6 +35,8 @@ export interface Frame {
     submitted: boolean;
     /** Se quedó sin su cupón: al cerrar, el widget le vuelve a salir (0.84.0). */
     again?: boolean;
+    /** Cómo lo encuentra el runtime cuando la web pasa a otra página sin recargar (0.95.0). */
+    placed?: Placed;
 }
 
 /**
@@ -63,6 +65,7 @@ export function frame(live: Live, x: Ctx, layout: string, slot: HTMLElement | nu
     const modal = layout === 'center' || layout === 'fullscreen';
     let box: HTMLElement;
     const f: Frame = { root, box: h('div'), close: () => undefined, submitted: false };
+    if (__WEB__ && !slot) f.placed = place(live.id, host);
     f.close = (): void => {
         if (slot) return;
         const back = modal || document.activeElement === host;

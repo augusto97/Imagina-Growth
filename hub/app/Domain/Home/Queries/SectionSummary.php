@@ -87,7 +87,7 @@ final class SectionSummary
     private function customers(Workspace $workspace, StrategyContext $ctx, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $ws = $workspace->id;
-        $type = $ctx->businessType();
+        $type = $ctx->salesType();
         $figures = [];
         $next = null;
         if ($type !== 'services' && Gate::allows('ws.viewAssignedContacts')) {
@@ -111,7 +111,7 @@ final class SectionSummary
             $today = (int) ($counts['reply'] ?? 0) + (int) ($counts['first_contact'] ?? 0) + (int) ($counts['task'] ?? 0) + (int) ($counts['next_step'] ?? 0);
             $figures[] = self::figure('open_leads', $open, 'count', 'leads');
             $figures[] = self::figure('today', $today, 'count', 'hoy');
-            if ($ctx->module('bookings')) {
+            if ($ctx->module('bookings') && ! ($ctx->sellsByChat() && $ctx->businessType() === 'store')) {
                 $figures[] = self::figure('appointments_week', DB::table('appointments')->where('workspace_id', $ws)
                     ->whereBetween('starts_at', [CarbonImmutable::now(), CarbonImmutable::now()->addDays(7)])
                     ->whereNotIn('status', ['cancelled', 'no_show'])->count(), 'count', 'agenda');
@@ -234,7 +234,7 @@ final class SectionSummary
         $figures = [
             self::figure('active_widgets', $widgets, 'count', 'en-el-sitio'),
             self::figure('captured_month', $captured, 'count', null),
-            self::figure('reviews_month', DB::table('reviews')->where('workspace_id', $ws)->where('status', 'published')->whereBetween('published_at', [$from, $to])->count(), 'count', 'resenas'),
+            $ctx->sellsByChat() ? null : self::figure('reviews_month', DB::table('reviews')->where('workspace_id', $ws)->where('status', 'published')->whereBetween('published_at', [$from, $to])->count(), 'count', 'resenas'),
             $this->moneyFigure($workspace, 'onsite'),
         ];
         $next = match (true) {

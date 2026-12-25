@@ -362,8 +362,10 @@ jobs:
       - run: npm ci
       - name: Tipos, pruebas, build y límite de tamaño (sin eval ni new Function)
         run: npm run check
-      - name: Los paquetes compilados del connector están al día
-        run: git diff --exit-code -- ../connector/assets
+      - name: Los paquetes compilados del connector y los de una web sin el plugin están al día
+        run: |
+          git add -N ../hub/resources/web-bundles
+          git diff --exit-code -- ../connector/assets ../hub/resources/web-bundles
 
   tracker-e2e:
     name: Tracker · Playwright contra WooCommerce real y hub simulado
@@ -440,6 +442,10 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      # Una web sin el plugin (0.95.0): no necesita la tienda, solo el navegador.
+      - name: El código de una línea en una web de otro dominio
+        working-directory: tracker
+        run: npm run e2e:web
       - name: Pruebas de punta a punta
         working-directory: tracker
         env:

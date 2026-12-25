@@ -12,6 +12,9 @@ import { itemPurpose, itemUnlock, sectionName, sectionPath, type NavContext, typ
 /** Dónde se resuelve cada bloqueo y quién puede hacerlo: la tarjeta de Conexiones que lo arregla. */
 export function lockResolution(lock: NavLock): { to: string; ability: Ability; labelKey: string } {
     switch (lock.kind) {
+        case 'web':
+            // Conectar otra vez la misma web no cambia nada: se lleva a lo que sí puede usar (el catálogo ya viene ordenado para su negocio).
+            return { to: 'estrategias', ability: 'viewDashboards', labelKey: 'ui.locked.web.action' };
         case 'plan':
             return { to: 'facturacion', ability: 'manageBilling', labelKey: 'ui.locked.plan.action' };
         case 'site':
@@ -25,7 +28,7 @@ export function lockResolution(lock: NavLock): { to: string; ability: Ability; l
     }
 }
 
-const ILLUSTRATION: Record<NavLock['kind'], IllustrationName> = { plan: 'plan', site: 'web', channel: 'conversations' };
+const ILLUSTRATION: Record<NavLock['kind'], IllustrationName> = { web: 'web', plan: 'plan', site: 'web', channel: 'conversations' };
 
 /**
  * La página de una entrada que todavía no puede servir (rediseño v2 §3, «bloqueos que enseñan»): el encabezado de
@@ -57,6 +60,9 @@ export function LockedPage({
     const texts = { vertical, businessType, capabilities: null };
 
     const requirements: ChecklistStep[] = [];
+    if (lock.kind === 'web') {
+        requirements.push({ key: 'web', title: t('ui.locked.web.requirement'), description: t('ui.locked.web.why'), status: 'current' });
+    }
     if (lock.kind === 'plan') {
         requirements.push({
             key: 'plan',
@@ -82,7 +88,7 @@ export function LockedPage({
         });
     }
 
-    const title = lock.kind === 'plan' ? t('ui.locked.plan.title', { name }) : lock.kind === 'site' ? t('ui.locked.site.title', { name }) : t('ui.locked.channel.title', { name });
+    const title = t(`ui.locked.${lock.kind}.title`, { name });
 
     return (
         <>

@@ -227,6 +227,17 @@ final class PluginRelease
         return $version === null || $version === '' || version_compare($version, $than, '<');
     }
 
+    /**
+     * ¿A esta web le falta actualizar el plugin para eso? La que tiene la línea de código, nunca (0.95.0): lo suyo lo sirve el hub, siempre al día. Si
+     * ahí se puede o no lo dice `SiteCapabilities`, y es otra pregunta: por eso con un sitio se usa esta y no `older`.
+     */
+    public static function behind(Site $site, string $than): bool
+    {
+        $version = $site->getAttribute('plugin_version');
+
+        return $site->install !== SiteCapabilities::SCRIPT && self::older(is_string($version) ? $version : null, $than);
+    }
+
     public static function minVersion(): string
     {
         return (string) config('igr.min_plugin_version');

@@ -310,6 +310,7 @@ return [
         'consent.revoked_by_admin' => 'Quitó a mano un permiso de un contacto',
         'consent.mode_changed' => 'Cambió el modo de consentimiento',
         'consent.early_capture_changed' => 'Cambió la captura temprana del checkout',
+        'consent.own_banner_changed' => 'Cambió nuestro aviso de cookies en una web',
         'consent_text.published' => 'Publicó un texto de consentimiento',
         'suppression.added' => 'Agregó a alguien a la lista de no contactar',
         'suppression.removed' => 'Quitó a alguien de la lista de no contactar',

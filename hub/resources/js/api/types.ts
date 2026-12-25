@@ -141,10 +141,14 @@ export type PlanModule =
     | 'white_label';
 
 export interface WorkspaceCapabilities {
-    /** Tiene una tienda WooCommerce conectada (false: solo sitios WordPress; null: sin sitios). */
+    /** Tiene una web que vende productos: WooCommerce o, desde la 0.95.0, Shopify y Tiendanube (false: solo páginas; null: sin webs). */
     store: boolean | null;
     /** Vende servicios (leads, agenda, cotizador). false: solo tienda; null: sin datos. */
     services: boolean | null;
+    /** Lo que puede alguna de sus webs (0.95.0; se pregunta con `websCan`). null: todavía no se sabe. */
+    can?: SiteCan[] | null;
+    /** ¿Ve pedidos? De una web que los manda, de antes o por la API. */
+    orders?: boolean | null;
 }
 
 export interface WorkspaceBranding {

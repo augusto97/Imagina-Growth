@@ -11,7 +11,6 @@ use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Sites\Models\Site;
-use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BrandKit;
 use App\Domain\Workspaces\Support\BusinessHours;
@@ -54,15 +53,9 @@ final class PublicWidgetConfig
             }
         }
 
-        // Chat de la web (0.21.0, docs/diseno/chat-web.md §3.5): su paquete llega con el plugin 0.1.6; con uno anterior
-        // no se publica. Con WhatsApp dentro del chat, el botón de WhatsApp aparte no sale (una sola burbuja).
-        if (PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::WEB_CHAT_MIN)) {
-            $widgets = $widgets->reject(fn (OnsiteWidget $w) => $w->kind === 'web_chat');
-        }
-        // Conversión en la tienda (0.55.0): su paquete (`igr-w-store.js`) llega con el plugin 0.1.18.
-        if (PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::CONVERSION_WIDGETS)) {
-            $widgets = $widgets->reject(fn (OnsiteWidget $w) => in_array($w->kind, OnsiteWidget::CONVERSION_KINDS, true));
-        }
+        // Lo que en esa web no funciona no se publica (`WidgetSites`): con un plugin sin su paquete, o en una web con la línea de código donde no se
+        // puede. Con WhatsApp dentro del chat, el botón de WhatsApp aparte no sale (una sola burbuja).
+        $widgets = $widgets->filter(fn (OnsiteWidget $w) => WidgetSites::shows($site, $w));
         $chat = $widgets->first(fn (OnsiteWidget $w) => $w->kind === 'web_chat');
         if ($chat !== null && $widgets->contains('kind', 'wa_widget') && $this->chatWhatsApp($chat) !== null) {
             $widgets = $widgets->reject(fn (OnsiteWidget $w) => $w->kind === 'wa_widget');

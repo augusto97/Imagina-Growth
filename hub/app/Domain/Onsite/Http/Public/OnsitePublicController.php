@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Onsite\Http\Public;
 
 use App\Domain\Commerce\Models\CouponIssued;
+use App\Domain\Commerce\Support\CouponStore;
 use App\Domain\Consent\Actions\RecordConsent;
 use App\Domain\Onsite\Actions\ConfirmDoubleOptIn;
 use App\Domain\Onsite\Actions\SubmitWidget;
@@ -111,14 +112,15 @@ final class OnsitePublicController
         }
         $body = $this->current->run($workspace, function () use ($workspace, $site, $coupon): ?array {
             $id = PrefixedId::decode(CouponIssued::ID_PREFIX, $coupon);
-            $model = $id !== null ? CouponIssued::query()->where('site_id', $site->id)->where('created_at', '>=', now()->subHour())->find($id) : null;
+            $shop = CouponStore::for($site) ?? $site;   // el que se pidió en otra web se crea en la tienda (0.95.0)
+            $model = $id !== null ? CouponIssued::query()->where('site_id', $shop->id)->where('created_at', '>=', now()->subHour())->find($id) : null;
             if ($model === null || $model->contact_id === null) {
                 return null;
             }
             if ($model->status !== 'active') {
                 return ['status' => $model->status === 'pending' ? 'pending' : 'failed'];
             }
-            $ready = SubmitWidget::ready($site, $model);
+            $ready = SubmitWidget::ready($shop, $model);
             if ($ready !== null) {
                 SendAskedCoupon::seen($workspace->id, $model->id);
             }

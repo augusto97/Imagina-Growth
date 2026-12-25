@@ -17,6 +17,7 @@ import { pushNodeConfig } from '@/features/onsite/push/push';
 import { EmailMock, PhoneMock, SmsBubble, WaBubble } from '@/features/templates/editor/MessageMock';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
+import { websCan } from '@/lib/webs';
 import { useFlowOptions, useLibraryFlowPreview } from './api';
 import { messageExcerpt } from './builder/messagePreview';
 import { FlowOutlineList } from './builder/MobileFlowView';
@@ -74,6 +75,7 @@ function Preview({ flow, onClose }: { flow: LibraryFlow; onClose: () => void }) 
                     </div>
                 ) : (
                     <>
+                        {flow.needs_orders === true && !websCan(workspace, 'orders') ? <Callout tone="warning">{t('flows.library.needsOrders')} {t('flows.library.needsOrdersInstead')}</Callout> : null}
                         {!data.whatsapp_connected && data.graph && data.messages.some((m) => m.channel !== 'chat') ? <Callout tone="neutral">{t('flows.library.previewSheet.noWhatsapp')}</Callout> : null}
                         {!data.graph ? <Callout tone="neutral">{t('flows.library.moduleHelp')}</Callout> : null}
                         <WhenFacts trigger={data.trigger} goal={data.goal} reentry={data.reentry_policy} />
@@ -200,15 +202,18 @@ function DiscountSection({ data, editable, choice, onChoice }: { data: LibraryFl
         <SheetSection title={t('discount.title')}>
             <DiscountField discount={discount} choice={choice} onChoice={onChoice} />
             {choice.given && !data.coupons_available ? (
+                // Con una web conectada que no puede crearlos (0.95.0) no hay nada que conectar: se dice qué hacer en su lugar.
                 <Callout
                     tone="warning"
                     action={
-                        <Button asChild size="sm" variant="outline">
-                            <Link to={`/w/${workspace.id}/sitios`}>{t('discount.connectStore')}</Link>
-                        </Button>
+                        websCan(workspace, 'coupons') ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link to={`/w/${workspace.id}/sitios`}>{t('discount.connectStore')}</Link>
+                            </Button>
+                        ) : undefined
                     }
                 >
-                    {t('discount.noStore')}
+                    {t(websCan(workspace, 'coupons') ? 'discount.noStore' : 'discount.webCannot')}
                 </Callout>
             ) : null}
         </SheetSection>

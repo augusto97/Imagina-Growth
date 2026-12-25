@@ -115,6 +115,26 @@ final class SiteCapabilities
         });
     }
 
+    /**
+     * Deja en la consulta solo las que son una tienda, aunque sus pedidos no nos lleguen.
+     *
+     * @param  Builder<Site>|QueryBuilder  $query
+     */
+    public static function onlyShops(Builder|QueryBuilder $query, string $table = 'sites'): void
+    {
+        $query->whereIn($table.'.platform', self::SHOPS);
+    }
+
+    /**
+     * Las tiendas primero, y entre ellas la que nos manda sus pedidos (`Site::storeFirst`).
+     *
+     * @param  Builder<Site>|QueryBuilder  $query
+     */
+    public static function storeFirst(Builder|QueryBuilder $query): void
+    {
+        $query->orderByRaw('case when install = ? and platform = ? then 0 when platform in (?, ?, ?) then 1 else 2 end', [self::PLUGIN, 'woocommerce', ...self::SHOPS]);
+    }
+
     /** ¿Vende productos? Para hablarle de productos y no de servicios; lo que se puede hacer con sus pedidos lo dice `ORDERS`. */
     public static function sells(Site $site): bool
     {
@@ -125,6 +145,12 @@ final class SiteCapabilities
     public static function isShop(string $platform): bool
     {
         return in_array($platform, self::SHOPS, true);
+    }
+
+    /** ¿Se conectó con la línea de código y no con nuestro plugin? Para decir qué hay que hacer; lo que puede lo dice `can`. */
+    public static function byLine(string $install): bool
+    {
+        return $install === self::SCRIPT;
     }
 
     /** `source.platform` de los eventos de esa web (eventos.md §2). */

@@ -20,6 +20,7 @@ use App\Domain\Knowledge\Support\SendableFile;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\WebChat\ChatStore;
 use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Messaging\WebChat\Verify\CheckPerson;
 use App\Domain\Payments\Models\PaymentLink;
@@ -295,6 +296,8 @@ final class AgentRun
 
     private ?Channel $channel = null;
 
+    private ?Site $web = null;
+
     /** @var string|false|null `false`: todavía no se ha mirado */
     private string|false|null $identity = false;
 
@@ -309,6 +312,12 @@ final class AgentRun
         }
 
         return $this->channel;
+    }
+
+    /** La web en la que está la persona (0.95.0, `ChatStore`): la de su chat o la del negocio. Casi siempre es la misma desde la que se le vende (`$site`). */
+    public function web(): ?Site
+    {
+        return $this->web ??= ($this->channel() === Channel::Web ? ChatStore::web($this->workspace->id, $this->conversation) : null) ?? $this->site;
     }
 
     /**

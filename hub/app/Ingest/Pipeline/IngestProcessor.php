@@ -64,6 +64,7 @@ final class IngestProcessor
         private readonly CorrectContactFromOrder $corrections,
         private readonly ProjectStoreReview $reviews,
         private readonly SubscriptionProjector $subscriptions,
+        private readonly ViewedProduct $viewed,
     ) {}
 
     /**
@@ -236,6 +237,7 @@ final class IngestProcessor
         if ($event === 'form.submitted') {
             $envelope = $this->forms->prepare($site, $envelope);
         }
+        $envelope = $this->viewed->apply($site, $envelope);
 
         // 7. Identidad (solo con identificadores; los eventos de catálogo y sitio no tienen persona).
         $contactId = null;

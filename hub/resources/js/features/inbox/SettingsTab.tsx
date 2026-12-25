@@ -7,6 +7,7 @@ import { Card, CardHeading } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { blockedByError } from '@/lib/staleQuery';
+import { websCan } from '@/lib/webs';
 import { useInboxSettings } from './api';
 import { AutoReplyCard } from './AutoReply';
 import { ChatPrivacyCard } from './Blocking';
@@ -49,7 +50,7 @@ export function SettingsTab() {
                 <div className="igr:min-w-0 igr:space-y-4">
                     <QuickRepliesCard />
                     <QuestionSetsCard />
-                    {sellsOnline(workspace) ? <OrdersCard /> : null}
+                    {sellsOnline(workspace) && websCan(workspace, 'orders') ? <OrdersCard /> : null}
                     <ChatPrivacyCard />
                 </div>
             </div>

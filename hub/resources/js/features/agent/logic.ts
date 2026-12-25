@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import type { SiteCan } from '@/api/types';
 import { type BusinessHours, DEFAULT_HOURS, hoursGroups, type LegacyHours, normalizeHours } from '@/features/settings/hours';
 import { chargesPayload, normalizeCharges } from './charges';
 import { PROFILE_KEYS, type ProfileKey } from './knowledge';
@@ -423,9 +424,17 @@ export function changeShape(change: { op: string; before: string | null; after: 
 /** Avatares para elegir (emojis que se ven bien en cualquier celular). */
 export const AVATARS = ['🤖', '😊', '👩‍💼', '👨‍💼', '👩‍⚕️', '🧑‍🔧', '🛍️', '💬', '⭐', '🌸', '🦷', '💄', '🏠', '🚗', '🐾', '☕'] as const;
 
-/** Las habilidades que aplican al negocio: las de tienda si vende en línea, la agenda si la tiene, calificar si da servicios. Cotizar, a todos (0.92.0). */
-export function visibleSkills(ctx: { store: boolean; services: boolean; bookings: boolean }): AgentSkill[] {
+/** Lo que se hace en la tienda del cliente (0.95.0, `AgentToolbox::NEEDS` en el hub): sin una web que pueda, el agente no lo tiene. */
+const SKILL_NEEDS: Partial<Record<AgentSkill, SiteCan>> = { cart: 'orders', orders: 'orders', loyalty: 'loyalty' };
+
+/**
+ * Las habilidades que aplican al negocio: las de tienda si vende en línea y su web puede (`can`), la agenda si la tiene, calificar si da servicios. Cotizar, a
+ * todos (0.92.0).
+ */
+export function visibleSkills(ctx: { store: boolean; services: boolean; bookings: boolean; can?: (what: SiteCan) => boolean }): AgentSkill[] {
     return SKILLS.filter((skill) => {
+        const need = SKILL_NEEDS[skill];
+        if (need !== undefined && ctx.can?.(need) === false) return false;
         if (skill === 'products' || skill === 'cart' || skill === 'orders' || skill === 'loyalty') return ctx.store;
         if (skill === 'booking') return ctx.bookings;
         if (skill === 'qualification') return ctx.services;

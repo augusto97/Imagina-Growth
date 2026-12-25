@@ -174,6 +174,45 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(itemLock(item('loyalty'), { ...none, modules: [] })?.kind).toBe('plan');
     });
 
+    // La línea de código (0.95.0): Shopify, Wix y las demás no mandan pedidos, así que lo que vive de ellos no se ofrece.
+    const LINE: NonNullable<NavContext['capabilities']>['can'] = ['widgets', 'visits', 'product_feed'];
+    const NEEDS_PLUGIN = ['predictions', 'survey', 'todayStore', 'recommendations', 'watches', 'banners', 'loyalty', 'referrals'];
+
+    it('una tienda en Shopify no ve lo que depende de los pedidos, y sí «Hoy» con sus leads', () => {
+        for (const businessType of [null, 'store', 'both'] as const) {
+            const shop = keys({ abilities: ALL, businessType, capabilities: { store: true, services: false, can: LINE, orders: false } });
+            for (const hidden of NEEDS_PLUGIN) {
+                expect(shop, `${businessType} ${hidden}`).not.toContain(hidden);
+            }
+            for (const shown of ['today', 'leads', 'inbox', 'agent', 'onsite', 'flows', 'campaigns', 'analytics', 'reviews', 'insights']) {
+                expect(shop, `${businessType} ${shown}`).toContain(shown);
+            }
+        }
+        // Una tienda de siempre no cambia, ni un negocio del que todavía no se sabe.
+        const woo = keys({ abilities: ALL, businessType: 'store', capabilities: { store: true, services: false, can: [...LINE, 'orders', 'coupons', 'loyalty', 'product_page', 'restock'], orders: true } });
+        expect(woo).toEqual(expect.arrayContaining(NEEDS_PLUGIN));
+        expect(woo).not.toContain('today');
+        expect(keys({ abilities: ALL, businessType: 'store', capabilities: { store: null, services: null, can: null, orders: null } })).toEqual(expect.arrayContaining(NEEDS_PLUGIN));
+    });
+
+    it('en su URL dice que hace falta el plugin antes que el plan, y lo que el negocio ya usa sigue abierto', () => {
+        const shop: NavContext = { abilities: ALL, businessType: 'store', modules: [], capabilities: { store: true, services: false, can: LINE, orders: false }, connections: { site: 'connected', channels: [] } };
+        expect(itemLock(item('loyalty'), shop)).toEqual({ kind: 'web' });
+        expect(itemLock(item('predictions'), shop)).toEqual({ kind: 'web' });
+        expect(itemLock(item('onsite'), shop)).toEqual({ kind: 'plan', module: 'onsite', plan: null });
+        // Se cambió de WooCommerce a Shopify con sus puntos andando: la gente tiene saldo, y su pantalla sigue ahí.
+        const moved: NavContext = { ...shop, modules: ['loyalty'], inUse: ['loyalty'] };
+        expect(keys(moved)).toContain('loyalty');
+        expect(itemLock(item('loyalty'), moved)).toBeNull();
+        // Con pedidos de antes o por la API, lo que sale de los pedidos también.
+        const withOrders: NavContext = { ...shop, capabilities: { store: true, services: false, can: LINE, orders: true } };
+        expect(keys(withOrders)).toEqual(expect.arrayContaining(['predictions', 'todayStore', 'survey']));
+        // Fijada en el menú, no desaparece: explica por qué.
+        const pinned: NavContext = { ...shop, pins: ['watches'] };
+        expect(keys(pinned)).toContain('watches');
+        expect(itemLock(item('watches'), pinned)).toEqual({ kind: 'web' });
+    });
+
     it('la sección lleva la marca solo si todas sus entradas esperan lo mismo', () => {
         const ctx: NavContext = { abilities: ALL, connections: { site: 'none', channels: [] } };
         const list = visibleSections(ctx);

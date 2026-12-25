@@ -166,6 +166,7 @@
                 "title": "Conecta tus canales",
                 "description": "Es por donde le escribimos a quien dejó su carrito, a quien no ha vuelto y a quien te pregunta. Con WhatsApp se recupera mucho más.",
                 "descriptionServices": "Es por donde respondemos al instante, hacemos seguimiento y recordamos las citas. Con WhatsApp te responden mucho más.",
+                "descriptionByChat": "Es por donde respondes al instante y le haces seguimiento a quien pregunta y no compra. Con WhatsApp te responden mucho más.",
                 "later": "Lo conecto después",
                 "footer": "Las estrategias que necesitan un canal te lo recuerdan.",
                 "whatsapp": "WhatsApp",
@@ -180,6 +181,11 @@
                     "Confirma y recuerda las citas con botones.",
                     "Sirve también si ya usas la app de WhatsApp Business."
                 ],
+                "whatsappBenefitsByChat": [
+                    "Responde al instante a quien pregunta por un producto, también de noche.",
+                    "Cobra con un enlace de pago dentro del chat.",
+                    "Sirve también si ya usas la app de WhatsApp Business."
+                ],
                 "whatsappManual": "Conectar WhatsApp",
                 "toastWhatsapp": "WhatsApp quedó conectado",
                 "email": "Correo",
@@ -189,6 +195,10 @@
                 ],
                 "emailBenefitsServices": [
                     "Seguimiento y nutrición por correo a quien todavía no decide.",
+                    "Sale desde tu dominio para que no llegue a spam."
+                ],
+                "emailBenefitsByChat": [
+                    "Seguimiento y campañas por correo con tu marca.",
                     "Sale desde tu dominio para que no llegue a spam."
                 ],
                 "emailConnect": "Conectar mi correo",

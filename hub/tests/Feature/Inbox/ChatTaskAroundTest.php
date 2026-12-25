@@ -40,7 +40,7 @@ use Tests\Feature\Messaging\Support\MessagingFixtures;
 require_once __DIR__.'/ChatActionsFixtures.php';
 
 /*
- * Lo que pasa alrededor de una acción del chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §7.3 y §8.7): se detiene cuando
+ * Lo que pasa alrededor de una acción del chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §7.3 y §8.5): se detiene cuando
  * alguien del equipo atiende, y mientras corre nadie más le contesta a la persona.
  */
 uses(MessagingFixtures::class);

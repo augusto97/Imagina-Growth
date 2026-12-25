@@ -6,6 +6,7 @@ namespace App\Domain\Api\Http\V1;
 
 use App\Domain\Api\Actions\ResolveApiContact;
 use App\Domain\Api\Support\ApiError;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Ingest\Http\EnvelopeChecker;
 use App\Ingest\Http\IngestResult;
 use App\Ingest\IngestStream;
@@ -59,7 +60,7 @@ final class VitalsController
             'event_id' => (string) Str::uuid7(),
             'event' => 'page.vitals',
             'occurred_at' => now()->format(DATE_RFC3339_EXTENDED),
-            'source' => ['type' => 'server', 'platform' => $site->platform === 'woocommerce' ? 'woocommerce' : 'wordpress', 'site_id' => $site->publicId(), 'sdk' => 'hub/api-v1'],
+            'source' => ['type' => 'server', 'platform' => SiteCapabilities::source($site), 'site_id' => $site->publicId(), 'sdk' => 'hub/api-v1'],
             'identity' => (object) [],
             'properties' => $data,
         ]));

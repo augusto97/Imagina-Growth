@@ -10,7 +10,8 @@
         "typecheck": "tsc --noEmit",
         "test": "vitest run",
         "check": "npm run typecheck && npm run test && npm run build && npm run check:size",
-        "e2e": "playwright test"
+        "e2e": "playwright test",
+        "e2e:web": "playwright test --config playwright.web.config.ts"
     },
     "devDependencies": {
         "@playwright/test": "^1.63.0",

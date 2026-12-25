@@ -15,6 +15,9 @@ use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\Verticals;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\BusinessWebs;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\NavTools;
 use Illuminate\Support\Collection;
@@ -27,12 +30,14 @@ use Throwable;
  * Lo que el menú del panel necesita saber de cada espacio de trabajo (docs/auditoria-2026-11.md U2):
  *
  * - `modules`: los módulos del plan que están activos (M21, `Entitlements::allows`).
- * - `capabilities.store`: tiene una tienda WooCommerce conectada (true), solo sitios WordPress (false) o
- *   todavía ningún sitio (null).
+ * - `capabilities.store`: tiene una web que vende productos (true: WooCommerce o, desde la 0.95.0, Shopify y Tiendanube con la línea de
+ *   código), solo páginas (false) o todavía ninguna web (null).
+ * - `capabilities.can`: lo que puede alguna de sus webs (`BusinessWebs`, 0.95.0); null si todavía no se sabe. Con eso el menú no ofrece lo que ahí no
+ *   puede funcionar, y `capabilities.orders` dice si ve pedidos: de una web que los manda, de antes o por la API.
  * - `capabilities.services`: vende servicios (true) si el plan se mide por contactos, la industria es de
- *   servicios, tiene un sitio sin WooCommerce o ya usa agenda o cotizador (o leads, si no tiene una tienda: desde la
+ *   servicios, tiene una web que no es una tienda o ya usa agenda o cotizador (o leads, si no tiene una tienda: desde la
  *   0.41.0 una tienda también lleva a sus posibles compradores en el embudo y eso no la vuelve de servicios); solo
- *   tienda (false) si tiene WooCommerce y nada de lo anterior; sin datos (null) si todavía no hay sitios.
+ *   tienda (false) si tiene una tienda y nada de lo anterior; sin datos (null) si todavía no hay sitios.
  *
  * - `connections.site`: estado de la web para los «bloqueos que enseñan» del panel (docs/diseno/rediseno-v2.md §3):
  *   `connected` (algún sitio conectado o con fallas), `disconnected` (se conectó alguna vez y hoy no: sus datos
@@ -54,7 +59,7 @@ use Throwable;
  *
  * Calcula todo en pocas consultas para cualquier cantidad de espacios de trabajo (una agencia ve decenas en /api/me).
  *
- * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>, payments: bool, charges: bool, sheets: bool, cases: bool}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}
+ * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null, can: list<string>|null, orders: bool|null}, connections: array{site: string, channels: list<string>, payments: bool, charges: bool, sheets: bool, cases: bool}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}
  */
 final class WorkspaceFeatures
 {
@@ -65,6 +70,16 @@ final class WorkspaceFeatures
     public const CONVERSATION_CHANNELS = ['whatsapp', 'messenger', 'instagram'];
 
     public function __construct(private readonly Entitlements $entitlements, private readonly ProviderRegistry $providers) {}
+
+    /**
+     * De dónde salen sus ventas (0.95.0): las de su tipo de negocio, salvo que venda productos en una web que no nos manda sus pedidos (Shopify y las demás con
+     * la línea de código). Ese cierra en el chat: sus cifras son los leads ganados, las citas y los cobros por enlace, como las de uno de servicios, y un
+     * formulario de su web le deja un lead. De lo que vende se le sigue hablando como a una tienda.
+     */
+    public static function salesType(?string $businessType, ?bool $orders): ?string
+    {
+        return $businessType !== null && $orders === false ? 'services' : $businessType;
+    }
 
     /** @return Features */
     public function for(Workspace $workspace): array
@@ -85,11 +100,8 @@ final class WorkspaceFeatures
         $modules = PlanCatalog::modules();
         $stored = $this->storedModules($workspaces, $modules);
 
-        $platforms = [];
-        foreach (DB::table('sites')->whereIn('workspace_id', $ids)->where('status', '!=', 'disconnected')
-            ->selectRaw('workspace_id, platform, COUNT(*) AS n')->groupBy('workspace_id', 'platform')->get() as $row) {
-            $platforms[(string) $row->workspace_id][(string) $row->platform] = (int) $row->n;
-        }
+        $webs = Site::withoutWorkspaceScope()->whereIn('workspace_id', $ids)->where('status', '!=', Site::STATUS_DISCONNECTED)
+            ->get(['id', 'workspace_id', 'install', 'platform', 'status', 'removed_at'])->groupBy('workspace_id');
         $usesServices = array_flip(array_map('strval', array_merge(
             DB::table('booking_services')->whereIn('workspace_id', $ids)->distinct()->pluck('workspace_id')->all(),
             DB::table('quote_calculators')->whereIn('workspace_id', $ids)->distinct()->pluck('workspace_id')->all(),
@@ -125,14 +137,19 @@ final class WorkspaceFeatures
         $catalog = null;
         $declared = $this->declaredBusinessTypes($ids);
         $inUse = NavTools::inUse($workspaces);
+        $can = array_combine($ids, array_map(fn (string $id): ?array => BusinessWebs::together(($webs->get($id) ?? collect())->filter(fn (Site $web): bool => $web->answers())), $ids));
+        // Quien no recibe pedidos de su web puede tenerlos de antes (se cambió de plataforma) o por la API: se siguen viendo.
+        $without = array_keys(array_filter($can, fn (?array $what): bool => $what !== null && ! in_array(SiteCapabilities::ORDERS, $what, true)));
+        $sold = $without === [] ? [] : array_flip(array_map('strval', DB::table('orders')->whereIn('workspace_id', $without)->distinct()->pluck('workspace_id')->all()));
 
         $out = [];
         foreach ($workspaces as $ws) {
-            $sites = $platforms[$ws->id] ?? [];
-            $store = $sites === [] ? null : ($sites['woocommerce'] ?? 0) > 0;
+            $sites = $webs->get($ws->id) ?? collect();
+            $isShop = fn (Site $web): bool => SiteCapabilities::sells($web);
+            $store = $sites->isEmpty() ? null : $sites->contains($isShop);
             $servicesSignal = ($planMetric[(string) $ws->account_id] ?? null) === 'contacts'
                 || in_array($ws->getAttribute('industry'), self::SERVICE_INDUSTRIES, true)
-                || ($sites['wordpress'] ?? 0) > 0
+                || ! $sites->every($isShop)
                 || isset($usesServices[$ws->id])
                 // El embudo es de todos (0.41.0): los leads solo dicen «servicios» donde no hay una tienda.
                 || ($store !== true && isset($usesLeads[$ws->id]));
@@ -152,6 +169,8 @@ final class WorkspaceFeatures
                 'capabilities' => [
                     'store' => $store,
                     'services' => $services,
+                    'can' => $can[$ws->id],
+                    'orders' => $can[$ws->id] === null ? null : in_array(SiteCapabilities::ORDERS, $can[$ws->id], true) || isset($sold[$ws->id]),
                 ],
                 'business_type' => $declared[$ws->id]
                     ?? (is_string($vertical) && Verticals::valid($vertical) ? Verticals::businessType($vertical) : null)

@@ -183,10 +183,10 @@ final class MonthlyReportFacts
         ];
     }
 
-    /** «servicios» o «tienda», como el informe semanal: lo que declaró el negocio y, si no, lo que dicen sus datos. */
+    /** «servicios» o «tienda», como el informe semanal (`StrategyContext::salesType`). */
     public static function mode(Workspace $workspace): string
     {
-        return app(CurrentWorkspace::class)->run($workspace, fn (): string => StrategyContext::for($workspace)->businessType()) === 'services' ? 'servicios' : 'tienda';
+        return app(CurrentWorkspace::class)->run($workspace, fn (): string => StrategyContext::for($workspace)->salesType()) === 'services' ? 'servicios' : 'tienda';
     }
 
     /** «20 de diciembre» para una fecha AAAA-MM-DD. */

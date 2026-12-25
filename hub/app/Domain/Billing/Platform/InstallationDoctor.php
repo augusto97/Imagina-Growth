@@ -26,6 +26,7 @@ use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Hmac\RequestSignature;
@@ -620,7 +621,7 @@ final class InstallationDoctor
     {
         $legacy = [];
         try {
-            $sites = Site::withoutWorkspaceScope()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('host')->limit(500)->get(['id', 'host', 'plugin_version']);
+            $sites = Site::withoutWorkspaceScope()->whereCan(SiteCapabilities::COMMANDS)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('host')->limit(500)->get(['id', 'host', 'install', 'plugin_version']);
         } catch (Throwable) {
             $sites = collect();
         }
@@ -692,17 +693,17 @@ final class InstallationDoctor
         $outdated = [];
         $tooOld = 0;
         try {
-            $sites = Site::withoutWorkspaceScope()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('host')->limit(500)->get(['id', 'host', 'plugin_version']);
+            $sites = Site::withoutWorkspaceScope()->whereCan(SiteCapabilities::COMMANDS)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('host')->limit(500)->get(['id', 'host', 'install', 'plugin_version']);
         } catch (Throwable) {
             $sites = collect();
         }
         foreach ($sites as $site) {
             $version = $site->getAttribute('plugin_version');
             $version = is_string($version) ? $version : null;
-            if (PluginRelease::older($version, $min)) {
+            if (PluginRelease::behind($site, $min)) {
                 $tooOld++;
             }
-            if (PluginRelease::older($version, $bundled ?? $min)) {
+            if (PluginRelease::behind($site, $bundled ?? $min)) {
                 $outdated[] = $site->host.' ('.($version ?? __('versión desconocida')).')';
             }
         }

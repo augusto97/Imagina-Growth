@@ -231,6 +231,8 @@
             "messagesCount_one": "{{count}} mensaje",
             "messagesCount_other": "hasta {{count}} mensajes",
             "givesCoupon": "con un cupón del {{percent}} %",
+            "needsOrders": "Usa los pedidos o los cupones de la tienda, y los de la tuya no llegan aquí.",
+            "needsOrdersInstead": "Para hacerle seguimiento a quien pregunta y no compra, usa las de «Convertir contactos en clientes».",
             "goals": {
                 "all": "Todas",
                 "recover_sales": "Recuperar ventas",
@@ -1390,6 +1392,7 @@
             "subscription_renews": "Suscripción · se renueva pronto (correo)"
         },
         "description_services": "Mensajes que salen solos: responden al instante a cada contacto, hacen seguimiento y recuerdan las citas, respetando el consentimiento y el horario legal.",
+        "description_byChat": "Mensajes que salen solos: responden al instante a cada contacto y hacen seguimiento, respetando el consentimiento y el horario legal.",
         "descriptionPlaceholder": "Ej.: Agradece la segunda compra y regala puntos.",
         "anchors": {
             "appointment": "la cita",

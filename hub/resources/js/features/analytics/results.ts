@@ -1,11 +1,13 @@
 import type { Workspace } from '@/api/types';
 import { itemVisible, navContext } from '@/components/layout/nav';
+import { sellsByChat } from '@/lib/webs';
 import { DASHBOARDS, type DashboardSlug } from './api';
 
 /*
  * Qué tableros aplican a cada negocio y cómo se agrupan en la navegación de Resultados (rediseño v2 §11.2): un negocio
  * sin tienda no ve ventas, pedidos, carritos ni catálogo; una tienda no ve el de leads. Se decide igual que el menú
- * (`itemVisible` con `audience`): el tipo de negocio del asistente, la vertical o lo que dicen los sitios.
+ * (`itemVisible` con `audience`): el tipo de negocio del asistente, la vertical o lo que dicen los sitios. Una tienda que no
+ * manda sus pedidos (0.95.0, `sellsByChat`) ve los de sus conversaciones: los de pedidos, carritos y catálogo saldrían vacíos.
  */
 
 export interface ResultsAudience {
@@ -15,7 +17,14 @@ export interface ResultsAudience {
 
 export function resultsAudience(workspace: Pick<Workspace, 'abilities' | 'modules' | 'capabilities' | 'connections' | 'upgrade_plans' | 'business_type' | 'vertical'>): ResultsAudience {
     const ctx = { ...navContext(workspace), abilities: [] };
-    return { store: itemVisible({ audience: 'store' }, ctx), services: itemVisible({ audience: 'services' }, ctx) };
+    const byChat = sellsByChat(workspace);
+    return { store: !byChat && itemVisible({ audience: 'store' }, ctx), services: byChat || itemVisible({ audience: 'services' }, ctx) };
+}
+
+/** De qué hablan los ejemplos de Resultados: de pedidos, de citas o, en una tienda que vende en el chat (0.95.0), de contactos y ventas. */
+export function exampleKind(workspace: Parameters<typeof resultsAudience>[0]): 'store' | 'services' | 'byChat' {
+    const audience = resultsAudience(workspace);
+    return audience.store ? 'store' : workspace.business_type !== 'both' && sellsByChat(workspace) ? 'byChat' : 'services';
 }
 
 /** Grupos de tableros en el orden de la navegación (el nombre en analytics.groups.<key>). */

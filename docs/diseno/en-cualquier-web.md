@@ -109,6 +109,28 @@ La pantalla lo dice antes de empezar y cada función que no aplica no aparece, o
 - **Con la marca de la agencia,** la línea sale de su dominio.
 - **Peso:** la línea trae un archivo de menos de 2 KB comprimido; lo demás se carga después de la página y solo si se usa. Con pruebas que lo miden, como las del script de hoy.
 
+### 5.1 Cómo quedó (parte A)
+
+- **Tres pasos, ninguno detiene la página.** La línea trae `web.js` (menos de 2 KB, con la configuración de esa web). Con el HTML ya leído, carga `igr-web.js` (menos de 10 KB). Los widgets se piden solo si alguno sale en esa página. `igr-web.js` pesa más que el script de WordPress (6 KB) porque hace lo que allá hace el
+  plugin: saber qué página es (1,8 KB), seguir las webs que no recargan (0,5 KB) y preguntarle el permiso a cada plataforma (1,3 KB). Partirlo en dos sumaría una descarga en cada página de producto. **Ningún WordPress carga un byte más:** los dos salen del mismo código y se compilan por separado.
+- **Si no respondemos, la web sigue igual.** La línea no detiene la página, el navegador usa la que tenía mientras llega otra y el CDN puede entregar la de la última semana. Una web desconectada recibe un archivo vacío, nunca un error. Lo prueba un navegador de verdad con nuestro servidor caído y con uno que no contesta
+  (`tracker/e2e-web`, `npm run e2e:web`).
+- **La página se cuenta cuando la web la pinta,** no cuando cambia la dirección: hasta 3 segundos, y se compara con lo que decía la anterior para no tomar por suyo su título ni su producto. En los navegadores de hoy se escucha el aviso del propio navegador, sin tocar el historial de la web; solo en los que no lo tienen se
+  envuelve `pushState`, llamando primero al de la web.
+- **El producto sale del catálogo, no de la página.** El navegador dice la dirección y el número que publica la web; el hub busca el producto del archivo con esa dirección. Si no está, se queda con lo que la página dijo, sin inventar.
+- **El permiso se le pregunta a quien lo pidió** (`docs/cumplimiento.md` §3.3): la API de Shopify, la de Wix, la de Webflow o el aviso que haya. Mientras no contesta no se guarda nada; si su API falla, no se mide a nadie. Lo que la tienda deja medir sin que nadie conteste no cuenta como consentimiento de una persona.
+- **Nuestro aviso de cookies** también sirve ahí: se enciende por web en Privacidad y en «Estricto» va siempre. Solo sale si nadie más le está preguntando a la persona.
+- **Los eventos van al dominio de la línea,** también con la marca de la agencia: el borde los atiende desde cualquier dominio. Con un dominio propio de ingesta, van a ese.
+- **El plugin manda.** Si en la página están los dos, la línea no hace nada.
+- **Dentro de una página** (un formulario, un quiz, el cotizador) va una etiqueta para copiar; es lo que en WordPress hace el código corto.
+
+### 5.2 Un negocio sin WordPress, pantalla por pantalla
+
+- **La regla no cambia de una pantalla a otra.** Cada web dice qué puede (`site.can`) y el negocio, la suma de las suyas (`BusinessWebs::together`, `workspace.capabilities.can` y `orders`). Sin saberlo todavía, todo como siempre.
+- **Vende, pero sus pedidos no llegan** (Shopify con la línea): se le habla de sus productos y sus ventas son los cobros por enlace, los leads ganados y la API. Si guarda pedidos de antes o los manda por la API, conserva sus tableros de pedidos.
+- **Un cupón se promete donde se puede crear** (`CouponStore`): en la misma web, o en la tienda del negocio si la web es una página que no vende. En otra tienda, no. El código que el dueño ya tiene en Shopify se escribe en el mensaje de gracias.
+- **Lo que ya estaba encendido no se apaga solo.** En un WordPress todo lo que salía sigue saliendo.
+
 ## 6. Lo que no entra
 
 - **Una app en la tienda de Shopify o de Wix.** Pide otra revisión y otro mantenimiento: se decide cuando haya clientes que la pidan.
@@ -143,6 +165,6 @@ El contrato común ya está en la rama, con sus pruebas (`tests/Feature/Sites/{S
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|
-| **A** | La línea, las webs sin recarga, las páginas y los productos que mira la persona, y todos los lugares que hoy suponen el plugin (§2, §3 y §5) | `9501xx` | — |
+| **A** (hecha) | La línea, las webs sin recarga, las páginas y los productos que mira la persona, y todos los lugares que hoy suponen el plugin (§2, §3 y §5) | `9501xx` (sin usar) | — |
 | **B** | Conectar una web: reconocerla, los pasos, mandarlos, revisarla y avisar si desaparece (§2 y §3) | `9502xx` | `any-web.json` |
 | **C** | Los productos desde el archivo y lo que dice el agente (§4) | `9503xx` | `product-feed.json` |

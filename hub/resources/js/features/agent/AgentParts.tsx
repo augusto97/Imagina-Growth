@@ -275,6 +275,8 @@ export interface AgentPartContext {
     store: boolean;
     services: boolean;
     bookings: boolean;
+    /** ¿Alguna de sus webs crea cupones? (0.95.0) */
+    coupons?: boolean;
 }
 
 /** Lo que muestra cada parte del estudio cuando se edita otro agente (`section`/`part` de la URL). */
@@ -353,7 +355,7 @@ export function AgentPart({ editor, part, ctx }: { editor: AgentEditor; part: 'p
         return (
             <div className="igr:space-y-4">
                 {block('skills', t('agent.studio.skills.title'), <SkillsCard s={view} set={set} store={ctx.store} services={ctx.services} bookings={ctx.bookings} />)}
-                {ctx.store ? block('discount_rules', t('agent.settings.discountTitle'), <DiscountFields value={view.discount_rules} onChange={(discount_rules) => set({ discount_rules })} />) : null}
+                {ctx.store && (ctx.coupons !== false || view.discount_rules.enabled) ? block('discount_rules', t('agent.settings.discountTitle'), <DiscountFields value={view.discount_rules} onChange={(discount_rules) => set({ discount_rules })} />) : null}
                 {block(
                     'max_steps',
                     t('agent.settings.maxSteps'),

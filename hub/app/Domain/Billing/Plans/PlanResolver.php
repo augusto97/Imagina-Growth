@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Plans;
 
 use App\Domain\Billing\Models\Plan;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Laravel\Pennant\Feature;
 
@@ -165,8 +167,8 @@ final class PlanResolver
      */
     public function warmStores(array $ids): void
     {
-        $stores = DB::table('sites')->whereIn('workspace_id', $ids)->where('platform', 'woocommerce')->where('status', '!=', 'disconnected')
-            ->distinct()->pluck('workspace_id')->flip();
+        $stores = DB::table('sites')->whereIn('workspace_id', $ids)->where('status', '!=', 'disconnected')
+            ->tap(fn (Builder $q) => SiteCapabilities::only($q, SiteCapabilities::ORDERS))->distinct()->pluck('workspace_id')->flip();
         foreach ($ids as $id) {
             $this->stores[$id] = $stores->has($id);
         }

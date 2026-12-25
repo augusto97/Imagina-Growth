@@ -52,8 +52,9 @@ import {
     QrCode,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import type { Ability, PlanModule, Workspace, WorkspaceCapabilities, WorkspaceConnections } from '@/api/types';
+import type { Ability, PlanModule, SiteCan, Workspace, WorkspaceCapabilities, WorkspaceConnections } from '@/api/types';
 import type { IconTone } from '@/components/ui/icon-tile';
+import { websCan } from '@/lib/webs';
 
 /*
  * Navegación del panel: seis secciones con nombre de resultado (0.15.0 «Enfoque», docs/diseno/enfoque-v3.md §2):
@@ -78,6 +79,8 @@ import type { IconTone } from '@/components/ui/icon-tile';
  *      `ability`; si necesita la web o un canal conectado, `requires`. Fuera del plan o sin lo que necesita, la
  *      entrada NO se oculta: lleva un candado y la página muestra `LockedState` («bloqueos que enseñan»).
  *      Solo se ocultan lo que el rol no puede ver y lo que no aplica al tipo de negocio.
+ *      Si depende de lo que manda una tienda con nuestro plugin (pedidos, puntos, la ficha del producto), `needs`: sin una web
+ *      que lo pueda tampoco sale, y en su URL dice por qué (0.95.0).
  *   4. Si la pantalla vive en otra URL que debe contar como suya (Conexiones absorbe Sitios y Canales), `also`.
  *   `shortcut` es la tecla después de «g» (sin repetir).
  *   5. Una herramienta de Estrategias lleva `group` y su clave también en `NavTools::KEYS` del hub y en
@@ -114,6 +117,13 @@ export interface NavItem {
     module?: PlanModule;
     /** Solo para tiendas (se oculta si el sitio no tiene WooCommerce) o solo para servicios. */
     audience?: NavAudience;
+    /**
+     * Lo que alguna de sus webs tiene que poder (0.95.0, `websCan`): en Shopify o Wix, con la línea de código, no hay pedidos ni puntos, y conectar otra vez
+     * la misma web no lo arregla. Si el negocio ya la usa (la dejó andando antes de cambiar de web), sigue como estaba.
+     */
+    needs?: SiteCan;
+    /** También para una tienda que no manda sus pedidos (0.95.0): ahí se vende conversando y lo que toca hoy son sus leads. */
+    withoutOrders?: boolean;
     /** Requisitos verificables; sin ellos la página enseña qué falta en lugar de verse vacía. */
     requires?: NavRequirement[];
     /** La web solo hace falta para lo de la tienda: a un negocio de servicios no se le bloquea (encuestas, 0.78.0). */
@@ -287,6 +297,7 @@ export const SECTIONS: NavSection[] = [
                 ability: 'useLeads',
                 module: 'services',
                 audience: 'services',
+                withoutOrders: true,
                 parent: 'todayStore',
                 shortcut: 'y',
             },
@@ -298,6 +309,7 @@ export const SECTIONS: NavSection[] = [
                 tone: 'amber',
                 ability: 'viewAllContacts',
                 audience: 'store',
+                needs: 'orders',
                 parent: 'today',
             },
             {
@@ -364,6 +376,7 @@ export const SECTIONS: NavSection[] = [
                 tone: 'violet',
                 ability: 'viewDashboards',
                 audience: 'store',
+                needs: 'orders',
                 requires: ['site'],
                 parent: 'intelligence',
             },
@@ -392,6 +405,7 @@ export const SECTIONS: NavSection[] = [
                 tone: 'rose',
                 ability: 'viewDashboards',
                 audience: 'store',
+                needs: 'orders',
                 requires: ['site'],
             },
         ],
@@ -506,6 +520,7 @@ export const SECTIONS: NavSection[] = [
                 tone: 'indigo',
                 ability: 'viewDashboards',
                 audience: 'store',
+                needs: 'product_page',
                 requires: ['site'],
                 group: 'sell',
             },
@@ -516,6 +531,7 @@ export const SECTIONS: NavSection[] = [
                 tone: 'orange',
                 ability: 'viewDashboards',
                 audience: 'store',
+                needs: 'restock',
                 requires: ['site'],
                 group: 'sell',
             },
@@ -526,6 +542,7 @@ export const SECTIONS: NavSection[] = [
                 tone: 'sky',
                 ability: 'viewDashboards',
                 audience: 'store',
+                needs: 'product_page',
                 requires: ['site'],
                 group: 'sell',
             },
@@ -538,6 +555,7 @@ export const SECTIONS: NavSection[] = [
                 ability: 'viewDashboards',
                 module: 'loyalty',
                 audience: 'store',
+                needs: 'loyalty',
                 requires: ['site'],
                 group: 'loyalty',
                 shortcut: 'l',
@@ -550,6 +568,7 @@ export const SECTIONS: NavSection[] = [
                 ability: 'viewDashboards',
                 module: 'referrals',
                 audience: 'store',
+                needs: 'loyalty',
                 requires: ['site'],
                 group: 'loyalty',
                 shortcut: 'r',
@@ -825,9 +844,17 @@ export function itemUnlock(t: TFunction, key: string, ctx: TextContext): string 
     return t(textKeys(`sections.unlocks.${key}`, ctx.vertical, textBusinessType(ctx)), { defaultValue: itemPurpose(t, key, ctx) });
 }
 
-/** ¿Aplica al rol y al tipo de negocio? (lo que no aplica se oculta; lo que falta lleva candado). */
-export function itemVisible(item: Pick<NavItem, 'ability' | 'audience' | 'onlyIf'>, ctx: NavContext): boolean {
+/** ¿Ninguna de sus webs puede con esa pantalla (0.95.0)? No si el negocio ya la usa: lo que dejó andando antes de cambiar de web sigue ahí. */
+function noWebCan(item: Pick<NavItem, 'needs'> & { key?: string }, ctx: Pick<NavContext, 'capabilities' | 'inUse'>): boolean {
+    return item.needs !== undefined && !websCan(ctx, item.needs) && !(item.key !== undefined && (ctx.inUse ?? []).includes(item.key));
+}
+
+/** ¿Aplica al rol, al tipo de negocio y a lo que pueden sus webs? (lo que no aplica se oculta; lo que falta lleva candado). */
+export function itemVisible(item: Pick<NavItem, 'ability' | 'audience' | 'onlyIf' | 'needs' | 'withoutOrders'> & { key?: string }, ctx: NavContext): boolean {
     if (item.ability && !ctx.abilities.includes(item.ability)) {
+        return false;
+    }
+    if (noWebCan(item, ctx) && !(item.key !== undefined && (ctx.pins ?? []).includes(item.key))) {
         return false;
     }
     if (item.onlyIf && ctx.connections?.[item.onlyIf] !== true) {
@@ -840,13 +867,13 @@ export function itemVisible(item: Pick<NavItem, 'ability' | 'audience' | 'onlyIf
         return false;
     }
     if (item.audience === 'services' && (type === 'store' || (type === null && ctx.capabilities?.services === false))) {
-        return false;
+        return item.withoutOrders === true && !websCan(ctx, 'orders');
     }
     return true;
 }
 
-/** Por qué una pantalla no puede servir todavía: fuera del plan, sin la web conectada o sin un canal de conversación. */
-export type NavLock = { kind: 'plan'; module: PlanModule; plan: string | null } | { kind: 'site'; state: 'none' | 'pending' } | { kind: 'channel' };
+/** Por qué una pantalla no puede servir: ninguna de sus webs puede con ella, está fuera del plan, o falta conectar la web o un canal de conversación. */
+export type NavLock = { kind: 'web' } | { kind: 'plan'; module: PlanModule; plan: string | null } | { kind: 'site'; state: 'none' | 'pending' } | { kind: 'channel' };
 
 /** Canales que conversan en la bandeja (el correo y el SMS no; el chat de la web sí, desde la 0.21.0). */
 export const CONVERSATION_CHANNELS = ['whatsapp', 'messenger', 'instagram', 'web'] as const;
@@ -856,7 +883,11 @@ export function hasConversationChannel(connections: WorkspaceConnections): boole
 }
 
 /** El primer bloqueo que aplica, en el orden en que conviene resolverlos (plan, web, canal), o null si está lista. */
-export function itemLock(item: Pick<NavItem, 'module' | 'requires' | 'siteForStore'>, ctx: NavContext): NavLock | null {
+export function itemLock(item: Pick<NavItem, 'module' | 'requires' | 'siteForStore' | 'needs'> & { key?: string }, ctx: NavContext): NavLock | null {
+    // Antes que el plan (0.95.0): nadie cambia de plan por algo que en su web no va a funcionar.
+    if (noWebCan(item, ctx)) {
+        return { kind: 'web' };
+    }
     if (item.module && Array.isArray(ctx.modules) && !ctx.modules.includes(item.module)) {
         return {
             kind: 'plan',

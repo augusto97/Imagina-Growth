@@ -38,11 +38,12 @@ type Tab = (typeof TABS)[number];
 /**
  * Reseñas (modulos.md M15): moderación, todas las reseñas, preguntas de la ficha (0.56.0), solicitudes, NPS/CSAT, ajustes
  * e importación. Un negocio sin
- * tienda no tiene pedidos que disparen la solicitud: ve las reseñas de Google (su enlace y cómo pedirlas) y las encuestas.
+ * tienda, o con una que no manda sus pedidos (0.95.0), no tiene pedidos que disparen la solicitud: ve las reseñas de Google (su enlace
+ * y cómo pedirlas) y las encuestas.
  */
 export function ReviewsPage() {
     const audience = useAudience();
-    return audience.store ? <StoreReviews /> : <ServicesReviews />;
+    return audience.orders ? <StoreReviews /> : <ServicesReviews />;
 }
 
 /** Google y las encuestas (0.78.0): un negocio de servicios pregunta después de una cita cumplida o de ganar un lead. */

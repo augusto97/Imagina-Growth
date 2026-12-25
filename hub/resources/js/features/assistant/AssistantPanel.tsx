@@ -43,7 +43,7 @@ export function AssistantPanel() {
     const location = useLocation();
     const base = `/w/${workspace.id}`;
     const page = useMemo(() => pageFromPath(location.pathname, base), [location.pathname, base]);
-    const { store } = useBusiness();
+    const { store, byChat } = useBusiness();
     const ask = useAssistantAsk(workspace.id);
     const [turns, setTurns] = useState<Turn[]>([]);
     const [question, setQuestion] = useState('');
@@ -91,7 +91,7 @@ export function AssistantPanel() {
         end.current?.scrollIntoView({ block: 'end' });
     }, [turns]);
 
-    const suggestions = SUGGESTION_KEYS[page.kind].map((key) => t(suggestionKey(page.kind, key, store)));
+    const suggestions = SUGGESTION_KEYS[page.kind].map((key) => t(suggestionKey(page.kind, key, store || (byChat === true && page.kind === 'conversation'))));
 
     return (
         <>

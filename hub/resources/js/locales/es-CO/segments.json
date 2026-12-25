@@ -118,7 +118,8 @@
                 "whatsapp": "Aceptan WhatsApp"
             },
             "saveShort": "Guardar cambios",
-            "namePlaceholderServices": "Ej.: Pidieron y no agendaron"
+            "namePlaceholderServices": "Ej.: Pidieron y no agendaron",
+            "namePlaceholderByChat": "Ej.: Preguntaron y no compraron"
         },
         "enterNow": {
             "entering_one": "{{formatted}} persona entra ahora a «{{group}}»",
@@ -140,6 +141,7 @@
             "help": "Escribe a quién quieres encontrar y la IA arma las condiciones. Las revisas antes de guardar.",
             "placeholder": "Ej.: los que compraron pintura este año y no han vuelto en 3 meses",
             "placeholderServices": "Ej.: quienes preguntaron el precio por WhatsApp y no agendaron",
+            "placeholderByChat": "Ej.: quienes preguntaron el precio por WhatsApp y no compraron",
             "submit": "Armar el grupo",
             "failed": "No pudimos armar el grupo. Intenta de nuevo o ármalo con las condiciones.",
             "reviewTitle": "Lo armó la IA: revisa las condiciones antes de guardar",
@@ -791,6 +793,7 @@
         "list": {
             "descriptionStore": "Agrupa a tus clientes por lo que hacen y escríbele a cada grupo a su manera. Se actualizan solos.",
             "descriptionServices": "Agrupa a las personas por en qué va su proceso y sus citas, y escríbele a cada grupo a su manera. Se actualizan solos.",
+            "descriptionByChat": "Agrupa a las personas por lo que miran, lo que preguntan y en qué va su compra, y escríbele a cada grupo a su manera. Se actualizan solos.",
             "create": "Crear grupo",
             "more": "Más acciones",
             "search": "Buscar grupos",

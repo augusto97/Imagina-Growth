@@ -6,8 +6,8 @@ namespace App\Domain\Campaigns\Support;
 
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Commerce\Models\CouponIssued;
+use App\Domain\Commerce\Support\CouponStore;
 use App\Domain\Intelligence\Ai\Copilot\Support\Fmt;
-use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 
@@ -120,8 +120,7 @@ final class CampaignCoupon
     /** ¿Hay una tienda conectada que cree los cupones? Una página de WordPress sin WooCommerce no puede (0.84.0). */
     public static function siteAvailable(string $workspaceId): bool
     {
-        return Site::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('platform', 'woocommerce')
-            ->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->exists();
+        return CouponStore::of($workspaceId) !== null;
     }
 
     /**

@@ -90,7 +90,7 @@ final class RotateSiteSecret
 
     private function send(Site $site, string $new, string $signWith): void
     {
-        $args = PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::SECRET_BOX)
+        $args = PluginRelease::behind($site, PluginRelease::SECRET_BOX)
             ? ['secret' => $new]
             : ['secret_box' => SecretBox::seal($new, $signWith)];
         $this->command->handle($site, 'secret.rotate', $args, signWith: $signWith);

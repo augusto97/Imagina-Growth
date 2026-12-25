@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, ListChecks, Package, Plus, Ruler, 
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
+import { useSites } from '@/api/queries';
 import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -9,7 +10,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import type { StepStatus } from '@/components/ui/checklist';
 import { Stepper } from '@/components/ui/checklist';
 import { ChoiceCard } from '@/components/ui/choice-card';
-import { CopyField } from '@/components/ui/copy-field';
 import { IconTile } from '@/components/ui/icon-tile';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,12 +17,13 @@ import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useStepFocus } from '@/hooks/useStepFocus';
 import { useUnsaved } from '@/hooks/useUnsaved';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { QrShare } from '@/features/capture/QrShare';
+import { EmbedCode } from '@/features/onsite/EmbedCode';
 import { useRadioGroup, type RadioOption } from '@/hooks/useRadioGroup';
 import { blockedByError } from '@/lib/staleQuery';
 import { quoteQrPaths, useCalculators, useQuoteAssistant, useQuoteMutations, useQuoteTemplates } from './api';
@@ -473,10 +474,11 @@ function TemplateCard({ template, radio }: { template: QuoteTemplate; radio: Rad
     );
 }
 
-/** Paso 5: el enlace y el QR de la página, el código para WordPress y a dónde seguir. */
+/** Paso 5: el enlace y el QR de la página, el código para tu web y a dónde seguir. */
 function DoneStep({ calc, onEdit, back }: { calc: Calculator; onEdit: () => void; back: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const sites = useSites(workspace.id, useCan('viewSites'));
     const active = calc.status === 'active';
     return (
         <div className="igr:space-y-4">
@@ -507,10 +509,9 @@ function DoneStep({ calc, onEdit, back }: { calc: Calculator; onEdit: () => void
             <Card>
                 <CardHeader>
                     <CardTitle>{t('quotes.share.wordpress')}</CardTitle>
-                    <CardDescription>{t('quotes.share.wordpressHelp')}</CardDescription>
                 </CardHeader>
-                <CardContent>
-                    <CopyField label={t('quotes.editor.embed')} value={calc.shortcode} mono />
+                <CardContent className="igr:space-y-3">
+                    <EmbedCode slot="quote" id={calc.id} code={calc.shortcode} label={t('quotes.editor.embed')} help={t('quotes.share.wordpressHelp')} sites={sites.data} siteId={calc.site_id} />
                 </CardContent>
             </Card>
             <div className="igr:flex igr:flex-wrap igr:gap-2">

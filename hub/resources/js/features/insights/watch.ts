@@ -5,9 +5,12 @@ import { CATEGORIES, type InsightCategory, type InsightsSummary } from './api';
  * Funciones puras.
  */
 
-/** Los temas que revisamos según el negocio: una tienda no ve «Contactos y citas» y un negocio de servicios no ve «Ventas». */
-export function watchedCategories(audience: { store: boolean; services: boolean }): InsightCategory[] {
-    return CATEGORIES.filter((c) => (c === 'sales' ? audience.store : c === 'services' ? audience.services : true));
+/**
+ * Los temas que revisamos según el negocio: una tienda no ve «Contactos y citas» y un negocio de servicios no ve «Ventas». Donde no llegan pedidos (0.95.0,
+ * `websCan(…, 'orders')`) tampoco van las ventas de la tienda ni quién vuelve a comprar: todo eso sale de los pedidos.
+ */
+export function watchedCategories(audience: { store: boolean; services: boolean }, orders = true): InsightCategory[] {
+    return CATEGORIES.filter((c) => (c === 'sales' ? audience.store && orders : c === 'customers' ? orders : c === 'services' ? audience.services : true));
 }
 
 /**

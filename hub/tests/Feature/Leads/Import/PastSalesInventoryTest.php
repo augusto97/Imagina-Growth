@@ -50,7 +50,7 @@ const LECTURAS = [
 
     // --- Cifras que por su filtro nunca ven uno traído
     'Domain/Strategies/Support/StrategyResults.php' => [2, 'cuenta leads de formulario y de chat; el origen de uno traído es «import»'],
-    'Domain/Workspaces/Queries/GettingStarted.php' => [8, 'la primera venta que captó la plataforma: solo sus orígenes'],
+    'Domain/Workspaces/Queries/GettingStarted.php' => [9, 'la primera venta que captó la plataforma: solo sus orígenes'],
 
     // --- Dicen lo que hay ahora, no lo que se logró en un periodo
     'Domain/Home/Brief/Sources/MoneySource.php' => [3, '¿hay algún lead abierto? Lo que toca hoy sale de TodayList'],
