@@ -168,7 +168,7 @@ describe('Leer uno y pasarlo a un chat', () => {
         const sheet = await open({ text: 'Confirma aquí: [zoho.example]', links: [{ host: 'zoho.example', url: 'https://zoho.example/confirmar?x=1' }], files: 2 });
         expect(await within(sheet).findByText('Lo mandó un programa: una confirmación, una factura o una respuesta automática.')).toBeInTheDocument();
         expect(within(sheet).getByText(/Trae 2 archivos/)).toHaveTextContent('Se borra el 21 de ene');
-        const link = within(sheet).getByRole('link', { name: 'zoho.example', hidden: true });
+        const link = within(sheet).getByRole('link', { name: 'zoho.example/confirmar', hidden: true });
         expect(link).toHaveAttribute('href', 'https://zoho.example/confirmar?x=1');
         expect(link.getAttribute('rel')).toContain('noopener');
     });
@@ -218,6 +218,7 @@ describe('Leer uno y pasarlo a un chat', () => {
     it('el aviso del formulario de una web dice con quién queda el chat', async () => {
         const sheet = await open({ from: { email: 'avisos@miweb.example', name: null }, reply_to: { email: 'pedro@cliente.example', name: 'Pedro' } });
         expect(await within(sheet).findByText('Es un aviso de avisos@miweb.example, pero lo escribió Pedro: el chat queda con esa persona.')).toBeInTheDocument();
+        expect(within(sheet).queryByText(/Lo mandó un programa/)).toBeNull();
     });
 
     it('el que ya está en un chat lo abre; el rebote no ofrece nada', async () => {

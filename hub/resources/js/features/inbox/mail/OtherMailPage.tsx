@@ -6,9 +6,11 @@ import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { LockedState } from '@/components/ui/locked-state';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useDebounced } from '@/hooks/useDebounced';
@@ -81,6 +83,12 @@ export function OtherMailPage() {
     const blocked = blockedByError(list);
     const never = first !== undefined && rows.length === 0 && q === '' && reason === null;
     const look = (id: string) => put('correo', id, false);
+    const remembered = (
+        <Link to={`/w/${workspace.id}/bandeja?tab=ajustes#${SENDERS_CARD}`}>
+            <ListChecks aria-hidden />
+            {t('otherMail.remembered')}
+        </Link>
+    );
 
     return (
         <div>
@@ -88,14 +96,15 @@ export function OtherMailPage() {
                 title={t('otherMail.title')}
                 description={t('otherMail.description')}
                 actions={
-                    canManage && !never ? (
+                    !canManage || never ? undefined : phone ? (
+                        <MoreMenu label={t('otherMail.options')}>
+                            <DropdownMenuItem asChild>{remembered}</DropdownMenuItem>
+                        </MoreMenu>
+                    ) : (
                         <Button asChild variant="ghost">
-                            <Link to={`/w/${workspace.id}/bandeja?tab=ajustes#${SENDERS_CARD}`}>
-                                <ListChecks aria-hidden />
-                                {t('otherMail.remembered')}
-                            </Link>
+                            {remembered}
                         </Button>
-                    ) : undefined
+                    )
                 }
             />
             <StaleLine query={list} />
@@ -184,8 +193,12 @@ function Nothing({ never, q, onClear }: { never: boolean; q: string; onClear: ()
     return <EmptyState icon={Inbox} title={t('otherMail.empty.title')} description={t('otherMail.empty.description')} />;
 }
 
+/** A cuál dirección llegó cada uno, solo si los que se ven no llegaron todos a la misma. */
+const severalBoxes = (rows: readonly OtherMailRow[]): boolean => new Set(rows.map((r) => r.mailbox)).size > 1;
+
 function Rows({ rows, open, onOpen }: { rows: OtherMailRow[]; open: string | null; onOpen: (id: string) => void }) {
     const { t } = useTranslation();
+    const several = severalBoxes(rows);
     return (
         <Table aria-label={t('otherMail.title')}>
             <THead>
@@ -198,14 +211,14 @@ function Rows({ rows, open, onOpen }: { rows: OtherMailRow[]; open: string | nul
             </THead>
             <TBody>
                 {rows.map((row) => (
-                    <Row key={row.id} row={row} active={open === row.id} onOpen={() => onOpen(row.id)} />
+                    <Row key={row.id} row={row} box={several ? row.mailbox : null} active={open === row.id} onOpen={() => onOpen(row.id)} />
                 ))}
             </TBody>
         </Table>
     );
 }
 
-function Row({ row, active, onOpen }: { row: OtherMailRow; active: boolean; onOpen: () => void }) {
+function Row({ row, box, active, onOpen }: { row: OtherMailRow; box: string | null; active: boolean; onOpen: () => void }) {
     const { workspace } = useWorkspace();
     const now = useNow();
     const { who, email, subject } = useMailWords(row);
@@ -226,7 +239,7 @@ function Row({ row, active, onOpen }: { row: OtherMailRow; active: boolean; onOp
                 >
                     {subject}
                 </button>
-                {row.mailbox ? <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{row.mailbox}</span> : null}
+                {box ? <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{box}</span> : null}
             </TD>
             <TD>
                 <ReasonBadge reason={row.reason} />
@@ -242,18 +255,19 @@ function Row({ row, active, onOpen }: { row: OtherMailRow; active: boolean; onOp
 
 /** En el celular, un renglón grande por correo: quién, cuándo, el asunto y por qué no fue un chat. */
 function Cards({ rows, onOpen }: { rows: OtherMailRow[]; onOpen: (id: string) => void }) {
+    const several = severalBoxes(rows);
     return (
         <ul className="igr:divide-y">
             {rows.map((row) => (
                 <li key={row.id}>
-                    <MailCard row={row} onOpen={() => onOpen(row.id)} />
+                    <MailCard row={row} box={several ? row.mailbox : null} onOpen={() => onOpen(row.id)} />
                 </li>
             ))}
         </ul>
     );
 }
 
-function MailCard({ row, onOpen }: { row: OtherMailRow; onOpen: () => void }) {
+function MailCard({ row, box, onOpen }: { row: OtherMailRow; box: string | null; onOpen: () => void }) {
     const { workspace } = useWorkspace();
     const now = useNow();
     const { who, subject } = useMailWords(row);
@@ -268,7 +282,7 @@ function MailCard({ row, onOpen }: { row: OtherMailRow; onOpen: () => void }) {
             <span className="igr:line-clamp-2 igr:text-support">{subject}</span>
             <span className="igr:flex igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground">
                 <ReasonBadge reason={row.reason} />
-                {row.mailbox ? <span className="igr:min-w-0 igr:truncate">{row.mailbox}</span> : null}
+                {box ? <span className="igr:min-w-0 igr:truncate">{box}</span> : null}
             </span>
         </button>
     );

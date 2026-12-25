@@ -18,7 +18,7 @@ import { formatDate, formatDateTime } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type OtherMailDetail, type OtherMailRow, useMakeChat, useOtherMailOne } from './api';
-import { domainOf, personName, ReasonBadge, useMailWords } from './words';
+import { domainOf, linkLabel, personName, ReasonBadge, useMailWords } from './words';
 
 /**
  * Un correo de «Otros» (0.96.0): quién, por qué no fue un chat y lo que dice, sin nada de afuera ni archivos (los enlaces van aparte, con el nombre
@@ -83,8 +83,7 @@ function Head({ row }: { row: OtherMailRow }) {
             </p>
             <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
                 <ReasonBadge reason={row.reason} />
-                <span>{formatDateTime(row.at, workspace.locale, workspace.timezone)}</span>
-                {row.mailbox ? <span>· {t('otherMail.read.to', { name: row.mailbox })}</span> : null}
+                <span>{[formatDateTime(row.at, workspace.locale, workspace.timezone), row.mailbox ? t('otherMail.read.to', { name: row.mailbox }) : null].filter(Boolean).join(' · ')}</span>
             </p>
         </SheetHeader>
     );
@@ -96,13 +95,14 @@ function Body({ mail }: { mail: OtherMailDetail }) {
     const { forwarded, reply_to: writer } = mail;
     return (
         <>
-            <p className="igr:text-support igr:text-muted-foreground">{t(`otherMail.why.${mail.reason}`)}</p>
+            <p className="igr:text-support igr:text-muted-foreground">
+                {writer && mail.from && mail.can.chat ? t('otherMail.read.reply', { email: mail.from.email, name: personName(writer) }) : t(`otherMail.why.${mail.reason}`)}
+            </p>
             {forwarded ? (
                 <Callout tone="brand" title={t(forwarded.name ? 'otherMail.read.forwarded' : 'otherMail.read.forwardedPlain', { name: forwarded.name, email: forwarded.email })}>
                     {t('otherMail.read.forwardedHelp')}
                 </Callout>
             ) : null}
-            {writer && mail.from && mail.can.chat ? <p className="igr:text-support">{t('otherMail.read.reply', { email: mail.from.email, name: personName(writer) })}</p> : null}
             {mail.hidden === 'access' ? <Callout tone="neutral">{t('otherMail.read.access')}</Callout> : null}
             {mail.text !== null ? (
                 <p className="igr:text-body igr:break-words igr:whitespace-pre-line">{mail.text}</p>
@@ -113,16 +113,16 @@ function Body({ mail }: { mail: OtherMailDetail }) {
                 <InlineFold label={<span className="igr:font-medium">{t('otherMail.read.links', { count: mail.links.length })}</span>}>
                     <p className="igr:text-caption igr:text-muted-foreground">{t('otherMail.read.linksHelp')}</p>
                     <ul className="igr:mt-1">
-                        {mail.links.map(({ host, url }) => (
-                            <li key={url}>
+                        {mail.links.map((link) => (
+                            <li key={link.url}>
                                 <a
-                                    href={url}
+                                    href={link.url}
                                     target="_blank"
                                     rel="noopener noreferrer nofollow"
-                                    title={url}
+                                    title={link.url}
                                     className="igr:inline-flex igr:min-h-8 igr:max-w-full igr:items-center igr:gap-1.5 igr:rounded-sm igr:font-medium igr:text-primary igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:pointer-coarse:min-h-10"
                                 >
-                                    <span className="igr:truncate">{host}</span>
+                                    <span className="igr:truncate">{linkLabel(link)}</span>
                                     <ExternalLink className="igr:size-3.5 igr:shrink-0" aria-hidden />
                                 </a>
                             </li>

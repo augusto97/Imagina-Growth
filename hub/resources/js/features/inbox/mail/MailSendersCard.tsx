@@ -36,7 +36,7 @@ export function MailSendersCard() {
                     </Button>
                 }
             />
-            <CardContent>
+            <CardContent className="igr:pt-0 igr:sm:pt-0">
                 {blockedByError(senders) ? (
                     <ErrorState error={senders.error} onRetry={() => void senders.refetch()} />
                 ) : senders.data === undefined ? (
