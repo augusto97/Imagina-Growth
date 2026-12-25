@@ -31,7 +31,7 @@ export function MailboxRow({ box, autoAssign, canManage, onContinue }: { box: Ma
     const state = mailboxState(box);
     const copy = () => void copyText(box.address).then((ok) => ok && toast.success(t('emailIn.row.copied')));
     return (
-        <li className="igr:space-y-2.5 igr:py-4 igr:first:pt-1 igr:last:pb-0">
+        <li className="igr:space-y-2.5 igr:py-4 igr:first:pt-3 igr:last:pb-0">
             <div className="igr:flex igr:items-start igr:gap-2">
                 <div className="igr:min-w-0 igr:flex-1">
                     <h4 className="igr:text-body igr:font-semibold igr:break-words">{box.name}</h4>
@@ -68,7 +68,7 @@ export function MailboxRow({ box, autoAssign, canManage, onContinue }: { box: Ma
                     <StatusDot tone={DOTS[state]} />
                     {t(`emailIn.row.${LABELS[state]}`)}
                 </p>
-                <HowItGoes box={box} />
+                {box.problem ? null : <HowItGoes box={box} />}
             </div>
             {box.problem ? (
                 <Callout

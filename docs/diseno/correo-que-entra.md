@@ -24,6 +24,29 @@
 - **Todo el buzón o solo una parte:** se puede reenviar solo lo que llega a `ventas@` con un filtro. Se conectan varias direcciones, cada una con su nombre y a quién le llega.
 - **Si dejan de llegar correos** donde siempre llegaban, avisa: casi siempre es que alguien apagó el reenvío.
 
+### 2.1 Cuándo es raro que no llegue nada
+
+No hay un número fijo de días: a `ventas@` de una tienda le escriben cada hora y a `gerencia@` de una clínica, los martes. Cada dirección se mide con lo suyo (`MailRhythm`), cada hora:
+
+- **Se miran sus últimas cuatro semanas,** por días. Cuentan los días de la semana en que casi siempre le llega algo. No cuentan los festivos del país, los días que el negocio cerró en su agenda, la Semana Santa ni del 24 de diciembre al 2 de enero.
+- **Solo se avisa de las que reciben casi todos los días:** cuatro días de la semana por lo menos, con diez días de historia o más. De las demás no se puede saber, así que no se dice nada.
+- **Es raro** cuando lleva sin nada más días completos seguidos que nunca en esas semanas: dos como mínimo, y siempre dos días hábiles. A quien ya le habían faltado dos se le esperan tres. Nunca más de una semana de trabajo. Así una falsa alarma no se repite.
+- **Se avisa una vez,** de 9 a. m. a 6 p. m. en un día hábil suyo: en la app, por correo y, si el negocio es de una agencia, a ella. El aviso dice cuándo llegó el último y la causa más probable según dónde esté el buzón, y lleva a «Probar ahora».
+- **Se quita solo** con el primero que vuelve a pasar por el buzón del negocio, aunque sea spam. Uno mandado directo a la dirección de la app, o el código de Gmail, no prueba que el reenvío funcione.
+- **Si la que falla es la plataforma, a los negocios no se les dice nada:** la revisión de Amazon o la otra puerta dice que algo no está, o las direcciones de varios negocios se callaron en los mismos días y a nadie le llega nada. Lo sabe quien la administra. Dos direcciones del mismo negocio sí se avisan: a las dos se les apaga el reenvío a la vez.
+- **Mientras tanto se sigue respondiendo:** lo que se contesta sale por el correo que envía. El chat no muestra ninguna advertencia.
+
+### 2.2 Lo que se decidió al construirlo
+
+- **La tarjeta del correo tiene dos pestañas, «Enviar» y «Recibir»,** y se abre donde falta algo. Son dos cuentas distintas y se puede tener una sin la otra.
+- **Dónde está el buzón lo dice el registro MX** (los de Google y Microsoft; cualquier otro es «otro»), y se puede corregir. Con un filtro de correo por delante no se alcanza a saber.
+- **El código de Gmail se cree solo si lo firma Google** y el enlace es de Google para aceptar. Dice qué cuenta lo pidió y avisa si no es la del negocio: con ese enlace se puede meter en la bandeja el correo de cualquiera. Vale 7 días y se borra al usarlo.
+- **El de otro proveedor** (Zoho, un hosting) no se conoce de antemano: queda en «Otros correos», con su enlace a la vista.
+- **«A quién le llega» es una regla del reparto de la bandeja,** de primera. Si el reparto automático está apagado, la pantalla lo dice y lleva a encenderlo.
+- **La prueba distingue** el correo que llegó de verdad por el reenvío del que se mandó directo a la dirección de la app, del que escribió el propio negocio y del que su servicio mandó como si fuera suyo (Outlook con «reenviar» en vez de «redirigir»).
+- **Volver a conectar una dirección recupera la misma** y sus chats, así que el reenvío que quedó puesto sigue sirviendo. Lo que se sabía de cómo le llegaban empieza de cero.
+- **El plan frena conectar, no recibir:** quien pierde el módulo de la bandeja sigue guardando lo que le llega.
+
 ## 3. Qué se vuelve un chat y qué no
 
 - **Una persona que escribe** es un chat del canal «Correo», con su asunto. Si ya es un cliente, cae en su ficha con todo lo demás.
@@ -32,6 +55,18 @@
 - **Una conversación es un hilo:** la respuesta del cliente vuelve al mismo chat aunque cambie el asunto, y un tema nuevo abre otro.
 - **Reenviado a mano:** si alguien del equipo reenvía un correo, la app encuentra quién lo escribió y pregunta antes de usarlo.
 - **Nunca se contesta a una máquina:** ni el agente ni las respuestas automáticas le escriben a otra respuesta automática. Hay un tope por hora por dirección para que dos sistemas no se respondan entre sí.
+
+### 3.1 «Otros correos», como quedó
+
+- **Dónde está:** en Conversaciones → «Más», en la búsqueda que no encontró nada, en la tarjeta del correo y en Ajustes de la bandeja. Sin número ni punto: no es trabajo pendiente.
+- **Dice por qué** no es un chat cada uno, y se busca por quién lo mandó o por el asunto. Lo de afuera no se carga: el texto va sin sus enlaces (aparte, con el nombre del sitio al que llevan), sin imágenes ni archivos. Del spam, solo quién y el asunto.
+- **«Este sí es un chat»** lo pasa a la bandeja y recuerda la dirección. De un boletín se recuerda el remitente; de una persona, la dirección a la que se le contesta. En un spam la casilla viene sin marcar, y si no se pudo comprobar el dominio se dice.
+- **«No es un chat»,** en el menú de cualquier chat de correo, hace lo contrario. Una respuesta a algo que el equipo escribió después entra igual, y una baja clara se cumple aunque el correo se quede aparte.
+- **Lo que se recordó** está en Ajustes de la bandeja, una fila por dirección, con «Quitar».
+- **Lo que se rescata a mano no lo contesta nadie solo:** ni la IA ni las automatizaciones. Una persona ya lo está mirando.
+- **Quién los ve:** quien ve todos los chats, todos. Los demás, los de las direcciones sin destino, las suyas y las de sus equipos. Los que traen con qué entrar a una cuenta (un código, un enlace para cambiar la clave) solo los abre quien administra: muchos negocios tienen sus cuentas a nombre de `ventas@`, y ese buzón antes lo leía una sola persona.
+- **Reenviado a mano:** la app propone quién lo escribió y se confirma antes de usarlo; se puede corregir. El correo personal de alguien del equipo cuenta como del negocio únicamente cuando reenvía.
+- **Un spam de una dirección que se recordó entra solo si su dominio lo firmó.** Uno con virus, nunca.
 
 ## 4. Leer y responder
 
@@ -59,6 +94,16 @@
 - El correo entero se borra de Amazon apenas se guarda; si algo falla, a los 7 días.
 - Mientras no esté preparado, los negocios no ven la función y quien administra la ve en Plataforma → Instalación como pendiente, sin alarmar.
 
+### 6.1 Lo que se decidió al construirlo
+
+- **Lo que ya estaba en Amazon no se toca.** Amazon tiene un solo conjunto de reglas activo por región: si hay uno con reglas de otra cosa, la nuestra se agrega ahí, de primera y sin detener las demás. Nunca se activa otro en su lugar.
+- **Se dicen de una vez todos los permisos que faltan,** con la política completa para copiar: los pasos que no dependen entre sí se intentan todos aunque uno falle.
+- **Nunca se pide un MX sobre un dominio que ya recibe correo.** Se mira antes; si no se pudo mirar, no se sigue.
+- **Nada se pierde:** Amazon reintenta su aviso, y cada diez minutos se recoge del bucket lo que se haya quedado. Solo se borra de allá cuando ya quedó guardado aquí.
+- **Estar listo es para un dominio y una vía.** Una falla de después no apaga la función a quien ya la usa: avisa a quien administra. Cambiar el dominio con negocios conectados pide confirmarlo, porque sus reenvíos dejarían de llegar.
+- **La otra puerta** firma cada envío (la hora, a quién llegó y la huella del correo) y vale cinco minutos y una sola vez. Contesta bien solo cuando el correo ya quedó guardado, para que quien lo mandó lo intente más tarde si no.
+- **Si a nadie le llega nada,** lo dicen la pantalla de Ajustes, Plataforma → Instalación y un correo a quien administra (`docs/despliegue.md`).
+
 ## 7. Lo que no entra
 
 - **Leer el buzón** con permiso de Google o de Microsoft: pide una revisión de seguridad cada año.
@@ -72,6 +117,7 @@
 |---|---|
 | `inbound_mailboxes` (`imb_`) | Cada dirección que recibe: su nombre, para quién, si deja avisos del banco, y cuándo llegó el último |
 | `inbound_emails` (`iem_`) | Cada correo recibido: de quién es, qué se hizo con él y por qué. El texto, cifrado; «Otros» se borra a los 30 días |
+| `inbound_mail_senders` (`ims_`) | Lo que el equipo dijo de los correos de una dirección: «Este sí es un chat» o «No es un chat» |
 | `bank_notice_patterns` | Lo que se le enseñó de cada banco |
 | `bank_payments` (`bpa_`) | Cada pago avisado: valor, hora, quién pagó (cifrado), con qué se cruzó y quién lo confirmó |
 
@@ -112,6 +158,20 @@ El contrato común ya está en la rama: el lector de correos con su colección d
 | `MailFiles` | Los archivos con los topes de siempre. `missing()` dice por qué no está uno (`too_large` o `unsafe`): el chat lo muestra con su nombre |
 | `MailReply::for(…)` | La respuesta: con qué dirección sale, a quién, el asunto y los encabezados para que caiga en el mismo hilo del cliente. Null si no hay con qué enviar (`email_no_sender`) |
 | `InboundEmail::proven()` y `provenFor($mensaje)` | Si de verdad lo escribió quien dice (la firma de su dominio). Sin eso, no se dan sus datos ni se confirma nada: es la regla de «Comprobar quién es» (0.90.0), con otra prueba |
+
+**Lo que agregó la parte A:**
+
+| Clase | Para qué |
+|---|---|
+| `Email\Reception\Reception` | **Dónde** recibe la plataforma: `via()`, `region()`, `ready()`, `open()` y `failing()` (algo de lo que recibe ya no está) |
+| `Email\Reception\ReceivingSetup` | «Preparar ahora» de Amazon, paso por paso (`igr:mail:setup`, cada noche; cada hora mientras falte algo) |
+| `Email\Reception\AmazonInbox` | Trae el correo que Amazon avisó y, cada diez minutos, los que se hayan quedado (`igr:mail:sweep`) |
+| `Email\Reception\MailDoor` | La otra puerta: su dirección, su secreto y si se le cree a un envío |
+| `Email\Mailbox\ConnectMailbox`, `MailHost` | Conectar una dirección o recuperar la que ya se tuvo, y en qué servicio está |
+| `Email\Mailbox\GmailConfirmation` | El código de Gmail (es un `MailTaker`) |
+| `Email\Mailbox\MailSenders` | Recordar y olvidar qué se dijo de una dirección. De qué dirección se habla lo dice `InboundEmail::sender()` |
+| `Email\Mailbox\OtherMail`, `MailAccess` | Qué se ve de cada uno de «Otros correos» y quién lo ve |
+| `Email\Mailbox\MailSilence`, `MailRhythm`, `MailIsBack` | Dejaron de llegar correos, y volvieron (§2.1; `igr:mail:silence`, cada hora) |
 
 - Un buzón es una cuenta de la bandeja que **recibe y no envía** (`ChannelAccount::MAILBOX`). Para buscar por dónde mandar: `ChannelAccount::defaultFor` o el alcance `sends()`; para lo que conversa, `holdsChats()`. Nunca `channel = email` a secas.
 - `Channel::Email` conversa y no tiene ventana (`isConversational()`, `hasNoWindow()`). Lo que se manda por correo en un chat es de servicio: publicidad por ahí, nunca (`EMAIL_CHAT_SERVICE_ONLY`).

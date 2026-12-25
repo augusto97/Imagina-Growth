@@ -10,7 +10,7 @@ import { textList } from '@/features/guides/model';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type ReceptionStep, type SettingsSection, useInboundDoor, useInboundSetup } from './settings-api';
 import { type Draft, receptionVia } from './settings-model';
@@ -21,12 +21,17 @@ import { type Draft, receptionVia } from './settings-model';
  * «Preparar ahora». Quien recibe por otro servicio crea aquí su dirección y su secreto, que se ven una vez.
  */
 
+/** Lo que rige de un campo: lo guardado aquí o lo del servidor. */
+const saved = (section: SettingsSection, key: string): string => {
+    const field = section.fields.find((f) => f.key === key);
+    return String(field?.value ?? field?.fallback ?? '');
+};
+
 /** Arriba de los campos: el subdominio que proponemos, mientras no haya uno. */
 export function SuggestedDomain({ section, draft, onChange }: { section: SettingsSection; draft: Draft; onChange: (key: string, value: string) => void }) {
     const { t } = useTranslation();
     const domain = section.info.suggested_domain;
-    const saved = section.fields.some((f) => f.key === 'domain' && (f.value !== null || f.fallback !== null));
-    if (!domain || saved || (typeof draft.domain === 'string' && draft.domain !== '')) return null;
+    if (!domain || saved(section, 'domain') !== '' || (typeof draft.domain === 'string' && draft.domain !== '')) return null;
     return (
         <Callout
             tone="brand"
@@ -45,8 +50,10 @@ export function SuggestedDomain({ section, draft, onChange }: { section: Setting
 /** Debajo de los campos: cómo va lo que se guardó y lo que falta. */
 export function ReceptionPanel({ section, draft, dirty }: { section: SettingsSection; draft: Draft; dirty: boolean }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const door = receptionVia(section.fields, draft) === 'door';
     const count = section.info.addresses ?? 0;
+    const silent = section.info.silent_since ?? null;
     return (
         <section aria-labelledby="ps-inbound-state" className="igr:space-y-3 igr:border-t igr:pt-5">
             <div className="igr:space-y-0.5">
@@ -55,6 +62,11 @@ export function ReceptionPanel({ section, draft, dirty }: { section: SettingsSec
                 </h3>
                 {count > 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('platformSettings.inbound.addresses', { count })}</p> : null}
             </div>
+            {silent !== null ? (
+                <Callout tone="danger" title={t('platformSettings.inbound.silentTitle', { date: formatDate(silent, workspace.locale, workspace.timezone) })}>
+                    {t('platformSettings.inbound.silent', { domain: saved(section, 'domain') })}
+                </Callout>
+            ) : null}
             {door ? <DoorState section={section} dirty={dirty} /> : <AmazonState section={section} dirty={dirty} />}
         </section>
     );
@@ -74,7 +86,7 @@ function AmazonState({ section, dirty }: { section: SettingsSection; dirty: bool
     const setup = useInboundSetup();
     const result = section.info.setup ?? null;
     const ready = result?.status === 'ready';
-    const domain = section.fields.some((f) => f.key === 'domain' && (f.value !== null || f.fallback !== null));
+    const domain = saved(section, 'domain') !== '';
     const policy = section.info.guide?.iam_policy;
     const run = () =>
         setup.mutate(undefined, {
@@ -85,7 +97,7 @@ function AmazonState({ section, dirty }: { section: SettingsSection; dirty: bool
 
     return (
         <>
-            {ready ? <Callout tone="success">{t('platformSettings.inbound.ready', { domain: result.domain ?? '' })}</Callout> : result ? null : <p className="igr:text-support igr:text-muted-foreground">{t('platformSettings.inbound.setupHelp')}</p>}
+            {ready ? section.info.silent_since ? null : <Callout tone="success">{t('platformSettings.inbound.ready', { domain: result.domain ?? '' })}</Callout> : result ? null : <p className="igr:text-support igr:text-muted-foreground">{t('platformSettings.inbound.setupHelp')}</p>}
             {ready ? (
                 <BoxFold label={t('platformSettings.inbound.seeSteps')}>{steps}</BoxFold>
             ) : (
@@ -177,10 +189,10 @@ function DoorState({ section, dirty }: { section: SettingsSection; dirty: boolea
     const [asking, setAsking] = useState(false);
     const [created, setCreated] = useState<{ url: string; secret: string } | null>(null);
     const door = section.info.door ?? { configured: false, last_at: null, refused: null };
-    const saved = section.info.via === 'door' && !dirty;
+    const canCreate = section.info.via === 'door' && !dirty;
     const worker = section.info.guide?.worker;
-    const value = (key: string) => String(section.fields.find((f) => f.key === key)?.value ?? section.fields.find((f) => f.key === key)?.fallback ?? '');
-    const address = `${value('alias') === '' ? '' : `${value('alias')}+`}prueba@${value('domain')}`;
+    const alias = saved(section, 'alias');
+    const address = `${alias === '' ? '' : `${alias}+`}prueba@${saved(section, 'domain')}`;
     const when = (iso: string) => formatDateTime(iso, workspace.locale, workspace.timezone);
     const run = () =>
         create.mutate(undefined, {
@@ -211,11 +223,11 @@ function DoorState({ section, dirty }: { section: SettingsSection; dirty: boolea
                 </div>
             ) : null}
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2">
-                <Button type="button" variant={door.configured ? 'outline' : 'default'} loading={create.isPending} disabled={!saved} onClick={() => (door.configured ? setAsking(true) : run())}>
+                <Button type="button" variant={door.configured ? 'outline' : 'default'} loading={create.isPending} disabled={!canCreate} onClick={() => (door.configured ? setAsking(true) : run())}>
                     <KeyRound aria-hidden />
                     {action}
                 </Button>
-                {saved ? null : <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.inbound.saveFirst')}</p>}
+                {canCreate ? null : <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.inbound.saveFirst')}</p>}
             </div>
             {typeof worker === 'string' ? (
                 <BoxFold label={t('platformSettings.inbound.door.cloudflare')} hint={t('platformSettings.inbound.door.cloudflareHint')} defaultOpen={!door.last_at} bodyClassName="igr:space-y-3">

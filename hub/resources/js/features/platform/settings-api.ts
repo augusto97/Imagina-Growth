@@ -73,6 +73,8 @@ export interface SettingsSection {
         setup?: ReceptionSetup | null;
         door?: { configured: boolean; last_at: string | null; refused: { reason: 'signature' | 'time'; at: string } | null };
         addresses?: number | null;
+        /** Desde cuándo no le llega nada a nadie, cuando antes sí. */
+        silent_since?: string | null;
         connected_accounts?: number;
         calendar_legacy?: boolean;
         /** Google Sheets (0.90.0): si los negocios pueden elegir una hoja que ya tienen, el proyecto que rige y si falta activar la API de Sheets. */

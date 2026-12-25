@@ -1037,6 +1037,8 @@
             "checkedAt": "Última revisión: {{at}}",
             "ready": "Los negocios ya pueden recibir correos aquí ({{domain}}).",
             "seeSteps": "Ver lo que se preparó",
+            "silentTitle": "Desde el {{date}} no le llega nada a nadie",
+            "silent": "Varias direcciones que recibían casi todos los días se callaron a la vez. Revisa que el registro MX de {{domain}} siga como estaba y manda un correo de prueba a una de ellas. A los negocios no les avisamos.",
             "policy": "Permiso para la llave de Amazon",
             "policyHint": "Se pone una vez, en IAM",
             "policyHelp": "En IAM abre el usuario de la plataforma y pégalo como política en línea (pestaña JSON). En S3 y en SNS alcanza únicamente lo que crea esta app, que empieza por igr-mail.",

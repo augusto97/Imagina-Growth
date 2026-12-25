@@ -276,8 +276,16 @@ describe('cómo va cada una', () => {
         list.data = [box({ last_received_at: '2026-12-20T10:00:00Z', problem: { code: 'quiet', since: null, message: 'No llega ningún correo desde el lunes.' } })];
         show();
         expect(await screen.findByText('No llega ningún correo desde el lunes.')).toBeInTheDocument();
+        expect(screen.getByText('Dejaron de llegar correos')).toBeInTheDocument();
+        expect(screen.queryByText(/El último llegó/)).toBeNull(); // ya lo dice el motivo
         await press(t('emailIn.row.tryNow'));
         await text('emailIn.wizard.test.waiting');
+        // Llega: al cerrar ya no dice que dejaron de llegar.
+        list = { ...list, data: [box({ last_received_at: new Date().toISOString() })] };
+        live = { ...live, last: seen() };
+        act(() => window.dispatchEvent(new Event('visibilitychange')));
+        await text('emailIn.arrived.works.title');
+        await waitFor(() => expect(screen.queryByText('No llega ningún correo desde el lunes.')).toBeNull());
     });
 
     it('se cambia a quién le llega, y vuelve a las reglas de la bandeja', async () => {

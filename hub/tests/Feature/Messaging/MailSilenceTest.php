@@ -141,9 +141,13 @@ it('si a nadie le llega nada, falla la plataforma: lo sabe quien la administra y
         ->and(array_column(app(PlatformAlerts::class)->current(), 'key'))->toContain(PlatformAlerts::MAIL)
         ->and(collect(app(InstallationDoctor::class)->run())->firstWhere('key', 'email.inbound'))->status->toBe('error')->detail->toContain('Desde el martes 22 de septiembre', 'MX');
 
+    $admin = $this->userWith2fa(['is_platform_admin' => true]);
+    $since = fn (): ?string => collect($this->actingAs($admin)->getJson('/api/platform/settings')->assertOk()->json('sections'))->firstWhere('key', 'inbound')['info']['silent_since'];
+    expect($since())->toStartWith('2026-09-22');
+
     // Al otro le vuelve a llegar: la plataforma funciona y el problema es de este.
     $this->arrives($this->mail('Hola'), $other);
-    expect(array_column(app(PlatformAlerts::class)->current(), 'key'))->not->toContain(PlatformAlerts::MAIL);
+    expect($since())->toBeNull()->and(array_column(app(PlatformAlerts::class)->current(), 'key'))->not->toContain(PlatformAlerts::MAIL);
     ($this->at)('2026-09-24 11:00');
     expect(($this->told)())->toBe(1)->and(($this->problem)())->toBe('quiet');
 });

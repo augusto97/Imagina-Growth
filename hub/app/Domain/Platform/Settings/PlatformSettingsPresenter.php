@@ -15,6 +15,7 @@ use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Mailbox\MailSilence;
 use App\Domain\Messaging\Email\Reception\MailDoor;
 use App\Domain\Messaging\Email\Reception\ReceivingSetup;
 use App\Domain\Messaging\Email\Reception\Reception;
@@ -135,6 +136,7 @@ final class PlatformSettingsPresenter
                 'setup' => ReceivingSetup::lastResult(),
                 'door' => ['configured' => MailDoor::configured()] + MailDoor::state(),
                 'addresses' => $this->count(fn () => Mailboxes::inUse()),
+                'silent_since' => MailSilence::forEveryone()?->toIso8601String(), // todo parece bien y a nadie le llega nada
             ],
             'meta' => [
                 'configured' => $this->providers->configured(ConnectionProvider::Meta) && $this->providers->configured(ConnectionProvider::MetaWhatsApp),

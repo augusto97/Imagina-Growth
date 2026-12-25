@@ -130,6 +130,17 @@ describe('El correo que entra en los ajustes de la plataforma', () => {
         expect(screen.getByText(t('platformSettings.inbound.door.once'))).toBeVisible();
     });
 
+    it('si a nadie le llega nada, lo dice con desde cuándo y qué revisar, aunque la preparación esté bien', () => {
+        const values = { domain: 'entra.imagina.cloud' };
+        const { unmount } = show(inbound({ configured: true, setup: setup(steps(), 'ready'), addresses: 3, silent_since: '2026-12-01T05:00:00+00:00' }, values));
+        expect(screen.getByRole('alert')).toHaveTextContent('Desde el 1 de dic de 2026 no le llega nada a nadie');
+        expect(screen.getByRole('alert')).toHaveTextContent('MX de entra.imagina.cloud');
+        expect(screen.queryByText(t('platformSettings.inbound.ready', values))).toBeNull(); // no dice también que ya pueden recibir
+        unmount();
+        show(inbound({ configured: true, setup: setup(steps(), 'ready'), addresses: 3, silent_since: null }, values));
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     it('cambiar el dominio con negocios recibiendo pregunta antes, y solo entonces lo guarda', async () => {
         const section = inbound({ addresses: 2 }, { domain: 'entra.imagina.cloud' });
         const put = vi.spyOn(api, 'put').mockRejectedValueOnce(new ApiError(422, 'validation', '2 direcciones de los negocios ya reciben.', {}, { needs_confirm: true, message: '2 direcciones de los negocios ya reciben.' })).mockResolvedValue({ sections: [section] });

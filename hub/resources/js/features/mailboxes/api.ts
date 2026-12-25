@@ -86,6 +86,9 @@ export interface MailboxForm {
 
 export const mailboxesKey = (ws: string) => ['ws', ws, 'mailboxes'] as const;
 
+/** «Dejaron de llegar los correos de…», arriba de Conexiones y en el Inicio. */
+const alertsKey = (ws: string) => ['ws', ws, 'connections', 'alerts'] as const;
+
 export function useMailboxes(ws: string) {
     return useQuery({ queryKey: mailboxesKey(ws), queryFn: ({ signal }) => api.get<Mailboxes>(`${wsPath(ws)}/mailboxes`, signal), staleTime: 15_000 });
 }
@@ -102,7 +105,7 @@ function useMailboxMutation<TBody, TResult>(ws: string, fn: (body: TBody) => Pro
     const qc = useQueryClient();
     return useMutation({
         mutationFn: fn,
-        onSuccess: () => Promise.all([mailboxesKey(ws), ['ws', ws, 'channels'], ['ws', ws, 'inbox', 'settings']].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+        onSuccess: () => Promise.all([mailboxesKey(ws), alertsKey(ws), ['ws', ws, 'channels'], ['ws', ws, 'inbox', 'settings']].map((queryKey) => qc.invalidateQueries({ queryKey }))),
     });
 }
 
@@ -148,10 +151,13 @@ export function useMailboxLive(ws: string, id: string | null) {
         refetchOnWindowFocus: 'always',
         refetchInterval: ({ state }) => (settled(state.data?.last ?? null) ? false : POLL_MS),
     });
-    // Al llegar algo, la lista de la tarjeta también cambia.
+    // Al llegar algo, la lista de la tarjeta también cambia. Y otra vez al cerrar: el aviso de que no llegaban se quita un momento después.
     const seen = `${live.data?.last?.id ?? ''}${live.data?.last?.state ?? ''}${live.data?.confirmation?.at ?? ''}`;
     useEffect(() => {
-        if (seen !== '') void qc.invalidateQueries({ queryKey: mailboxesKey(ws) });
+        if (seen === '') return;
+        const refresh = () => [mailboxesKey(ws), alertsKey(ws)].forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
+        refresh();
+        return refresh;
     }, [seen, qc, ws]);
     return live;
 }
