@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Portable;
 
+use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BrandKit;
@@ -142,7 +143,7 @@ final class OwnData
         }
         $site = null;
         $hosts = array_fill_keys($was['hosts'] ?? [], true);
-        foreach (DB::table('sites')->where('workspace_id', $workspace->id)->whereNull('removed_at')->orderByRaw("platform = 'woocommerce' DESC")->orderBy('created_at')->get(['url', 'host', 'domains']) as $row) {
+        foreach (Site::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->whereNull('removed_at')->storeFirst()->toBase()->get(['url', 'host', 'domains']) as $row) {
             $site ??= rtrim((string) $row->url, '/');
             foreach ([(string) $row->host, (string) parse_url((string) $row->url, PHP_URL_HOST), ...array_map('strval', (array) json_decode((string) $row->domains, true))] as $host) {
                 $host = (string) preg_replace('/^www\./', '', mb_strtolower(trim($host)));

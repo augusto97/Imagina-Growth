@@ -20,7 +20,11 @@ const PLATFORM_ALLOWED = [
     'app/Domain/Sites/Projectors/SiteHealthProjector.php' => 'guarda lo que dice el plugin: con o sin WooCommerce',
     'app/Domain/Sites/Queries/ConnectOptions.php' => 'los pasos para conectar cambian con cada plataforma',
     // Solo existen para la línea de código.
-    'app/Domain/Sites/Web/SeeWebLine.php' => 'la primera visita conecta a la que tiene la línea',
+    'app/Domain/Sites/Web/' => 'conectar, reconocer y revisar una web con la línea, y las guías de cada plataforma',
+    'app/Domain/Sites/Models/WebInstall.php' => 'cómo se pegó la línea cambia con cada plataforma',
+    'app/Domain/Sites/Http/InstallPageController.php' => 'la página con los pasos para quien administra la web',
+    'app/Domain/Sites/Http/WebSiteController.php' => 'solo responde por las webs con la línea',
+    'app/Domain/Sites/Http/SitePresenter.php' => 'el estado de la línea o el del plugin, según cómo se conectó',
     'app/Domain/Sites/Http/Public/WebLineController.php' => 'el archivo de la línea; con el plugin va vacío',
     'app/Domain/Consent/Support/OwnBanner.php' => 'nuestro aviso de cookies es de la línea: con el plugin lo pone él',
     'app/Domain/Consent/Support/CookieBanner.php' => 'dónde se prende el aviso cambia con cada plataforma',
@@ -38,6 +42,10 @@ const PLATFORM_ALLOWED = [
 const PLATFORM_ALLOWED_PANEL = [
     'resources/js/features/sites/' => 'la marca y los pasos de cada plataforma (conectar y salud de la web)',
     'resources/js/features/connect/' => 'los pasos para conectar cambian con cada plataforma',
+    'resources/js/features/any-web/' => 'conectar una web con la línea: la guía y la marca de cada plataforma',
+    'resources/js/features/connections/hub.ts' => 'la tarjeta «Tu web» dice si la línea dejó de verse',
+    'resources/js/features/connections/Sheets.tsx' => 'la ficha de una web: con la línea o con el plugin',
+    'resources/js/features/onboarding/steps/ConnectStep.tsx' => 'la primera vez: qué sigue después de conectarla',
 ];
 
 /** @return list<string> «archivo:línea: código» de lo que compara por su cuenta */
