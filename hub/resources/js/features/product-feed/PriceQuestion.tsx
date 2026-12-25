@@ -30,7 +30,7 @@ export function PriceQuestion({ question, of, run }: { question: FeedAsk; of: 'd
                         </Select>
                     )}
                 </Field>
-                <Button type="button" loading={busy} className="igr:sm:mb-6" onClick={() => run.mutate({ do: 'answer', of, currency })}>
+                <Button type="button" loading={busy} className="igr:sm:mb-5.5" onClick={() => run.mutate({ do: 'answer', of, currency })}>
                     {t('productFeed.ask.currencyUse', { currency })}
                 </Button>
             </div>

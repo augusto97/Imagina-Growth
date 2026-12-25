@@ -47,7 +47,9 @@ describe('vender desde el chat con productos de un archivo', () => {
     it('con el catálogo viejo avisa que el mensaje va sin precio', async () => {
         open({ data: [{ ...tenis, price: null }], cart: false, catalog: { at, stale: true } });
         expect(await screen.findByText(/el mensaje lleva el enlace, sin el precio/)).toBeInTheDocument();
-        expect(screen.getByText('Sin precio')).toBeInTheDocument();
+        expect(screen.getByText('Envía la ficha con el enlace para comprar.')).toBeInTheDocument();
+        // Ya lo dice el aviso: no se repite en cada uno, como si a todos les faltara.
+        expect(screen.queryByText('Sin precio')).not.toBeInTheDocument();
     });
 
     it('si además hay una tienda con carrito, cada producto muestra lo suyo', async () => {

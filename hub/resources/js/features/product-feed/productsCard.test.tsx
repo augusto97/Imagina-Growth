@@ -142,7 +142,10 @@ describe('antes de usarlos', () => {
     });
 
     it('si el archivo no dice la moneda, se pregunta', async () => {
-        await card(state({ draft: draft({ look: look({ question: { kind: 'currency', name: 'Llavero', raw: '25' } }) }) }));
+        await card(state({ draft: draft({ look: look({ sample: [sample('Llavero', { price: null })], question: { kind: 'currency', name: 'Llavero', raw: '25' } }) }) }));
+        // El precio está: falta saber cómo leerlo.
+        expect(screen.getByRole('listitem')).toHaveTextContent('Precio sin confirmar');
+        expect(screen.queryByText('Sin precio')).not.toBeInTheDocument();
         await user.selectOptions(screen.getByLabelText('¿En qué moneda están los precios?'), 'USD');
         api.put.mockResolvedValueOnce(state({ draft: draft({ task: 'reading' }) }));
         await press('Es en USD');

@@ -174,6 +174,9 @@ it('pregunta una vez la moneda y, si hace falta, si «15.000» son quince mil', 
         ->and(feedRows($dollars)['1']['price'])->toBe('0.00')
         ->and(feedRows(feedCatalog($rss, ['currency' => 'USD', 'decimal' => '.']))['1']['price'])->toBe('15.00')
         ->and(feedRows(feedCatalog($rss, ['currency' => 'USD', 'decimal' => ',']))['1']['price'])->toBe('15000.00');
+
+    // Mientras falta la respuesta nadie dice que esos productos no tienen precio.
+    expect(feedNotes($first))->not->toHaveKey('no_price')->and(feedNotes($dollars))->not->toHaveKey('no_price');
 });
 
 it('los demás precios del archivo dicen cómo leer uno que se presta a dudas', function () {

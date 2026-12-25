@@ -189,7 +189,7 @@ export function ProductDialog({
             <DialogContent className="igr:flex igr:max-w-lg igr:flex-col igr:gap-3 igr:max-sm:p-4">
                 <DialogHeader className="igr:mb-0">
                     <DialogTitle>{t('inbox.product.title')}</DialogTitle>
-                    <DialogDescription>{t(hasCart ? 'inbox.product.description' : 'inbox.product.descriptionFile')}</DialogDescription>
+                    <DialogDescription>{t(hasCart ? 'inbox.product.description' : catalog?.stale ? 'inbox.product.descriptionLink' : 'inbox.product.descriptionFile')}</DialogDescription>
                 </DialogHeader>
                 <div className="igr:relative igr:shrink-0">
                     <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
@@ -228,16 +228,16 @@ export function ProductDialog({
                                     title={!picked.includes(p.id) && picked.length >= max ? t('inbox.sellPhotos.max', { count: max }) : undefined}
                                 />
                                 <ProductThumb src={p.image} />
-                                <div className="igr:min-w-0 igr:flex-1 igr:basis-[calc(100%-3.25rem)] igr:sm:basis-0">
+                                <div className={cn('igr:min-w-0 igr:flex-1', p.cart !== false && 'igr:basis-[calc(100%-3.25rem)] igr:sm:basis-0')}>
                                     <p className="igr:line-clamp-2 igr:text-support igr:font-medium" title={p.name}>
                                         {p.name}
                                     </p>
                                     <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
-                                        {p.price !== null ? formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale) : p.cart === false ? t('inbox.product.noPrice') : '—'}
+                                        {p.price !== null ? formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale) : p.cart !== false ? '—' : catalog?.stale ? null : t('inbox.product.noPrice')}
                                         {!p.in_stock ? <Badge variant="warning">{t('inbox.product.outOfStock')}</Badge> : null}
                                     </p>
                                 </div>
-                                <div className="igr:flex igr:items-center igr:gap-1 igr:max-sm:w-full igr:max-sm:justify-end igr:max-sm:pl-[4.5rem]">
+                                <div className={cn('igr:flex igr:items-center igr:gap-1', p.cart !== false && 'igr:max-sm:w-full igr:max-sm:justify-end igr:max-sm:pl-[4.5rem]')}>
                                     <Button
                                         size="sm"
                                         variant="ghost"

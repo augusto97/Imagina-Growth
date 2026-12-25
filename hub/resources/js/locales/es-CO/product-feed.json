@@ -45,6 +45,7 @@
             "body": "Así los va a mostrar tu agente.",
             "bodyAsk": "Falta un dato para leer bien los precios.",
             "noPrice": "Sin precio",
+            "askingPrice": "Precio sin confirmar",
             "instock": "Hay",
             "outofstock": "Agotado",
             "onbackorder": "Por encargo",

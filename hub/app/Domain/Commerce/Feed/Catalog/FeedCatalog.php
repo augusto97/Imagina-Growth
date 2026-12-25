@@ -396,7 +396,8 @@ final class FeedCatalog
     private function look(array $row): void
     {
         $name = (string) $row['name'];
-        if ((float) $row['price'] <= 0) {
+        // Con una pregunta sin responder el precio está, pero no se sabe leer: no es que falte.
+        if ((float) $row['price'] <= 0 && $this->question === null) {
             $this->note('no_price', $name);
         }
         if ($row['permalink'] === null) {

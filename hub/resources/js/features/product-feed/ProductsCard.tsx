@@ -191,7 +191,7 @@ function History({ entries }: { entries: FeedEntry[] }) {
             <ul className="igr:divide-y igr:border-t">
                 {entries.map((entry, i) => (
                     <li key={`${entry.at}-${i}`} className="igr:flex igr:flex-wrap igr:gap-x-3 igr:gap-y-0.5 igr:px-4 igr:py-2.5 igr:text-support igr:sm:px-5">
-                        <time dateTime={entry.at} className="igr:shrink-0 igr:text-muted-foreground igr:tabular-nums igr:sm:w-44">
+                        <time dateTime={entry.at} className="igr:shrink-0 igr:text-muted-foreground igr:tabular-nums igr:sm:w-48">
                             {formatDateTime(entry.at, workspace.locale)}
                         </time>
                         <span className="igr:min-w-0 igr:flex-1 igr:basis-56 igr:break-words">{entryText(t, entry, workspace.locale)}</span>

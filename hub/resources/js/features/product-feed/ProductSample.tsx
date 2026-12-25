@@ -10,16 +10,17 @@ import { names } from './logic';
 import { PriceQuestion } from './PriceQuestion';
 import type { FeedLook, SampleProduct } from './types';
 
-/** Lo que trae el archivo, antes de usarlo: seis con foto y precio, lo que no se entendió y «Usar estos productos». */
+/** Lo que trae el archivo, antes de usarlo: seis con foto y precio, lo que no se entendió y «Usar estos productos». Si falta un dato, primero se pregunta. */
 export function ProductSample({ look, address, run, before }: { look: FeedLook; address: string; run: FeedRun; /** Cuántos tiene en uso. */ before: number | null }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const count = (value: number) => ({ count: value, n: formatNumber(value, workspace.locale) });
     return (
         <div className="igr:space-y-4">
+            {look.question !== null ? <PriceQuestion question={look.question} of="draft" run={run} /> : null}
             <ul className="igr:grid igr:gap-x-6 igr:gap-y-3 igr:sm:grid-cols-2 igr:xl:grid-cols-3" aria-label={t('productFeed.title')}>
                 {look.sample.map((product, i) => (
-                    <Sample key={`${product.url ?? product.name}-${i}`} product={product} />
+                    <Sample key={`${product.url ?? product.name}-${i}`} product={product} asking={look.question !== null} />
                 ))}
             </ul>
             {look.other_host !== null ? (
@@ -39,14 +40,13 @@ export function ProductSample({ look, address, run, before }: { look: FeedLook; 
                 </div>
             ) : null}
             {before !== null ? <p className="igr:text-support igr:text-muted-foreground">{t('productFeed.look.meanwhile', count(before))}</p> : null}
-            {look.question !== null ? <PriceQuestion question={look.question} of="draft" run={run} /> : null}
             <div className="igr:flex igr:flex-wrap igr:gap-2">
                 {look.question === null ? (
                     <Button type="button" loading={running(run, 'use')} onClick={() => run.mutate({ do: 'use' })}>
                         {t('productFeed.look.use')}
                     </Button>
                 ) : null}
-                <Button type="button" variant="ghost" loading={running(run, 'discard')} onClick={() => run.mutate({ do: 'discard' })}>
+                <Button type="button" variant={look.question === null ? 'ghost' : 'outline'} loading={running(run, 'discard')} onClick={() => run.mutate({ do: 'discard' })}>
                     {t(before !== null ? 'productFeed.look.discardNew' : 'productFeed.look.discard')}
                 </Button>
             </div>
@@ -54,7 +54,7 @@ export function ProductSample({ look, address, run, before }: { look: FeedLook; 
     );
 }
 
-function Sample({ product }: { product: SampleProduct }) {
+function Sample({ product, asking }: { product: SampleProduct; asking: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const money = (value: string) => formatMoney(value, product.currency ?? workspace.currency, workspace.locale);
@@ -66,7 +66,13 @@ function Sample({ product }: { product: SampleProduct }) {
                     {product.name}
                 </p>
                 <p className="igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-1.5 igr:text-support igr:tabular-nums">
-                    {product.price !== null ? <span>{money(product.price)}</span> : <span className="igr:font-medium igr:text-warning">{t('productFeed.look.noPrice')}</span>}
+                    {product.price !== null ? (
+                        <span>{money(product.price)}</span>
+                    ) : asking ? (
+                        <span className="igr:text-muted-foreground">{t('productFeed.look.askingPrice')}</span>
+                    ) : (
+                        <span className="igr:font-medium igr:text-warning">{t('productFeed.look.noPrice')}</span>
+                    )}
                     {product.price !== null && product.regular_price !== null ? (
                         <s className="igr:text-caption igr:text-muted-foreground">
                             <span className="igr:sr-only">{t('productFeed.look.before')} </span>
