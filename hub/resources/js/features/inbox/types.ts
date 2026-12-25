@@ -813,7 +813,9 @@ export interface ChatEvent {
         // Un archivo del cliente que se borró (0.88.0): no es una línea, lo usa `withoutErased` con `message`, `what` y `reason`.
         | 'file_erased'
         // Comprobar quién es en el chat de la web (0.90.0): `state` asked, verified, moved, shared, unsent, declined, left o account.
-        | 'identity_check';
+        | 'identity_check'
+        // Un correo (0.96.0): `state` in (lo trajeron de «Otros correos»), out («No es un chat») o held (mandó más de `limit` en una hora).
+        | 'other_mail';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null; /** La automatización que lo hizo (0.93.0), para abrirla; `name` ya la dice. */ flow?: string };
@@ -891,6 +893,8 @@ export interface ChatEvent {
         state?: string | null;
         permission?: string | null;
         via?: string | null;
+        /** 0.96.0 (`other_mail` con `held`): cuántos correos de una persona entran a su chat en una hora. */
+        limit?: number | null;
         /** `assigned` y `team` (0.93.0): la idea de «Si el cliente dice…» que lo mandó ahí. */
         says?: string;
         /** También 0.88.0 (`status` a `pending`): hasta cuándo lo pospusieron. */

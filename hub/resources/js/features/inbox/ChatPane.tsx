@@ -16,6 +16,7 @@ import {
     Heart,
     ListChecks,
     MailOpen,
+    MailX,
     MessageCircleOff,
     MoreHorizontal,
     Palette,
@@ -80,6 +81,7 @@ import { LaterBar, useRemindDialog } from './Later';
 import { LabelsMenu } from './LabelsMenu';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, heldByOther, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
+import { useNotAChatDialog } from './mail/NotAChat';
 import { isGuest } from './mentions/guest';
 import { GuestBar } from './mentions/GuestBar';
 import { useNamedHere } from './mentions/useNamedHere';
@@ -439,6 +441,7 @@ export function ChatMoreMenu({
     const remind = useRemindDialog(c);
     const snooze = useSnoozeDialog(c);
     const blocking = useBlockDialog(c);
+    const notAChat = useNotAChatDialog(c);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const drafting = () => toast.info(t('inbox.calm.drafting'));
     const { unread } = useConversationActions(workspace.id, c.id);
@@ -569,6 +572,15 @@ export function ChatMoreMenu({
                     {c.contact && !c.blocked && !guest ? (
                         <>
                             <DropdownMenuSeparator />
+                            {c.channel === 'email' ? (
+                                <DropdownMenuItem className="igr:items-start" onSelect={notAChat.open}>
+                                    <MailX className="igr:mt-0.5" aria-hidden />
+                                    <span>
+                                        <span className="igr:block">{t('otherMail.not.action')}</span>
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('otherMail.not.actionHelp')}</span>
+                                    </span>
+                                </DropdownMenuItem>
+                            ) : null}
                             <DropdownMenuItem onSelect={blocking.open} className="igr:text-destructive">
                                 <Ban aria-hidden />
                                 {t('inbox.block.action')}
@@ -581,6 +593,7 @@ export function ChatMoreMenu({
             {remind.dialog}
             {snooze.dialog}
             {blocking.dialog}
+            {notAChat.dialog}
         </>
     );
 }

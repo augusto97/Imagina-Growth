@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, ShieldCheck, ShieldQuestionMark, Smartphone, Sparkles, Star, StickyNote, Tag, Trash2, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, CirclePlus, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, Mail, MapPin, MessageCircle, MessageCircleQuestion, Pause, PhoneIncoming, PhoneMissed, Repeat, Reply, RotateCw, ShieldAlert, ShieldCheck, ShieldQuestionMark, Smartphone, Sparkles, Star, StickyNote, Tag, Trash2, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { type CSSProperties, Fragment, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -58,6 +58,7 @@ import {
     waMeUrl,
 } from './lib';
 import { BubbleCards, BubbleText, OrderCard, QuotedBlock } from './Bubble';
+import { otherMailPath } from './mail/links';
 import { isGuest } from './mentions/guest';
 import { NoteText } from './mentions/NoteText';
 import { useShowNote } from './mentions/noteBus';
@@ -1183,7 +1184,13 @@ function EventLine({ e, time, agents }: { e: ChatEvent; time: string; agents: In
             <p className={cn(SYSTEM_PILL, 'igr:flex igr:max-w-[90%] igr:items-start igr:gap-1.5 igr:rounded-2xl igr:text-pretty', e.kind === 'handoff' && 'igr:text-foreground')}>
                 <EventIcon e={e} />
                 <span>
-                    <FlowNamed e={e} text={t(line.key, values)} /> <span className="igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">· {time}</span>
+                    <FlowNamed e={e} text={t(line.key, values)} />{' '}
+                    {e.kind === 'other_mail' && e.data.state === 'held' ? (
+                        <Link to={otherMailPath(workspace.id)} className="igr:underline igr:underline-offset-2 igr:hover:text-foreground">
+                            {t('otherMail.event.see')}
+                        </Link>
+                    ) : null}{' '}
+                    <span className="igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">· {time}</span>
                 </span>
             </p>
         </div>
@@ -1236,6 +1243,7 @@ function EventIcon({ e }: { e: ChatEvent }) {
         return talked ? <PhoneIncoming className={cn(cls, 'igr:text-success-icon')} aria-hidden /> : <PhoneMissed className={cn(cls, 'igr:text-destructive-icon')} aria-hidden />;
     }
     if (e.kind === 'other_assistant') return <Bot className={cls} aria-hidden />;
+    if (e.kind === 'other_mail') return <Mail className={cn(cls, e.data.state === 'held' && 'igr:text-warning-icon')} aria-hidden />;
     if (e.kind === 'identity_check') {
         if (identityKnown(e)) return <ShieldCheck className={cn(cls, 'igr:text-success-icon')} aria-hidden />;
         return e.data.state === 'unsent' || e.data.state === 'shared' ? <ShieldAlert className={cn(cls, 'igr:text-warning-icon')} aria-hidden /> : <ShieldQuestionMark className={cls} aria-hidden />;

@@ -1,0 +1,127 @@
+{
+    "otherMail": {
+        "title": "Otros correos",
+        "description": "Los que llegaron y no abrieron un chat. Se borran solos a los 30 días.",
+        "forbiddenTitle": "«Otros correos» es del equipo que atiende",
+        "forbidden": "Pídele a quien administra el negocio que te dé permiso para atender chats.",
+        "search": "Buscar por quién lo mandó o por el asunto",
+        "searchShort": "Quién o asunto",
+        "searching": "Buscando «{{q}}» en los correos más viejos…",
+        "label": "Por qué no fueron un chat",
+        "every": "Todos",
+        "more": "Ver más",
+        "noSubject": "(sin asunto)",
+        "nobody": "Sin remitente",
+        "remembered": "Direcciones recordadas",
+        "cols": {
+            "from": "Quién",
+            "subject": "Asunto",
+            "why": "Por qué no fue un chat",
+            "at": "Llegó"
+        },
+        "reason": {
+            "automatic": "Automático",
+            "bulk": "Boletín",
+            "bounce": "Rebote",
+            "spam": "Spam",
+            "virus": "Con virus",
+            "own": "De tu negocio",
+            "forwarded": "Reenviado",
+            "duplicate": "Repetido",
+            "no_sender": "Sin remitente",
+            "unreadable": "No se pudo leer",
+            "too_large": "Muy pesado",
+            "too_many": "Muchos seguidos",
+            "not_chat": "No es un chat"
+        },
+        "why": {
+            "automatic": "Lo mandó un programa: una confirmación, una factura o una respuesta automática.",
+            "bulk": "Es un boletín o una promoción que le llega a muchas personas.",
+            "bounce": "Avisa que un correo no se pudo entregar.",
+            "spam": "Llegó marcado como spam. Por seguridad solo ves quién dice ser y el asunto.",
+            "virus": "Traía un virus: no se guardó.",
+            "own": "Lo mandó alguien de tu negocio.",
+            "forwarded": "Lo reenvió alguien de tu negocio.",
+            "duplicate": "También llegó a otra de tus direcciones y ya está en un chat.",
+            "no_sender": "No dice quién lo escribió, así que no hay a quién contestarle.",
+            "unreadable": "No pudimos leerlo. Pídele a quien lo mandó que lo envíe otra vez.",
+            "too_large": "Pesaba demasiado y no se guardó. Pídele a quien lo mandó que lo envíe más liviano o con un enlace.",
+            "too_many": "Mandó demasiados en una hora: los primeros están en su chat y los demás quedaron aquí.",
+            "not_chat": "Alguien de tu equipo dijo que los de esta dirección no son un chat."
+        },
+        "empty": {
+            "title": "Nada por aquí",
+            "description": "Aquí quedan los boletines, los avisos automáticos y el spam, para que no interrumpan a tu equipo.",
+            "filtered": "No hay ninguno de estos",
+            "search": "Ningún correo coincide con «{{q}}»",
+            "searchTip": "Busca por el nombre, el correo o una palabra del asunto. Los de más de 30 días ya se borraron.",
+            "clear": "Borrar la búsqueda"
+        },
+        "start": {
+            "title": "Recibe tu correo aquí",
+            "description": "Lo que te escriben al correo entra a Conversaciones. Lo que no escribió un cliente queda en esta lista.",
+            "action": "Recibir un correo aquí"
+        },
+        "read": {
+            "loading": "Abriendo el correo",
+            "to": "Llegó a {{name}}",
+            "reply": "Es un aviso de {{email}}, pero lo escribió {{name}}: el chat queda con esa persona.",
+            "access": "Trae un código o un enlace para entrar a una cuenta. Solo lo puede abrir quien administra el negocio.",
+            "forwarded": "Lo escribió {{name}}, {{email}}: ¿lo pongo en su chat?",
+            "forwardedPlain": "Lo escribió {{email}}: ¿lo pongo en su chat?",
+            "forwardedHelp": "Al reenviar un correo se puede cambiar lo que decía. Hazlo si confías en quien lo reenvió.",
+            "noText": "Este correo no trae texto.",
+            "links_one": "Un enlace",
+            "links_other": "{{count}} enlaces",
+            "linksHelp": "Ábrelos si conoces a quien lo mandó.",
+            "files_one": "Trae un archivo. Lo ves cuando el correo pase a un chat.",
+            "files_other": "Trae {{count}} archivos. Los ves cuando el correo pase a un chat.",
+            "deletes": "Se borra el {{date}}.",
+            "gone": "Este correo ya no está aquí",
+            "goneHelp": "Se borró, o alguien de tu equipo ya lo pasó a un chat."
+        },
+        "act": {
+            "chat": "Este sí es un chat",
+            "theirs": "Ponerlo en su chat",
+            "see": "Ver el chat",
+            "remember": "Los que lleguen de {{address}} también son un chat",
+            "done": "Ya es un chat",
+            "doneRemembered": "Desde ahora, los de {{address}} entran como chat.",
+            "withOther": "Quedó en el chat que atiende {{name}}",
+            "withTeam": "Quedó en un chat que atiende otra persona"
+        },
+        "spam": {
+            "title": "¿Abrirlo como chat?",
+            "body": "Llegó marcado como spam. Hazlo si reconoces a quien lo mandó.",
+            "unsigned": "No pudimos comprobar que de verdad lo mandó {{domain}}: puede ser alguien que usa su nombre.",
+            "confirm": "Abrirlo como chat"
+        },
+        "not": {
+            "action": "No es un chat",
+            "actionHelp": "Que no vuelva a entrar",
+            "title": "¿No es un chat?",
+            "body": "Se cierra, y lo que siga llegando de esa dirección va a «Otros correos». A esa persona no se le avisa.",
+            "confirm": "No es un chat",
+            "done": "Listo: los de {{address}} van a «Otros correos»"
+        },
+        "rules": {
+            "title": "Direcciones recordadas",
+            "description": "Lo que tu equipo dijo de los correos que llegan de cada una.",
+            "none": "Todavía ninguna. Se recuerdan cuando alguien dice «Este sí es un chat» o «No es un chat».",
+            "chat": "Entra como chat",
+            "other": "Va a «Otros correos»",
+            "remove": "Olvidar",
+            "removeName": "Olvidar {{address}}",
+            "removed": "Listo: los de {{address}} se ordenan como los demás",
+            "open": "Ver «Otros correos»"
+        },
+        "event": {
+            "in": "{{name}} trajo este correo de «Otros correos»",
+            "out": "{{name}} dijo que no es un chat: lo que siga llegando va a «Otros correos»",
+            "held": "Mandó más de {{limit}} correos en una hora: los demás están en «Otros correos».",
+            "see": "Verlos"
+        },
+        "find": "¿Buscas un correo? Puede estar en «Otros correos».",
+        "findOpen": "Buscarlo ahí"
+    }
+}

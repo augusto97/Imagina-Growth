@@ -436,6 +436,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             if (e.data.to === 'closed' && e.data.reason === 'idle') return { key: 'inbox.timeline.closedIdle', values: {} };
             // 0.80.0: bloquear también cierra el chat; la línea de «bloqueó» ya lo dice.
             if (e.data.to === 'closed' && e.data.reason === 'blocked') return null;
+            // Lo mismo con «No es un chat» (0.96.0).
+            if (e.data.to === 'closed' && e.data.reason === 'not_chat') return null;
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
             // Pospuesto (0.88.0): con la hora a la que vuelve.
             if (e.data.to === 'pending' && e.data.until) return { key: 'inboxBulk.event.snoozed', values: { name: who, when: e.data.until } };
@@ -499,6 +501,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Comprobar quién es en el chat de la web (0.90.0).
         case 'identity_check':
             return identityEventLine(e);
+        // Lo de «Otros correos» (0.96.0): quién lo trajo, quién dijo que no es un chat o que llegaron demasiados.
+        case 'other_mail':
+            return e.data.state === 'in' || e.data.state === 'out' || e.data.state === 'held' ? { key: `otherMail.event.${e.data.state}`, values: { name: who, limit: String(e.data.limit ?? '') } } : null;
         // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
         case 'follow_up':
             return {

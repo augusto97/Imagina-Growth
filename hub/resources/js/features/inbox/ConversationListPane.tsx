@@ -33,6 +33,7 @@ import { ChannelBadge } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { heldByOther, INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
+import { FindInOtherMail, OtherMailItem, OtherMailRowLink, receivesMail } from './mail/links';
 import { isGuest } from './mentions/guest';
 import { MentionedChip, MentionRowMark, marksMention } from './mentions/MentionedMarks';
 import { IncidentHead } from './incidents/IncidentHead';
@@ -79,6 +80,7 @@ export const DEFAULT_FILTERS: ListFilters = { view: 'all', status: 'open', q: ''
 function ListEmpty({
     filtered,
     search,
+    mail,
     status,
     onlyUnread,
     onShowAll,
@@ -89,6 +91,8 @@ function ListEmpty({
     filtered: boolean;
     /** Lo que se busca si es lo único que recorta la lista (0.78.0). */
     search: string | null;
+    /** El negocio recibe correos: lo que se busca puede ser uno que no abrió un chat (0.96.0). */
+    mail: boolean;
     status: ConversationStatus | 'all';
     /** Con «No leídos» puesto (0.59.1): todo lo de esta lista está leído. */
     onlyUnread: boolean;
@@ -119,6 +123,7 @@ function ListEmpty({
                 <Button size="sm" variant="outline" onClick={onClearSearch}>
                     {t('inbox.list.clearSearch')}
                 </Button>
+                {mail ? <FindInOtherMail q={search} /> : null}
             </div>
         );
     }
@@ -210,6 +215,7 @@ export function ConversationListPane({
     // Varios chats a la vez (0.88.0, `bulk/`): elegir en la lista y la barra con lo que se les hace.
     const listRef = useRef<HTMLDivElement>(null);
     const picks = usePicks({ rows, list, view: JSON.stringify(filters), selected, onSelect, extras, listRef, hidden: phone && selected !== undefined });
+    const mail = receivesMail(list.data?.accounts);
     const unreadOn = filters.unread === true;
     const unreadCount = counts?.unread_view ?? 0;
     // Varios agentes (0.23.0): el filtro «Agente» solo aparece si hay agentes además del principal.
@@ -357,6 +363,7 @@ export function ConversationListPane({
                             </DropdownMenuItem>
                         );
                     })}
+                    {mail ? <OtherMailItem /> : null}
                 </DropdownMenuContent>
             </DropdownMenu>
         </div>
@@ -502,6 +509,7 @@ export function ConversationListPane({
                                 {personalNote}
                                 {filterFields}
                                 {filterTail}
+                                {mail ? <OtherMailRowLink /> : null}
                             </SheetBody>
                             <SheetFooter>
                                 {extra > 0 ? (
@@ -569,6 +577,7 @@ export function ConversationListPane({
                     <ListEmpty
                         filtered={narrowed(filters)}
                         search={searching && !narrowedBesidesSearch(filters) ? filters.q.trim() : null}
+                        mail={mail}
                         status={filters.status}
                         onlyUnread={unreadOn}
                         onShowAll={() => set({ status: 'all' })}
