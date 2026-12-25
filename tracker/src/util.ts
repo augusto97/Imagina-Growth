@@ -64,6 +64,11 @@ export function store(kind: 'l' | 's', key: string, value?: string | null): stri
     return null;
 }
 
+/** Lo que en la consulta dice de qué producto o página se trata (`producto.php?id=88`), y lo que se busca, con el nombre que cada web le pone. */
+export const ID = /^(?:id|p|pid|page_id|sku|cod(?:igo)?|\w*(?:produc|item|articulo)\w*)$/i;
+export const QUERY = /^(?:q|query|s|search|buscar|busqueda|keyword)$/i;
+const KEEP = /^(?:utm_\w+|\w*clid|[gw]braid|li_fat_id|ref|variant|cat\w*|\w*(?:categor|collec|colec)\w*)$/i;
+
 /**
  * La URL sin lo que no debe salir del sitio: `_igr`, claves de pedido y de restablecer (`key`, `order_key`), tokens,
  * nonces, contraseñas, firmas, correos y teléfonos en la consulta, ni un `#` con parámetros (tracker/CLAUDE.md §4).
@@ -72,7 +77,8 @@ export function cleanUrl(href: string): URL {
     const url = new URL(href);
     const q = url.searchParams;
     Array.from(q.keys()).forEach((k) => {
-        if (/^(_igr|key|order_key|auth|code|login|email|phone)$|token|nonce|secret|pass(word)?$|pwd$|sig(nature)?$/i.test(k) || /@/.test(q.get(k) || '')) q.delete(k);
+        // En una web que no conocemos, un formulario puede dejar en la dirección lo que la persona escribió: solo pasa lo que se entiende (0.95.0).
+        if ((__WEB__ ? !(KEEP.test(k) || ID.test(k) || QUERY.test(k)) : /^(_igr|key|order_key|auth|code|login|email|phone)$|token|nonce|secret|pass(word)?$|pwd$|sig(nature)?$/i.test(k)) || /@/.test(q.get(k) || '')) q.delete(k);
     });
     if (/[=@]/.test(url.hash)) url.hash = '';
     return url;

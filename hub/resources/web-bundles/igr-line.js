@@ -1,0 +1,1 @@
+"use strict";(()=>{var n=window,i=document;if(!n.__igrLine){n.__igrLine=1;let e=__IGR_LINE__,t=()=>{if(n.igrConfig||n.igr&&n.igr.__igr||e.d.indexOf(location.hostname)<0)return;n.igrConfig=e.c;let o=i.createElement("script");o.async=!0,o.src=e.s,i.head.appendChild(o)};i.readyState==="loading"?i.addEventListener("DOMContentLoaded",t):t()}})();

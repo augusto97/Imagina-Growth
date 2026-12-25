@@ -6,8 +6,9 @@
  * Nunca corre en el checkout y nunca lanza errores hacia la página.
  */
 import { MODAL, OVERLAY, device, freqAllows, needsVisitor, pickVariant, staticMatch, visitorMatch, type Env, type Freq } from './lib/targeting';
+import { placed, type Placed } from './lib/dom';
 import type { ConsentText, Ctx, Live, Renderer, Res, StoreTheme, Visitor, WidgetCfg } from './lib/types';
-import { cleanUrl } from '../src/util';
+import { ID, cleanUrl } from '../src/util';
 
 interface RW {
     igrConfig?: { widgetsUrl?: string; widgetsJs?: string; account?: unknown; currency?: string; siteId?: string; waRef?: { enabled?: boolean; format?: string; widgets?: boolean } };
@@ -15,7 +16,7 @@ interface RW {
     igrUser?: { token?: string };
     igr?: { push: (...c: unknown[]) => number; consent?: () => { analytics?: boolean }; flush?: () => void };
     __igrWidgets?: { widgets?: WidgetCfg[]; consents?: ConsentText[]; theme?: StoreTheme; rewards?: Record<string, unknown>; referral?: Record<string, unknown> };
-    __igrW?: { r: Record<string, Renderer>; x?: Ctx; started?: boolean };
+    __igrW?: { r: Record<string, Renderer>; x?: Ctx; started?: boolean; h?: Record<string, Placed>; page?: AbortSignal; turn?: typeof turn };
 }
 
 const W = window as unknown as RW;
@@ -51,6 +52,15 @@ export const CHUNKS: Record<string, string> = {
     popularity: 'store',
 };
 
+/*
+ * Solo en una web sin nuestro plugin (0.95.0, `__WEB__`): la página en la que se está (al pasar a otra, lo que se armó en ella deja de valer), los
+ * espacios ya pintados, si ya se oyen los clics y lo que se ha visto sin permiso para guardarlo.
+ */
+let life = __WEB__ ? new AbortController() : null;
+const painted = __WEB__ ? new WeakSet<Element>() : null;
+let heard = false;
+const mem: Record<string, Freq> = {};
+
 function cookie(name: string): string | null {
     const m = document.cookie.match('(?:^|; )' + name + '=([^;]*)');
     try {
@@ -83,9 +93,10 @@ function freqStore(): Storage | null {
 function freqAll(): Record<string, Freq> {
     try {
         const v = JSON.parse(freqStore()?.getItem(FREQ) || '{}') as Record<string, Freq>;
+        if (__WEB__) return { ...v, ...mem };
         return v && typeof v === 'object' ? v : {};
     } catch {
-        return {};
+        return __WEB__ ? { ...mem } : {};
     }
 }
 
@@ -158,11 +169,20 @@ function restack(): void {
 }
 
 function stack(n: number, el: HTMLElement, top = el): void {
+    if (__WEB__ && pile.some((b) => b[1] === el)) return;
     pile.push([n, el, top]);
     // Avisa al pintarse, al cambiar de tamaño y al quitarse; el lado puede cambiar con el ancho de la ventana.
     if (typeof ResizeObserver === 'function') new ResizeObserver(restack).observe(el);
     else restack();
     addEventListener('resize', restack);
+}
+
+/** Sin permiso, de qué página se trata y nada más. Hay webs que lo dicen en la consulta (`producto.php?id=88`), y el agente lo necesita para responder. */
+function bareUrl(): string {
+    const url = cleanUrl(location.href);
+    for (const k of Array.from(url.searchParams.keys())) if (!ID.test(k)) url.searchParams.delete(k);
+    url.hash = '';
+    return url.href;
 }
 
 /** Contexto que se comparte con los paquetes. */
@@ -202,6 +222,8 @@ export function makeCtx(base: string): Ctx {
         token: () => W.igrUser?.token,
         ref: () => env().ref,
         track: (name, w) => {
+            const p = __WEB__ && name === 'widget.shown' && placed(w.id);
+            if (__WEB__ && p) p.seen = true;
             try {
                 W.igr?.push(['track', name, { widget_id: w.id.slice(0, 64), variant: w.variant ? w.variant.slice(0, 32) : null, kind: w.kind.slice(0, 40) }]);
             } catch {
@@ -224,6 +246,12 @@ export function makeCtx(base: string): Ctx {
                 delete f.r;
             }
             all[w.id] = f;
+            if (__WEB__) {
+                if (what === 'close') delete (reg().h as Record<string, Placed>)[w.id];
+                // Sin permiso, verlo no deja nada guardado. Cerrarlo o enviarlo sí, en esta visita: es lo que la persona pidió, y si no le volvería a salir.
+                if (what === 'view' && !consented()) return void (mem[w.id] = f);
+                delete mem[w.id];
+            }
             try {
                 freqStore()?.setItem(FREQ, JSON.stringify(all));
             } catch {
@@ -236,7 +264,7 @@ export function makeCtx(base: string): Ctx {
         need,
         stack,
         // Sin claves de pedido, tokens ni correos en la consulta, igual que el tracker (0.67.0, G7).
-        pageUrl: () => (consented() ? cleanUrl(location.href).href : location.origin + location.pathname),
+        pageUrl: () => (consented() ? cleanUrl(location.href).href : __WEB__ ? bareUrl() : location.origin + location.pathname),
         widget: (id) => (data.widgets || []).find((w) => w && w.id === id),
         live: (w): Live => {
             const aid = x.aid();
@@ -287,7 +315,10 @@ export function need(kind: string): Promise<Renderer | undefined> {
 
 /** `false` si no hay paquete, falla o todavía no se ve (el renderizador devolvió `false` y contará su vista al aparecer). */
 function run(kind: string, host: HTMLElement | null, live: Live | null, ctx: Record<string, unknown>): Promise<boolean> {
+    const here = __WEB__ && (life as AbortController).signal;
     return need(kind).then((fn) => {
+        // Llegó cuando la web ya estaba en otra página.
+        if (__WEB__ && (host ? !host.isConnected : (here as AbortSignal).aborted)) return false;
         if (!fn) return false;
         try {
             return fn(host, live, x, ctx) !== false;
@@ -299,6 +330,7 @@ function run(kind: string, host: HTMLElement | null, live: Live | null, ctx: Rec
 
 /** Muestra un widget flotante (o al hacer clic en `[data-igr-open]`). */
 export function show(w: WidgetCfg, forced = false): void {
+    const here = __WEB__ && (life as AbortController).signal;
     const modal = MODAL.indexOf(w.kind) >= 0;
     if ((shown[w.id] && !forced) || (modal && busy)) return;
     shown[w.id] = true;
@@ -308,7 +340,7 @@ export function show(w: WidgetCfg, forced = false): void {
         if (ok) {
             x.mark(live, 'view');
             x.track('widget.shown', live);
-        } else if (modal) busy = false;
+        } else if (modal && !(__WEB__ && (here as AbortSignal).aborted)) busy = false;
     });
 }
 
@@ -366,11 +398,12 @@ function occupied(): boolean {
 
 /** Disparadores: tiempo, scroll, intención de salida (escritorio) o de volver atrás (celular), inmediato o clic. */
 function arm(w: WidgetCfg, fire: () => void): void {
+    const here = __WEB__ && (life as AbortController).signal;
     const tr = w.targeting?.trigger || {};
     const val = Number(tr.value) || 0;
     let once = false;
     const go = (): void => {
-        if (once) return;
+        if (once || (__WEB__ && (here as AbortSignal).aborted)) return;
         // Un popup espera a que la persona termine; la intención de salida no se gasta: sirve la siguiente.
         if (MODAL.indexOf(w.kind) >= 0 && occupied()) {
             if (tr.type !== 'exit_intent') setTimeout(go, 2e3);
@@ -394,6 +427,7 @@ function arm(w: WidgetCfg, fire: () => void): void {
     if (tr.type === 'time') setTimeout(go, val * 1000);
     else if (tr.type === 'scroll') {
         const onScroll = (): void => {
+            if (__WEB__ && (here as AbortSignal).aborted) return removeEventListener('scroll', onScroll);
             const max = document.documentElement.scrollHeight - innerHeight;
             if (max <= 0 || (scrollY / max) * 100 >= (val || 50)) {
                 removeEventListener('scroll', onScroll);
@@ -446,8 +480,10 @@ export function consider(w: WidgetCfg, e: Env = env()): void {
 function slots(): void {
     const list = W.__igrWidgets?.widgets || [];
     document.querySelectorAll<HTMLElement>('[data-igr-slot]').forEach((slot) => {
-        if (slot.getAttribute('data-igr-done')) return;
-        slot.setAttribute('data-igr-done', '1');
+        // Una web que guarda la página y la vuelve a poner copia los atributos, pero no lo que pintamos: ahí la marca no sirve.
+        if (__WEB__ ? painted?.has(slot) : slot.getAttribute('data-igr-done')) return;
+        if (__WEB__) painted?.add(slot);
+        else slot.setAttribute('data-igr-done', '1');
         const kind = slot.getAttribute('data-igr-slot') || '';
         let ctx: Record<string, unknown> = {};
         try {
@@ -483,13 +519,63 @@ function slots(): void {
     });
 }
 
+/**
+ * La web pasó a otra página sin recargar (0.95.0): los widgets siguen sus reglas como si hubiera cargado de cero. Sin `data` (el hub no respondió), con
+ * los que había. En el pago no queda nada a la vista.
+ */
+function turn(data: RW['__igrWidgets'] | null | undefined, type: string): void {
+    const r = reg();
+    if (data) W.__igrWidgets = data;
+    life?.abort();
+    life = new AbortController();
+    r.page = life.signal;
+    clicks.length = 0;
+    visitorP = undefined;
+    busy = false;
+    for (const id in shown) delete shown[id];
+    document.querySelectorAll('[data-igr-w=launcher]').forEach((e) => e.remove());
+    r.started = false;
+    if (type === 'checkout') keep([]);
+    else start();
+    for (let i = pile.length; i--; ) if (!pile[i]?.[1].isConnected) pile.splice(i, 1);
+}
+
+/** Los que ya están puestos: el que vale en la página nueva sigue y cuenta otra vista (uno abierto, no); el que no, se va sin contar un cierre. */
+function keep(list: WidgetCfg[], e?: Env): void {
+    const all = reg().h as Record<string, Placed>;
+    for (const id in all) {
+        const p = all[id] as Placed;
+        const w = list.find((w) => w.id === id);
+        const open = !!p.host.shadowRoot?.querySelector('.dl');
+        if (w && e && staticMatch(w, e) && (open || freqAllows(freqAll()[id], w.targeting, w.kind, Date.now()))) {
+            shown[id] = true;
+            // La web cambió todo el cuerpo de la página: vuelve a su sitio con lo que tenía.
+            if (!p.host.isConnected) document.body.appendChild(p.host);
+            const mine = p.turn?.(true);
+            if (open) busy = busy || MODAL.indexOf(w.kind) >= 0;
+            else if (p.seen) {
+                const live = x.live(w);
+                x.mark(live, 'view');
+                x.track('widget.shown', live);
+            } else if (!mine) p.wait?.();
+        } else if (!p.turn?.(false)) {
+            p.host.remove();
+            delete all[id];
+        }
+    }
+}
+
 export function start(): void {
     const cfg = W.igrConfig;
     const r = reg();
     if (r.started || !cfg?.widgetsUrl || (W.igrPage?.type || '') === 'checkout') return;
     r.started = true;
-    x = r.x = makeCtx(cfg.widgetsUrl.replace(/widgets\.json(\?.*)?$/, ''));
+    // Los que ya están puestos guardan este contexto: en la página nueva se actualiza el mismo.
+    if (__WEB__) x = r.x = Object.assign(r.x || {}, makeCtx(cfg.widgetsUrl.replace(/widgets\.json(\?.*)?$/, '')));
+    else x = r.x = makeCtx(cfg.widgetsUrl.replace(/widgets\.json(\?.*)?$/, ''));
     slots();
+    // Hay webs que pintan la página por partes.
+    if (__WEB__) for (const ms of [500, 2e3, 5e3]) setTimeout(slots, ms);
     // El botón de recompensas (W6): con Mi cuenta en el plugin, en toda página menos donde ya está «Mis recompensas».
     const rw = W.__igrWidgets?.rewards;
     if (rw && cfg.account && !document.querySelector('[data-igr-slot=loyalty],[data-igr-slot=program]')) void run('rewards', null, null, rw);
@@ -497,7 +583,12 @@ export function start(): void {
     const floating = (W.__igrWidgets?.widgets || []).filter((w) => w && typeof w.id === 'string' && !w.slot && OVERLAY.indexOf(w.kind) >= 0);
     // Una sola burbuja: con el chat de la web y WhatsApp dentro, el botón de WhatsApp aparte no se muestra.
     const chatWa = floating.some((w) => w.kind === 'web_chat' && w.content?.whatsapp && w.chat?.whatsapp_number && staticMatch(w, e));
+    if (__WEB__) keep(floating.filter((w) => !(chatWa && w.kind === 'wa_widget')), e);
     for (const w of floating) if (!(chatWa && w.kind === 'wa_widget')) consider(w, e);
+    if (__WEB__) {
+        if (heard) return;
+        heard = true;
+    }
     // Un solo oyente por carga: `data-igr-open="wg_…"` y los selectores del disparador de clic.
     document.addEventListener('click', (ev) => {
         const el = ev.target instanceof Element ? ev.target : null;
@@ -523,6 +614,12 @@ export function start(): void {
     });
 }
 
+if (__WEB__) {
+    const r = reg();
+    r.h = {};
+    r.page = life?.signal;
+    r.turn = turn;
+}
 try {
     start();
 } catch {

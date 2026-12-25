@@ -16,8 +16,11 @@ export interface Config {
     siteId: string;
     siteKey: string;
     endpoint: string;
-    platform?: 'woocommerce' | 'wordpress';
-    consentMode?: 'strict' | 'informed';
+    platform?: 'woocommerce' | 'wordpress' | 'web';
+    /** 0.95.0, solo sin nuestro plugin: con qué está hecha la web (`shopify`, `wix`, `other`…). */
+    web?: string;
+    /** `auto` solo llega a una web sin nuestro plugin: ahí se decide en el navegador. */
+    consentMode?: 'strict' | 'informed' | 'auto';
     consent?: Consent;
     /** El aviso que reconoció el plugin y no está en `consent.ts` (0.84.0). */
     consentCookies?: BannerRow[];
@@ -30,6 +33,8 @@ export interface Config {
     account?: Record<string, unknown>;
     pixelsJs?: string;
     pixels?: { meta?: string; tiktok?: string; google?: string };
+    /** Los textos del aviso propio (`banner.ts`). */
+    banner?: Record<string, string>;
     currency?: string;
 }
 
@@ -75,7 +80,7 @@ export interface Touch {
 export type Props = Record<string, unknown>;
 
 export interface Envelope {
-    schema_version: 16;
+    schema_version: 16 | 28;
     event_id: string;
     event: string;
     occurred_at: string;

@@ -14,7 +14,7 @@ interface BannerConf {
     privacyLabel?: string;
 }
 
-const W = window as unknown as { igrConfig?: { banner?: BannerConf; cookieDomain?: string }; igr?: unknown[] };
+const W = window as unknown as { igrConfig?: { banner?: BannerConf; cookieDomain?: string }; igrPage?: { type?: string }; igr?: unknown[] };
 
 function decide(all: boolean, host: HTMLElement): void {
     const v = all ? 'a1m1' : 'a0m0';
@@ -56,6 +56,8 @@ function render(b: BannerConf): void {
         'button.y{background:#f9fafb;color:#111827;border-color:#f9fafb}button:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}';
     box.append(p, no, yes);
     root.append(style, box);
+    // Una web que no recarga pudo pasar al pago mientras el aviso cargaba (0.95.0): ahí no sale, y vuelve en la página siguiente.
+    if (__WEB__ && W.igrPage && W.igrPage.type === 'checkout') host.style.display = 'none';
     document.body.appendChild(host);
     if (box.className !== 'b') low(box);
 }

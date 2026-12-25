@@ -100,6 +100,32 @@ export function register(map: Record<string, Renderer>): void {
     for (const k in map) reg.r[k] = map[k] as Renderer;
 }
 
+/*
+ * Lo que sigue es solo de una web sin nuestro plugin (0.95.0, `__WEB__`), que puede pasar a otra página sin recargar: `turn` del runtime repasa los
+ * widgets que están puestos.
+ */
+export interface Placed {
+    host: HTMLElement;
+    /** Sigue en la página nueva (`true`) o se va. Si devuelve `true`, se encarga él: el chat no se quita, queda escondido con lo que tenía. */
+    turn?: (on: boolean) => boolean | void;
+    /** Ya se vio: en la página siguiente cuenta otra vista. */
+    seen?: boolean;
+    /** El botón que espera para salir (`appear`): en la página nueva vuelve a esperar, o sale ya (`now`). */
+    wait?: (now?: boolean) => void;
+}
+
+const placing = (): { h: Record<string, Placed>; page: AbortSignal } => (window as unknown as { __igrW: { h: Record<string, Placed>; page: AbortSignal } }).__igrW;
+
+/** El widget que está puesto. */
+export const placed = (id: string): Placed | undefined => placing().h[id];
+
+export function place(id: string, host: HTMLElement, turn?: Placed['turn']): Placed {
+    return (placing().h[id] = { ...placed(id), host, turn });
+}
+
+/** La página en la que se está; `aborted`: ya se pasó a otra y lo que se armó en ella no sale. */
+export const pageSignal = (): AbortSignal => placing().page;
+
 /** Botón «Copiar» para un cupón o un enlace. */
 export function copyButton(text: string, label = 'Copiar'): HTMLButtonElement {
     const b = h('button', { type: 'button', class: 's' }, label);

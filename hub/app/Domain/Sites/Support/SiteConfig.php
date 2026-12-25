@@ -34,8 +34,12 @@ final class SiteConfig
 
     public function __construct(private readonly ConsentTexts $consentTexts) {}
 
-    /** @return array<string, mixed> */
-    public function for(Site $site, Workspace $ws): array
+    /**
+     * Lo que vale en cualquier web (0.95.0): lo lee el plugin y también la línea de código (`Web\WebLineFile`).
+     *
+     * @return array{workspace: array{id: string, name: string, country: string|null, timezone: string|null, currency: string|null, locale: string|null}, consent: array{mode: string, privacy_policy_url: string|null}, measurement: array{mode: string, pixels: array<string, string>}}
+     */
+    public function shared(Workspace $ws): array
     {
         return [
             'workspace' => [
@@ -46,14 +50,26 @@ final class SiteConfig
                 'currency' => $ws->currency,
                 'locale' => $ws->locale,
             ],
-            // La captura temprana la decide el espacio de trabajo (cumplimiento.md §3.2), no el valor por defecto del sitio.
-            'settings' => array_replace($site->effectiveSettings(), ['early_capture' => EarlyCapture::enabled($ws)]),
             'consent' => [
                 'mode' => ConsentMode::chosen($ws),
                 'privacy_policy_url' => $ws->getAttribute('privacy_policy_url'),
-                'texts' => $this->consentTexts->current($ws),
             ],
             'measurement' => $this->measurement(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function for(Site $site, Workspace $ws): array
+    {
+        $shared = $this->shared($ws);
+
+        // El orden de las claves es parte de la huella (`hash`): cambiarlo le avisa a todas las tiendas.
+        return [
+            'workspace' => $shared['workspace'],
+            // La captura temprana la decide el espacio de trabajo (cumplimiento.md §3.2), no el valor por defecto del sitio.
+            'settings' => array_replace($site->effectiveSettings(), ['early_capture' => EarlyCapture::enabled($ws)]),
+            'consent' => $shared['consent'] + ['texts' => $this->consentTexts->current($ws)],
+            'measurement' => $shared['measurement'],
             'onsite' => $this->onsite($site, $ws),
             'loyalty' => ['free_shipping_tiers' => $this->freeShippingTiers()],
             // Avisos del navegador (0.57.0): la llave pública VAPID del sitio y la versión del service worker, o null.

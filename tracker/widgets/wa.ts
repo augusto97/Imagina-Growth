@@ -12,7 +12,7 @@
  * activas y el comerciante lo encendió), un segundo botón redondo arriba del principal con el enlace `wa.me/call/…`.
  * El hub decide todo; aquí solo se pinta el enlace (el paquete tiene un tope de 3 KB).
  */
-import { h, overlayHost, register, shadow } from './lib/dom';
+import { h, overlayHost, place, register, shadow } from './lib/dom';
 import { appear, cssVars, nudge, NUDGE_CSS } from './lib/launcher';
 import { waGreeting, waLink, waProductText } from './lib/wa';
 
@@ -52,12 +52,19 @@ register({
         const side = (wa.position === 'left' ? ' left' : '') + (mp == 'left' || mp == 'right' ? ' m' + mp[0] : '');
         // Lo que se escribe en el editor («Texto del botón») es el título; `cta` queda para los widgets de antes.
         const label = live.content.title || live.content.cta || 'Escríbenos por WhatsApp';
-        const text = waProductText(wa.product, (window as { igrPage?: { type?: string; product?: { name?: string } } }).igrPage, location.origin + location.pathname) || wa.text || '';
+        let text = waProductText(wa.product, (window as { igrPage?: { type?: string; product?: { name?: string } } }).igrPage, location.origin + location.pathname) || wa.text || '';
         const a = h('a', { href: 'https://wa.me/' + number + (text ? '?text=' + encodeURIComponent(text) : ''), target: '_blank', rel: 'noopener', class: (side + (d.launcher == 'icon' || d.launcher == 'rounded' ? ' i' : '')).trim(), 'aria-label': label });
         a.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="' + ICON + '"/></svg>';
         a.append(h('span', null, label));
         const call = wa.call && /^https:\/\/wa\.me\//.test(wa.call.url) ? wa.call : null;
         const ca = call ? h('a', { href: call.url, target: '_blank', rel: 'noopener', class: 'c' + side, 'aria-label': call.label, title: call.label }, '📞') : null;
+        if (__WEB__) {
+            // En la página nueva pregunta por el producto que se está viendo.
+            place(live.id, host, () => {
+                text = waProductText(wa.product, (window as { igrPage?: { type?: string; product?: { name?: string } } }).igrPage, location.origin + location.pathname) || wa.text || '';
+                a.href = 'https://wa.me/' + number + (text ? '?text=' + encodeURIComponent(text) : '');
+            });
+        }
         nudge(a, d.animation);
         a.addEventListener('click', () => {
             // Referencia corta en el mensaje si el sitio tiene activa la atribución de WhatsApp.

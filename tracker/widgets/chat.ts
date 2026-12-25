@@ -19,7 +19,7 @@
  * abierto y algo que comprobar. Aquí queda lo que toca la conversación: el código nuevo del chat, las otras pestañas y el
  * chat bloqueado cuando lo comprobado vence.
  */
-import { h, loc, money, overlayHost, register, safeUrl, uid } from './lib/dom';
+import { h, loc, money, overlayHost, place, pageSignal, placed, register, safeUrl, uid } from './lib/dom';
 import { appear, cssVars, nudge, NUDGE_CSS, when } from './lib/launcher';
 import type { ChatCfg, ChatCheck, CheckAnswer, ConsentText, Res } from './lib/types';
 import { waGreeting, waLink } from './lib/wa';
@@ -241,6 +241,8 @@ function dayLabel(t: Date): string {
 
 register({
     web_chat: (_h, live, x) => {
+        // Solo en una web que no recarga (0.95.0): el título que pusimos con los no leídos, y si el chat está escondido.
+        const web = (__WEB__ ? { title: '', aside: false } : undefined) as { title: string; aside: boolean };
         if (!live || document.querySelector('[data-igr-w=chat]')) throw new Error('chat');
         const c = live.content;
         const d = live.design;
@@ -376,7 +378,7 @@ register({
         let step: string | undefined;
         /** Peticiones en camino que pueden traer otro código del chat: mientras tanto, un `401` de la consulta no lo cierra. */
         let hold = 0;
-        const visible = (): boolean => !document.hidden;
+        const visible = (): boolean => (__WEB__ ? !document.hidden && !web.aside : !document.hidden);
         const small = (): boolean => !!window.matchMedia?.('(max-width:600px)').matches;
         const down = (): void => void (list.scrollTop = list.scrollHeight);
 
@@ -393,8 +395,13 @@ register({
             hav = n;
         };
         // Los no leídos también en el título de la pestaña («(2) Mi tienda»), y de vuelta al original.
-        const pageTitle = (): string => (title0 ?? document.title).slice(0, 200);
+        const pageTitle = (): string => {
+            // La web ya le puso título a la página nueva: el que se había guardado es de la anterior.
+            if (__WEB__ && document.title !== web.title) title0 = null;
+            return (title0 ?? document.title).slice(0, 200);
+        };
         const paint = (): void => {
+            if (__WEB__ && document.title !== web.title) title0 = null;
             const n = open ? 0 : S.unread;
             badge.hidden = !n || d.badge === false;
             badge.textContent = n > 9 ? '9+' : String(n);
@@ -406,6 +413,7 @@ register({
             if (n) {
                 title0 = title0 ?? document.title;
                 document.title = '(' + n + ') ' + title0;
+                if (__WEB__) web.title = document.title;
             } else if (title0 != null) {
                 document.title = title0;
                 title0 = null;
@@ -1010,20 +1018,44 @@ register({
         // 0.59.0: el botón aparece al cargar, a los N segundos o al bajar el N % (ya, si hay una conversación), llama la
         // atención si se pidió y, en el computador, el chat se abre solo una vez por sesión.
         bubble.hidden = true;
+        if (__WEB__) {
+            // La web pasó a otra página sin recargar: el chat sigue como estaba, con lo escrito. Donde no sale (o en el pago) se esconde y deja de consultar.
+            place(live.id, host, (on) => {
+                web.aside = !on;
+                host.style.display = on ? '' : 'none';
+                wrap.classList.toggle('on', on && open);
+                teaser?.remove();
+                teaser = null;
+                lock(on && open);
+                if (on) {
+                    fit();
+                    placed(live.id)?.wait?.(!bubble.hidden);
+                    poll();
+                } else {
+                    clearTimeout(timer);
+                    hang();
+                }
+                paint();
+                return true;
+            });
+        }
         return appear(
             live,
             x,
             () => {
+                const here = __WEB__ && pageSignal();
                 bubble.hidden = false;
                 x.stack(0, bubble);
-                if (asked) {
-                    history.replaceState(null, '', location.pathname + location.search);
+                if (__WEB__ ? location.hash === '#igr-chat' : asked) {
+                    history.replaceState(__WEB__ ? history.state : null, '', location.pathname + location.search);
                     return toggle(true);
                 }
                 nudge(bubble, d.animation);
-                if (pr.enabled && pr.text && !once && x.pageType !== 'checkout' && types.indexOf(x.pageType) >= 0) {
+                if (pr.enabled && pr.text && (__WEB__ || !once) && x.pageType !== 'checkout' && types.indexOf(x.pageType) >= 0) {
                     setTimeout(
                         () => {
+                            // Sin permiso no se puede recordar que ya se le invitó, y saldría en cada página: no se le invita.
+                            if (__WEB__ && ((here as AbortSignal).aborted || !x.aid() || ss(SEEN))) return;
                             if (open || S.token) return;
                             ss(SEEN, true);
                             tease(agentName, String(pr.text), photo);
@@ -1033,7 +1065,7 @@ register({
                 }
                 if (d.auto_open?.mode && !ss('igr_chat_o'))
                     when(d.auto_open, () => {
-                        if (open || small() || ss('igr_chat_o')) return;
+                        if (open || small() || ss('igr_chat_o') || (__WEB__ && !x.aid())) return;
                         ss('igr_chat_o', true);
                         toggle(true, true);
                     });

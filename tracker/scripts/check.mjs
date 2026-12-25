@@ -2,8 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const dir = new URL('../../connector/assets/', import.meta.url).pathname;
-const limits = {
+const wordpress = {
     'tracker.min.js': 6144,
     'igr-pixels.js': 3072,
     'igr-banner.js': 2048,
@@ -70,16 +69,42 @@ const limits = {
     'igr-push.js': 2048,
     'igr-push-sw.js': 1536,
 };
+/*
+ * Los mismos, para una web sin nuestro plugin (0.95.0, hub/resources/web-bundles; los sirve el hub en `/p/js/{versión}/`). Un WordPress nunca los carga.
+ * `igr-line.js` es `web.js` sin la configuración de cada web, que le pone el hub: con ella no pasa de 2 KB (`WebLineFileTest`).
+ */
+const web = {
+    'igr-line.js': 384,
+    // El tracker más lo que en WordPress ya resuelve el plugin en PHP: reconocer la página y el producto (~1,8 KB), seguir a la web que cambia de
+    // página sin recargar (~0,5 KB) y preguntarle el permiso a Shopify, Wix, Webflow o al aviso de cookies que haya (~1,3 KB, con la lista de avisos).
+    // La meta eran 8 KB. Partirlo en dos archivos le sumaba otra descarga a cada página de producto, que es donde menos conviene.
+    'igr-web.js': 9984,
+    'igr-pixels.js': 3072,
+    'igr-banner.js': 2048,
+    // Con lo que cambia de página sin recargar: el que deja de valer se va, el que vale aparece y el chat sigue abierto con lo escrito.
+    'igr-widgets.js': 6656,
+    'igr-w-capture.js': 8448, // sin «Aplicar a mi carrito», que es de WooCommerce
+    'igr-w-wheel.js': 7936,
+    'igr-w-quiz.js': 7680,
+    'igr-w-wa.js': 3968,
+    'igr-w-quote.js': 5120,
+    'igr-w-chat.js': 13696,
+    'igr-w-verify.js': 2816,
+};
 // Un service worker no tiene `window` ni `document`: si el paquete los nombra, falla al instalarse.
 const NO_DOM = ['igr-push-sw.js'];
 let failed = false;
-for (const [file, limit] of Object.entries(limits)) {
-    const code = readFileSync(dir + file);
-    const size = gzipSync(code, { level: 9 }).length;
-    const bad = /\beval\s*\(|new\s+Function\s*\(/.test(code.toString());
-    const dom = NO_DOM.includes(file) && /\b(window|document|localStorage|sessionStorage)\b/.test(code.toString());
-    const ok = size <= limit && !bad && !dom;
-    failed ||= !ok;
-    console.log(`${ok ? '✓' : '✗'} ${file}: ${size} B gzip (límite ${limit})${bad ? ' · usa eval o new Function' : ''}${dom ? ' · nombra window, document o el almacenamiento (es un service worker)' : ''}`);
+for (const [folder, limits] of Object.entries({ 'connector/assets/': wordpress, 'hub/resources/web-bundles/': web })) {
+    console.log(folder);
+    const dir = new URL('../../' + folder, import.meta.url).pathname;
+    for (const [file, limit] of Object.entries(limits)) {
+        const code = readFileSync(dir + file);
+        const size = gzipSync(code, { level: 9 }).length;
+        const bad = /\beval\s*\(|new\s+Function\s*\(/.test(code.toString());
+        const dom = NO_DOM.includes(file) && /\b(window|document|localStorage|sessionStorage)\b/.test(code.toString());
+        const ok = size <= limit && !bad && !dom;
+        failed ||= !ok;
+        console.log(`${ok ? '✓' : '✗'} ${file}: ${size} B gzip (límite ${limit})${bad ? ' · usa eval o new Function' : ''}${dom ? ' · nombra window, document o el almacenamiento (es un service worker)' : ''}`);
+    }
 }
 process.exit(failed ? 1 : 0);
