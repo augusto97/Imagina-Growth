@@ -245,7 +245,8 @@ final class ReplyBasis
             'open_case' => [CaseAgentTools::gaveOne($tool, (array) $out) ? self::maybeNamed($done ? 'case' : 'cases', $out['number'] ?? null) : null],
             'my_cases' => [self::item('cases')],
             'add_to_case' => [$done ? self::maybeNamed('case_added', $out['number'] ?? null) : null],
-            'send_charge' => [$done ? self::named('charge', $out['concept'] ?? null) : null],
+            // El cobro de un producto que el equipo ya le había mandado (0.95.0) también es un cobro; lo que se pide cada vez, arriba.
+            'send_charge', 'prepare_product_charge' => [$done ? self::named('charge', $out['concept'] ?? null) : null],
             'get_qualification', 'save_qualification_answer' => [self::item('qualification')],
             // Las de la misma versión: qué opinan los compradores, el archivo que mandó, lo que le preguntó al equipo y de qué quedó de avisar.
             'read_reviews' => [self::maybeNamed('reviews', $out['product'] ?? null, $down + (($out['found'] ?? true) === false ? ['state' => 'missing'] : []))],

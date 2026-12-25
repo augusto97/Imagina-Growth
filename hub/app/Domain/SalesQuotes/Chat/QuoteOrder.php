@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\SalesQuotes\Chat;
 
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Commerce\Feed\Support\FeedAge;
+use App\Domain\Commerce\Feed\Support\FeedDate;
+use App\Domain\Commerce\Feed\Support\FeedLookup;
 use App\Domain\Commerce\Models\Product;
+use App\Domain\Commerce\Models\ProductFeed;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\SalesQuotes\Models\SalesQuote;
 use App\Domain\SalesQuotes\Models\SalesQuoteItem;
@@ -38,6 +42,9 @@ final readonly class QuoteOrder
     /** De cuántas opciones de un producto se le puede preguntar a la persona. */
     private const MAX_OPTIONS = 20;
 
+    /** El código de un producto: un número en WooCommerce, el que le puso la tienda si salió de su archivo (0.95.0). */
+    private const CODE = 64;
+
     /**
      * @param  list<string>  $review  por qué la tiene que ver el equipo, aunque el agente las mande solo. Un precio que falta se ve en su renglón
      */
@@ -57,13 +64,14 @@ final readonly class QuoteOrder
         }
         $currency = strtoupper($ws->currency ?: 'COP');
         [$products, $options] = self::catalog($site, $wants);
+        $feed = FeedLookup::feed($site);
         $services = BookingService::query()->where('workspace_id', $ws->id)->where('active', true)
             ->whereIn('id', array_filter(array_map(fn (array $w): ?string => PrefixedId::decode(BookingService::ID_PREFIX, self::text($w['service_id'] ?? null, 40)), $wants)))->get()->keyBy(fn (BookingService $s): string => $s->publicId());
         $rows = $unknown = $choose = [];
         foreach ($wants as $want) {
             $quantity = self::quantity($want['quantity'] ?? null);
             // La opción que eligió, si el producto las tiene; si no, el producto; si no, un servicio de la agenda; y si no, lo que dice su nombre.
-            $id = self::text($want['variation_id'] ?? null, 40) ?: self::text($want['product_id'] ?? null, 40);
+            $id = self::text($want['variation_id'] ?? null, self::CODE) ?: self::text($want['product_id'] ?? null, self::CODE);
             $serviceId = $id === '' ? self::text($want['service_id'] ?? null, 40) : '';
             [$product, $service, $name] = [$products->get($id), $services->get($serviceId), self::text($want['name'] ?? null, 200)];
             $has = $product !== null ? $options->get((string) $product->external_id) : null;
@@ -80,7 +88,7 @@ final readonly class QuoteOrder
                 $choose[] = ['product' => (string) $product->getAttribute('name'), 'options' => self::options($product, $has, $currency)];
             } else {
                 $rows[] = match (true) {
-                    $product !== null => self::fromCatalog($product, $quantity, $currency),
+                    $product !== null => self::fromCatalog($product, $quantity, $currency, $ws, $feed),
                     $service !== null => ['ref' => 'service:'.$service->publicId(), 'name' => $service->name, 'quantity' => $quantity, 'price' => QuoteLines::price($service, $currency), 'source' => 'service',
                         'product_id' => null, 'service_id' => $service->publicId(), 'review' => null],
                     default => ['ref' => 'name:'.mb_strtolower($name), 'name' => $name, 'quantity' => $quantity, 'price' => null, 'source' => 'ai', 'product_id' => null, 'service_id' => null, 'review' => null],
@@ -172,8 +180,12 @@ final readonly class QuoteOrder
         };
     }
 
-    /** @return Row */
-    private static function fromCatalog(Product $product, string $quantity, string $currency): array
+    /**
+     * Uno que salió del archivo de la tienda (`$feed`, 0.95.0) no está en vivo: si su precio es de hace días o no se sabe si hay, lo ve el equipo antes.
+     *
+     * @return Row
+     */
+    private static function fromCatalog(Product $product, string $quantity, string $currency, Workspace $ws, ?ProductFeed $feed): array
     {
         $name = (string) $product->getAttribute('name');
         $left = $product->getAttribute('stock_qty');
@@ -184,6 +196,8 @@ final readonly class QuoteOrder
                 $stock === 'outofstock' => (string) __('«:name» está agotado en tu tienda.', ['name' => $name]),
                 $stock !== 'onbackorder' && is_numeric($left) && (float) $left < (float) $quantity => (string) __('De «:name» quedan :left y pide :quantity.', ['name' => $name,
                     'left' => QuoteTexts::quantity(Decimal::of((string) max(0, (float) $left), 3), null), 'quantity' => QuoteTexts::quantity($quantity, null)]),
+                $feed !== null && FeedAge::unsure($feed->data_at) => (string) __('El precio de «:name» es del catálogo :from y puede haber cambiado.', ['name' => $name, 'from' => FeedDate::from($feed->data_at, $ws)]),
+                $feed !== null && $product->getAttribute('stock_status') === null => (string) __('El catálogo no dice si hay «:name».', ['name' => $name]),
                 default => null,
             }];
     }
@@ -196,7 +210,7 @@ final readonly class QuoteOrder
      */
     private static function catalog(?Site $site, array $wants): array
     {
-        $ids = array_values(array_unique(array_filter([...array_map(fn (array $w): string => self::text($w['product_id'] ?? null, 40), $wants), ...array_map(fn (array $w): string => self::text($w['variation_id'] ?? null, 40), $wants)])));
+        $ids = array_values(array_unique(array_filter([...array_map(fn (array $w): string => self::text($w['product_id'] ?? null, self::CODE), $wants), ...array_map(fn (array $w): string => self::text($w['variation_id'] ?? null, self::CODE), $wants)])));
         if ($site === null || $ids === []) {
             return [new Collection, new Collection];
         }
@@ -225,7 +239,8 @@ final readonly class QuoteOrder
 
         return array_values($options->take(self::MAX_OPTIONS)->map(fn (Product $o): array => ['variation_id' => (string) $o->external_id,
             'name' => trim((string) preg_replace($prefix, '', (string) $o->getAttribute('name'))) ?: (string) $o->getAttribute('name'),
-            'price' => ($price = QuoteLines::price($o, $currency)) !== null ? QuoteTexts::price($price, $currency) : null, 'available' => $o->getAttribute('stock_status') !== 'outofstock'])->all());
+            'price' => ($price = QuoteLines::price($o, $currency)) !== null ? QuoteTexts::price($price, $currency) : null,
+            'available' => $o->getAttribute('product_feed_id') !== null && $o->getAttribute('stock_status') === null ? 'sin dato' : $o->getAttribute('stock_status') !== 'outofstock'])->all());
     }
 
     /** «2», «2.5» o 2.5; null si no se sabe cuánto. */

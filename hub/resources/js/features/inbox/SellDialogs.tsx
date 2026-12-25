@@ -9,9 +9,10 @@ import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MoneyInput } from '@/components/ui/money-input';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useNow } from '@/hooks/useNow';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, formatRelative } from '@/lib/format';
 import { useDirectPayment, useInboxProducts, useInboxTemplates, useProductOptions } from './api';
 import type { LaterWhen, NotYet } from './later';
 import { LoadFailed } from './LoadFailed';
@@ -134,7 +135,8 @@ export function TemplateDialog({
  * pago directo. Si algo se envía y la tienda sabe calcularlo (0.80.0), el enlace de pago pide antes la dirección y la
  * tarifa (`ShippingStep`). Con `photos` (el canal
  * manda imágenes, 0.27.0) cada producto sale como foto con su nombre, precio y enlace, y se pueden elegir hasta 3 para
- * mandarlos juntos.
+ * mandarlos juntos. Los que salen del archivo de una tienda (0.95.0) solo se mandan: ahí no hay carrito, y se dice de cuándo
+ * son sus precios.
  */
 export function ProductDialog({
     open,
@@ -149,7 +151,10 @@ export function ProductDialog({
     const { workspace } = useWorkspace();
     const [search, setSearch] = useState('');
     const q = useDebounced(search, 300);
+    const now = useNow();
     const products = useInboxProducts(workspace.id, q, open);
+    const hasCart = products.data?.cart !== false;
+    const catalog = products.data?.catalog ?? null;
     const [cart, setCart] = useState<SellCart>({});
     // El producto con opciones que está abierto para elegir la suya (0.24.2).
     const [choosing, setChoosing] = useState<string | null>(null);
@@ -184,7 +189,7 @@ export function ProductDialog({
             <DialogContent className="igr:flex igr:max-w-lg igr:flex-col igr:gap-3 igr:max-sm:p-4">
                 <DialogHeader className="igr:mb-0">
                     <DialogTitle>{t('inbox.product.title')}</DialogTitle>
-                    <DialogDescription>{t('inbox.product.description')}</DialogDescription>
+                    <DialogDescription>{t(hasCart ? 'inbox.product.description' : catalog?.stale ? 'inbox.product.descriptionLink' : 'inbox.product.descriptionFile')}</DialogDescription>
                 </DialogHeader>
                 <div className="igr:relative igr:shrink-0">
                     <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
@@ -196,6 +201,11 @@ export function ProductDialog({
                         onChange={(e) => setSearch(e.target.value)}
                     />
                 </div>
+                {catalog !== null ? (
+                    <p className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">
+                        {catalog.stale ? t('inbox.product.catalogOld') : catalog.at !== null ? t('inbox.product.catalog', { when: formatRelative(catalog.at, workspace.locale, now) }) : null}
+                    </p>
+                ) : null}
                 {/* 0.81.0: si no cargó, se dice y se puede reintentar; antes la lista se quedaba vacía. */}
                 {blockedByError(products) ? <LoadFailed text={t('inbox.product.failed')} onRetry={() => void products.refetch()} className="igr:shrink-0" /> : null}
                 {products.isPending || products.isPlaceholderData ? (
@@ -218,16 +228,16 @@ export function ProductDialog({
                                     title={!picked.includes(p.id) && picked.length >= max ? t('inbox.sellPhotos.max', { count: max }) : undefined}
                                 />
                                 <ProductThumb src={p.image} />
-                                <div className="igr:min-w-0 igr:flex-1 igr:basis-[calc(100%-3.25rem)] igr:sm:basis-0">
+                                <div className={cn('igr:min-w-0 igr:flex-1', p.cart !== false && 'igr:basis-[calc(100%-3.25rem)] igr:sm:basis-0')}>
                                     <p className="igr:line-clamp-2 igr:text-support igr:font-medium" title={p.name}>
                                         {p.name}
                                     </p>
                                     <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
-                                        {p.price !== null ? formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale) : '—'}
+                                        {p.price !== null ? formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale) : p.cart !== false ? '—' : catalog?.stale ? null : t('inbox.product.noPrice')}
                                         {!p.in_stock ? <Badge variant="warning">{t('inbox.product.outOfStock')}</Badge> : null}
                                     </p>
                                 </div>
-                                <div className="igr:flex igr:items-center igr:gap-1 igr:max-sm:w-full igr:max-sm:justify-end igr:max-sm:pl-[4.5rem]">
+                                <div className={cn('igr:flex igr:items-center igr:gap-1', p.cart !== false && 'igr:max-sm:w-full igr:max-sm:justify-end igr:max-sm:pl-[4.5rem]')}>
                                     <Button
                                         size="sm"
                                         variant="ghost"
@@ -237,7 +247,7 @@ export function ProductDialog({
                                     >
                                         {photos ? t('inbox.sellPhotos.sendOne') : t('inbox.product.sendCard')}
                                     </Button>
-                                    {p.variable ? (
+                                    {p.cart === false ? null : p.variable ? (
                                         <Button
                                             size="sm"
                                             variant={choosing === p.id ? 'secondary' : 'soft'}
@@ -287,29 +297,33 @@ export function ProductDialog({
                         </Button>
                     </div>
                 ) : null}
-                <p className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">
-                    {lines.length === 0
-                        ? t('inbox.product.cartEmpty')
-                        : t('inbox.product.cartCount', {
-                              count: lines.reduce((n, l) => n + l.qty, 0),
-                          })}
-                    {lines.length > 0 ? <span className="igr:block">{t(direct ? 'inbox.product.payDirect' : shippable ? 'inbox.product.payShipping' : 'inbox.product.payInStore')}</span> : null}
-                </p>
-                <DialogFooter className="igr:mt-0 igr:shrink-0">
-                    {direct ? (
-                        <Button variant="outline" loading={busy} onClick={() => onSend({ type: 'payment_link', items: payload })}>
-                            {t('inbox.product.sendPayment')}
+                {hasCart ? (
+                    <p className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">
+                        {lines.length === 0
+                            ? t('inbox.product.cartEmpty')
+                            : t('inbox.product.cartCount', {
+                                  count: lines.reduce((n, l) => n + l.qty, 0),
+                              })}
+                        {lines.length > 0 ? <span className="igr:block">{t(direct ? 'inbox.product.payDirect' : shippable ? 'inbox.product.payShipping' : 'inbox.product.payInStore')}</span> : null}
+                    </p>
+                ) : null}
+                {hasCart ? (
+                    <DialogFooter className="igr:mt-0 igr:shrink-0">
+                        {direct ? (
+                            <Button variant="outline" loading={busy} onClick={() => onSend({ type: 'payment_link', items: payload })}>
+                                {t('inbox.product.sendPayment')}
+                            </Button>
+                        ) : null}
+                        {shippable ? (
+                            <Button variant="outline" disabled={busy} onClick={() => setShipping(true)}>
+                                {t('inbox.product.withShipping')}
+                            </Button>
+                        ) : null}
+                        <Button disabled={lines.length === 0} loading={busy} onClick={() => onSend({ type: 'cart_link', items: payload })}>
+                            {t('inbox.product.sendCart')}
                         </Button>
-                    ) : null}
-                    {shippable ? (
-                        <Button variant="outline" disabled={busy} onClick={() => setShipping(true)}>
-                            {t('inbox.product.withShipping')}
-                        </Button>
-                    ) : null}
-                    <Button disabled={lines.length === 0} loading={busy} onClick={() => onSend({ type: 'cart_link', items: payload })}>
-                        {t('inbox.product.sendCart')}
-                    </Button>
-                </DialogFooter>
+                    </DialogFooter>
+                ) : null}
             </DialogContent>
         </Dialog>
     );

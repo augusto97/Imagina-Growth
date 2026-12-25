@@ -6,6 +6,7 @@ namespace App\Domain\Onsite\Actions;
 
 use App\Domain\Commerce\Contracts\RecommendationService;
 use App\Domain\Commerce\Data\RecommendationContext;
+use App\Domain\Commerce\Feed\Support\FeedPrices;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Onsite\Models\Quiz;
 use App\Domain\Sites\Models\Site;
@@ -138,6 +139,9 @@ final class ResolveQuizOutcome
             ->whereNull('parent_external_id');
         if ($ids !== []) {
             $query->whereIn('external_id', $ids);
+        } else {
+            // Uno que en el archivo no trae precio (0.95.0) solo sale si alguien lo eligió.
+            $query->where(fn ($q) => $q->whereNull('product_feed_id')->orWhere('price', '>', 0));
         }
         if ($categories !== []) {
             $query->whereRaw("JSON_OVERLAPS(COALESCE(category_ids, '[]'), ?)", [json_encode($categories)]);
@@ -153,13 +157,23 @@ final class ResolveQuizOutcome
             $rows = $rows->sortBy(fn (Product $p) => array_search($p->external_id, $ids, true))->values();
         }
 
-        return array_values($rows->map(fn (Product $p) => self::card($p, $site))->all());
+        $unsure = FeedPrices::unsure($site->workspace_id, $rows->pluck('product_feed_id'));
+
+        return array_values($rows->map(fn (Product $p) => self::card($p, $site, isset($unsure[(string) $p->getAttribute('product_feed_id')])))->all());
     }
 
-    /** @return array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int} */
-    public static function card(Product $p, Site $site): array
+    /**
+     * `$unsure`: es de un archivo de más de tres días (0.95.0) y va sin precio, como el que no lo trae.
+     *
+     * @return array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int}
+     */
+    public static function card(Product $p, Site $site, bool $unsure = false): array
     {
-        $money = fn (mixed $v) => $v === null ? null : number_format((float) $v, 2, '.', '');
+        $money = function (mixed $v) use ($p, $unsure): ?string {
+            $v = $p->getAttribute('product_feed_id') !== null ? FeedPrices::shown($v, $unsure) : $v;
+
+            return $v === null ? null : number_format((float) $v, 2, '.', '');
+        };
 
         return [
             'id' => $p->external_id,

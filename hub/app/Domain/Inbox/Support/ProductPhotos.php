@@ -110,6 +110,7 @@ final class ProductPhotos
      */
     public static function caption(array $product, string $currency): string
     {
+        $currency = (string) ($product['currency'] ?? '') ?: $currency;
         $lines = [trim((string) ($product['name'] ?? ''))];
         $sale = (string) ($product['sale_price'] ?? '');
         $price = $sale !== '' ? $sale : (string) ($product['price'] ?? '');
@@ -158,7 +159,8 @@ final class ProductPhotos
             'stock_status' => $p->getAttribute('stock_status'),
             'url' => $p->getAttribute('permalink'),
             'image' => $p->getAttribute('image_url'),
-        ];
+            // Los de un archivo dicen en qué moneda está cada uno (0.95.0).
+        ] + ($p->getAttribute('product_feed_id') !== null ? ['currency' => $p->getAttribute('currency')] : []);
     }
 
     /** Un precio como lo escribe la bandeja: «$89.000» en pesos colombianos, «$1,250.50 MXN» en México. */

@@ -9,6 +9,7 @@ use App\Domain\Bookings\Chat\PackageAgentTools;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Cases\Chat\CaseAgentTools;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
+use App\Domain\Intelligence\Ai\Agent\Products\ProductChargeTools;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\PersonalActions;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
@@ -49,7 +50,7 @@ final class IdentityGate
 
     /** Lo de todos (catálogo, horarios, precios), lo que guarda lo que ella escribe y lo que pasa por dentro. */
     public const OPEN = ['search_products', 'get_product', 'read_reviews', 'send_product_photos', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'book_appointment',
-        'list_packages', 'send_package_link', 'get_qualification', 'save_qualification_answer', 'list_quote_calculators', 'calculate_quote', SalesQuoteTools::PREPARE, CaseAgentTools::OPEN, 'send_charge', 'search_knowledge', 'send_file',
+        'list_packages', 'send_package_link', 'get_qualification', 'save_qualification_answer', 'list_quote_calculators', 'calculate_quote', SalesQuoteTools::PREPARE, CaseAgentTools::OPEN, 'send_charge', ProductChargeTools::NAME, 'search_knowledge', 'send_file',
         'notify_team', 'request_review', 'transfer_to_agent', 'add_label', 'save_contact_field', 'add_note', 'close_conversation', 'move_lead_stage', 'ask_team', 'check_later',
         'handoff_to_human', 'open_procedure', TeamApproval::WITHDRAW, self::TOOL];
 

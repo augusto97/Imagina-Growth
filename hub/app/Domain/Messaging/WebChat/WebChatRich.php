@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\WebChat;
 
+use App\Domain\Commerce\Feed\Support\FeedPrices;
+use App\Domain\Commerce\Feed\Support\LinkedProducts;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\TrackedLink;
@@ -72,8 +74,10 @@ final class WebChatRich
                 $permalinks[$v] = true;
             }
         }
+        // Los de un archivo (0.95.0) se buscan aparte: por su página, con su talla y sin un precio de hace días.
+        $fromFile = LinkedProducts::find($workspaceId, array_values(array_unique($links->pluck('url')->all())));
         $products = $permalinks === [] ? collect() : Product::query()->where('workspace_id', $workspaceId)->whereNull('deleted_at')->whereNull('parent_external_id')
-            ->where('status', 'publish')->whereIn('permalink', array_keys($permalinks))
+            ->where('status', 'publish')->whereNull('product_feed_id')->whereIn('permalink', array_keys($permalinks))
             ->get(['permalink', 'name', 'image_url', 'price', 'regular_price', 'sale_price', 'currency', 'stock_status']);
         $byPermalink = [];
         foreach ($products as $p) {
@@ -103,7 +107,9 @@ final class WebChatRich
                 foreach (self::variants($target) as $v) {
                     $product ??= $byPermalink[$v] ?? null;
                 }
-                if ($product !== null) {
+                if ($product === null && isset($fromFile[$target])) {
+                    $list[] = self::fromFile($url, $fromFile[$target]['product'], $fromFile[$target]['unsure']);
+                } elseif ($product !== null) {
                     $sale = $product->sale_price !== null && (float) $product->sale_price > 0 && (float) $product->sale_price < (float) ($product->regular_price ?? 0);
                     $list[] = array_filter([
                         'kind' => 'product',
@@ -129,6 +135,28 @@ final class WebChatRich
         }
 
         return $cards;
+    }
+
+    /**
+     * La tarjeta de un producto de un archivo (0.95.0): sin precio si el archivo no lo trae y, si su dato es de hace días, sin precio ni si hay.
+     *
+     * @return array<string, mixed>
+     */
+    private static function fromFile(string $url, Product $product, bool $unsure): array
+    {
+        [$price, $regular] = [FeedPrices::shown($product->getAttribute('price'), $unsure), FeedPrices::shown($product->getAttribute('regular_price'), $unsure)];
+        $image = $product->getAttribute('image_url');
+
+        return array_filter([
+            'kind' => 'product',
+            'url' => $url,
+            'title' => mb_substr((string) $product->getAttribute('name'), 0, 120),
+            'image' => is_string($image) && preg_match('#^https://#i', $image) === 1 ? $image : null,
+            'price' => $price,
+            'regular_price' => $price !== null && $regular !== null && (float) $regular > (float) $price ? $regular : null,
+            'currency' => $product->getAttribute('currency'),
+            'out_of_stock' => ! $unsure && $product->getAttribute('stock_status') === 'outofstock' ? true : null,
+        ], fn ($v) => $v !== null);
     }
 
     /** @return list<string> la URL sin consulta ni fragmento, con y sin la barra final, en http y https */

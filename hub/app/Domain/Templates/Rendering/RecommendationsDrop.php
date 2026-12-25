@@ -22,10 +22,12 @@ final class RecommendationsDrop extends Drop
 {
     private const LIMIT = 8;
 
+    /** @param array<string, mixed> $own la moneda y la configuración regional del negocio (`TemplateVariables::register`) */
     public function __construct(
         private readonly string $workspaceId,
         private readonly ?string $contactId,
         private readonly bool $escape,
+        private readonly array $own,
     ) {}
 
     /** @return list<array<string, mixed>> */
@@ -58,6 +60,6 @@ final class RecommendationsDrop extends Drop
         }
         $products = app(RecommendationService::class)->recommend($kind, new RecommendationContext(siteId: $site['id'], contactId: $contactId), self::LIMIT);
 
-        return array_map(fn (array $p) => EmailCatalog::liquidCard($p, $this->escape), $products);
+        return array_map(fn (array $p) => EmailCatalog::liquidCard($p, $this->escape, $this->own), $products);
     }
 }

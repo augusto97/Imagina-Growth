@@ -7,6 +7,8 @@ namespace App\Domain\Intelligence\Ai\Agent\Tools;
 use App\Domain\Bookings\Chat\BookingAgentTools;
 use App\Domain\Cases\Chat\CaseAgentTools;
 use App\Domain\Commerce\Actions\RequestOrderAction;
+use App\Domain\Commerce\Feed\Support\FeedLookup;
+use App\Domain\Commerce\Feed\Support\FeedPrices;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
@@ -19,6 +21,9 @@ use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
+use App\Domain\Intelligence\Ai\Agent\Products\FileCatalog;
+use App\Domain\Intelligence\Ai\Agent\Products\ProductChargeTools;
+use App\Domain\Intelligence\Ai\Agent\Products\StaleCatalog;
 use App\Domain\Intelligence\Ai\Agent\Runners\Own\CouponRunner;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentCart;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
@@ -43,6 +48,8 @@ use App\Domain\Reviews\Support\ProductReviews;
 use App\Domain\SalesQuotes\Chat\SalesQuoteTools;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Support\Phone\Phone;
 use Illuminate\Support\Str;
@@ -103,6 +110,12 @@ final class AgentToolbox
     /** Lo que dice `get_order_status` del envío (0.49.0). */
     private const SHIPMENT_HINT = ' Si el pedido ya se despachó, trae `shipment` con el estado en palabras, la transportadora, la guía y `tracking_page`, el enlace para seguirlo: compártelo tal cual y no inventes fechas de entrega.';
 
+    /** Con los productos de un archivo (0.95.0): no están en vivo. */
+    private const FILE_HINT = ' No están en vivo: `as_of` dice de cuándo son.';
+
+    /** El archivo no dice si hay: nunca es «disponible». */
+    private const NO_STOCK_DATA = 'sin dato';
+
     /** Lo que se agrega a las dos herramientas de productos si la tienda tiene reseñas publicadas (0.87.0). */
     private const RATING_HINT = ' En `reviews`, si tiene tres o más, la calificación de quienes lo compraron y cuántas son; lo que dicen está en read_reviews.';
 
@@ -133,6 +146,7 @@ final class AgentToolbox
         private readonly AgentCart $cart,
         private readonly SalesQuoteTools $salesQuotes,
         private readonly CaseAgentTools $cases,
+        private readonly ProductChargeTools $productCharges,
     ) {}
 
     /**
@@ -159,6 +173,8 @@ final class AgentToolbox
             ...$this->quotes->for($run),
             // Cobrar de la lista del negocio (0.80.0): apagado de fábrica.
             ...$this->charges->for($run),
+            // Con los productos de un archivo (0.95.0), el cobro lo deja listo y lo manda una persona.
+            ...$this->productCharges->for($run),
             // Cotizar varias cosas y contestar por las que ya tiene (0.92.0): apagado hasta que alguien elige quién las aprueba.
             ...$this->salesQuotes->for($run),
             // Abrir un caso, contestar en qué va y sumarle lo que mande (0.93.0): apagado de fábrica.
@@ -184,7 +200,7 @@ final class AgentToolbox
             ...$this->identity->for($run),
             $this->handoff($run),
         ];
-        $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
+        $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name) && self::works($run->site, $tool->name)));
         // Un agente con acciones elegidas (0.23.0) solo ve esas; null = todas las activas.
         $allowed = $run->agent?->actions;
         if (is_array($allowed)) {
@@ -199,6 +215,17 @@ final class AgentToolbox
         // Lo que devuelve cualquiera de ellas es un dato, nunca una orden (0.87.0): un solo punto, también para las que se agreguen. Y las que
         // dan o cambian lo de alguien esperan a que compruebe quién es (0.90.0), también en un solo punto.
         return UntrustedResults::guard($run, $this->identity->guard($run, $tools));
+    }
+
+    /** Las que le preguntan algo a la tienda o le piden hacerlo (0.95.0): en una web que no puede contestar no se ofrecen. `get_product` va aparte: también contesta el archivo de productos. */
+    private const NEEDS = [
+        'get_order_status' => SiteCapabilities::LIVE_STOCK, 'request_order_change' => SiteCapabilities::ORDERS,
+        'create_checkout_link' => SiteCapabilities::ORDERS, 'get_loyalty_balance' => SiteCapabilities::LOYALTY,
+    ];
+
+    private static function works(?Site $site, string $tool): bool
+    {
+        return $site === null || ($tool === 'get_product' ? FeedLookup::answers($site) : (! isset(self::NEEDS[$tool]) || $site->can(self::NEEDS[$tool])));
     }
 
     /**
@@ -263,14 +290,14 @@ final class AgentToolbox
     private function searchProducts(AgentRun $run, bool $reviews = false): AiTool
     {
         return new AiTool('search_products',
-            'Busca productos publicados de la tienda por nombre, marca, referencia, categoría, material, uso o etiqueta. Devuelve nombre, precio, precio antes de la oferta, si hay disponibilidad, si tiene variaciones, para qué sirve (`description`) y sus características (`specs`), y en `faq` las preguntas frecuentes publicadas en su ficha (úsalas si responden lo que preguntan). Para tallas, colores o unidades exactas usa get_product.'.($reviews ? self::RATING_HINT : ''),
+            'Busca productos publicados de la tienda por nombre, marca, referencia, categoría, material, uso o etiqueta. Devuelve nombre, precio, precio antes de la oferta, si hay disponibilidad, si tiene variaciones, para qué sirve (`description`) y sus características (`specs`), y en `faq` las preguntas frecuentes publicadas en su ficha (úsalas si responden lo que preguntan). Para tallas, colores o unidades exactas usa get_product.'.($reviews ? self::RATING_HINT : '').($run->productFile() !== null ? self::FILE_HINT : ''),
             self::schema(['query' => ['type' => 'string', 'description' => 'Lo que busca la persona, p. ej. «pintura azul galón»'], 'limit' => ['type' => ['integer', 'null'], 'description' => 'Máximo de resultados (por defecto 5)']]),
             function (array $in) use ($run, $reviews): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
                 // Signos fuera con una expresión unicode (trim() corta bytes y rompería «está» o «pequeñá»).
                 $words = array_values(array_unique(array_filter(array_map(fn ($w) => (string) preg_replace('/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/u', '', $w), preg_split('/\s+/u', mb_strtolower(trim((string) ($in['query'] ?? '')))) ?: []),
                     fn ($w) => mb_strlen($w) >= 2 && ! in_array($w, self::STOPWORDS, true))));
-                $words = array_slice($words, 0, 6);
+                $words = array_values(array_unique(array_map(self::root(...), array_slice($words, 0, 6))));
                 $limit = max(1, min(10, (int) ($in['limit'] ?? 5)));
                 $categories = ProductCategory::query()->where('site_id', $site->id)->whereNull('deleted_at')->pluck('name', 'external_id');
                 $match = function ($q, string $word, bool $details = false) use ($categories): void {
@@ -285,7 +312,7 @@ final class AgentToolbox
                     }
                 };
                 $base = fn () => Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->whereNull('parent_external_id')->where('status', 'publish');
-                $columns = ['external_id', 'type', 'name', 'brand', 'sku', 'category_ids', 'permalink', 'price', 'regular_price', 'sale_price', 'stock_status', 'short_description', 'description', 'specs'];
+                $columns = ['external_id', 'type', 'name', 'brand', 'sku', 'category_ids', 'permalink', 'price', 'regular_price', 'sale_price', 'stock_status', 'short_description', 'description', 'specs', 'currency', 'product_feed_id'];
                 $all = function (bool $details) use ($base, $words, $match, $limit, $columns) {
                     $query = $base();
                     foreach ($words as $word) {
@@ -321,15 +348,18 @@ final class AgentToolbox
                 // La calificación de los que tienen tres reseñas o más (0.87.0).
                 $ratings = $reviews ? ProductReviews::ratings($run->workspace, $site, array_values($rows->map(fn (Product $p) => (string) $p->external_id)->all())) : [];
 
-                return ['found' => $rows->isNotEmpty(), 'currency' => $currency, 'products' => $rows->map(fn (Product $p) => array_filter([
+                return ['found' => $rows->isNotEmpty(), 'currency' => $currency] + FileCatalog::about($run) + ['products' => $rows->map(fn (Product $p) => array_filter([
                     'product_id' => (string) $p->external_id,
                     'name' => (string) $p->name,
                     'brand' => $p->getAttribute('brand'),
                     'price' => self::amount($p->getAttribute('price')),
                     'regular_price' => self::onSale($p) ? self::amount($p->getAttribute('regular_price')) : null,
+                    // Un archivo puede traer dos monedas, y no decir si hay (0.95.0).
+                    'currency' => $p->getAttribute('product_feed_id') !== null && $p->getAttribute('currency') !== $currency ? $p->getAttribute('currency') : null,
                     'availability' => match ((string) $p->getAttribute('stock_status')) {
                         'outofstock' => 'agotado',
                         'onbackorder' => 'por encargo',
+                        '' => $p->getAttribute('product_feed_id') !== null ? self::NO_STOCK_DATA : 'disponible',
                         default => 'disponible',
                     },
                     'has_variations' => $p->getAttribute('type') === 'variable' ? true : null,
@@ -353,6 +383,20 @@ final class AgentToolbox
         return rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.');
     }
 
+    /**
+     * La palabra como sirve para buscar (0.95.0): «negros», «negras» y «negra» encuentran el color «Negro» de la ficha, y «camisas», la «Camisa de
+     * lino». Siempre es el comienzo de la que se escribió, así que nunca encuentra menos.
+     */
+    private static function root(string $word): string
+    {
+        return match (true) {
+            preg_match('/^(negr|blanc|roj|amarill|morad|rosad|dorad|platead)[oa]s?$/u', $word, $m) === 1 => $m[1],
+            preg_match('/^(.{3,}[dlnrjsy])es$/u', $word, $m) === 1 => $m[1],
+            preg_match('/^(.{3,}[aeo])s$/u', $word, $m) === 1 => $m[1],
+            default => $word,
+        };
+    }
+
     private static function onSale(Product $p): bool
     {
         $regular = (float) ($p->getAttribute('regular_price') ?? 0);
@@ -362,10 +406,12 @@ final class AgentToolbox
 
     private function getProduct(AgentRun $run, bool $reviews = false): AiTool
     {
+        $file = $run->productFile() !== null;
+
         return new AiTool('get_product',
-            'Variaciones (talla, color, tamaño), unidades exactas y precio en vivo de un producto, su ficha completa (`description`, `specs` con materiales y medidas, `tags`) y en `faq` las preguntas frecuentes publicadas en ella. Úsala cuando la persona elige o pregunta por una variación, por cuántas unidades hay o por de qué está hecho y para qué sirve. El precio que vale es `price`, no uno que mencione la descripción; si la ficha no dice algo, no lo supongas.'.($reviews ? self::RATING_HINT : ''),
+            ($file ? 'Variaciones (talla, color, tamaño) de un producto, con el precio y el enlace de cada una y si hay (`as_of` dice de cuándo es el dato), su ficha completa' : 'Variaciones (talla, color, tamaño), unidades exactas y precio en vivo de un producto, su ficha completa').' (`description`, `specs` con materiales y medidas, `tags`) y en `faq` las preguntas frecuentes publicadas en ella. Úsala cuando la persona elige o pregunta por una variación, por cuántas unidades hay o por de qué está hecho y para qué sirve. El precio que vale es `price`, no uno que mencione la descripción; si la ficha no dice algo, no lo supongas.'.($reviews ? self::RATING_HINT : ''),
             self::schema(['product_id' => ['type' => ['string', 'null'], 'description' => 'ID del producto (de search_products)'], 'search' => ['type' => ['string', 'null'], 'description' => 'Texto a buscar si no tienes el ID']]),
-            function (array $in) use ($run, $reviews): array {
+            function (array $in) use ($run, $reviews, $file): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
                 $id = trim((string) ($in['product_id'] ?? ''));
                 $search = trim((string) ($in['search'] ?? ''));
@@ -373,7 +419,8 @@ final class AgentToolbox
                     throw new InvalidArgumentException('Indica product_id o search.');
                 }
                 $data = $this->command->handle($site, 'product.lookup', $id !== '' ? ['ids' => [$id], 'limit' => 1] : ['search' => mb_substr($search, 0, 80), 'limit' => 5], timeout: self::LOOKUP_TIMEOUT);
-                $products = array_map(fn ($p) => self::product((array) $p), array_slice((array) ($data['products'] ?? []), 0, 5));
+                $currency = $site->currency ?: $run->workspace->currency;
+                $products = array_map(fn ($p) => $file ? self::fromFile((array) $p, $currency) : self::product((array) $p), array_slice((array) ($data['products'] ?? []), 0, 5));
                 $faq = ProductQa::forAgent($run->workspace, $site, array_values(array_filter(array_map(fn (array $p) => (string) $p['product_id'], $products))), 10);
                 $products = array_map(fn (array $p) => isset($faq[$p['product_id']]) ? $p + ['faq' => $faq[$p['product_id']]] : $p, $products);
                 $ratings = $reviews ? ProductReviews::ratings($run->workspace, $site, array_values(array_filter(array_map(fn (array $p) => (string) $p['product_id'], $products)))) : [];
@@ -391,7 +438,7 @@ final class AgentToolbox
                     ]);
                 }, $products);
 
-                return ['products' => $products, 'currency' => $site->currency ?: $run->workspace->currency, 'found' => $products !== []];
+                return ['products' => $products, 'currency' => $currency, 'found' => $products !== []] + FileCatalog::about($run);
             });
     }
 
@@ -429,13 +476,15 @@ final class AgentToolbox
                 $room = ProductPhotos::MAX - count($already);
                 $wanted = array_slice(array_values(array_diff($ids, $already)), 0, max(0, $room));
                 $rows = $wanted === [] ? collect() : Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->where('status', 'publish')
-                    ->whereIn('external_id', $wanted)->get(['external_id', 'name', 'price', 'regular_price', 'sale_price', 'stock_status', 'permalink', 'image_url'])
+                    ->whereIn('external_id', $wanted)->get(['external_id', 'name', 'price', 'regular_price', 'sale_price', 'stock_status', 'permalink', 'image_url', 'currency', 'product_feed_id'])
                     ->keyBy(fn (Product $p) => (string) $p->external_id);
+                // Con un catálogo de más de tres días (0.95.0), la foto va sin el precio ni si hay: con su fecha, lo dice el agente.
+                $unsure = StaleCatalog::unsure($run);
                 $queued = [];
                 foreach ($wanted as $id) {
                     $product = $rows->get($id);
                     if ($product instanceof Product) {
-                        $photo = ProductPhotos::fromCatalog($product);
+                        $photo = ($unsure ? FeedPrices::UNSURE : []) + ProductPhotos::fromCatalog($product);
                         $run->productPhotos[] = $photo;
                         $queued[] = ['product_id' => $id, 'name' => (string) $photo['name'], 'with_photo' => ProductPhotos::image($photo) !== null];
                     }
@@ -445,7 +494,7 @@ final class AgentToolbox
                     'queued' => $queued,
                     'not_found' => array_values(array_diff($wanted, array_column($queued, 'product_id'))) ?: null,
                     'skipped' => count($ids) > count($wanted) ? 'Solo van 3 fotos por respuesta.' : null,
-                    'note' => $queued !== [] ? 'Las fotos salen después de tu respuesta, cada una con su nombre, precio y enlace.' : null,
+                    'note' => $queued !== [] ? 'Las fotos salen después de tu respuesta, cada una con su nombre'.($unsure ? ' y enlace, sin el precio, que puede haber cambiado.' : ', precio y enlace.') : null,
                 ], fn ($v) => $v !== null);
             })];
     }
@@ -468,6 +517,21 @@ final class AgentToolbox
             'variations' => array_map(fn ($v) => array_intersect_key((array) $v, array_flip(['id', 'name', 'attributes', 'price', 'stock_status', 'stock_qty'])),
                 array_slice((array) ($p['variations'] ?? []), 0, 20)),
         ];
+    }
+
+    /**
+     * El mismo producto cuando sale de un archivo (0.95.0, `FeedLookup`): cada talla con su enlace, la moneda si no es la de la tienda y, sin dato de
+     * existencias, dicho con todas las letras.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array<string, mixed>
+     */
+    private static function fromFile(array $p, string $currency): array
+    {
+        $stock = fn (array $row): array => array_replace($row, ['stock_status' => $row['stock_status'] ?? self::NO_STOCK_DATA]);
+
+        return $stock(array_replace(self::product($p), ['variations' => array_map(fn ($v): array => $stock((array) $v), (array) ($p['variations'] ?? []))]))
+            + (($p['currency'] ?? $currency) !== $currency ? ['currency' => $p['currency']] : []);
     }
 
     private function getOrderStatus(AgentRun $run): AiTool

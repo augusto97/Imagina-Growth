@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Queries;
 
+use App\Domain\Commerce\Feed\Support\FeedAge;
 use App\Domain\Recommendations\Engine\ProductCards;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Templates\Liquid\TemplateFilters;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -17,8 +19,9 @@ use Illuminate\Support\Facades\DB;
  * una categoría de otro espacio de trabajo.
  *
  * - `novedades`: los productos que se pueden recomendar (`ProductCards::eligible`: publicados, con stock, sin
- *   variaciones), los más nuevos primero (el ID de WooCommerce crece con el tiempo).
- * - `en_oferta`: los que tienen un precio de oferta menor al normal, el mayor descuento primero.
+ *   variaciones), los más nuevos primero (el ID de WooCommerce crece con el tiempo; los de un archivo, por el día en que llegaron, 0.95.0).
+ * - `en_oferta`: los que tienen un precio de oferta menor al normal, el mayor descuento primero. Los de un archivo de más de tres días no están:
+ *   la oferta pudo haber terminado.
  * - `categoria_<id>`: los de una categoría del sitio y sus subcategorías directas, los más vendidos primero. Una
  *   categoría que no es de este sitio (o de este espacio de trabajo) da una lista vacía.
  */
@@ -71,11 +74,12 @@ final class EmailCatalog
      * Las tarjetas de una lista con la forma de Liquid (`nombre`, `url`, `imagen`, `precio`, `precio_normal`,
      * `en_oferta`, `calificacion`). Vacía sin tienda o si la lista no existe.
      *
+     * @param  array<string, mixed>  $own  la moneda y la configuración regional del negocio (`TemplateVariables::register`)
      * @return list<array<string, mixed>>
      */
-    public static function cards(string $workspaceId, string $list, bool $escape, int $limit = self::LIMIT): array
+    public static function cards(string $workspaceId, string $list, bool $escape, array $own, int $limit = self::LIMIT): array
     {
-        return array_map(fn (array $p) => self::liquidCard($p, $escape), self::products($workspaceId, $list, $limit));
+        return array_map(fn (array $p) => self::liquidCard($p, $escape, $own), self::products($workspaceId, $list, $limit));
     }
 
     /**
@@ -97,21 +101,25 @@ final class EmailCatalog
 
     /**
      * Un producto (de `ProductCards::present` o del motor de recomendaciones) como lo ve una plantilla. En HTML los
-     * textos se escapan; el precio es el de oferta si lo hay.
+     * textos se escapan; el precio es el de oferta si lo hay. En otra moneda que la del negocio (0.95.0: un archivo puede traer dos) va ya
+     * escrito con la suya, y el filtro `moneda` lo deja igual.
      *
-     * @param  array{name: string, url: string|null, image: string|null, price: string, regular_price: string|null, sale_price: string|null, rating_avg: float|null}  $p
+     * @param  array{name: string, url: string|null, image: string|null, price: string, regular_price: string|null, sale_price: string|null, currency: string, rating_avg: float|null}  $p
+     * @param  array<string, mixed>  $own  la moneda y la configuración regional del negocio (`TemplateVariables::register`)
      * @return array<string, mixed>
      */
-    public static function liquidCard(array $p, bool $escape): array
+    public static function liquidCard(array $p, bool $escape, array $own): array
     {
         $e = fn (?string $v): string => $escape ? htmlspecialchars((string) $v, ENT_QUOTES) : (string) $v;
+        $other = strtoupper($p['currency']) !== strtoupper((string) ($own['currency'] ?? $p['currency']));
+        $money = fn (string $v): string => $other && is_numeric($v) ? TemplateFilters::money((float) $v, $p['currency'], (string) ($own['locale'] ?? 'es_CO')) : $v;
 
         return [
             'nombre' => $e($p['name']),
             'url' => $e($p['url']),
             'imagen' => $e($p['image']),
-            'precio' => $p['sale_price'] ?? $p['price'],
-            'precio_normal' => $p['regular_price'] ?? $p['price'],
+            'precio' => $money($p['sale_price'] ?? $p['price']),
+            'precio_normal' => $money($p['regular_price'] ?? $p['price']),
             'en_oferta' => $p['sale_price'] !== null && $p['regular_price'] !== null && (float) $p['sale_price'] < (float) $p['regular_price'],
             'calificacion' => $p['rating_avg'],
         ];
@@ -183,11 +191,13 @@ final class EmailCatalog
     {
         $base = ProductCards::eligible($workspaceId, $siteId);
         if ($list === 'novedades') {
-            return $base->orderByRaw('CAST(external_id AS UNSIGNED) DESC')->orderByDesc('created_at');
+            return $base->orderByRaw('case when product_feed_id is null then CAST(external_id AS UNSIGNED) end DESC')->orderByDesc('created_at')->orderBy('name');
         }
         if ($list === 'en_oferta') {
             return $base->whereNotNull('sale_price')->whereNotNull('regular_price')->where('sale_price', '>', 0)
                 ->whereColumn('sale_price', '<', 'regular_price')
+                ->whereNotExists(fn (Builder $q) => $q->selectRaw('1')->from('product_feeds')->whereColumn('product_feeds.id', 'products.product_feed_id')
+                    ->where(fn (Builder $w) => $w->whereNull('data_at')->orWhere('data_at', '<', FeedAge::unsureBefore())))
                 ->orderByRaw('(regular_price - sale_price) / regular_price DESC')->orderByDesc('purchases_90d')->orderBy('name');
         }
         $category = self::categoryOf($list);

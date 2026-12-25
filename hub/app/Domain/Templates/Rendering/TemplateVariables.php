@@ -51,8 +51,9 @@ final class TemplateVariables
         if ($escapeHtml) {
             $data = self::escape($data);
         }
-        $data['recomendaciones'] = new RecommendationsDrop($context->workspace->id, $context->contact?->id, $escapeHtml);
-        $data['catalogo'] = new CatalogDrop($context->workspace->id, $escapeHtml);
+        $own = $this->register($context->workspace);
+        $data['recomendaciones'] = new RecommendationsDrop($context->workspace->id, $context->contact?->id, $escapeHtml, $own);
+        $data['catalogo'] = new CatalogDrop($context->workspace->id, $escapeHtml, $own);
 
         return $data;
     }

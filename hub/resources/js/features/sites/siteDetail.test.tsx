@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delet
 vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api')>()), api }));
 const { SiteDetailPage } = await import('./SiteDetailPage');
 
+const noProducts = { feed: null, draft: null, removed: null, platform: 'wordpress', suggested_url: null, shop: false, currency: 'COP' };
 const workspace = { id: 'ws_1', name: 'Clínica', locale: 'es-CO', timezone: 'America/Bogota', currency: 'COP', role: 'owner', abilities: ['manageSites'] } as unknown as Workspace;
 const site = (extra: Partial<SiteDetail> = {}): SiteDetail => ({
     id: 'st_1',
@@ -24,6 +25,8 @@ const site = (extra: Partial<SiteDetail> = {}): SiteDetail => ({
     host: 'clinica.co',
     url: 'https://clinica.co',
     platform: 'wordpress',
+    install: 'plugin',
+    can: ['widgets', 'visits', 'product_feed', 'own_forms', 'commands'],
     status: 'connected',
     plugin_version: '0.1.30',
     wp_version: '6.8',
@@ -48,7 +51,8 @@ const site = (extra: Partial<SiteDetail> = {}): SiteDetail => ({
 });
 
 async function open(data: Partial<SiteShowResponse> & { site: SiteDetail }) {
-    api.get.mockResolvedValue({ reconciliation: { available: false }, rejections: [], events_24h: [], ...data });
+    // «Tus productos» (0.95.0) pregunta por lo suyo en las webs que no mandan su catálogo.
+    api.get.mockImplementation((url: string) => Promise.resolve(url.endsWith('/product-feed') ? noProducts : { reconciliation: { available: false }, rejections: [], events_24h: [], ...data }));
     const router = createMemoryRouter([{ path: '/w/:workspaceId/sitios/:siteId', element: <SiteDetailPage /> }], { initialEntries: ['/w/ws_1/sitios/st_1'] });
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

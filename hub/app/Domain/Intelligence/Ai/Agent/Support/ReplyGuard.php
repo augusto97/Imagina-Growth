@@ -56,7 +56,7 @@ final class ReplyGuard
      * persona del equipo (0.87.0, `team_answer`) también es una consulta: alguien del negocio lo miró.
      * Las cifras igual deben salir de lo que devolvieron.
      */
-    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'pay_appointment_balance', 'reschedule_appointment', 'calculate_quote', 'prepare_quote', 'my_quotes', 'send_charge', 'my_packages', 'list_packages', 'send_package_link', 'team_answer'];
+    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'pay_appointment_balance', 'reschedule_appointment', 'calculate_quote', 'prepare_quote', 'my_quotes', 'send_charge', 'prepare_product_charge', 'my_packages', 'list_packages', 'send_package_link', 'team_answer'];
 
     /** El pedido de la persona (0.90.0): respalda lo que cuesta ese pedido, pero no dice cuánto queda de un producto. */
     private const ORDER_LOOKUPS = ['get_order_status'];

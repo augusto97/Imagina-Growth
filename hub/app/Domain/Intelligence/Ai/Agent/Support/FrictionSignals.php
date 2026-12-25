@@ -272,7 +272,7 @@ final class FrictionSignals
             'read_reviews', 'open_procedure' => $out !== [] && ($out['found'] ?? true) === true,
             'offer_appointment_slots', 'reschedule_appointment', 'get_loyalty_balance' => ($out['available'] ?? false) === true,
             'my_appointments', 'list_booking_services', 'my_packages', 'list_packages' => array_filter($out, is_array(...)) !== [],
-            'calculate_quote', 'send_file', 'send_charge', 'create_checkout_link', 'send_package_link', 'pay_appointment_balance', 'book_appointment' => ($out['ok'] ?? false) === true,
+            'calculate_quote', 'send_file', 'send_charge', 'prepare_product_charge', 'create_checkout_link', 'send_package_link', 'pay_appointment_balance', 'book_appointment' => ($out['ok'] ?? false) === true,
             TeamQuestionTools::NAME => ($out['answered'] ?? false) === true,
             // Un caso (0.93.0): lo abrió, lo dejó listo para que la persona lo confirme, le sumó algo o le contó en qué va.
             CaseAgentTools::OPEN, CaseAgentTools::MINE, CaseAgentTools::ADD => ($out['needs_confirmation'] ?? false) === true || CaseAgentTools::gaveOne($tool, $out),
