@@ -26,7 +26,7 @@ export function SourceForm({ state, run, start = 'url', onBack }: { state: Produ
     const [way, setWay] = useState(start);
     const [url, setUrl] = useState('');
     const [file, setFile] = useState<File | null>(null);
-    const failed = run.isError && isApiError(run.error) ? run.error : null;
+    const failed = isApiError(run.error) ? run.error : null;
     const back = onBack ? (
         <Button type="button" variant="ghost" onClick={onBack}>
             <ArrowLeft aria-hidden />
