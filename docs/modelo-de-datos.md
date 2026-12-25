@@ -1406,5 +1406,11 @@ A los 7 días de terminar o deshacerse (`LeadImport::DAYS`, `igr:retention:purge
   (`Message-ID`, `References`, para quién y con copia a quién) y `content` (lo que decía como venía, para «Ver el correo original»), todo **cifrado**. `stored` dice si el correo entero sigue en el disco privado (`mail/{espacio}/`): se borra en cuanto queda en
   un chat; el que no fue un chat, con su fila, a los 30 días.
 - `2027_11_27_960003`: en `message_attachments`, `name` (**cifrado**: suele traer el nombre de la persona), `content_id` e `inline`: una imagen que va dentro del texto de un correo no se cuenta ni se muestra como un archivo aparte.
+- `2027_11_27_960101`: en `inbound_mailboxes`, `provider` (dónde está el buzón que se reenvía: `gmail`, `workspace`, `outlook`, `m365` u `other`; de eso dependen los pasos y las causas cuando algo falla), `confirmation` (**cifrado**: el enlace y el
+  código con los que Gmail pide confirmar el reenvío, y qué cuenta lo pidió) y `confirmation_at`. Se borra al usarlo o a los 7 días.
+- `2027_11_27_960102`: `inbound_mail_senders` (prefijo `ims`): lo que alguien del equipo dijo de los correos de una dirección. `address` (**cifrada**) con `address_bidx` (única por negocio: una sola fila por dirección), `goes_to` (`chat` u `other`) y
+  `said_by`. Vale para los que lleguen después y no se vence.
+- En `platform_settings`, `inbound.*`: por dónde se recibe, el subdominio, la región y la dirección fija, que se cambian en la pantalla; y lo que anota la app sola: para qué dominio quedó listo (`ready_for`), el tema de avisos y el sitio de Amazon, y la
+  clave y el secreto de la otra puerta (cifrados).
 
-La exportación de una persona incluye los correos que no quedaron en un chat (`other_emails`). Al borrarla se van sus correos, con lo guardado en el disco. Fusionar contactos los pasa al que queda, y cada hilo sigue siendo un chat aparte.
+La exportación de una persona incluye los correos que no quedaron en un chat (`other_emails`) y lo que el equipo dijo de sus direcciones (`email_rules`). Al borrarla se van las dos cosas, con lo guardado en el disco. Fusionar contactos los pasa al que queda, y cada hilo sigue siendo un chat aparte.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/email-in.json';
-import type { Mailbox, MailSeen } from './api';
-import { asksToConfirm, gmailFilter, lateCauses, looksLikeEmail, mailboxState, mailOutcome, PROVIDERS, receivingNeedsYou, receivingStatus, settled, stepsKey, suggestName } from './model';
+import { type Mailbox, type MailSeen, settled } from './api';
+import { asksToConfirm, gmailFilter, lateCauses, looksLikeEmail, mailboxState, mailOutcome, PROVIDERS, receivingNeedsYou, receivingStatus, stepsKey, suggestName } from './model';
 
 /* «Recibir correos aquí» (0.96.0): qué se le dice a quien conecta un correo, sin pantalla. */
 

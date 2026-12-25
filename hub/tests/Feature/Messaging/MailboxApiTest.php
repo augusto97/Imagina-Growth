@@ -79,7 +79,7 @@ it('conecta una dirección: a dónde reenviar, con qué nombre y en qué buzón 
     expect($box)->toMatchArray(['name' => 'Soporte', 'public_address' => 'soporte@tienda.co', 'provider' => 'workspace', 'status' => 'active', 'bank_notices' => false, 'to' => null,
         'confirmation' => null, 'problem' => null, 'verified_at' => null, 'last_received_at' => null, 'week' => ['received' => 0, 'chats' => 0]])
         ->and($box['address'])->toMatch('/^pinturas-la-14-[a-z0-9]{4}@correo\.growth\.test$/')->and($box['account_id'])->toStartWith('cha_');
-    $this->actingAs($this->owner)->getJson($this->mailboxes)->assertOk()->assertJsonPath('ready', true)->assertJsonPath('max', 10)->assertJsonPath('data.*.name', ['Ventas', 'Soporte']);
+    $this->actingAs($this->owner)->getJson($this->mailboxes)->assertOk()->assertJsonPath('ready', true)->assertJsonPath('via', 'door')->assertJsonPath('max', 10)->assertJsonPath('data.*.name', ['Ventas', 'Soporte']);
     $this->assertDatabaseHas('audit_logs', ['workspace_id' => $this->ws->id, 'action' => 'channel.mailbox_created']);
     // Recibe: no aparece entre las que envían, y el correo del negocio sigue siendo el de siempre.
     expect($this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk()->json('data.*.provider'))->not->toContain('mailbox');

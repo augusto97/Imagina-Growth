@@ -285,6 +285,7 @@
                 "hostingUnknown": "El proveedor de los servidores de la plataforma: alojamiento y copias de seguridad.",
                 "meta": "Meta Platforms: WhatsApp y, si autorizas anuncios, Facebook e Instagram (Estados Unidos).",
                 "amazon_ses": "Amazon Web Services: envío de correos (Estados Unidos).",
+                "amazon_in": "Amazon Web Services: recepción de los correos que nos escribes (Estados Unidos).",
                 "brevo": "Brevo: envío de correos (Francia).",
                 "mailgun": "Mailgun: envío de correos (Estados Unidos).",
                 "mailgun_eu": "Mailgun: envío de correos (Unión Europea).",

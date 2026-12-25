@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Connections\Models\OAuthConnection;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Platform\Legal\Models\PlatformDeletionRequest;
 use App\Domain\Platform\Legal\Support\LegalPages;
 use App\Domain\Platform\Legal\Support\MetaSignedRequest;
@@ -93,6 +94,22 @@ it('publica los términos y la página de borrado de datos', function () {
 
     expect($this->get('/legal/borrado-de-datos')->assertOk()->getContent())
         ->toContain('Integraciones comerciales', 'mailto:privacidad@imagina.test', 'Código de confirmación');
+});
+
+it('cuando la plataforma recibe los correos de los negocios, la política dice qué llega, por dónde pasa y cuánto se guarda (0.96.0)', function () {
+    $policy = fn (): string => $this->get('/legal/privacidad')->assertOk()->getContent();
+    // Todavía no recibe: ni se menciona.
+    config(['igr-messaging.inbound_mail.domain' => 'entra.growth.test', 'igr-messaging.inbound_mail.ready_for' => null]);
+    expect($policy())->not->toContain('nos reenvía')->toContain('Amazon Web Services: el envío de correos (Amazon SES).');
+
+    config(['igr-messaging.inbound_mail.ready_for' => Reception::mark()]);
+    expect($policy())->toContain('Si un negocio nos reenvía su correo', 'No entramos a su buzón', 'Los correos que nos reenvía un negocio y no abren una conversación',
+        '30 días', 'Amazon Web Services: el envío de correos y la recepción de los que nos reenvían los negocios (Amazon SES).');
+
+    // Con otro servicio, Amazon no los recibe: no se dice.
+    config(['igr-messaging.inbound_mail.via' => 'door']);
+    config(['igr-messaging.inbound_mail.ready_for' => Reception::mark()]);
+    expect($policy())->toContain('Si un negocio nos reenvía su correo', 'Amazon Web Services: el envío de correos (Amazon SES).');
 });
 
 it('sin correo de contacto las páginas siguen publicadas y la sección dice que falta', function () {

@@ -784,8 +784,10 @@ consola de Amazon, salvo para dar un permiso:
 - **Nada se pierde:** cuando llega un correo Amazon avisa; el hub lo baja, lo guarda cifrado y lo borra de Amazon. Si el hub no
   responde (una actualización), Amazon insiste durante casi una hora y, pasado ese tiempo, `igr:mail:sweep` (cada 10 minutos) recoge lo
   que quedó. Uno de más de 40 MB no se baja: el negocio ve quién lo mandó y que pesaba mucho.
-- **Cada noche** (03:51) `igr:mail:setup` revisa todo otra vez y repone lo que falte. Plataforma → Instalación lo dice, y si había
-  negocios recibiendo y la regla o el MX desaparecieron, sale como error.
+- **Cada noche** (03:51), y cada hora mientras algo falle, `igr:mail:setup` revisa todo otra vez y repone lo que falte. Plataforma →
+  Instalación lo dice, y si había negocios recibiendo y la regla o el MX desaparecieron, sale como error.
+- **La política de privacidad** de la plataforma (`/legal/privacidad`) dice sola que Amazon recibe esos correos y cuánto se guardan,
+  apenas la recepción queda lista. Si recibes por la otra puerta, el servicio que uses no sale: dilo en tu propia política.
 - De respaldo en el `.env`: `IGR_INBOUND_MAIL_DOMAIN`, `IGR_INBOUND_MAIL_REGION`, `IGR_INBOUND_MAIL_VIA` (`amazon` o `door`) e
   `IGR_INBOUND_MAIL_ALIAS`.
 
@@ -873,6 +875,7 @@ el actualizador (`GROWTH_*`) y los proxies de confianza. Tampoco se editan en el
 |---|---|---|
 | Correo de la plataforma | cómo se envía (SMTP, Amazon SES o solo registro), servidor, puerto, cifrado, usuario, contraseña, EHLO, remitente y nombre; botón «Enviar correo de prueba» | `MAIL_*` |
 | Amazon SES | llave y secreto de AWS, región, tema de SNS, configuration set, correos por segundo; botón «Preparar ahora» | `AWS_*`, `IGR_SES_*` |
+| Correo que entra (0.96.0) | por dónde llegan (Amazon SES u otro servicio), subdominio, región y dirección fija; botones «Preparar ahora» (§8.1) y «Crear la dirección y el secreto» (§8.2) | `IGR_INBOUND_MAIL_*` |
 | Meta | identificador y clave secreta de la app, token de verificación del webhook («Generar»), configuraciones de Embedded Signup y de Login for Business, llamadas de WhatsApp y «Ofrecer WhatsApp no oficial» (Zender e Imagina Whats; apagado, solo la API oficial); las direcciones para registrar en la app | `IGR_META_*`, `IGR_WHATSAPP_CALLS`, `IGR_UNOFFICIAL_WHATSAPP` |
 | Google / TikTok | cliente y secreto (el developer token de Ads, ya opcional, y desde la 0.90.0 la clave de API para elegir una hoja y el número del proyecto, los dos opcionales) / app y secreto | `IGR_GOOGLE_*`, `IGR_TIKTOK_*` |
 | IA | encendida, clave de Anthropic, tope mensual por cliente, búsqueda por significado de la biblioteca del agente (0.7.0) | `IGR_AI_ENABLED`, `IGR_ANTHROPIC_API_KEY`, `IGR_AI_MONTHLY_BUDGET_USD`, `IGR_AI_SEMANTIC_SEARCH` |

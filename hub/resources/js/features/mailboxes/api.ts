@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import { settled } from './model';
 
 /*
  * Conexiones → Correo → «Recibir» (0.96.0, docs/diseno/correo-que-entra.md §2): las direcciones del negocio que se reenvían a la bandeja.
@@ -50,6 +49,8 @@ export interface Mailbox {
 export interface Mailboxes {
     /** La plataforma puede recibir; sin eso no se ofrece. */
     ready: boolean;
+    /** Quién los recibe para la plataforma: Amazon u otro servicio. */
+    via: 'amazon' | 'door';
     max: number;
     auto_assign: boolean;
     data: Mailbox[];
@@ -128,6 +129,9 @@ export const useRemoveMailbox = (ws: string) => useMailboxMutation(ws, (box: Pic
 
 /** «Ya lo confirmé»: el código de Gmail se borra. */
 export const useMailboxConfirmed = (ws: string) => useMailboxMutation(ws, (id: string) => api.post<{ ok: true }>(`${wsPath(ws)}/mailboxes/${id}/confirmed`));
+
+/** Ya se sabe: no hace falta seguir preguntando. */
+export const settled = (last: MailSeen | null): boolean => last !== null && (last.state === 'chat' || last.state === 'taken') && !last.direct;
 
 const POLL_MS = 3000;
 

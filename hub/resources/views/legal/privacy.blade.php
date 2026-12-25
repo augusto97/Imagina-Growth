@@ -5,6 +5,9 @@
     $law = \App\Domain\Platform\Legal\Support\LegalPages::law($company['country']);
     // El proveedor de los servidores y su país: config/igr.php (`igr.legal.hosting_*`) o Plataforma → Ajustes → Páginas legales.
     $hosting = \App\Domain\Platform\Legal\Support\LegalPages::hosting();
+    // El correo que entra (0.96.0): solo se dice si la plataforma ya lo recibe.
+    $receives = \App\Domain\Messaging\Email\Reception\Reception::ready();
+    $byAmazon = $receives && \App\Domain\Messaging\Email\Reception\Reception::via() === \App\Domain\Messaging\Email\Reception\Reception::AMAZON;
     $updated = \App\Domain\Platform\Legal\Support\LegalPages::privacyUpdated();
     $email = $company['email'];
     $domain = parse_url($pages['privacy'], PHP_URL_HOST);
@@ -40,6 +43,9 @@
         <li>{{ __('De las cuentas que conectas en Meta, Google o TikTok: tu identificador en esa plataforma, tu nombre, los permisos que autorizaste, los identificadores y nombres de las cuentas, páginas, números de WhatsApp o cuentas publicitarias que elegiste, y un token de acceso que guardamos cifrado.') }}</li>
         <li>{{ __('De la facturación: el plan, las facturas y los pagos. Si pagas en línea, los datos de tu tarjeta los escribes en la página de Mercado Pago o PayPal: no los recibimos ni los guardamos.') }}</li>
         <li>{{ __('Por cuenta de cada negocio: sus contactos, los mensajes de WhatsApp, Messenger, Instagram, correo y el chat de su sitio, sus pedidos, la actividad en su sitio y los consentimientos. Los correos, teléfonos y nombres se guardan cifrados.') }}</li>
+        @if ($receives)
+            <li>{{ __('Si un negocio nos reenvía su correo, el mensaje completo con sus archivos, guardado cifrado. No entramos a su buzón: recibimos solo lo que nos reenvía.') }}</li>
+        @endif
     </ul>
     <p>{{ __('No pedimos números de documento de identidad ni datos sensibles.') }}</p>
 
@@ -71,7 +77,7 @@
                 ? __(':provider: los servidores y las copias de seguridad (:country).', ['provider' => $hosting['provider'], 'country' => $hosting['country']])
                 : __(':provider: los servidores y las copias de seguridad.', ['provider' => $hosting['provider']]) }}</li>
         @endif
-        <li>{{ __('Amazon Web Services: el envío de correos (Amazon SES).') }}</li>
+        <li>{{ $byAmazon ? __('Amazon Web Services: el envío de correos y la recepción de los que nos reenvían los negocios (Amazon SES).') : __('Amazon Web Services: el envío de correos (Amazon SES).') }}</li>
         <li>{{ __('Anthropic: la inteligencia artificial.') }}</li>
         <li>{{ __('Cloudflare: la seguridad y la entrega del panel.') }}</li>
         <li>{{ __('Meta, Google y TikTok: solo cuando conectas tus cuentas y para lo que autorizaste.') }}</li>
@@ -92,6 +98,9 @@
     <ul>
         <li>{{ __('Los datos de tu cuenta, mientras esté activa. Al cerrarla los borramos o anonimizamos, salvo lo que la ley nos obliga a conservar (como las facturas).') }}</li>
         <li>{{ __('Los mensajes de las conversaciones, hasta :days días.', ['days' => number_format($messagesDays, 0, ',', '.')]) }}</li>
+        @if ($receives)
+            <li>{{ __('Los correos que nos reenvía un negocio y no abren una conversación (boletines, avisos automáticos, spam), :days días.', ['days' => \App\Domain\Messaging\Models\InboundEmail::KEEP_DAYS]) }}</li>
+        @endif
         <li>{{ __('Los tokens de las cuentas conectadas, hasta que las desconectas.') }}</li>
         <li>{{ __('Las copias de seguridad van cifradas y se renuevan: lo borrado sale de ellas a medida que vencen.') }}</li>
     </ul>

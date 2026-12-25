@@ -73,9 +73,6 @@ export function mailOutcome(last: MailSeen, publicAddress: string | null): MailO
 /** El reenvío quedó probado. */
 export const outcomeWorks = (outcome: MailOutcome): boolean => outcome === 'works' || outcome === 'own';
 
-/** Ya se sabe: no hace falta seguir preguntando. */
-export const settled = (last: MailSeen | null): boolean => last !== null && (last.state === 'chat' || last.state === 'taken') && !last.direct;
-
 /** Por qué no llega, de lo más común a lo menos, según dónde está el correo y qué se reenvía. */
 export function lateCauses(provider: MailProvider | null, part: MailPart): string[] {
     switch (provider) {

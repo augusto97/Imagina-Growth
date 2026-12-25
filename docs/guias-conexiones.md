@@ -11,7 +11,8 @@ ponen a mano lo que hay que copiar.
 Secciones con guía (las que tienen un secreto que no genera la plataforma; una prueba del hub lo exige):
 **Correo de la plataforma, Amazon SES, Meta, Google, TikTok, Microsoft, LinkedIn, Inteligencia artificial, Cobros en línea
 (0.74.0) y Monitoreo**. Registro y seguridad
-(el token de `/health`) y Avisos en el celular (las llaves VAPID) no la necesitan: la plataforma genera esos valores.
+(el token de `/health`) y Avisos en el celular (las llaves VAPID) no la necesitan: la plataforma genera esos valores. **Correo que entra**
+(0.96.0) tampoco: la sección misma dice qué falta y trae lo que se copia (§1.3).
 
 Cada guía muestra, en un panel arriba de los campos:
 
@@ -37,6 +38,7 @@ Cada guía muestra, en un panel arriba de los campos:
 | TikTok | «Advertiser redirect URL» |
 | LinkedIn (0.66.0) | «Authorized redirect URLs» (`/oauth/linkedin/callback`), los cuatro productos que se piden (`LinkedInProvider::PRODUCTS`), los permisos y la URL del webhook de los leads (`/webhooks/linkedin/leads`) |
 | Cobros en línea (0.74.0) | URL de los avisos de Mercado Pago y de PayPal (`/webhooks/cobros/{pasarela}`) y los eventos que se marcan en Mercado Pago («Pagos», «Planes y suscripciones» y, desde la 0.74.1, «Contracargos»). El webhook de PayPal lo crea el botón «Activar los avisos» |
+| Correo que entra (0.96.0) | URL a la que avisa Amazon (`/webhooks/ses/inbound`), la **política de IAM** para recibir (en S3 y en SNS, únicamente lo que empieza por `igr-mail-`) y el **código del Worker** de Cloudflare (`hub/resources/mail/cloudflare-worker.js`) |
 | Amazon SES | URL del webhook de SNS, configuration set, la **política de IAM** del usuario y la **declaración de la política del tema de SNS**, con la región guardada y la cuenta sacada del ARN del tema (`policies_complete = false` y `<región>`, `<cuenta>` mientras falten) |
 
 Los campos de los webhooks de Messenger e Instagram de la guía son las mismas constantes que muestra el canal
@@ -56,6 +58,30 @@ no lo puede arreglar, dice quién sí.
 
 La prueba que falla (correo, «Preparar ahora» de SES, la IA y las pasarelas de cobro) trae **«Ver cómo se arregla»**: abre la guía de la
 sección, aunque ya esté lista, en el problema que corresponde y lo resalta.
+
+### 1.3 Correo que entra (0.96.0)
+
+Lo que hay que hacer afuera son dos cosas: darle un permiso a la llave de Amazon y poner un registro en el DNS. Todo lo demás lo hace
+**«Preparar ahora»**. La sección, en su orden:
+
+1. **«Empieza por el subdominio»:** propone `entra.` más el dominio de la plataforma. Tiene que ser uno nuevo.
+2. **Por dónde llegan:** Amazon SES u otro servicio (por ejemplo, Cloudflare).
+3. **«Cómo va»,** un renglón por paso: la llave, la región, el subdominio, el dominio comprobado, dónde quedan al llegar, el aviso, a dónde
+   avisa Amazon, la regla y el registro MX. Cada uno dice «Listo», «Falta», «No se pudo» o «En espera», y qué hacer:
+
+| Lo que falta | Lo que dice |
+|---|---|
+| Un permiso | Cuál, con el nombre que le da Amazon (`s3:CreateBucket`), y abre la política completa para copiar. Se dicen todos los que falten de una vez |
+| La región no recibe | Que ahí Amazon solo envía. En «Región donde se recibe» están las que sí, y puede ser distinta de la de envío |
+| El dominio ya recibe correo | A dónde apunta hoy, y que se use un subdominio nuevo. No sigue: dejaría a alguien sin sus correos |
+| El dominio sin comprobar | Los registros CNAME para copiar |
+| El registro MX | Tipo, nombre y valor, cada uno con «Copiar» |
+
+4. **Por otro servicio:** «Crear la dirección y el secreto» (se ven una sola vez), los pasos de Cloudflare con el código del Worker, cuándo
+   llegó el último y, si llega uno con otra firma o con la hora mal, qué revisar.
+
+Cuando está todo, dice «Los negocios ya pueden recibir correos aquí» y la función aparece en Conexiones. Si a nadie le llega nada, lo dice
+ahí mismo en rojo, aunque los pasos estén bien. Los pasos largos y lo que se crea en Amazon están en `docs/despliegue.md` §8.1 y §8.2.
 
 ## 2. Configuración → Conexiones
 
@@ -108,7 +134,29 @@ otro sistema), **el conector de Claude y ChatGPT** (`mcp`; desde la 0.90.0 se co
 al conectarlo, el formulario trae solo lo suyo (dónde se crea la clave, que la suscripción de Claude o ChatGPT no sirve y sus dos enlaces). «Lo
 que suele fallar» sale cerrado y solo cuando la clave falló; un problema que es de un proveedor lleva `only` en `guides.json`.
 
-### 2.3 Los mensajes que guarda el servidor
+### 2.3 El correo: recibir (0.96.0)
+
+La tarjeta del correo tiene dos pestañas. **«Enviar»** es la de siempre, con su «Antes de conectar». **«Recibir»** no lleva ese bloque: la guía es el
+asistente, que muestra solo los pasos del sitio donde está el buzón (`features/mailboxes`, textos en `email-in.json`).
+
+| Dónde está | Todo el buzón | Solo una parte | Lo que se dice antes |
+|---|---|---|---|
+| **Gmail** | Configuración → «Ver todos los ajustes» → «Reenvío y correo POP/IMAP» → «Añadir una dirección de reenvío», confirmar con el botón que sale en la app y elegir «Reenviar una copia del correo entrante a…» | Un filtro con «Reenviarlo a»; la app da el texto del filtro | Gmail no reenvía lo que manda a spam |
+| **Google Workspace** | Igual que Gmail | Igual | Quien administra puede tener apagado el reenvío: trae el mensaje para pedírselo |
+| **Outlook.com o Hotmail** | Configuración → Correo → «Reenvío e IMAP» → «Habilitar reenvío» → «Guardar» | Una regla. Si deja elegir, «redirigir» y no «reenviar»: así se ve quién escribió | — |
+| **Microsoft 365** | Configuración → Correo → «Reenvío» → «Habilitar reenvío» → «Guardar» | Igual que Outlook.com | Suele venir bloqueado: trae el mensaje para quien administra, con el enlace de Microsoft y el nombre exacto de la opción |
+| **Otro** (hosting, Zoho…) | Donde se administra el correo, «Reenvío» o «Redirección», dejando una copia | — | Si manda un código para confirmar, está en «Otros correos» |
+
+- **El código de Gmail** llega a la dirección nueva y sale en la pantalla con «Confirmar en Google». Si lo pidió una cuenta que no es la del
+  negocio, lo dice en vez de invitar a confirmarlo.
+- **La prueba** («Mándate un correo») dice qué pasó: funciona; se mandó directo a la dirección de la app y así no se probó nada; llegó a nombre
+  del negocio y no de quien escribió (hay que usar «redirigir»); quedó en «Otros correos», o cayó en spam.
+- **Si en dos minutos no llega nada,** salen las tres causas más comunes de ese sitio, de la más probable a la menos. En Microsoft 365, la primera es
+  el bloqueo, con el rebote que la persona pudo recibir (`5.7.520 Access denied`).
+- **Si dejan de llegar** donde llegaban casi todos los días, la tarjeta, el Inicio y un correo lo dicen, con lo que hay que revisar en ese sitio y
+  «Probar ahora» (`docs/diseno/correo-que-entra.md` §2.1).
+
+### 2.4 Los mensajes que guarda el servidor
 
 El texto que queda en el canal, la conexión o la entrega (`ChannelFault::message`, `ErrorTranslator`, `AiKeyMessages`, las pasarelas)
 sigue la misma regla: nombra el permiso como lo llama la empresa (`whatsapp_business_messaging`, «Mail Send», `sms:message:send`…),
@@ -131,6 +179,9 @@ dice dónde se cambia y qué sigue. Prueba: `tests/Feature/Connections/ErrorsSay
   `guides.json` y `<GuideHelpButton problem="…" />` al lado de cada error, dentro de `GuideHelpContext`.
 - **Google Sheets (0.90.0):** la tarjeta es `features/sheets/SheetsPanel.tsx`; el paso de la clave en la guía de Google, `sheets_picker`; qué
   falta, en `sections[google].info` (`App\Domain\Sheets\Support\SheetsPicker`).
+- **Correo que entra (0.96.0):** la sección de Ajustes es `features/platform/ReceptionSettings.tsx`, con sus textos en `platform-settings.json`
+  (`platformSettings.inbound`), y lo que dice cada paso lo escribe el hub (`Email\Reception\ReceivingSetup`). La pestaña «Recibir» es
+  `features/mailboxes`: los pasos y las causas de cada sitio, en `model.ts` y `email-in.json`; en qué sitio está, `Email\Mailbox\MailHost`.
 - **Agregar una guía:** la sección en `GUIDE_SECTIONS` y `PLATFORM_GUIDES` (pasos con `links`, `values`, `fields` y
   `check`), sus textos en `guides.json` y, si necesita valores calculados, su caso en `SetupGuideValues::for()`. La prueba
   del hub falla si una sección con un secreto nuevo no tiene guía.
@@ -192,8 +243,28 @@ Revisado el 24 de diciembre de 2026 para Google Sheets (0.90.0):
 - **Topes:** 300 lecturas y 300 escrituras por minuto en toda la plataforma, 60 por cuenta
   ([límites](https://developers.google.com/workspace/sheets/api/limits)).
 
+Revisado el 24 de diciembre de 2026 para el correo que entra (0.96.0):
+
+- **Gmail:** los pasos del reenvío, que confirma con un mensaje a la dirección nueva y que no incluye el spam
+  ([ayuda](https://support.google.com/mail/answer/10957)). **Google Workspace:** quien administra puede apagarlo
+  ([ayuda](https://support.google.com/a/answer/14724207), [cómo se enciende](https://support.google.com/a/answer/2491924)).
+- **Outlook** ([ayuda](https://support.microsoft.com/en-us/office/turn-on-automatic-forwarding-in-outlook-7f2670a1-7fff-4475-8a3c-5822d63b0c8e)) y
+  **Microsoft 365:** el reenvío hacia afuera viene bloqueado, el rebote `5.7.520` y la opción que lo permite
+  ([docs](https://learn.microsoft.com/en-us/defender-office-365/outbound-spam-policies-external-email-forwarding)).
+- **Amazon SES:** en qué regiones recibe ([docs](https://docs.aws.amazon.com/general/latest/gr/ses.html)), el registro MX
+  ([docs](https://docs.aws.amazon.com/ses/latest/dg/receiving-email-mx-record.html)) y un solo conjunto de reglas activo por región.
+- **Cloudflare:** en un subdominio no hay «todas las direcciones», y sí subdirecciones con «+»
+  ([docs](https://developers.cloudflare.com/email-routing/setup/subdomains/)).
+
 **[verificar]** (no se pudo confirmar con una fuente oficial que cargara):
 
+- (0.96.0) **Con un correo de verdad,** porque no está en la documentación: cómo es por dentro el mensaje con el que Gmail pide confirmar (se
+  reconoce por la firma de Google y por la forma del enlace, con el código de respaldo) y cómo anota Amazon la dirección a la que llegó y si es
+  spam (`Received … for`, `X-SES-Spam-Verdict`, `X-SES-Virus-Verdict`), que solo se usa al recoger lo que se quedó.
+- (0.96.0) Si a Amazon le basta el dominio principal comprobado para recibir en un subdominio. Si no, la pantalla da los registros del subdominio.
+- (0.96.0) A qué servicio apunta el MX de Google y de Microsoft (`google.com`, `googlemail.com`, `mail.protection.outlook.com`, `mx.microsoft`): de ahí
+  sale el sitio que se propone, y la persona lo puede cambiar.
+- (0.96.0) Cómo se llaman hoy en español la opción «redirigir» de las reglas de Outlook y los menús de Cloudflare.
 - (0.90.0) Los nombres en español de los pasos de la clave en Google Cloud («APIs y servicios» → «Credenciales» → «Crear credenciales» →
   «Clave de API», «Restricciones de aplicaciones» → «Sitios web», «Restricciones de API» → «Restringir clave», «IAM y administración» →
   «Configuración» → «Número del proyecto») y los enlaces directos a la Google Sheets API y a Credenciales. Y que la ventana de Google abra con

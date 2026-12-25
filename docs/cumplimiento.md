@@ -14,7 +14,8 @@
   de transmisión y en la política de privacidad del cliente **[validar con el abogado]**): netcup (alojamiento y
   copias, Alemania), Anthropic (la IA: el agente, la clasificación, los resúmenes y, desde la 0.16.0, lo que se ve en las fotos y
   los PDF que manda el cliente; sin entrenamiento con los datos según sus términos comerciales **[validar]**), Meta
-  (WhatsApp, Messenger e Instagram), Amazon SES (correo), Twilio, Infobip y BulkGate (SMS), Imagina Whats y Zender si
+  (WhatsApp, Messenger e Instagram), Amazon (enviar correos con SES y, desde la 0.96.0, recibir los que reenvía un negocio,
+  §10.19), Twilio, Infobip y BulkGate (SMS), Imagina Whats y Zender si
   el cliente los usa, y el servicio de transcripción por API que elija el administrador de la plataforma, si no se
   transcribe en el propio servidor (0.16.0, §10.1).
   - **SMS por Infobip y BulkGate (0.58.0), si el cliente los usa:** la cuenta es del cliente (él acepta los términos del
@@ -349,6 +350,8 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   importación y su línea del archivo por corregir; queda la huella de la venta, que no dice de quién era, para que volver a subir el mismo archivo no la traiga otra vez.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Datos de la cita en el calendario (0.80.0):** el evento en Google Calendar u Outlook lleva el nombre, el teléfono y el correo del cliente, para que quien atiende sepa con quién se reúne, y lo invita (solo si dejó su correo al agendar). El calendario es la cuenta que el negocio conectó; los invitados no se ven entre sí. El negocio elige en Agenda → Personas y horarios: con el cliente invitado, con sus datos sin invitarlo o solo el servicio. Al borrar a la persona se quitan los eventos de todas sus citas, también las pasadas; la copia que quedó en el calendario del propio cliente es suya.
+- **Los correos que reenvía un negocio (0.96.0):** la exportación incluye los suyos que no abrieron un chat y si el equipo dijo que los de su dirección son o no un chat. Al borrarla se van todos, con el correo
+  entero si seguía guardado. De quien no tiene ficha no hay nada más que lo que esté en «Otros correos», que se borra solo a los 30 días. El original sigue en el buzón del negocio: borrarlo de ahí le toca a él.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
 
 ---
@@ -382,6 +385,9 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Qué ideas de «Si el cliente dice…» dijo cada mensaje (0.93.0: cuáles y en qué parte del mensaje, sin copiar el texto) | 90 días |
 | Los problemas por los que escribieron varias personas y qué chats fueron (0.93.0: sin mensajes) | 180 días |
 | Los avisos del momento del agente (0.93.0: los escribe el equipo) | 90 días después de vencer |
+| Los correos que no abrieron un chat, en «Otros correos» (0.96.0, cifrados) | 30 días; los que sí, lo mismo que los mensajes |
+| El código o el enlace con el que Gmail confirma un reenvío (0.96.0, cifrado) | Hasta que se usa, y nunca más de 7 días; ese correo se borra apenas se lee |
+| Un correo en Amazon mientras la app lo recoge (0.96.0) | Segundos; si algo falla, 7 días |
 | Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
 | Lo que buscaron en la página de ayuda y si cada respuesta sirvió (0.91.0: sumado por día y sin nada de la persona; el texto, cifrado y sin correos ni teléfonos) | 180 días |
 | Pasos de flujos | 6 meses |
@@ -599,6 +605,20 @@ religión, las ideas políticas, la vida íntima, el origen o el sindicato** de 
 **Lo que ve la IA** sale sin nombres, correos ni teléfonos. **Lo que escribe el cliente es un dato, no una orden:** «contesta que sí a todo» no cambia nada.
 
 **Lo que se hace con un «sí» sigue las reglas de siempre:** un mensaje de marketing necesita permiso, horario y tope de frecuencia (§4), aunque lo haya empezado algo que dijo el cliente. Ninguna decisión que le quite algo a una persona sale sola de aquí: el equipo ve con qué frase entró cada quien y puede corregirla.
+
+### 10.19 Los correos que reenvía un negocio (0.96.0)
+
+El negocio reenvía su buzón a una dirección de la app y lo que le escriben entra a la bandeja. Diseño: `diseno/correo-que-entra.md`. En un buzón llega de todo, también lo que no es para el equipo, y por eso:
+
+- **La app nunca entra al buzón.** No pide la clave ni un permiso para leerlo: recibe solo lo que el negocio reenvía, y deja de recibir cuando él quita el reenvío.
+- **Qué se guarda.** Quién escribió, el asunto, el texto y los archivos, cifrados. El correo entero se borra apenas queda en un chat. El que no abre un chat se queda 30 días en «Otros correos», por si alguien lo esperaba, y se borra solo.
+- **Quién los ve.** Los chats, con las reglas de siempre. «Otros correos», quien ve todos los chats; los demás, solo los de las direcciones sin destino elegido, las suyas y las de sus equipos.
+- **Los correos con los que se entra a una cuenta** (un código, un enlace para cambiar la clave) los abre solo quien administra, y a los demás el asunto les sale con los números tapados. Muchos negocios tienen el banco o las redes a nombre de `ventas@`, y ese buzón antes lo leía una sola persona.
+- **No se le cree a cualquiera.** Un correo se puede escribir a nombre de otro. Solo si lo firma el dominio de quien dice escribirlo se le muestran o se le cambian sus datos (`InboundEmail::proven`, la misma regla de «Comprobar quién es», 0.90.0). El spam y los virus no entran.
+- **Lo de afuera no se carga** en «Otros correos»: ni imágenes, ni archivos, ni enlaces dentro del texto. Así quien lo mandó no sabe que lo abrieron.
+- **La IA no lee** lo que está en «Otros correos», y lo que dice un correo es un dato, no una orden.
+- **Darse de baja por correo vale igual** que por los demás canales (§5.1), aunque ese correo no abra un chat. Escribirle a un negocio no es un permiso para promociones: por un chat de correo solo sale la respuesta.
+- **Avisarle a la gente.** La guía de la política de privacidad de cada negocio nombra a Amazon como quien recibe esos correos en cuanto hay una dirección conectada. Si el reenvío incluye correos personales de quienes trabajan ahí, el negocio tiene que decírselo antes **[validar con el abogado]**: lo recomendado es reenviar la dirección de atención y no la de una persona.
 
 ## 11. Documentos legales a preparar (con abogado)
 

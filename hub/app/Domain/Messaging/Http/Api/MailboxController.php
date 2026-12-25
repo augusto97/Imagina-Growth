@@ -9,6 +9,7 @@ use App\Domain\Messaging\Email\Mailbox\ConnectMailbox;
 use App\Domain\Messaging\Email\Mailbox\GmailConfirmation;
 use App\Domain\Messaging\Email\Mailbox\Mailboxes;
 use App\Domain\Messaging\Email\Mailbox\MailHost;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\InboundMailbox;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -29,13 +30,13 @@ final class MailboxController
 {
     public function __construct(private readonly CurrentWorkspace $current, private readonly RecordAuditLog $audit) {}
 
-    /** GET mailboxes: `ready` dice si la plataforma ya puede recibir; sin eso, a los negocios no se les ofrece. */
+    /** GET mailboxes: `ready` dice si la plataforma ya puede recibir; sin eso, a los negocios no se les ofrece. `via`, quién los recibe: lo nombra su política de privacidad. */
     public function index(): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
         $ws = $this->current->get();
 
-        return response()->json(['ready' => Mailboxes::ready(), 'max' => ConnectMailbox::MAX, 'auto_assign' => $ws->setting('inbox.auto_assign', true) !== false, 'data' => MailboxPresenter::all($ws)]);
+        return response()->json(['ready' => Mailboxes::ready(), 'via' => Reception::via(), 'max' => ConnectMailbox::MAX, 'auto_assign' => $ws->setting('inbox.auto_assign', true) !== false, 'data' => MailboxPresenter::all($ws)]);
     }
 
     /** POST mailboxes/check {email}: dónde está ese correo, antes de conectarlo. */

@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { useChannels } from '@/features/channels/api';
+import { useMailboxes } from '@/features/mailboxes/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { contactProblem, defaultPurposes, POLICY_PURPOSES, policyChannels, policySections, policyText, policyTitle, type PolicyPurposes } from './privacyPolicy';
@@ -40,7 +41,8 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
     const [purposes, setPurposes] = useState<PolicyPurposes>(() => defaultPurposes(workspace.modules));
     // 0.58.0: los proveedores de correo y SMS de sus cuentas (Brevo, Infobip…), para nombrarlos en el texto.
     const accounts = useChannels(workspace.id).data?.data;
-    const channels = useMemo(() => policyChannels(accounts), [accounts]);
+    const boxes = useMailboxes(workspace.id).data;
+    const channels = useMemo(() => policyChannels(accounts, boxes), [accounts, boxes]);
     const businessId = useId();
     const contactId = useId();
     const problem = contactProblem(contact);

@@ -76,7 +76,7 @@ const text = (key: string, values: Record<string, unknown> = {}) => screen.findB
 beforeAll(() => loadAllTexts());
 beforeEach(() => {
     asked.length = 0;
-    list = { ready: true, max: 10, auto_assign: true, data: [] };
+    list = { ready: true, via: 'amazon', max: 10, auto_assign: true, data: [] };
     live = { now: '2026-12-24T15:00:00Z', confirmation: null, last: null };
     host = { provider: 'gmail', receives: true };
     useToasts.setState({ toasts: [] });
