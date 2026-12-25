@@ -13,7 +13,7 @@
         },
         "source": {
             "another": "Trae tus productos",
-            "shopify": "Encontramos la lista de tu tienda. Mírala antes de usarla.",
+            "shopify": "Shopify ya tiene la lista de tus productos. Mírala antes de usarla.",
             "shopifyLook": "Ver mis productos",
             "shopifyOther": "Usar otro enlace o un archivo",
             "shopifyHelp": "Si usas una app que crea el archivo para Google, copia el enlace que te da.",
@@ -53,7 +53,7 @@
             "options_one": "{{count}} opción",
             "options_other": "{{count}} opciones",
             "before": "Antes",
-            "notes": "Lo que no entendimos",
+            "notes": "Para revisar",
             "note": {
                 "no_price_one": "{{n}} no tiene precio: tu agente lo dice y no lo inventa.",
                 "no_price_other": "{{n}} no tienen precio: tu agente lo dice y no lo inventa.",

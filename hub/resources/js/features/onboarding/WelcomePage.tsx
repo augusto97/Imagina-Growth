@@ -10,6 +10,7 @@ import { homeKeys } from '@/features/home/api';
 import type { Home } from '@/features/home/types';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
+import { sellsByChat } from '@/lib/webs';
 import { useOnboarding, useUpdateOnboarding } from './api';
 import { audienceOf, type WelcomeAudience } from './flow';
 import { OnboardingShell } from './OnboardingShell';
@@ -72,7 +73,8 @@ export function WelcomeContent({ base }: { base: string }) {
         update.mutate({ welcome_seen: true });
     }, [qc, update, workspace.id]);
 
-    const audience = audienceOf(workspace.business_type ?? onboarding.data?.business_type ?? null);
+    // Una tienda cuyos pedidos no llegan aquí (Shopify, Tiendanube) no tiene carritos ni puntos que contar (0.95.0).
+    const audience = sellsByChat(workspace) ? 'neutral' : audienceOf(workspace.business_type ?? onboarding.data?.business_type ?? null);
     const raw = EXAMPLE_AMOUNTS[workspace.currency] ?? USD_LIKE;
     const amounts = {
         cart: formatMoney(raw.cart, workspace.currency, workspace.locale),
