@@ -184,6 +184,6 @@ El contrato común ya está en la rama, con sus pruebas (`tests/Feature/Sites/{S
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|
-| **A** (hecha) | La línea, las webs sin recarga, las páginas y los productos que mira la persona, y todos los lugares que hoy suponen el plugin (§2, §3 y §5) | `9501xx` (sin usar) | — |
-| **B** | Conectar una web: reconocerla, los pasos, mandarlos, revisarla y avisar si desaparece (§2 y §3) | `9502xx` | `any-web.json` |
-| **C** | Los productos desde el archivo y lo que dice el agente (§4) | `9503xx` | `product-feed.json` |
+| **A** (hecha) | La línea, las webs sin recarga, las páginas y los productos que mira la persona, y todos los lugares que hoy suponen el plugin (§2, §3 y §5) | — | — |
+| **B** (hecha) | Conectar una web: reconocerla, los pasos, mandarlos, revisarla y avisar si desaparece (§2 y §3) | `9502xx` | `any-web.json` |
+| **C** (hecha) | Los productos desde el archivo y lo que dice el agente (§4) | `9503xx` | `product-feed.json` |
