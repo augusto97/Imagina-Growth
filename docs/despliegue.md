@@ -143,7 +143,8 @@ release.json                versión, commit, fecha, php, bytes y archivos desco
 hub/                        Laravel listo para correr: app, bootstrap (cache vacío), config, database (migraciones de
                             MariaDB y clickhouse/), lang, public (con build/ de la SPA), todo resources/ menos js y css
                             (views, schemas, assistant…: lo que la app lee en ejecución; widget-bundles con los
-                            igr-widgets.js e igr-w-*.js del plugin para la vista previa de los widgets), routes, artisan,
+                            igr-widgets.js e igr-w-*.js del plugin para la vista previa de los widgets, y web-bundles
+                            con los de una web sin el plugin, que el hub sirve en /p/js/, 0.95.0), routes, artisan,
                             composer.json/lock y vendor (composer install --no-dev, autoloader optimizado). Sin tests,
                             node_modules, resources/js, resources/css ni storage
 hub/ml/                     app/, pyproject.toml y uv.lock (el entorno se crea en el servidor con uv sync --frozen)
@@ -604,8 +605,9 @@ conservan en el bloque principal. Lo que trae la plantilla:
   (`request>headers delete`) y también se tapan `/webhooks/infobip/` y `/webhooks/bulkgate/`; desde la
   0.74.0, `/pagar/` (la página para pagar una factura de la plataforma); desde la 0.91.0, `/caso/` (la página de un caso, donde
   el cliente ve en qué va lo que reclamó); desde la 0.92.0, `/cotizacion/` (la página de una cotización, que muestra cuánto vale
-  y deja aceptarla); y desde la 0.94.0, `/aprobar/` (donde el cliente ve una campaña y la aprueba). La plantilla de antes queda en
-  `infra/caddy/history/0.92.0.Caddyfile`, para que al actualizar se reemplace sola donde nadie la editó.
+  y deja aceptarla); desde la 0.94.0, `/aprobar/` (donde el cliente ve una campaña y la aprueba), y desde la 0.95.0, `/instalar/` (los
+  pasos y el código para quien maneja la web de un negocio). La plantilla de cada versión anterior queda en `infra/caddy/history/`, para que
+  al actualizar se reemplace sola donde nadie la editó.
 - **Borde endurecido (0.67.0):** `strict_sni_host on` (el `Host` tiene que ser el nombre del TLS); `timeouts`
   (`read_header 10s`, `read_body 5m`, `idle 2m`: una conexión que manda la petición byte a byte se corta; los WebSocket
   no, porque al pasar a WebSocket la conexión deja de contar) y `max_header_size 32KB`; cuerpos de hasta 25 MB en el

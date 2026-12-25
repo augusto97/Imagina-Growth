@@ -301,6 +301,7 @@ En las pantallas el impacto se muestra redondeado a dos cifras y con «unos» (�
 
   Cambiar un supuesto recalcula al instante los hallazgos abiertos que lo usan.
 - **La lista en calma (0.84.0):** lo que comparten todas no se repite en cada recomendación: cuándo se revisó va arriba, la insignia es solo para «Urgente» y «Atención» (una oportunidad es lo normal) y «Nueva» sale si hay otras que ya viste. El botón dice la acción entera, una vez, también en el detalle. En «Cómo se calculan» (antes «Supuestos y detectores»), «Guardar» aparece al cambiar un valor.
+- **Donde no llegan pedidos (0.95.0, `DetectorCatalog::withoutOrders`):** «Cómo se calculan» y la lista vacía muestran solo lo que ahí puede encontrar algo: chats, mensajes, anuncios, contactos y citas. Los de ventas y clientes, la automatización que falta y la diferencia con la tienda salen de los pedidos, y de los supuestos queda el de los enlaces de pago del chat. Si todavía no se sabe con qué está hecha la web, todo.
 - **Vigencia y repetición:** un hallazgo vale 7 días (nocturno) o 14 (semanal) y vence aunque su detector no corra. Uno descartado no vuelve en 30 días salvo que su impacto, o su magnitud si no tiene impacto en dinero (#10 a #12, #16 a #20), empeore más de un 50 %.
 - **La noche va por pasos (0.84.0, `RunNightlyIntelligence`):** visitas por día, RFM y hallazgos corren cada uno por su cuenta: si uno falla (la base de las visitas se cayó), los demás salen. Lo que faltó se repite a los 10, 30 y 90 minutos, solo eso; de los hallazgos, solo los detectores que fallaron. Agotados los reintentos queda como trabajo fallido, a la vista de la plataforma.
 - **«Hacer ahora» con 1 clic:**
@@ -1405,3 +1406,27 @@ lo de adentro (`Cases\Chat`).
 - **Un caso abierto es una respuesta** para «Lo que más te frena» (`FrictionSignals::brought`), y sale en «En qué se basó» con su número.
 - **En el informe (0.94.0)** un chat que terminó en un caso va aparte, en `ended_in_case` de `AgentPerformance` y `cases` de `AgentBreakdown` (`docs/diseno/casos-pqr-ayuda.md` §3.2). Lo prueba `CaseReportTest`.
 - Prueban esto `CaseAgentTest`, `CaseWebChatTest`, `CaseClaimsTest`, `AgentPermissionsTest` y `WebChatIdentityTest`.
+
+### 6.33 Los productos del archivo de la tienda: de cuándo es el dato (0.95.0)
+
+En una tienda que no es WooCommerce los productos salen del archivo que ya le manda a Google (`product_feeds`, `docs/diseno/en-cualquier-web.md` §4). El agente los busca, los muestra y manda sus fotos con las herramientas de siempre, pero **no están en vivo**: lo
+que dice de un precio o de si hay lleva la fecha cuando importa, y nunca promete uno viejo. Es `Agent\Products`; con WooCommerce no cambia nada.
+
+- **La misma pregunta, otra fuente.** `product.lookup` se contesta en el hub con el catálogo (`Feed\Support\FeedLookup`, desde `SendSiteCommand`), con la forma del plugin más la moneda de cada producto, el enlace de cada talla y `as_of`. Lo que el archivo no dice va en `null`: «sin
+  dato» de existencias no es «hay», y un producto sin precio lo dice.
+- **Cuánto se le puede creer** (`FeedAge`, desde la última vez que la tienda lo confirmó, haya cambiado algo o no):
+
+| De cuándo es | Lo que hace el agente | Lo que asegura el código (`StaleCatalog`) |
+|---|---|---|
+| Hasta 24 horas | Lo dice como está. Si preguntan si hay o van a comprar: «según nuestro catálogo de hoy sí hay en talla M. ¿Te lo confirmo?» | — |
+| De uno a tres días | Dice de cuándo es, una vez en el chat | Si dio un precio, dijo que hay o mandó una foto con precio y nadie ha dicho la fecha en ese chat, la agrega al final |
+| Más de tres días, o sin fecha | Dice que es lo último que tiene y lo confirma | Se le pide corregirlo una vez; si insiste, la respuesta sale con la fecha y el equipo recibe la pregunta con dos respuestas listas. Si nadie puede contestar, va el enlace donde se ve el de hoy. Las fotos salen sin precio |
+
+- **La fecha no va en las instrucciones:** `PromptBuilder` pone la regla, igual todo el día, y cada consulta trae `as_of` y `note` con lo que toca hacer. Así la caché de la instrucción se conserva.
+- **Lo que el equipo ya confirmó en ese chat es de ahora** y se dice sin fecha.
+- **Buscar por la talla o el color.** «Tenis negros 40» encuentra el producto por las palabras de su nombre o las de sus opciones; con tallas, primero van las que hay.
+- **No cobra con esos precios.** `prepare_product_charge` deja listo el cobro (hasta cinco productos; la cuenta la hace el código) y **siempre** lo manda una persona, que ve el precio del catálogo, de cuándo es y si no dice si hay, y puede cambiarlo antes de decir que sí
+  (`Runners\Own\ProductChargeRunner`, §6.22). Un cobro nuevo en ese chat toma el lugar del que esperaba. Si no hay quién lo revise, el producto no tiene precio o está en otra moneda que la cuenta, comparte el enlace para comprarlo en la tienda. `send_charge`, con la lista
+  del dueño, no cambia.
+- **No arma carritos:** esa tienda no los recibe. Se compra en el enlace del producto, que sale rastreado como cualquier enlace de un mensaje.
+- Prueban esto `FileProductsAgentTest` y `FileProductChargeTest`.

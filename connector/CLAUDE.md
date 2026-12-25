@@ -463,7 +463,7 @@ Menú «Imagina Growth» con estas pestañas:
   `imagina-growth-connector-<versión>.zip` y `imagina-growth-connector.zip` (nombre fijo, para
   `releases/latest/download/imagina-growth-connector.zip`). Se instala en WordPress con Plugins → Añadir nuevo →
   Subir plugin. El paquete del hub también lo trae en `public/downloads/imagina-growth-connector.zip`: el botón
-  «Descargar plugin» de Sitios (y el paso 1 de «Conectar con un código») baja el de la misma versión del hub.
+  «Descargar plugin» de Sitios (y el paso 1 de «Conectar una web» cuando es de WordPress) baja el de la misma versión del hub.
 - El plugin es gratis de instalar y solo funciona con una cuenta del hub.
 - Versionado semántico. El hub conoce la versión mínima compatible y avisa en el panel si un sitio está desactualizado.
 - **Aviso en el admin de WordPress** (`Admin\UpdateNotice`): `/v1/s/config` trae `plugin` (`min_version`,
@@ -490,3 +490,9 @@ llamaba a `RemoteConfig::schema_version()` y `RemoteConfig` era el de antes. Des
   no coinciden.
 - `EventFactory::current()` pregunta por `Updating::active()` antes de usar otra clase del plugin. Un código nuevo que corra en
   `upgrader_process_complete`, `admin_footer` o `shutdown` debe poder convivir con clases de versiones anteriores.
+
+## Las webs sin el plugin (0.95.0)
+
+- **Los avisos de cookies que se leen por su cookie (0.95.0)** viven también en `tracker/src/web/banners.ts`, para las webs sin el plugin: un aviso nuevo en `Consent\Banners` se agrega allá en el mismo cambio (lo compara `tracker/test/web/permission.test.ts`).
+- Si en la página están el plugin y el código de una línea, manda el plugin (`window.igrConfig` existe): el plugin no tiene que hacer nada.
+- `assets/*.js` cambiaron solo en los nombres cortos que pone la compilación. No hace falta subir la versión del plugin.

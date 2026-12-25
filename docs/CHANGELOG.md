@@ -1,5 +1,78 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-25 — Versión 0.95.0: el chat, el agente y los formularios en cualquier web
+
+Hasta hoy había que tener WordPress. Ahora conectas una web hecha en Shopify, Tiendanube, Wix, Webflow, Squarespace o a la medida pegando un
+código una sola vez, y tu agente vende ahí con los productos, los precios y las fotos de tu tienda. Es la versión «En cualquier web» de la
+comparación con otras plataformas (`docs/competencia-plataformas-2026-12.md`).
+
+**Lo que vas a notar al actualizar**
+- **Si tienes WordPress con el plugin, todo sigue igual,** y no hay que actualizarlo. Ahí funciona además lo que una web con el código no
+  puede: pedidos, carritos, cupones y puntos.
+- **Nada se prende solo** ni le escribe a nadie: el chat y los formularios los enciendes tú en cada web.
+- **«Conectar un sitio» ahora se llama «Conectar una web»,** en Conexiones → Tu web, y también es el primer paso de la bienvenida.
+
+**Conectar tu web en unos minutos**
+- **Escribes tu dirección y la app dice con qué está hecha.** Como te salga: con `www`, sin él o copiada de una página de adentro. Si no la
+  reconoce, la eliges de una lista.
+- **Antes de empezar ves qué va a funcionar ahí y qué no.** El chat con tu agente, el botón de WhatsApp, los formularios y saber qué mira
+  cada persona funcionan en todas. Los pedidos, los carritos, los cupones y los puntos siguen siendo de WooCommerce.
+- **Los pasos de tu plataforma, con el código para copiar.** Se pega una vez: lo que cambies después en la app se ve en tu web sin volver a
+  tocarla. También sirve con Google Tag Manager, que es como se hace en Tiendanube.
+- **¿Tu web la maneja otra persona?** Mándale un enlace por WhatsApp o por correo: ve los pasos y el código sin crear una cuenta y comprueba
+  que quedó. Dura 30 días y lo anulas cuando quieras.
+- **«Ya lo pegué» te dice qué pasó:** si falta publicar los cambios, si quedó en una sola página, si es el código de otra web, si está dos
+  veces o si una regla de seguridad lo detiene, con lo que hay que mandarle a quien la maneja.
+- **Si el código desaparece, te enteras.** Pasa al cambiar de tema o de dominio. Te avisamos una vez, con lo que suele haber pasado en tu
+  plataforma, y otra cuando vuelve.
+- **¿Cambiaste de WordPress a Shopify, o al revés?** Es la misma web: conserva sus pedidos, sus clientes y su historial.
+
+**El mismo chat, el mismo botón y los mismos formularios**
+- **Tu agente sabe qué está mirando la persona.** Si abre el chat en una camiseta, habla de esa camiseta; si sigue a otra página, el chat
+  queda abierto con lo que estaba escribiendo. También en las webs que cambian de página sin recargar, como Wix.
+- **En el pago no aparece nada nuestro,** en ninguna plataforma. Y si nuestro servidor no responde, tu web sigue igual.
+- **La misma privacidad.** Se respeta lo que la persona le contestó a Shopify, a Wix, a Webflow o a tu aviso de cookies, y mientras no
+  conteste no se guarda nada en su navegador. Si tu web no tiene aviso, en Privacidad y consentimiento enciendes el nuestro.
+- **Un formulario, un quiz o el cotizador dentro de una página:** la app te da la etiqueta para copiar.
+
+**Tu agente vende con los productos de tu tienda, aunque no sea WooCommerce**
+- **Pegas un enlace y listo.** En la página de tu web, «Tus productos»: en Shopify la app ya lo encuentra, en Tiendanube te dice dónde
+  copiarlo y en otra tienda sirve el archivo que ya le das a Google, Meta o TikTok. También puedes subir el archivo.
+- **Los ves antes de usarlos,** con su foto, su precio y si hay. Si algo se puede leer de dos formas (un precio, la moneda), te lo pregunta
+  una vez con un producto tuyo.
+- **«¿Tienen tenis negros talla 40?»** El agente contesta con los tuyos: foto, precio, si hay en esa talla y el enlace para comprarlos en tu
+  tienda.
+- **Se actualizan solos dos veces al día,** y ves qué cambió. Con «Actualizar ahora» lo adelantas.
+- **Nunca te quedas sin catálogo.** Si un día el archivo sale vacío o no abre, el agente sigue con el de antes y te avisamos con qué hacer.
+  Si vienen muchos menos productos o casi todos los precios cambiaron de golpe, te preguntamos antes de tocar nada.
+- **No promete un precio viejo.** Si el dato es de ayer, dice de cuándo es. Con más de tres días no lo da por seguro: lo confirma con tu
+  equipo o manda el enlace donde se ve el de hoy.
+- **Cobrar en el chat, con tu visto bueno.** El agente deja el cobro listo con el precio y su fecha, y alguien de tu equipo lo aprueba antes
+  de que salga.
+- **También en lo demás:** adjuntar un producto desde la bandeja, las respuestas a comentarios, el quiz, las recomendaciones, los correos y
+  las cotizaciones.
+- **Para todas las tiendas:** al buscar, el agente ya no se enreda con «negros», «negras» o «camisas»: encuentra «Negro» y «Camisa». Y si la
+  tienda vende en otra moneda, los correos y los comentarios la muestran.
+
+**La app habla de tu negocio, no de WooCommerce**
+- **Lo que tu web no puede hacer ya no aparece** en el menú, en Estrategias, en la bienvenida ni en los formularios. Si llegas por un enlace
+  guardado, la pantalla dice por qué no funciona ahí y qué sí puedes hacer.
+- **¿Vendes en Shopify o Tiendanube?** Sus pedidos no llegan aquí, así que tus ventas son las que cierras conversando: los cobros con enlace
+  de pago, los clientes que marcas como ganados y lo que mandes por la API. El Inicio, Resultados, los grupos y los informes cuentan eso, en
+  lugar de mostrarte pedidos en cero.
+- **Nadie promete un cupón que no se puede crear.** Un formulario con cupón no sale en una tienda donde la app no los puede crear, y el
+  editor lo dice antes de publicarlo.
+- **¿Tienes una tienda en WooCommerce y una página en otra parte?** Cada cosa sale donde funciona, y si alguien escribe desde la página, el
+  agente vende lo de tu tienda.
+
+**Corregido**
+- **El informe mensual en PDF** ya dice quién logró lo vendido por tus chats también cuando fueron clientes ganados (salía «la IA $0 y el
+  equipo $0»), muestra «—» y no «$0» cuando no se conoce el gasto de un anuncio, alinea los números con sus títulos y no parte una tabla
+  entre dos páginas.
+
+La lista completa: `docs/modulos.md` M01, M06, M07, M11, M13, M16 y M23. Diseño: `docs/diseno/en-cualquier-web.md`. Contrato de eventos:
+versión 28.
+
 ## 2026-12-24 — Versión 0.94.0: haz crecer tu agencia y gasta mejor en anuncios y descuentos
 
 Para quien lleva varios negocios: mejoras algo una vez y lo llevas a todos tus clientes, tu cliente aprueba la campaña con un enlace y ves

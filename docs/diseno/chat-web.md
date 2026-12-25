@@ -100,6 +100,12 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   consulta y título). «Escribiendo…» va en `ws:{id}:webchat:typing:<cnv>` y el canal de llegada en
   `ws:{id}:webchat:source:<cnv>` (`ResolveWebChatSource`, en cola, una vez por conversación: el canal del último evento
   del navegador en 24 h). La bandeja lo muestra (§2) sin escribir en la base en cada consulta.
+- **Qué producto mira, en cualquier web** (0.95.0, `docs/diseno/en-cualquier-web.md` §5): de la página se guarda además `key`, la huella de su
+  dirección (`ProductPage::key`), sin la dirección completa. Con ella se busca el producto del catálogo de esa web, que manda sobre el número que diga
+  la plataforma: es el que el agente puede consultar. Si la persona sigue en la misma página, lo que ya se sabía de ella no se pierde aunque la
+  siguiente consulta no lo repita.
+- **En una web que cambia de página sin recargar** (0.95.0) el chat sigue abierto, con lo que estaba escrito, y desde ahí el agente y la bandeja ven la
+  página nueva. En el pago se esconde, y vuelve en la página siguiente. Sin permiso de cookies se puede abrir, pero no invita ni se abre solo.
 - El autor de cada saliente queda como siempre en `conversation_events` (`message`, actor `ai` o la persona). Los
   eventos `message.*` no se emiten para la web (su esquema solo admite correo, WhatsApp y SMS).
 

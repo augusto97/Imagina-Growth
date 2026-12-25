@@ -114,8 +114,47 @@ El texto que queda en el canal, la conexión o la entrega (`ChannelFault::messag
 sigue la misma regla: nombra el permiso como lo llama la empresa (`whatsapp_business_messaging`, «Mail Send», `sms:message:send`…),
 dice dónde se cambia y qué sigue. Prueba: `tests/Feature/Connections/ErrorsSayHowToFixTest.php`.
 
+### 2.4 Dónde se pega el código en cada plataforma (0.95.0)
+
+Conexiones → Tu web → «Conectar una web» mira la dirección, dice con qué está hecha y da los pasos (`docs/diseno/en-cualquier-web.md` §2). Los textos
+viven en `lang/es/web_guides.php` y son los mismos en la app, en la página para quien maneja la web y en el aviso de que el código desapareció. Los nombres
+del menú van como los muestra cada plataforma.
+
+| Plataforma | Antes de empezar | Dónde se pega | Para que se vea | Qué conviene saber |
+|---|---|---|---|---|
+| **Shopify** | Duplicar el tema, para poder volver atrás | Tienda online → tres puntos del tema → Editar código → Layout → `theme.liquid`, antes de `</body>` | Guardar | Al cambiar o actualizar el tema puede quedarse en el anterior. En el pago no aparece nada |
+| **Tiendanube** (siempre con Google Tag Manager) | Un plan de pago de Tiendanube y una cuenta gratis en `tagmanager.google.com` | La etiqueta «HTML personalizado» en Google Tag Manager y, en Tiendanube, el ID `GTM-…`: Configuración → Códigos externos → Google Tag Manager → «Google GTM ID» | **Publicar** en Google Tag Manager y guardar en Tiendanube | Tiendanube quitó en 2024 el campo para pegar un código. No se ve escrito en la página: lo confirma la primera visita |
+| **Wix** | Sitio publicado y con dominio propio | Settings → Development & integrations → Custom Code → All pages, Body - end, categoría **Essential** | Apply | Con otra categoría, el chat espera a que acepten las cookies. Si cambia el dominio, Wix borra el código |
+| **Webflow** | Un plan de sitio activo o un Workspace de pago | Site settings → Custom code → Footer code | Guardar y **publicar** el sitio | — |
+| **Squarespace** | Planes Core, Plus, Advanced y algunos anteriores | Code injection → Footer | Guardar | En las páginas de pago no se puede. Si el plan baja, el código puede dejar de salir |
+| **WordPress** | Si se pueden instalar plugins, es mejor el nuestro | `footer.php` del tema, antes de `</body>` | Guardar y vaciar la caché | Al cambiar de tema se queda en el anterior |
+| **A la medida** | Entrar a la plantilla de la web | La plantilla de todas las páginas, antes de `</body>` | Publicar y vaciar la caché | Pedirlo otra vez si rehacen la web |
+| **Google Tag Manager** (en cualquiera) | Que la web ya lo use | Etiquetas → Nueva → Configuración de la etiqueta → «HTML personalizado», activador All Pages | Publicar el contenedor | No se ve escrito en la página: lo confirma la primera visita. Quien bloquee Tag Manager no ve el chat |
+
+- **Una dirección prestada** (`minegocio.wixsite.com`) no deja pegar código: se dice en el primer paso, no después de buscarlo.
+- **El aviso de cookies.** Se lee solo en Shopify, Wix, Webflow y con los avisos más usados. En Squarespace y Tiendanube no: la página de la web lo dice, y ahí
+  se sigue lo que el negocio eligió en la app.
+- **Cuando algo no funciona** se empieza por «Ya lo pegué» (Conexiones → Tu web → esa web), que dice en palabras si falta publicar, si es el código de otra
+  web o qué regla de seguridad lo detiene, con lo que hay que copiar.
+
+### 2.5 Dónde está el archivo de productos en cada plataforma (0.95.0)
+
+La página de la web → «Tus productos» (`docs/diseno/en-cualquier-web.md` §4). Los textos viven en `resources/js/locales/es-CO/product-feed.json`; lo que se dice cuando un archivo no sirve, en `Commerce\Feed\Support\FeedProblemText`.
+
+| Plataforma | Dónde está | Qué conviene saber |
+|---|---|---|
+| **Shopify** | No tiene un archivo de Google propio. Se propone la lista de la tienda (`https://tutienda.com/collections/all.atom`) y se prueba con un toque | Si la tienda no la deja leer, se usa el enlace que da una app de las que crean el archivo para Google |
+| **Tiendanube** | **Canales de venta** → **Google Shopping**: ahí está la dirección del archivo, y también se puede descargar | Trae solo el precio normal, sin descuentos: se dice antes de usarlo |
+| **Las demás** | En la administración de la tienda, como «Google Shopping», «catálogo» o «feed de productos» | No afirmamos dónde: no lo hemos podido comprobar en cada una |
+
+- **Sirven** los campos que pide Google (`id`, `title`, `link`, `image_link`, `price`, `sale_price`, `availability`, `item_group_id`, `color`, `size`…), en XML o en texto separado por tabuladores o comas, y el Atom de las colecciones de Shopify. También comprimidos (`.gz` o `.zip`).
+- **Lo que más pasa** se dice con sus palabras y con lo que sigue: el enlace abre una página y no el archivo, pide usuario y contraseña, es un Excel, llegó cortado o lo frenó la seguridad de la web (con el nombre del firewall y la IP que hay que permitir, si se sabe).
+
 ## 3. Dónde vive
 
+- **Una web sin el plugin (0.95.0):** los textos en `lang/es/web_guides.php`, los enlaces a la ayuda de cada plataforma en `App\Domain\Sites\Web\WebGuide`, la pantalla en
+  `resources/js/features/any-web/` y la página para quien maneja la web en `Sites\Http\InstallPageController` y `resources/views/sites/install.blade.php`. Si una
+  plataforma cambia su menú, se corrige en un solo archivo. Pruebas: `tests/Feature/Sites/{ConnectWeb,InstallPage}Test.php`.
 - **Hub:** `app/Domain/Platform/Settings/SetupGuideValues.php` (y `PlatformSettingsPresenter`, que lo agrega a `info.guide`).
   Pruebas: `tests/Feature/Platform/PlatformSettingsGuideTest.php`.
 - **SPA:** `resources/js/features/guides/` — `model.ts` (las guías, los enlaces, el avance y los valores, lógica pura),
@@ -192,8 +231,24 @@ Revisado el 24 de diciembre de 2026 para Google Sheets (0.90.0):
 - **Topes:** 300 lecturas y 300 escrituras por minuto en toda la plataforma, 60 por cuenta
   ([límites](https://developers.google.com/workspace/sheets/api/limits)).
 
+Revisado el 24 de diciembre de 2026 para conectar una web sin el plugin (0.95.0):
+
+- **Wix:** Custom Code, el sitio publicado con dominio, y que cambiar el dominio borra los códigos
+  ([ayuda](https://support.wix.com/en/article/wix-editor-embedding-custom-code-on-your-site)).
+- **Shopify:** Editar código, `theme.liquid`, duplicar el tema antes, y que una actualización puede quitar los cambios
+  ([ayuda](https://help.shopify.com/en/manual/online-store/themes/theme-structure/extend/edit-theme-code)).
+- **Squarespace:** los planes que dejan agregar código (Core, Plus, Advanced y algunos anteriores), y que en las páginas de pago no se puede
+  ([ayuda](https://support.squarespace.com/hc/en-us/articles/205815928-Adding-custom-code-to-your-site)).
+- **Tiendanube:** desde 2024 no hay un campo para pegar un código. Se pega el ID del contenedor en Configuración → Códigos externos → Google Tag Manager →
+  «Google GTM ID», en los planes de pago
+  ([ayuda](https://ayuda.tiendanube.com/es_ES/google-ads/como-instalar-google-tag-manager-en-mi-tiendanube)).
+- **Webflow:** Site settings → Custom code → Footer code, y no se ve hasta publicar.
+- **Google Tag Manager en español:** «Etiquetas» → «Nueva», «Configuración de la etiqueta» y «HTML personalizado».
+
 **[verificar]** (no se pudo confirmar con una fuente oficial que cargara):
 
+- (0.95.0) **Webflow:** el plan que pide para agregar código. **Squarespace:** la ruta exacta hasta Code injection. **Google Tag Manager en español:** cómo se
+  llaman el activador «All Pages» y las pantallas para crear la cuenta. Los pasos lo dicen con sus palabras y llevan el enlace a la ayuda oficial.
 - (0.90.0) Los nombres en español de los pasos de la clave en Google Cloud («APIs y servicios» → «Credenciales» → «Crear credenciales» →
   «Clave de API», «Restricciones de aplicaciones» → «Sitios web», «Restricciones de API» → «Restringir clave», «IAM y administración» →
   «Configuración» → «Número del proyecto») y los enlaces directos a la Google Sheets API y a Credenciales. Y que la ventana de Google abra con

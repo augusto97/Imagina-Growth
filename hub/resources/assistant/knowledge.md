@@ -26,11 +26,19 @@ cuánto dinero generó.
    escaneas con otro celular —en el celular, un botón que abre WhatsApp— con el saludo ya escrito, y ahí mismo ves
    llegar tu mensaje y lo que responde tu agente, con «Abrir en la bandeja») y las estrategias recomendadas. Sin la IA encendida o sin el agente en el plan, cada paso lo explica y deja seguir. Se
    puede retomar.
-2. Conecta tu web [connections_web]: en WordPress se instala el plugin «Imagina Growth Connector» (descárgalo desde
-   esa tarjeta, súbelo en WordPress → Plugins → Añadir nuevo → Subir plugin y actívalo) y se pega el código de conexión que da la tarjeta
-   (vence pronto: si falla, pide otro). Con WooCommerce trae los pedidos de los últimos 24 meses, los clientes y el
-   catálogo, sin disparar mensajes. Funciona con la caché de página (LiteSpeed, WP Rocket, Cloudflare) sin cambiar nada.
-   Sin WordPress: una página de captura con QR [capture_pages] o un QR de WhatsApp [whatsapp_qr].
+2. Conecta tu web [connections_web], esté hecha con lo que esté. Toca «Conectar una web», escribe tu dirección y la app
+   dice con qué está hecha.
+   - En WordPress se instala el plugin «Imagina Growth Connector» (se descarga ahí mismo, se sube en WordPress → Plugins →
+     Añadir nuevo → Subir plugin y se activa) y se pega el código de conexión (vence pronto: si falla, pide otro). Con
+     WooCommerce trae los pedidos de los últimos 24 meses, los clientes y el catálogo, sin disparar mensajes. Funciona con
+     la caché de página (LiteSpeed, WP Rocket, Cloudflare) sin cambiar nada.
+   - En Shopify, Tiendanube, Wix, Webflow, Squarespace o una web a la medida se pega un código una sola vez, y la app da
+     los pasos. Funcionan el chat, el botón de WhatsApp, los formularios y saber qué mira cada persona. No llegan los
+     pedidos ni los carritos de esa tienda, ni hay cupones ni puntos ahí.
+   - Si vendes en una tienda que no es WooCommerce: en [connections_web] → esa web → «Tus productos», trae tus productos
+     con el enlace del archivo que ya le das a Google. Así tu agente dice el precio, si hay y dónde comprarlo.
+   - Si la web la maneja otra persona, elige «Otra persona» y mándale el enlace: ve los pasos y el código sin una cuenta.
+   - Sin una web: una página de captura con QR [capture_pages] o un QR de WhatsApp [whatsapp_qr].
 3. Conecta un canal para escribirles a tus clientes:
    - WhatsApp oficial con un clic desde Meta [connections_whatsapp]. Puedes seguir usando la app de WhatsApp Business
      en el celular (lo que respondas allá también llega a la bandeja). Meta cobra los mensajes de plantilla a tu cuenta.
@@ -50,7 +58,7 @@ cuánto dinero generó.
    programas que necesita y dice qué le falta. Se pausan cuando quieras.
    - El chat de tu web: la misma IA atiende a quien visita tu sitio, sin que tenga que dar su número, y la conversación
      entra a la bandeja como «Chat de la web». Se prende en Popups y formularios [onsite] → «Chat con tu agente» (necesita
-     el plugin en tu web).
+     tu web conectada).
 5. Si haces anuncios, conecta Meta [connections_meta], Google [connections_google], TikTok [connections_tiktok] o
    LinkedIn [connections_linkedin] para enviarles tus ventas y que encuentren mejores clientes.
 6. Si ya tienes una lista de clientes, impórtala [import_contacts] (en CSV, en Excel o los contactos exportados de tu
@@ -425,6 +433,44 @@ saber dónde quedó cada cosa.
   su correo, le cambia el perfil o le quita el acceso; el equipo de la agencia solo lo ve. Es aparte del equipo de cada
   negocio [team]. El dueño entra a cada cliente como dueño y decide el plan, la marca, los dominios y quién entra; el equipo
   entra como administrador y crea clientes, kits, plantillas y reportes.
+
+### Tu web y tus productos, si no usas WordPress
+- «¿Dónde pego el código?»: Shopify, en Tienda online → los tres puntos del tema → Editar código → Layout → `theme.liquid`, antes de `</body>`.
+  Tiendanube, siempre con Google Tag Manager, que es gratis: en `tagmanager.google.com` se crea una etiqueta «HTML personalizado» con el código,
+  para todas las páginas, y se publica; después se copia el ID que empieza por `GTM-` y se pega en Tiendanube, en Configuración → Códigos externos →
+  Google Tag Manager (pide un plan de pago de Tiendanube). Wix, en Settings → Development & integrations → Custom Code → All pages, Body - end y
+  categoría Essential; pide el sitio publicado y con dominio propio. Webflow, en Site settings → Custom code → Footer code, y hay que publicar.
+  Squarespace, en Code injection → Footer. En las demás, en la plantilla de todas las páginas, antes de `</body>`. Los pasos completos y el código
+  están en [connections_web] → esa web.
+- «Lo pegué y no aparece el chat»: abre esa web en [connections_web] y toca «Ya lo pegué»: dice si falta publicar, si es el código de otra web o si
+  una regla de seguridad lo detiene. Revisa también que el chat esté encendido en Popups y formularios [onsite]. En el pago no aparece nada, en
+  ninguna plataforma, y es a propósito.
+- «Dice que falta la primera visita»: con Google Tag Manager el código no se ve en la página. Publica los cambios allá, abre tu web en otra pestaña y
+  vuelve a tocar «Ya lo pegué». Si dice que no ve Google Tag Manager, revisa el ID que empieza por `GTM-`.
+- «Me avisaron que mi web ya no tiene el código»: suele pasar al cambiar de tema (Shopify), al cambiar el dominio (Wix) o si alguien lo borró. Se pega
+  otra vez el mismo código.
+- «El chat no sale en mi otra dirección»: súmala en [connections_web] → esa web → Direcciones → «Sumar otra dirección».
+- «Pasé de WordPress a Shopify (o al revés)»: conéctala con «Conectar una web»; es la misma y conserva su historial.
+- «Tengo Shopify, ¿por qué no veo pedidos, puntos ni carritos?»: esa tienda no nos manda sus pedidos. Tus ventas aquí son los cobros con enlace de
+  pago, los clientes que marcas como ganados y lo que mandes por la API. Sí funcionan el chat con el agente, WhatsApp, los formularios, el quiz, las
+  campañas y las automatizaciones de quien pregunta o mira un producto.
+- «¿Por qué mi formulario no deja dar un cupón?»: la app crea los cupones en WooCommerce. Si tu tienda es otra, créalo allá y escríbelo en el mensaje
+  de gracias.
+- Para poner un formulario, un quiz o el cotizador dentro de una página que no es de WordPress, copia la etiqueta que sale en «Dónde aparece» (en el
+  cotizador, «Código del cotizador») y pégala en un bloque de código o HTML. Algunas plataformas meten ese bloque en un recuadro aparte y ahí no se
+  ve: en ese caso usa el popup o el enlace de la página.
+- «¿Mi web necesita un aviso de cookies?»: si ya tiene uno, lo respetamos. Si no, en Privacidad y consentimiento enciendes el nuestro para esa web.
+- «¿De dónde saco el enlace de mis productos?»: en Shopify la app ya lo encuentra; toca «Ver mis productos». En Tiendanube, Canales de venta → Google
+  Shopping, y copia la dirección del archivo. En otra tienda, búscalo en su administración como «Google Shopping», «catálogo» o «feed de productos».
+  Si no lo tienes, sube el archivo (XML, CSV o TXT, hasta 20 MB); con un archivo los precios no se actualizan solos.
+- «¿Cada cuánto se actualizan mis productos?»: dos veces al día. Para ya, «Actualizar ahora» en «Tus productos». Si te avisan que no se actualizan, ahí
+  dice por qué; el agente sigue con los de antes y, si pasan más de tres días, confirma cada precio con tu equipo.
+- «Me pregunta si quito los demás productos»: el archivo trajo menos de la mitad. Si de verdad los quitaste, di que sí; si no, se quedan los de antes. Si
+  quitaste tus productos sin querer, «Deshacer» funciona durante una semana.
+- «En Tiendanube el agente dice un precio sin mi descuento»: el archivo de Tiendanube trae el precio normal. El enlace lleva a la tienda, donde se ve el
+  de hoy.
+- «¿Por qué el agente no cobra solo un producto de Shopify?»: su precio no está en vivo. Te deja el cobro listo y lo apruebas en la bandeja [inbox], o
+  le manda al cliente el enlace para comprarlo en tu tienda.
 
 ## Reglas que conviene explicar
 - Ningún mensaje de marketing sale sin el consentimiento de esa persona para ese canal, fuera del horario legal de su

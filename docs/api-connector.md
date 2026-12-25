@@ -152,7 +152,7 @@ no aceptada), `403 {"error":"site_disconnected"}`, `429` (límite), `5xx` (reint
 
 ### 3.2 Manual (alternativa)
 
-En el hub, **Sitios → Conectar manualmente** genera un código ligado al espacio de trabajo, sin URL ni nonce (con otras tiendas en el negocio, primero pregunta si es una de ellas: `same_as`, §3.1). La persona lo pega en el plugin, que lo canjea igual (§3.3) sin `nonce`.
+En el hub, **Conexiones → Tu web → «Conectar una web»** (0.95.0: si la dirección es de un WordPress) genera un código ligado al espacio de trabajo, sin URL ni nonce (con otras tiendas en el negocio, primero pregunta si es una de ellas: `same_as`, §3.1). La persona lo pega en el plugin, que lo canjea igual (§3.3) sin `nonce`.
 
 ### 3.3 Canje del código
 
@@ -206,6 +206,27 @@ plugin al hub (`Support\Http`), el enlace de descarga del aviso de versión y el
 Errores: `422 {"error":"invalid_code"}` (no existe, vencido o ya usado; mismo mensaje para no filtrar cuál), `422 {"error":"nonce_mismatch"}`, `422 {"error":"site_mismatch"}` (la URL no coincide con la del código). El código vence a los **10 minutos** y se borra al usarse. Se guarda con hash, nunca en claro.
 
 Si la URL ya pertenece a un sitio del mismo espacio de trabajo, el canje **reconecta** ese sitio (nuevo secreto) en lugar de crear otro. Lo mismo si el código se creó con `same_as` (0.84.0): el sitio conserva su `site_id`, sus pedidos y sus clientes, y toma la dirección nueva. Así una tienda que cambió de dominio no se importa dos veces ni duplica sus ventas.
+
+Si esa web estaba con la línea de código (§3.4), el canje también la reconoce: pasa a `install = plugin`, recibe su secreto y conserva lo suyo.
+
+### 3.4 Una web sin el plugin (0.95.0)
+
+No hay canje ni secreto: se pega una línea con la clave pública (`docs/diseno/en-cualquier-web.md` §2). Lo de esta parte es del panel, no del plugin; las rutas van bajo
+`/api/w/{workspace}` y piden `manageSites`.
+
+| Ruta | Qué hace |
+|---|---|
+| `POST sites/web/look {address}` | Mira la dirección y no conecta nada: `{web: {url, address, problem, where, suggestion, redirected_from, platform, reading, firewall, needs_domain, known, abilities}}`. `platform` va en `null` si no se reconoce; `reading` dice por qué no se pudo leer (`not_found`, `unreachable`, `timeout`, `blocked`, `password`, `too_large`, `http_error`); `known` es la que ya tiene este negocio, y nunca dice si la tiene otro |
+| `POST sites/web {address, platform, via?}` | La crea o lleva a la que ya estaba: `{site, what}`, con `what` = `added` (201), `known`, `restored` (se había quitado o desconectado) o `switched` (tenía el plugin y ya no llega). `via` = `code` o `tag_manager` |
+| `PUT sites/{site}/web {platform?, via?}` | Con qué está hecha o cómo se pone el código |
+| `POST sites/{site}/web/check` | «Ya lo pegué»: `{check: {result, …, says: {tone, title, text, copy}}, site}`. Doce veces en diez minutos por web |
+| `POST` y `DELETE sites/{site}/web/link` | Crea el enlace para quien maneja la web (30 días) o lo anula |
+| `POST sites/{site}/web/addresses {address, main?}` | Suma otra dirección |
+| `PUT` y `DELETE sites/{site}/web/addresses/{id}` | Contesta «¿Es tuya?» (`{answer: yes, no o main}`) o quita una |
+
+`GET sites/{site}` trae en `web` el código (`code`), los pasos (`guides`), cómo está (`line.state`: `pending`, `ok`, `blocked`, `gone` u `off`), sus direcciones, el enlace y qué
+funciona ahí. **`GET` y `POST /p/{public_key}/instalar/{firma}`** es la página de ese enlace: HTML sin sesión, cookies ni JavaScript obligatorio; el `POST` comprueba, con 10 intentos por red y
+20 por web en diez minutos. Vencido contesta 410; anulado, cambiado o de una web quitada, 404.
 
 ## 4. Ingesta de eventos
 
@@ -476,7 +497,7 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 | `coupon.create` | `{"code": "VUELVE-7K2Q", "kind": "percent\|fixed_cart\|fixed_product\|free_shipping", "amount": "10.00", "expires_at": "YYYY-MM-DD"?, "usage_limit": 1, "email_restrictions": ["ana@…"]?, "individual_use": true, "minimum_amount": "100000.00"?, "product_ids": ["88"]?, "category_ids": ["12"]?, "free_shipping": false, "first_purchase_only": true?, "description": "Flujo «Carrito abandonado»"}`. `first_purchase_only` (0.78.0, plugin 0.1.27; solo viaja en `true`): la tienda rechaza el cupón si la cuenta o el correo de facturación ya tiene otro pedido pagado; un plugin anterior lo ignora | `{"coupon_id": "991", "code": "VUELVE-7K2Q"}`. Si el código ya existe con los mismos datos, devuelve el mismo (idempotente); si existe distinto o es un cupón del dueño, `409 coupon_exists`. Vale hasta el final del día de `expires_at` en la hora de la tienda (el hub guarda ese mismo instante en `coupons_issued.expires_at`, 0.85.0), con `usage_limit_per_user = 1`. `free_shipping` se guarda como `fixed_cart` de monto 0 con envío gratis. Desde el plugin 0.1.23 (G5), un cupón `percent` de varios usos (`usage_limit` > 1) sin `email_restrictions` (el de un afiliado) no pasa del 50 % (`IGR_MAX_SHARED_COUPON_PERCENT` o el filtro `igr_max_shared_coupon_percent` lo cambian): `422 invalid_args`. Los de un solo uso o con el correo del cliente no tienen ese tope |
 | `coupon.disable` | `{"code": "VUELVE-7K2Q"}` | `{"disabled": true}` (queda en borrador). Solo los que creó Imagina Growth: con uno del dueño, `409 coupon_not_managed` |
 | `order.add_note` | `{"order_id": "1234", "note": "Pedido recuperado por Imagina Growth", "customer_note": false}` | `{"note_id": "77"}` |
-| `product.lookup` | `{"ids": ["88"]?, "search": "pintura"?, "limit": 10}` | `{"products": [{"id", "name", "sku", "price", "regular_price", "sale_price", "stock_status", "stock_qty", "url", "image", "needs_shipping", "variations": []}]}` con stock y precio **en vivo**. `needs_shipping` (0.75.0, plugin 0.1.25; también en cada variación): si se envía. El hub solo usa `order.create_payment_link` cuando todo dice `false`; sin el dato, lo trata como físico |
+| `product.lookup` | `{"ids": ["88"]?, "search": "pintura"?, "limit": 10}` | `{"products": [{"id", "name", "sku", "price", "regular_price", "sale_price", "stock_status", "stock_qty", "url", "image", "needs_shipping", "variations": []}]}` con stock y precio **en vivo**. `needs_shipping` (0.75.0, plugin 0.1.25; también en cada variación): si se envía. El hub solo usa `order.create_payment_link` cuando todo dice `false`; sin el dato, lo trata como físico. Desde la 0.95.0, si los productos de esa web salen del archivo de la tienda, contesta el hub (`Feed\Support\FeedLookup`) sin llamar a nadie: la misma forma, más `currency` en cada producto, `url` en cada variación y `as_of` (de cuándo es el dato); `stock_status` en `null` es «no se sabe» |
 | `order.status` | `{"number": "1234", "email": "…"? , "phone": "…"?}` (debe coincidir uno) | `{"status", "status_label", "total", "currency", "created_at", "tracking"?}`. Desde el plugin 0.1.17, `tracking` trae las guías de cualquiera de los plugins de seguimiento que lee el connector (`[{provider, number, url, status}]`, hasta 5; antes, solo WooCommerce Shipment Tracking). Si no coincide, responde igual que un pedido inexistente: `404 not_found`. Sin correo ni teléfono, `422 invalid_args` |
 
 El resto de comandos de `connector/CLAUDE.md` §8 se agregan en su fase.
@@ -716,6 +737,7 @@ Público, en caché de CDN 5 min, y el mismo para todos los visitantes. Trae los
                { "channel": "email", "label": "…", "version": "v2" }] }
 ```
 
+- **Según lo que puede cada web** (0.95.0, `WidgetSites`, `docs/diseno/en-cualquier-web.md` §3): el hub no manda lo que ahí no puede funcionar, y el navegador no se entera. Con el plugin nada cambia: manda su versión, como siempre. En una web con la línea de código (§8.5) salen el chat, el botón de WhatsApp, formularios, popups, barras, ruleta y quiz; no salen `store_bar`, `sticky_buy`, `cart_suggest` ni `popularity` (necesitan los pedidos), `referral_welcome` (los referidos), ni `push`, `rewards` y `referral` de primer nivel. Un widget que **promete un cupón** solo sale donde alguien lo puede crear (`CouponStore`): en la propia web, o en la tienda del negocio si la web es una página que no vende; en una tienda de otra plataforma no sale, porque un cupón de otra tienda ahí no sirve.
 - **`design`:** `layout` (`center`, `corner` o `fullscreen` en los popups; `null` si no es popup), `position` (el borde o lado: `top`/`bottom` en la barra, `left`/`right` en el teaser, el botón de WhatsApp y la esquina), `display` (solo quiz: `popup` o `embedded`), colores planos `bg`, `text`, `accent` y `accent_text` (`#RRGGBB`; desde la 0.26.1 `text` y `accent_text` llegan legibles sobre `bg` y `accent`, contraste de 4,5:1: si el tema no lo cumple, el hub manda casi negro o blanco, `ReadableColor`), `image` (URL o `null`) e `image_layout` (`text_only`, `image_top` o `image_left`). Desde la 0.34.0 (revisión de módulos W11, plugin 0.1.12), con un estilo de diseño elegido, `vars`: un mapa de variables CSS (`--r` radio del cuadro, `--br` del botón, `--ir` de los campos, `--sh` sombra, `--bt` franja de arriba, `--tt` mayúsculas del botón, `--fw` grosor del botón) con valores fijos del hub (`WidgetSchema::styleVars`); el navegador solo copia las que empiezan con `--` al estilo del cuadro y la hoja de los formularios las lee con su valor de siempre por defecto. Sin estilo (el clásico) la llave no va. `image` puede ser una imagen subida al hub (`/p/wi/{widget}/{nombre}`). Desde la 0.59.0 (plugin 0.1.21) `vars` sale de `WidgetSchema::lookVars` (el estilo más los ajustes finos de `design.look`) y puede sumar `--ov` (fondo de la página detrás del diálogo), `--w` y `--wi` (ancho máximo del cuadro, sin y con imagen al lado), `--ff` (familia de letra) y `--ta` (alineación del título): un plugin anterior los ignora. `targeting.hours` (días y horas) no va en `widgets.json`: el hub solo publica el widget dentro de su franja.
 - **`content`:** `title`, `body`, `fields` (`[{key, type, required, label}]` con `key` en `email`, `phone`, `first_name`, `last_name`; `type` `email`, `tel` o `text`), `consents` (`[{channel, label, version}]`: las casillas del widget con el texto legal vigente, sin marcar), `cta`, `success` (puede llevar `{{codigo}}` y `{{premio}}`; el hub ya lo resuelve en `message`) y `footer` (letra pequeña debajo del formulario). Según el tipo:
   - `two_step`: `steps` (2 pasos, cada uno con `title`, `body`, `fields`, `consents` (la de correo con el correo; las de WhatsApp y SMS con el celular), `cta` y `success`; el segundo trae `no`, el botón para saltárselo, que muestra el resultado del primero).
@@ -939,7 +961,7 @@ El enlace es `https://tienda.co/?ref=CODIGO` (3 a 32 caracteres `[A-Za-z0-9_-]`)
 El chat con el agente dentro del sitio (`docs/diseno/chat-web.md`). Las mismas reglas de §8.3: sin firma, por la clave pública, CORS solo de los dominios del sitio, `POST` en `text/plain;charset=UTF-8` con JSON, `404 {"error": "unknown_site"}` con una clave desconocida o un sitio desconectado y `429 {"error": "rate_limited"}`. Todas responden `Cache-Control: no-store, private`. La forma exacta la fija `PublicEndpointsContractTest` y el hub simulado del plugin sirve las mismas formas.
 
 #### `widgets.json`: el tipo `web_chat`
-Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, los dispositivos y los visitantes sí aplican). Solo sale para un sitio con el plugin **0.1.6** o más nuevo (la versión que informa el sitio: el paquete `igr-w-chat.js` llega con esa versión; el chat rediseñado, con la **0.1.8**). Si el chat ofrece WhatsApp y hay número, el `wa_widget` no sale (una sola burbuja). `chat.whatsapp_call` (0.36.0, plugin 0.1.13) es el enlace `https://wa.me/call/<número>` de «Llamar por WhatsApp» en el menú del chat, o `null`: solo con WhatsApp en el chat, la opción `content.whatsapp_call` encendida y ese número con las llamadas activas (la misma regla del botón flotante, §8.3); el navegador acepta solo esa forma de enlace. `chat.cases_url` y `chat.cases_label` (0.91.0, plugin 0.1.32, `docs/diseno/casos-pqr-ayuda.md` §5) son la página de peticiones, quejas y reclamos del negocio y el nombre que le puso: salen juntos, solo con esa página prendida y «Un enlace al final del chat de tu web» marcado; si no, no vienen. Un plugin anterior los ignora.
+Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, los dispositivos y los visitantes sí aplican). Solo sale para un sitio con el plugin **0.1.6** o más nuevo (la versión que informa el sitio: el paquete `igr-w-chat.js` llega con esa versión; el chat rediseñado, con la **0.1.8**). Si el chat ofrece WhatsApp y hay número, el `wa_widget` no sale (una sola burbuja). `chat.whatsapp_call` (0.36.0, plugin 0.1.13) es el enlace `https://wa.me/call/<número>` de «Llamar por WhatsApp» en el menú del chat, o `null`: solo con WhatsApp en el chat, la opción `content.whatsapp_call` encendida y ese número con las llamadas activas (la misma regla del botón flotante, §8.3); el navegador acepta solo esa forma de enlace. `chat.cases_url` y `chat.cases_label` (0.91.0, plugin 0.1.32, `docs/diseno/casos-pqr-ayuda.md` §5) son la página de peticiones, quejas y reclamos del negocio y el nombre que le puso: salen juntos, solo con esa página prendida y «Un enlace al final del chat de tu web» marcado; si no, no vienen. Un plugin anterior los ignora. En una web con la línea de código (0.95.0, §8.5) sale siempre, con el paquete de la versión del hub.
 
 ```jsonc
 { "kind": "web_chat",
@@ -961,7 +983,7 @@ Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, l
 #### `POST /p/{public_key}/chat/messages`
 `{"aid", "widget_id": "wg_…", "chat_token": null, "user_token": null, "client_id": "8 a 64 [A-Za-z0-9_-]", "text": "1 a 1.000 caracteres", "page": {"url", "title", "type", "product_id"}, "human"?}`.
 - **`201`:** `{"chat_token": "…", "message": {"id": "msg_…", "from": "visitor", "text", "at", "client_id"}, "cursor": "msg_…"}`. El `chat_token` (HMAC del hub con una clave por sitio, `{cnv, site, aid, exp}`, 30 días) se renueva con cada mensaje y es lo único que deja leer la conversación.
-- El contacto sale, en orden, del `user_token` (`igrUser.token`), de la conversación del `chat_token`, del `aid` conocido o de un visitante nuevo con la identidad de su navegador. El hub guarda la URL de `page` sin consulta ni fragmento.
+- El contacto sale, en orden, del `user_token` (`igrUser.token`), de la conversación del `chat_token`, del `aid` conocido o de un visitante nuevo con la identidad de su navegador. El hub guarda la URL de `page` sin consulta ni fragmento y, desde la 0.95.0, la huella que dice qué producto es (`ProductPage::key`), calculada antes de quitarle la consulta: hay webs que ponen ahí el producto (`producto.php?id=88`). `page.product_id` puede tener letras (`[A-Za-z0-9_.:-]`, hasta 64): cada plataforma numera a su manera. Si esa web trae sus productos de un archivo, manda el producto de esa dirección (`ProductPage::viewed`).
 - El mismo `client_id` devuelve el mismo mensaje (reintento) a quien lo escribió; usado por otro navegador, **`409`** `{"error": "client_id_conflict"}`.
 - **`401`** `{"error": "chat_expired"}` con un `chat_token` vencido, alterado, de otro sitio o de una conversación borrada; **`404`** `{"error": "unknown_widget"}` si `widget_id` no es un `web_chat` activo del sitio; **`422`** `{"error": "invalid_request", "message"}`.
 - Límites: 20 por minuto por IP (con hash), 8 por navegador y 300 mensajes del visitante por conversación en 24 horas.
@@ -978,7 +1000,7 @@ Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, l
 - Sin `after`, los últimos 50; con `after`, los posteriores y lo que el equipo envió y todavía no había llegado. Solo los mensajes del visitante y los enviados a él: nunca notas, eventos, instrucciones para la IA ni mensajes fallidos.
 - Lo recibido pasa a `delivered`, y a `read` con `seen=1` (el chat abierto y a la vista).
 - `poll_ms`: 2.000 mientras se espera una respuesta, 8.000 con el chat a la vista, 30.000 si no.
-- `page_url` y `page_title` (opcionales): la página en la que sigue el visitante, para «En la web ahora» de la bandeja (por CORS el `Referer` solo trae el origen).
+- `page_url` y `page_title` (opcionales): la página en la que sigue el visitante, para «En la web ahora» de la bandeja (por CORS el `Referer` solo trae el origen). En una web que cambia de página sin recargar (0.95.0) el chat sigue abierto y la siguiente consulta ya trae la nueva.
 - **`401`** `{"error": "chat_expired"}`. Límites: 120 por minuto por IP y 40 por navegador.
 
 #### `POST /p/{public_key}/chat/contact`
@@ -1009,3 +1031,32 @@ Tres `POST` con las reglas de arriba. Con el interruptor apagado `check` siempre
   - **`422`** `{"error": "invalid_code"}` (no son seis números) o `{"error": "wrong_code"}`, con `message` y `check`; **`429`** como arriba. Límites: 30 por minuto por IP y 12 por navegador.
 - **`POST /p/{public_key}/chat/check/end`** `{"chat_token", "aid"}` («Ahora no»: se cierra la tarjeta y la conversación sigue) o con `"leave": true` («Salir»: ese navegador empieza otro chat) → **`200`** `{"ok": true, "check"}`. Límites: 30 por minuto por IP y 8 por navegador.
 - Los tres: **`401`** `{"ok": false, "error": "chat_expired"}` con un `chat_token` que ya no abre ese chat y **`403`** `{"ok": false, "error": "forbidden"}` a un robot o desde otro dominio.
+
+### 8.5 La línea de código para cualquier web (0.95.0)
+
+Una web sin nuestro plugin (`sites.install = script`: Shopify, Tiendanube, Wix, Webflow, Squarespace o hecha a la medida) carga lo mismo con una línea que se pega una vez (`docs/diseno/en-cualquier-web.md` §2):
+
+```html
+<script src="https://growth.imagina.cloud/p/pk_…/web.js" async></script>
+```
+
+Con la marca de la agencia, desde su dominio (`WebLine::origin`). No lleva versión, ID ni configuración: lo que se cambia en la app se ve sin volver a pegarla. **Nada va firmado y no hay secreto:** lo que llega por aquí son visitas, formularios y chats, nunca una venta; ningún comando del §6 sale hacia estas webs.
+
+#### `GET /p/{public_key}/web.js`
+La línea (`WebLineFile` sobre la plantilla `igr-line.js`): igual para todos los visitantes, menos de 2 KB comprimida. Espera a que el HTML termine de llegar y, si la dirección es de esa web, deja la configuración en `window.igrConfig` y carga `igr-web.js`. **No hace nada** si ya corrió (pegada dos veces, o ejecutada otra vez en cada página), si en la página está el plugin (manda el plugin) o si el dominio no es uno de `sites.domains` (el nombre exacto: con y sin `www` son dos, y la app guarda las dos).
+
+- **La configuración** son las llaves del §7 que tienen sentido fuera de WordPress: `siteId`, `siteKey`, `endpoint`, `platform: "web"`, `consentMode`, `country`, `currency`, `waRef` (los números conectados a la bandeja), `widgetsUrl`, `widgetsJs`, `pixels` y `pixelsJs` (si hay píxeles). Suma `web` (con qué está hecha: `shopify`, `tiendanube`, `wix`, `webflow`, `squarespace` u `other`) y `banner` (los textos de nuestro aviso de cookies, si va). Sale de `SiteConfig::shared()`, lo mismo que lee el plugin en `/v1/s/config`: un ajuste nuevo obliga a decidir si va aquí (`WebLineFileTest`).
+- **Caché:** `Cache-Control: public, max-age=300, stale-while-revalidate=1800, stale-if-error=604800` y `ETag`. Un cambio en la app se ve a los pocos minutos (el hub guarda además el archivo un minuto). Mientras llega el nuevo, el navegador usa el que tenía; si nuestro servidor no responde, el CDN puede entregar el de la última semana.
+- **Nunca responde un error:** una clave que no existe, una web desconectada o quitada y una que ya tiene el plugin reciben `200` con el archivo vacío, porque el código se queda pegado en webs que ya no usan la app. Por encima de 240 peticiones por minuto de una misma red, vacío y con `no-store`.
+
+#### `GET /p/js/{version}/{file}`
+Los archivos que carga: `igr-web.js`, `igr-widgets.js`, `igr-w-….js`, `igr-pixels.js` e `igr-banner.js`, compilados desde `tracker/` en `hub/resources/web-bundles` (`tracker/CLAUDE.md`). `{version}` cambia si cambia cualquiera (12 caracteres): se guardan un año (`immutable`); con la versión de antes responde el archivo de hoy por cinco minutos. No traen los de Mi cuenta, las reseñas de la ficha, el carrito ni los avisos del navegador: ahí no hay dónde pintarlos.
+
+Las dos rutas van sin sesión ni cookies, las atienden las réplicas de ingesta (`@ingest` del Caddyfile) y llevan `Cross-Origin-Resource-Policy: cross-origin`.
+
+#### Qué hace `igr-web.js` además del script de siempre
+- **Qué página es**, sin nadie que se lo diga (en WordPress, `window.igrPage`): por la forma de la dirección en cada plataforma y lo que la web publica para Google (`ld+json`, `og:type`, `product:price:*`). En una duda, `other`. Un precio que no se entiende no se manda. En el pago no se muestra nada nuestro.
+- **Webs que cambian de página sin recargar:** cada una cuenta cuando la web la terminó de pintar (hasta 3 segundos), también con atrás y adelante. El chat sigue abierto con lo escrito y los demás widgets siguen sus reglas de página.
+- **El permiso de las cookies** (`docs/cumplimiento.md` §3.3): se le pregunta a Shopify, a Wix o a Webflow por su API, o al aviso que lo guardó. Lo que pasa mientras no se sabe espera hasta 15 segundos y sale con la respuesta; si no llega, se cuenta sin identificador.
+- **La dirección que se manda** (`context.page.url`) lleva solo lo que se entiende: los UTM y los identificadores de anuncios, lo que se buscó y el ID del producto. Lo demás de la consulta se quita: en una web que no conocemos puede traer datos de una persona.
+- **Dentro de una página:** `<div data-igr-slot="form" data-igr-ctx='{"widgetId":"wg_…"}'></div>` (o `quiz`; `quote` con `calculatorId`), lo que en WordPress escribe `[igr_form]`. El panel da la etiqueta lista para copiar. Se vuelve a buscar unos segundos después de cada página, por si la web la pinta tarde.
