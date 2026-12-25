@@ -87,8 +87,12 @@ final class MailboxController
         if (array_key_exists('to', $data)) {
             AccountRoute::set($ws, $account->publicId(), self::to($data['to']));
         }
+        $before = $box->public_address;
         $box->fill(array_intersect_key($data, array_flip(['public_address', 'provider', 'bank_notices'])))->save();
         $account->forceFill(['display_name' => trim((string) ($data['name'] ?? $account->display_name)), 'identity' => $box->public_address])->save();
+        if ($box->public_address !== $before) {
+            Mailboxes::startOver($box);
+        }
         // Qué cambió, no la dirección.
         $this->audit->handle('channel.mailbox_updated', $account, ['name' => $account->display_name, 'changed' => array_keys($data)], $ws->id);
 

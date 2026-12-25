@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Connections\Mail\ConnectionAlertMail;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Email\Mailbox\Mailboxes;
 use App\Domain\Messaging\Email\Mailbox\ReceiveEmail;
@@ -9,6 +10,8 @@ use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\InboundMailbox;
 use App\Domain\Messaging\Models\InboundMailSender;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 /*
@@ -108,4 +111,29 @@ it('«Otros correos» de un negocio no los ve ni los pasa a un chat otro, y lo q
     $this->deleteJson("{$api}/mail-senders/{$said->publicId()}")->assertNotFound();
     $this->postJson("{$api}/conversations/{$chat}/not-chat")->assertNotFound();
     expect(InboundMailSender::withoutWorkspaceScope()->count())->toBe(1);
+});
+
+it('que a un negocio dejen de llegarle correos no lo sabe otro: cada uno se mide con lo suyo', function () {
+    config(['igr-messaging.inbound_mail.via' => 'door', 'mail.default' => 'array', 'mail.from.address' => 'no-responder@growth.test', 'mail.from.name' => 'Imagina Growth']);
+    config(['igr-messaging.inbound_mail.ready_for' => Reception::mark()]);
+    Mail::fake();
+    [$a, $b] = [$this->a, $this->b];
+    // A los dos les llega algo cada día hábil de septiembre; al primero, solo hasta el lunes 21.
+    foreach ([[$a->box, '2026-09-21'], [$b->box, '2026-09-24']] as [$box, $until]) {
+        for ($day = CarbonImmutable::parse('2026-09-01 15:00', 'UTC'); $day->toDateString() <= $until; $day = $day->addDay()) {
+            if ($day->isWeekday()) {
+                InboundEmail::withoutWorkspaceScope()->forceCreate(['workspace_id' => $box->workspace_id, 'mailbox_id' => $box->id, 'mail_key' => hash('sha256', $box->id.$day), 'size' => 900, 'stored' => false,
+                    'state' => InboundEmail::CHAT, 'received_at' => $day]);
+                InboundMailbox::withoutWorkspaceScope()->whereKey($box->id)->update(['verified_at' => CarbonImmutable::parse('2026-09-01 15:00', 'UTC'), 'last_received_at' => $day]);
+            }
+        }
+    }
+    $this->travelTo(CarbonImmutable::parse('2026-09-24 15:30', 'UTC'));
+    $this->artisan('igr:mail:silence')->assertSuccessful();
+
+    expect(Mailboxes::account($a->box)?->problem)->toBe('quiet')->and(Mailboxes::account($b->box)?->problem)->toBeNull();
+    Mail::assertSent(ConnectionAlertMail::class, 1);
+    Mail::assertSent(ConnectionAlertMail::class, fn (ConnectionAlertMail $m): bool => $m->hasTo($a->owner->email) && ! $m->hasTo($b->owner->email));
+    $this->actingAs($b->owner)->getJson("/api/w/{$b->ws->publicId()}/connections/alerts")->assertOk()->assertJsonPath('data', []);
+    $this->getJson("/api/w/{$a->ws->publicId()}/connections/alerts")->assertNotFound();
 });

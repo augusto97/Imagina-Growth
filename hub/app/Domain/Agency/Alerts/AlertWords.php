@@ -42,6 +42,7 @@ final class AlertWords
         return match ($alert->state) {
             ConnectionAlerts::RECONNECTING => __(':what todavía no vuelve', $what),
             ConnectionAlerts::PROBLEM => __(':what dejó de enviar', $what),
+            ConnectionAlerts::MAIL_QUIET => __('dejaron de llegar los correos de :what', $what),
             ConnectionAlerts::RESTRICTED => __('Meta restringió :what', $what),
             ConnectionAlerts::OTHER_ASSISTANT => __('otro asistente contesta los chats de :what', $what),
             ConnectionAlerts::EXPIRED => __('hay que volver a conectar :what', $what),
@@ -63,7 +64,7 @@ final class AlertWords
             AgencyAlert::LEADS => __('vuelven a llegar los leads de :what', $what),
             AgencyAlert::AI => __('la clave de IA de :what ya funciona', $what),
             AgencyAlert::SITE => __(':what volvió a enviar datos', $what),
-            default => __(':what ya funciona', $what),
+            default => $alert->state === ConnectionAlerts::MAIL_QUIET ? __('vuelven a llegar los correos de :what', $what) : __(':what ya funciona', $what),
         };
     }
 

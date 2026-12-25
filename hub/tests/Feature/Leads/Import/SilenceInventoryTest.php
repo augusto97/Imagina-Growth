@@ -54,6 +54,7 @@ const POR_RELOJ = [
     'igr:segments:recompute' => 'entrar a un grupo dispara automatizaciones: los grupos se calculan sin avisar al terminar de traer, y mientras tanto quien acaba de llegar no avisa (`JustBrought`)',
     'igr:flows:date-triggers' => 'cumpleaños, renovación y puntaje: el archivo no llena ninguna de esas fechas y el puntaje entra en cero',
     'igr:mail:pending' => 'correos que llegaron y no se alcanzaron a leer: la importación no recibe correos',
+    'igr:mail:silence' => 'direcciones a las que dejaron de llegarles correos: la importación no recibe ninguno',
     'igr:flows:watch' => 'lo que espera a que algo no pase: la importación no crea chats, citas, cobros, pedidos ni casos, y un lead traído empieza a contar en su etapa cuando alguien lo mueve aquí (`BroughtLeads::movedHere`)',
     'igr:inbox:incidents' => 'cuenta lo que la gente escribió en la última hora y le avisa al equipo: la importación no crea mensajes',
     'igr:flows:tick' => 'sigue a quien ya está dentro de una automatización: nadie entra por el archivo',

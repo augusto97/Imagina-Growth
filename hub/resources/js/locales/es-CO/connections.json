@@ -270,6 +270,7 @@
                 "lead_ads": "Dejaron de llegar los leads de {{provider}} ({{name}})",
                 "low_balance": "Te queda poco saldo de {{provider}}",
                 "other_assistant": "Otro asistente está contestando en tu {{provider}} {{name}}",
+                "mail_quiet": "Dejaron de llegar los correos de {{name}}",
                 "sheet": "{{name}}: dejó de guardarse en tu hoja de Google"
             },
             "leadsOf": {
@@ -288,6 +289,7 @@
                 "lead_ads": "Entra a Leads de anuncios para ver qué pasó y volver a recibirlos.",
                 "low_balance": "Recárgalo en tu proveedor para que tus SMS no se detengan.",
                 "other_assistant": "Tu agente y tus automatizaciones no responden los chats que atiende.",
+                "mail_quiet": "Casi siempre es que se apagó el reenvío en ese buzón. Revísalo y manda uno de prueba.",
                 "sheet": "Lo nuevo espera y no se pierde: al arreglarla llega todo.",
                 "sheetsAccount": "Tus hojas dejaron de ponerse al día. Lo nuevo espera y no se pierde: al volver a conectar llega todo."
             },

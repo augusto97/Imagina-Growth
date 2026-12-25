@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Support;
 use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Email\ApiEmailFailure;
 use App\Domain\Messaging\Email\ApiEmailProviders;
+use App\Domain\Messaging\Email\Mailbox\MailSilence;
 use App\Domain\Messaging\Models\ChannelAccount;
 
 /**
@@ -51,6 +52,9 @@ final class ChannelFault
 
     /** Falta un dato de la conexión o está mal escrito. */
     public const SETTINGS = 'settings';
+
+    /** A una dirección que recibe correos dejó de llegarle lo de siempre (0.96.0): lo ve `MailSilence`, no un envío. */
+    public const QUIET = 'quiet';
 
     /** Con estas, tres envíos seguidos: una sola puede ser de ese mensaje. Las demás son inequívocas. */
     private const NEEDS_MORE = [self::PERMISSION, self::SETTINGS];
@@ -148,6 +152,7 @@ final class ChannelFault
         }
 
         return (string) match ($fault) {
+            self::QUIET => MailSilence::message($account),
             self::AUTH => match (true) {
                 $account->usesPastedToken() => __('Meta ya no acepta el token de esta conexión: venció o lo borraron. Toca «Cambiar token» y pega uno nuevo.'),
                 $meta => __('El permiso que le diste a Meta ya no sirve. Vuelve a conectar tu cuenta: toma un minuto.'),

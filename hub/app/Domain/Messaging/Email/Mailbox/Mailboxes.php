@@ -148,6 +148,13 @@ final class Mailboxes
         return ChannelAccount::withoutWorkspaceScope()->where('workspace_id', $box->workspace_id)->where('id', $box->channel_account_id)->first();
     }
 
+    /** Se vuelve a conectar o ahora es de otra dirección: hasta que llegue el primero no se sabe si reenvía, y lo que se avisó era de antes (`MailSilence`). */
+    public static function startOver(InboundMailbox $box): void
+    {
+        $box->forceFill(['verified_at' => null])->save();
+        self::account($box)?->forceFill(['problem' => null, 'problem_since' => null, 'alert_state' => null, 'alert_sent_at' => null])->save();
+    }
+
     /**
      * Los dominios y las direcciones del negocio: quien escribe desde ahí es el negocio mismo (el formulario de su web, un compañero que
      * reenvía), no un cliente. De un correo gratuito, solo la dirección: medio mundo tiene uno de Gmail. También el correo de la plataforma: el

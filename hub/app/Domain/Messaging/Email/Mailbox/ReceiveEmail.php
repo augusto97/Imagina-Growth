@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Email\Mailbox;
 
+use App\Domain\Messaging\Email\Inbound\MailAddress;
 use App\Domain\Messaging\Email\Inbound\MailHeaders;
 use App\Domain\Messaging\Email\Inbound\MailKind;
 use App\Domain\Messaging\Email\Inbound\MimeReader;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\InboundMailbox;
+use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Support\Pii\BlindIndex;
@@ -92,7 +94,8 @@ final class ReceiveEmail
     private function one(InboundMailbox $box, string $key, ?string $raw, string $head, int $bytes, ?string $reason): ?InboundEmail
     {
         $workspace = Workspace::query()->find($box->workspace_id);
-        if ($workspace === null || WorkspaceClosure::isClosed($workspace) || Mailboxes::account($box)?->receives() !== true) {
+        $account = Mailboxes::account($box);
+        if ($workspace === null || WorkspaceClosure::isClosed($workspace) || $account?->receives() !== true) {
             return null; // cerraron el negocio o quitaron la dirección
         }
         $known = fn (): ?InboundEmail => InboundEmail::withoutWorkspaceScope()->where('mailbox_id', $box->id)->where('mail_key', $key)->first();
@@ -127,8 +130,19 @@ final class ReceiveEmail
         if ($email->state === InboundEmail::RECEIVED) {
             ReadInboundEmail::dispatch($email->workspace_id, $email->id);
         }
+        if ($account->problem === ChannelFault::QUIET && self::forwarded($box, $head)) {
+            MailIsBack::dispatch($box->workspace_id, $account->id);
+        }
 
         return $email;
+    }
+
+    /** ¿Pasó por el correo del negocio? El código de Gmail o una prueba mandada directo a la dirección de la app no dicen que el reenvío funcione. */
+    private static function forwarded(InboundMailbox $box, string $head): bool
+    {
+        $headers = MailHeaders::parse($head);
+
+        return ! Mailboxes::cameDirect($box, array_map(fn (MailAddress $a): string => $a->email, [...MailAddress::all($headers->raw('to')), ...MailAddress::all($headers->raw('cc'))]));
     }
 
     /** Lo que se muestra de uno que no se lee: quién dice que lo mandó y el asunto. */

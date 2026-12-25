@@ -11,6 +11,7 @@ use App\Domain\Messaging\Comments\Console\PollLinkedInCommentsCommand;
 use App\Domain\Messaging\Console\CheckImaginaWhatsCommand;
 use App\Domain\Messaging\Console\FillImaginaWhatsNamesCommand;
 use App\Domain\Messaging\Console\MailSetupCommand;
+use App\Domain\Messaging\Console\MailSilenceCommand;
 use App\Domain\Messaging\Console\MailSweepCommand;
 use App\Domain\Messaging\Console\PendingMailCommand;
 use App\Domain\Messaging\Console\RecoverInboundCommand;
@@ -103,11 +104,15 @@ final class ModuleServiceProvider extends ServiceProvider
     private function receiveMail(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([MailSetupCommand::class, MailSweepCommand::class]);
+            $this->commands([MailSetupCommand::class, MailSweepCommand::class, MailSilenceCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $amazon = fn (): bool => Reception::via() === Reception::AMAZON && Mailboxes::domain() !== null && app(ReceivingClients::class)->configured();
             $schedule->command('igr:mail:setup')->dailyAt('03:51')->when($amazon)->withoutOverlapping()->onOneServer();
+            // Si algo faltó, cada hora hasta que esté: pudo ser Amazon, que no respondió.
+            $schedule->command('igr:mail:setup')->hourlyAt(9)->when(fn (): bool => $amazon() && Reception::ready() && Reception::failing())->withoutOverlapping()->onOneServer();
+            // Las direcciones a las que dejó de llegarles lo de siempre: el aviso sale de 9 a 18 en la hora de cada negocio.
+            $schedule->command('igr:mail:silence')->hourlyAt(23)->withoutOverlapping()->onOneServer();
             $schedule->command('igr:mail:sweep')->everyTenMinutes()->when(fn (): bool => $amazon() && Reception::bucket() !== null)->withoutOverlapping()->onOneServer();
         });
     }

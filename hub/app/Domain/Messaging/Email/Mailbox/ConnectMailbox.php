@@ -46,6 +46,7 @@ final class ConnectMailbox
             }
             $before->forceFill(['provider' => $provider ?? $before->provider])->save();
             Mailboxes::account($before)?->forceFill(['status' => 'active', 'display_name' => $name, 'identity' => $public])->save();
+            Mailboxes::startOver($before);
 
             return [$before, true];
         });

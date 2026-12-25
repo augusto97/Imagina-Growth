@@ -7,6 +7,9 @@ namespace App\Domain\Billing\Platform;
 use App\Domain\Backups\Support\BackupHealth;
 use App\Domain\Billing\Mail\PlatformAlertMail;
 use App\Domain\Billing\Usage\BillingRecipients;
+use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Mailbox\MailSilence;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Sheets\Support\SheetsSetup;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -50,6 +53,9 @@ final class PlatformAlerts
 
     /** Falta activar la API de Google Sheets en el proyecto de Google de la plataforma (0.90.0): ningún negocio puede guardar en sus hojas. */
     public const SHEETS = 'sheets';
+
+    /** A ningún negocio le entran los correos (0.96.0): a ellos no se les dice que revisen su reenvío (`MailSilence`). */
+    public const MAIL = 'mail';
 
     /** MariaDB: no hay dónde guardar la alerta, así que va en la caché. */
     public const DATABASE = 'database';
@@ -187,7 +193,20 @@ final class PlatformAlerts
             self::INGEST => $this->probe->ingest(),
             self::TASKS => $this->tasks->repeated()->isEmpty() ? null : 'failing',
             self::SHEETS => SheetsSetup::isMissing() ? 'off' : null,
+            self::MAIL => self::noMail(),
         ];
+    }
+
+    /** `setup`: algo de lo que recibe los correos ya no está; `silent`: todo parece bien, pero a nadie le llega nada. */
+    private static function noMail(): ?string
+    {
+        $why = match (true) {
+            ! Reception::ready() => null,
+            Reception::failing() => 'setup',
+            default => MailSilence::forEveryone() !== null ? 'silent' : null,
+        };
+
+        return $why !== null && Mailboxes::inUse() > 0 ? $why : null;
     }
 
     /** Lo que baja y sube alrededor del tope no manda un correo cada vez: se resuelve al bajar a la mitad (la memoria, un poco). */
@@ -284,9 +303,20 @@ final class PlatformAlerts
             self::TASKS => ['tab' => 'doctor', 'title' => __('Una tarea está fallando en cada vuelta'), 'detail' => $this->failing()],
             self::SHEETS => ['tab' => 'ajustes', 'section' => 'google', 'title' => __('Falta activar Google Sheets en Google Cloud'),
                 'detail' => __('Los negocios no pueden guardar en sus hojas de Google. Entra a Google Cloud con el proyecto de la plataforma y activa «Google Sheets API». Los pasos están en Plataforma → Ajustes → Google. Lo que falta por guardar no se pierde: sale solo cuando la actives.')],
+            self::MAIL => ['tab' => 'ajustes', 'section' => 'inbound', 'title' => __('A los negocios no les están entrando correos'),
+                'detail' => $reason === 'silent' ? self::silence() : __('Hay direcciones conectadas y la plataforma no puede recibir lo que les llega. Lo que falta está en Plataforma → Ajustes → Correo que entra.')],
             default => ['tab' => 'doctor', 'title' => __('Las colas van atrasadas'),
                 'detail' => __('Hay demasiados trabajos en espera y los mensajes salen tarde. Mira en Horizon qué cola crece y si un proveedor está fallando.')],
         };
+    }
+
+    /** Las direcciones de varios negocios se callaron a la vez. Lo dice también Plataforma → Instalación. */
+    public static function silence(): string
+    {
+        $since = MailSilence::forEveryone()?->setTimezone('America/Bogota')->settings(['locale' => 'es'])->isoFormat('dddd D [de] MMMM') ?? '—';
+
+        return (string) __('Desde el :date no le llega nada a nadie, y hay direcciones que recibían casi todos los días. Revisa en Plataforma → Ajustes → Correo que entra que el registro MX y lo que recibe los correos sigan como estaban, y manda uno de prueba. A los negocios no se les avisó.',
+            ['date' => $since]);
     }
 
     /** Cuáles tareas fallan, en qué negocio y desde cuándo, para el correo y el punto rojo. */

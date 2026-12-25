@@ -37,6 +37,12 @@ describe('los avisos del Inicio (0.84.0)', () => {
         expect(names(noticesFor('urgent', home([{ key: 'whatsapp_down', to: 'canales' }]), [other]))).toEqual(['whatsapp_down', 'ch_wa']);
     });
 
+    it('una dirección a la que dejaron de llegarle correos va arriba (0.96.0): hay clientes escribiendo que nadie ve', () => {
+        const quiet = connection({ id: 'cha_mail', provider: 'mailbox', subject: 'email', state: 'mail_quiet' });
+        expect(names(noticesFor('urgent', home([]), [connection({ state: 'expires_7d', id: 'con_g' }), quiet]))).toEqual(['cha_mail']);
+        expect(names(noticesFor('soon', home([]), [quiet]))).toEqual([]);
+    });
+
     it('con muchos se ven los primeros; nunca se esconde uno solo', () => {
         const many = (n: number) => Array.from({ length: n }, (_, i): HomeNotice => ({ kind: 'site', notice: site(`s${i}`, 'no_data') }));
         expect(visibleNotices(many(NOTICES_SHOWN + 1), false)).toHaveLength(NOTICES_SHOWN + 1);

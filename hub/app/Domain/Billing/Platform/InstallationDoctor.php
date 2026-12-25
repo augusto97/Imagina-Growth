@@ -22,6 +22,7 @@ use App\Domain\Intelligence\Ai\Support\AiProviderError;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Mailbox\MailSilence;
 use App\Domain\Messaging\Email\Reception\MailDoor;
 use App\Domain\Messaging\Email\Reception\ReceivingSetup;
 use App\Domain\Messaging\Email\Reception\Reception;
@@ -682,9 +683,10 @@ final class InstallationDoctor
             }
         }
         $state = MailDoor::state();
-        $broken = $door ? $state['refused'] !== null : $items !== [];
+        $broken = Reception::failing();
         if (Reception::ready() && ! $broken) {
-            return $check(DoctorCheck::OK, __('Los negocios pueden recibir correos (:domain)', ['domain' => $domain]));
+            return MailSilence::forEveryone() !== null && $using > 0 ? $check(DoctorCheck::ERROR, __('A los negocios no les están entrando correos (:domain)', ['domain' => $domain]), PlatformAlerts::silence())
+                : $check(DoctorCheck::OK, __('Los negocios pueden recibir correos (:domain)', ['domain' => $domain]));
         }
         if ($door) {
             $detail = match (true) {

@@ -78,6 +78,15 @@ describe('aviso de conexiones por vencer o caídas', () => {
         expect(reconnectAction(low)).toEqual({ kind: 'link', path: 'conexiones?tarjeta=sms' });
     });
 
+    it('dejaron de llegar los correos de una dirección (0.96.0): en amarillo, con el motivo, y a donde se prueba', () => {
+        const quiet: ConnectionAlert = { ...base, kind: 'channel', id: 'cha_9', provider: 'mailbox', subject: 'email', state: 'mail_quiet', name: 'ventas@negocio.example', message: 'El último llegó el lunes 21 de septiembre.' };
+        expect(alertTitle(t, quiet)).toBe('Dejaron de llegar los correos de ventas@negocio.example');
+        expect(alertBody(t, quiet)).toBe('El último llegó el lunes 21 de septiembre.');
+        expect(alertBody(t, { ...quiet, message: null })).toContain('reenvío');
+        expect(isUrgent(quiet)).toBe(false);
+        expect(reconnectAction(quiet)).toEqual({ kind: 'link', path: 'conexiones?tarjeta=email&correo=recibir' });
+    });
+
     it('una página que dejó de traer leads de anuncios (0.80.0): el motivo y a Leads de anuncios', () => {
         const page: ConnectionAlert = { ...base, kind: 'leads', provider: 'meta', subject: 'leads', state: 'lead_ads', name: 'Clínica Sonrisa', message: 'Meta no deja leer los clientes potenciales.' };
         expect(alertTitle(t, page)).toBe('Dejaron de llegar los leads de Facebook e Instagram (Clínica Sonrisa)');

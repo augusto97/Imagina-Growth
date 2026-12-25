@@ -56,6 +56,16 @@ final class Reception
         return Mailboxes::domain() !== null && config('igr-messaging.inbound_mail.ready_for') === self::mark();
     }
 
+    /** ¿Algo de la plataforma no deja recibir? Lo dice la última revisión en Amazon o lo último que tocó la otra puerta. */
+    public static function failing(): bool
+    {
+        if (self::via() === self::DOOR) {
+            return MailDoor::state()['refused'] !== null;
+        }
+
+        return array_diff(array_column((array) (ReceivingSetup::lastResult()['steps'] ?? []), 'status'), ['ok', 'done', 'waiting']) !== [];
+    }
+
     /** Para qué dominio y por dónde: si esto cambia, lo que estaba listo ya no lo está. */
     public static function mark(): string
     {

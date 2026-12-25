@@ -251,6 +251,8 @@ export type AlertState =
     | 'low_balance'
     /** 0.87.0: otro asistente (por ejemplo, el agente de IA de Meta) contesta los chats del número; se cambia en Meta. */
     | 'other_assistant'
+    /** 0.96.0: a una dirección que recibe correos dejó de llegarle lo de siempre; `message` dice desde cuándo y dónde mirar el reenvío. */
+    | 'mail_quiet'
     /** 0.90.0: una hoja de Google dejó de llenarse; `message` dice por qué y el botón que la arregla está en su tarjeta. */
     | 'sheet';
 
@@ -262,7 +264,7 @@ export interface ConnectionAlert {
     kind: 'connection' | 'channel' | 'ai' | 'leads' | 'sheet';
     id: string;
     /** `microsoft` solo en el calendario de una persona de la agenda (0.60.0); los de IA, en `kind = ai`. */
-    provider: ProviderKey | 'microsoft' | 'anthropic' | 'openai' | 'gemini' | 'openrouter' | ChannelProvider;
+    provider: ProviderKey | 'microsoft' | 'anthropic' | 'openai' | 'gemini' | 'openrouter' | 'mailbox' | ChannelProvider;
     /** De la conexión: del espacio de trabajo, de WhatsApp o del calendario de una persona; de una cuenta: su canal. */
     subject: 'workspace' | 'whatsapp' | 'calendar' | 'messenger' | 'instagram' | 'email' | 'sms' | 'ai' | 'leads' | 'sheets';
     state: AlertState;

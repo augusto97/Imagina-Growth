@@ -158,6 +158,9 @@ final class ChannelHealth
      */
     public static function notice(ChannelAccount $account, string $timezone): ?array
     {
+        if ($account->isMailbox()) {
+            return null; // recibe: lo que se contesta sale por el correo del negocio (0.96.0)
+        }
         if ($account->problem !== null) {
             return ['message' => ChannelFault::message($account, $account->problem), 'templates_only' => false];
         }

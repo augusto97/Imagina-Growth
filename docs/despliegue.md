@@ -370,6 +370,7 @@ la última; 409 si ya hay un pedido o una actualización en curso).
   | ClickHouse (0.84.0) | 5 minutos sin responder: los resultados no cargan |
   | Datos de los sitios (0.84.0) | 15 minutos tarde, o la memoria de las colas casi llena |
   | Google Sheets (0.90.0) | 5 minutos con la API sin activar en el proyecto de Google: ningún negocio puede guardar en sus hojas. Se quita solo cuando vuelve a responder |
+  | Los correos de los negocios (0.96.0) | 75 minutos sin poder recibirlos, con direcciones conectadas: la revisión de Amazon dice que falta algo (se repite cada hora hasta que esté) o la otra puerta rechaza lo que llega. También si las direcciones de varios negocios dejaron de recibir a la vez y a nadie le llega nada: a ellos no se les dice que revisen su reenvío |
   | Una tarea que falla en cada vuelta (0.84.0) | tres seguidas en diez minutos o más, o dos si corre pocas veces al día. Dice cuál, en qué negocio y desde cuándo (`platform_task_failures`); si aparece otra, vuelve a avisar como mucho cada 6 horas |
 
   Los minutos se cambian en `config/igr-monitor.php` (`alert_after_minutes`).

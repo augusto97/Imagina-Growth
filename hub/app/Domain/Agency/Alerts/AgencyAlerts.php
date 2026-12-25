@@ -17,8 +17,8 @@ use Throwable;
  * `ConnectionAlerts` y `SiteAlerts` cuando avisan al negocio: aquí solo se anota; quien mira si ya volvió y junta lo de todos los
  * clientes en un aviso es `AlertWatch`, cada minuto, y quien lo entrega, `DeliverAgencyAlerts`.
  *
- * - **Qué es una caída** (`FALLS`): un canal que se desconectó, no vuelve, no envía o Meta restringió; otro asistente en el número; un
- *   acceso vencido; la clave de IA; los leads de anuncios; y la web que dejó de enviar datos. Lo que está por vencer, el poco saldo,
+ * - **Qué es una caída** (`FALLS`): un canal que se desconectó, no vuelve, no envía o Meta restringió; una dirección a la que dejaron de llegarle
+ *   correos (0.96.0); otro asistente en el número; un acceso vencido; la clave de IA; los leads de anuncios; y la web que dejó de enviar datos. Lo que está por vencer, el poco saldo,
  *   una infracción sin castigo, el calendario de una persona, los cupones o una dirección nueva se quedan en el negocio.
  * - **Un correo y no uno por cliente:** quien es de la agencia suele ser además dueño de los clientes que creó. De esos recibe solo la
  *   versión que los junta, con el nombre de cada uno; de su propio negocio, el aviso de siempre (`AgencyPerson::follows`).
@@ -44,6 +44,7 @@ final class AgencyAlerts
         ConnectionAlerts::DISCONNECTED => AgencyAlert::CHANNEL,
         ConnectionAlerts::RECONNECTING => AgencyAlert::CHANNEL,
         ConnectionAlerts::PROBLEM => AgencyAlert::CHANNEL,
+        ConnectionAlerts::MAIL_QUIET => AgencyAlert::CHANNEL,
         ConnectionAlerts::RESTRICTED => AgencyAlert::CHANNEL,
         ConnectionAlerts::OTHER_ASSISTANT => AgencyAlert::ASSISTANT,
         ConnectionAlerts::AI_KEY => AgencyAlert::AI,
@@ -54,6 +55,7 @@ final class AgencyAlerts
     /** @var array<string, string> */
     private const RISES = [
         ConnectionAlerts::PROBLEM_OK => AgencyAlert::CHANNEL,
+        ConnectionAlerts::MAIL_BACK => AgencyAlert::CHANNEL,
         ConnectionAlerts::RESTRICTED_OK => AgencyAlert::CHANNEL,
         ConnectionAlerts::OTHER_ASSISTANT_OK => AgencyAlert::ASSISTANT,
         ConnectionAlerts::AI_KEY_OK => AgencyAlert::AI,
