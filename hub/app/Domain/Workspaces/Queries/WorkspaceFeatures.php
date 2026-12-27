@@ -125,18 +125,15 @@ final class WorkspaceFeatures
             $channels[(string) $row->workspace_id][] = (string) $row->channel;
         }
         // Cobros (0.51.0): con una pasarela activa, «Cobrar» aparece en el chat; con una conectada o algún enlace, «Cobros»
-        // sale en el menú (0.81.0).
+        // sale en el menú (0.81.0). Y con los avisos del banco (0.96.0): quien cobra por transferencia no tiene pasarela.
         $payments = $charges = [];
         foreach (DB::table('payment_accounts')->whereIn('workspace_id', $ids)->selectRaw('DISTINCT workspace_id, status')
-            ->unionAll(DB::table('payment_links')->whereIn('workspace_id', $ids)->selectRaw("DISTINCT workspace_id, 'link'"))->get() as $row) {
+            ->unionAll(DB::table('payment_links')->whereIn('workspace_id', $ids)->selectRaw("DISTINCT workspace_id, 'link'"))
+            ->unionAll(DB::table('inbound_mailboxes')->whereIn('workspace_id', $ids)->where('bank_notices', true)->selectRaw("DISTINCT workspace_id, 'bank'"))->get() as $row) {
             $charges[(string) $row->workspace_id] = true;
             if ($row->status === 'active') {
                 $payments[(string) $row->workspace_id] = true;
             }
-        }
-        // Y con los avisos del banco (0.96.0): quien cobra por transferencia tampoco tiene pasarela.
-        foreach (DB::table('inbound_mailboxes')->whereIn('workspace_id', $ids)->where('bank_notices', true)->distinct()->pluck('workspace_id') as $id) {
-            $charges[(string) $id] = true;
         }
         $sheets = $this->providers->configured(ConnectionProvider::Google);
         $cases = CaseMenu::used($ids);
