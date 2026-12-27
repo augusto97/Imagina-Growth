@@ -284,6 +284,7 @@ it('«Reenviar los que fallaron desde…» manda solo lo que nunca llegó, una v
 });
 
 it('lo guardado sale de a poco para no tumbar al que acaba de volver', function () {
+    $this->freezeSecond();
     [$id] = ($this->subscribe)();
     $sub = ($this->in)(fn () => WebhookSubscription::findByPublicId($id));
     foreach (range(1, 5) as $i) {
