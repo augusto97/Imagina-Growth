@@ -16,6 +16,7 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Throwable;
@@ -40,14 +41,16 @@ final class RecordBalancePayment
     /**
      * @param  string  $method  uno de `PaymentTexts::MANUAL_METHODS`
      * @param  string|null  $clientId  el del formulario: repetirlo (dos toques, la red que falla) no registra otro pago
+     * @param  string|null  $userId  null si lo confirmó sola la app (0.96.0)
+     * @param  CarbonImmutable|null  $paidAt  cuándo pagó, si se sabe (0.96.0: lo dice el banco); si no, ahora
      *
      * @throws BalanceNotPayable no debe nada
      * @throws ValidationException el valor pasa de lo que falta
      * @throws BookingBusy
      */
-    public function handle(Workspace $ws, Appointment $appointment, string $amount, string $method, ?string $note, string $userId, ?string $clientId = null): PaymentLink
+    public function handle(Workspace $ws, Appointment $appointment, string $amount, string $method, ?string $note, ?string $userId, ?string $clientId = null, ?CarbonImmutable $paidAt = null): PaymentLink
     {
-        return AgendaLock::hold($appointment->id, function () use ($ws, $appointment, $amount, $method, $note, $userId, $clientId): PaymentLink {
+        return AgendaLock::hold($appointment->id, function () use ($ws, $appointment, $amount, $method, $note, $userId, $clientId, $paidAt): PaymentLink {
             $this->book->update($ws, $appointment);
             $same = $clientId === null ? null : PaymentLink::query()->where('balance_for', $appointment->id)->where('provider', PaymentLink::MANUAL)->where('external_id', $clientId)->first();
             if ($same !== null) {
@@ -60,7 +63,7 @@ final class RecordBalancePayment
             if ((float) $amount <= 0 || (float) $amount > (float) $appointment->balance_due) {
                 throw ValidationException::withMessages(['amount' => __('Escribe un valor mayor que cero y que no pase de lo que falta.')]);
             }
-            $link = $this->register($ws, $appointment, $amount, $method, $note, $userId, $clientId);
+            $link = $this->register($ws, $appointment, $amount, $method, $note, $userId, $clientId, $paidAt);
             $this->book->update($ws, $appointment);
             $this->audit->handle('appointment.balance_paid', $appointment, [
                 'link' => $link->publicId(), 'amount' => $amount, 'currency' => $appointment->currency, 'method' => $method, 'left' => $appointment->balance_due,
@@ -94,7 +97,7 @@ final class RecordBalancePayment
         });
     }
 
-    private function register(Workspace $ws, Appointment $appointment, string $amount, string $method, ?string $note, string $userId, ?string $clientId): PaymentLink
+    private function register(Workspace $ws, Appointment $appointment, string $amount, string $method, ?string $note, ?string $userId, ?string $clientId, ?CarbonImmutable $paidAt): PaymentLink
     {
         $deposit = BalanceBook::deposit($appointment);
         $service = BookingService::query()->whereKey($appointment->service_id)->value('name');
@@ -109,7 +112,7 @@ final class RecordBalancePayment
             'expires_at' => now(),
         ]);
         try {
-            $this->settle->handle($link, new GatewayPayment('manual:'.$link->id, 'approved', $amount, $link->currency, $method, now()->toImmutable()));
+            $this->settle->handle($link, new GatewayPayment('manual:'.$link->id, 'approved', $amount, $link->currency, $method, $paidAt ?? now()->toImmutable()));
         } catch (Throwable $e) {
             if ($link->refresh()->status !== 'paid') {
                 $link->delete();

@@ -12,8 +12,8 @@ export type PaymentProvider = 'mercadopago' | 'wompi';
 export type PaymentLinkKind = 'payment' | 'deposit';
 /** Lo que falta de una cita que se reservó con un anticipo (0.82.0): lo crea la agenda, no «Cobrar». */
 export type AnyPaymentKind = PaymentLinkKind | 'balance';
-/** `manual` (0.82.0): se pagó en el negocio; no hay pasarela ni enlace. */
-export type AnyPaymentProvider = PaymentProvider | 'manual';
+/** `manual` (0.82.0): se pagó en el negocio; no hay pasarela ni enlace. `bank` (0.96.0): lo pagó con una transferencia que avisó el banco. */
+export type AnyPaymentProvider = PaymentProvider | 'manual' | 'bank';
 /** `refunded` (0.69.9): se pagó y después la pasarela lo devolvió, lo anuló o hubo contracargo; ya no cuenta como venta. */
 export type PaymentLinkStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'refunded';
 

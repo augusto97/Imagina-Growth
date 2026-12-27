@@ -165,7 +165,7 @@ final class ChargeList
                 // Se canceló su cita y hay que devolver este pago (0.84.0), y cuánto (0.85.0: puede ser una parte): se marca desde la cita.
                 'refund_due' => isset($due[$l->id]),
                 'refund_amount' => $due[$l->id] ?? null,
-                'payment_id' => $l->provider !== PaymentLink::MANUAL ? $l->provider_payment_id : null,
+                'payment_id' => $l->gatewayPayment(),
                 'contact' => $contact instanceof Contact ? [
                     'id' => $contact->publicId(), 'name' => $contact->displayName() !== '' ? $contact->displayName() : null,
                     'phone' => ContactAccess::phone($contact->phone !== null ? (string) $contact->phone : null), 'can_open' => isset($openIds[$contact->id]),

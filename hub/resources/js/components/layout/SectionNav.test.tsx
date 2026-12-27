@@ -69,7 +69,8 @@ describe('siempre hay una sola pestaña marcada', () => {
 
     it.each([
         // Los que vio la revisión, en un negocio de servicios que no usa nada de eso.
-        ['cobros', 'Cobros'],
+        ['cobros', 'Todos los cobros'],
+        ['cobros/banco', 'Avisos del banco'],
         ['encuesta', '¿Cómo nos conociste?'],
         ['en-el-sitio/avisos', 'Avisos de stock y precio'],
         ['fidelizacion', 'Puntos y recompensas'],
@@ -91,7 +92,8 @@ describe('siempre hay una sola pestaña marcada', () => {
     it('la abierta sale en su lugar de siempre, no al final', () => {
         show('cobros', { business_type: 'services' });
         const names = screen.getAllByRole('link').map((a) => a.textContent);
-        expect(names.indexOf('Cobros')).toBe(names.indexOf('Comentarios') - 1);
+        // Con su hermana, «Avisos del banco» (0.96.0), en medio.
+        expect(names.indexOf('Todos los cobros')).toBe(names.indexOf('Comentarios') - 2);
     });
 
     it('en la barra lateral también, y lo que no aplica al negocio no se ofrece fijar', () => {

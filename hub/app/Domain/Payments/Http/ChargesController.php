@@ -141,7 +141,7 @@ final class ChargesController
                         'deposit' => __('Anticipo'), PaymentLink::BALANCE => __('Saldo'), default => __('Pago'),
                     }, (string) $l->amount, $l->currency, (string) ($l->paid_amount ?? $l->received_amount ?? ''),
                     $l->received_amount !== null && $l->status !== 'paid' ? ReportShortPayment::missing($l) : '', $at($l->paid_at),
-                    $l->payment_method !== null ? PaymentTexts::method($l->payment_method) : '', PaymentTexts::provider($l->provider), $l->provider !== PaymentLink::MANUAL ? ($l->provider_payment_id ?? '') : '', $at($l->expires_at),
+                    $l->payment_method !== null ? PaymentTexts::method($l->payment_method) : '', PaymentTexts::provider($l->provider), $l->gatewayPayment() ?? '', $at($l->expires_at),
                     match ($by['kind']) {
                         'user' => $by['name'] ?? '', 'ai' => __('El agente con IA'), 'api' => __('Otro sistema'), 'booking', 'chat_booking' => $l->package_purchase_id !== null ? __('Compra de un paquete') : __('Reserva de cita'), 'quote' => __('Desde su cotización'), default => '',
                     },

@@ -68,6 +68,8 @@ beforeEach(() => {
         vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
             const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
             const method = init?.method ?? 'GET';
+            // «Avisos del banco» sin conectar (0.96.0): no cambia nada de esta pantalla.
+            if (url.endsWith('/bank-notices')) return Promise.resolve(Response.json({ can: { manage: true, see_all: true }, currency: 'COP', ready: true, boxes: [], senders: [], waiting: [] }));
             calls.push({ url, method, body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null });
             const [status, json] = reply(method, url);
             return Promise.resolve(new Response(JSON.stringify(json), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -349,6 +351,24 @@ describe('un cobro de un paquete de sesiones (0.83.0)', () => {
         const other = within(screen.getByTestId('charge-pyl_2'));
         expect(other.getByText('Consulta de valoración')).toBeInTheDocument();
         expect(other.queryByRole('link', { name: 'Ver el paquete' })).toBeNull();
+    });
+});
+
+describe('los pagos que avisó el banco (0.96.0)', () => {
+    it('salen arriba solo si hay alguno por confirmar, y llevan a verlos', async () => {
+        const stub = globalThis.fetch;
+        vi.stubGlobal(
+            'fetch',
+            vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+                const url = String(input instanceof Request ? input.url : input);
+                if (url.endsWith('/bank-notices')) return Promise.resolve(Response.json({ can: { manage: true, see_all: true }, currency: 'COP', ready: true, boxes: [{ id: 'mbx_1', email: null, address: null, last_received_at: null }], senders: [], waiting: [] }));
+                if (url.includes('/bank-payments')) return Promise.resolve(Response.json({ data: [{ id: 'bpa_1' }, { id: 'bpa_2' }], next: null }));
+                return stub(input, init);
+            }),
+        );
+        show();
+        expect(await screen.findByText('Llegaron 2 pagos al banco por confirmar')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Verlos' }).getAttribute('href')).toBe('/w/ws_1/cobros/banco');
     });
 });
 

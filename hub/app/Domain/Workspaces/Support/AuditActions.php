@@ -37,6 +37,10 @@ final class AuditActions
         'inbox.orders_saved' => 'settings',
         'inbox.outcomes_saved' => 'settings',
         'inbox.incidents_saved' => 'settings',
+        // Qué correos son un chat (0.96.0).
+        'inbox.mail_sender_chat' => 'settings',
+        'inbox.mail_sender_other' => 'settings',
+        'inbox.mail_sender_removed' => 'settings',
         'shipping.settings_saved' => 'settings',
         // Cobros (0.51.0): conectar la pasarela es de Conexiones; los enlaces son ventas.
         'payments.account_connected' => 'connections',
@@ -53,6 +57,11 @@ final class AuditActions
         'payments.record_undone' => 'sales',
         'payments.link_reviewed' => 'sales',
         'payments.links_exported' => 'exports_deletions',
+        // Los avisos del banco (0.96.0): enseñarlos es de Conexiones; decir de quién es un pago, una venta.
+        'bank_notice.taught' => 'connections',
+        'bank_notice.ignored' => 'connections',
+        'bank_notice.updated' => 'connections',
+        'bank_notice.removed' => 'connections',
         'bookings.settings_updated' => 'settings',
         'reviews.settings_updated' => 'settings',
         'agent.quality_settings_changed' => 'agent',
@@ -86,7 +95,7 @@ final class AuditActions
         'suppression' => 'contacts', 'data_request' => 'contacts', 'board' => 'contacts',
         'lead' => 'sales', 'leads' => 'sales', 'order' => 'sales', 'appointment' => 'sales', 'booking_service' => 'sales',
         'booking_staff' => 'sales', 'bookings' => 'sales', 'booking_hold' => 'sales', 'booking_access_link' => 'sales',
-        'package' => 'sales',
+        'package' => 'sales', 'bank_payment' => 'sales', 'bank_notice' => 'settings',
         'quote_calculator' => 'sales', 'sales_quote' => 'sales',
         'onsite_widget' => 'capture', 'onsite_commerce' => 'capture', 'landing_page' => 'capture',
         'whatsapp_link' => 'capture', 'lead_ads' => 'capture', 'loyalty' => 'capture', 'referrals' => 'capture',
