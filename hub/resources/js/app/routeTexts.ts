@@ -39,7 +39,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     guides: ['guides'],
     'help-page': ['agenda-payment', 'agent', 'allow-visits', 'business', 'chat-verify', 'contacts', 'flows-says', 'help-page', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'other-mail', 'qualification'],
     home: ['agenda-payment', 'agent', 'allow-visits', 'analytics', 'business', 'chat-verify', 'connections', 'contacts', 'flows-says', 'home', 'home-brief', 'inbox', 'inbox-bulk', 'inbox-now', 'inbox-team', 'other-assistant', 'other-mail', 'qualification', 'strategies'],
-    inbox: ['agenda', 'agenda-payment', 'agent', 'agent-moments', 'agent-reply', 'analytics', 'boards', 'business', 'cases', 'channels', 'chat-actions', 'chat-verify', 'contacts', 'flows-says', 'home', 'inbox', 'inbox-bulk', 'inbox-incidents', 'inbox-labels', 'inbox-now', 'inbox-quality', 'inbox-team', 'leads', 'leads-close', 'other-assistant', 'other-mail', 'packages', 'payments', 'qualification', 'reviews', 'sales-quotes-strip'],
+    inbox: ['agenda', 'agenda-payment', 'agent', 'agent-moments', 'agent-reply', 'analytics', 'boards', 'business', 'cases', 'channels', 'chat-actions', 'chat-verify', 'contacts', 'flows-says', 'home', 'inbox', 'inbox-bulk', 'inbox-email', 'inbox-incidents', 'inbox-labels', 'inbox-now', 'inbox-quality', 'inbox-team', 'leads', 'leads-close', 'other-assistant', 'other-mail', 'packages', 'payments', 'qualification', 'reviews', 'sales-quotes-strip'],
     insights: ['analytics', 'discount', 'insights'],
     integrations: ['assistants', 'contacts', 'guides', 'imagina-base', 'integrations'],
     intelligence: ['agent', 'analytics', 'insights', 'intelligence'],

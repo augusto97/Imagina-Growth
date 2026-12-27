@@ -108,10 +108,13 @@ class InboundEmail extends Model
         return $this->signed_by !== null && $this->sender() !== null && $this->sender()['email'] === ($this->envelope['from'] ?? null);
     }
 
-    /** `proven`, para un mensaje de un chat de correo. */
+    /**
+     * ¿Está comprobado que ese mensaje de un chat de correo lo escribió la persona del chat? `proven`, y que no sea alguien que estaba copiado
+     * (`MailThread::joined`): ese es quien dice, pero no es ella.
+     */
     public static function provenFor(Message $message): bool
     {
-        return self::query()->where('message_id', $message->id)->first()?->proven() === true;
+        return (((array) $message->payload)['mail']['guest'] ?? false) !== true && self::query()->where('message_id', $message->id)->first()?->proven() === true;
     }
 
     /** Lo que decía, como venía: la página y, si no traía, el texto. */

@@ -1,0 +1,44 @@
+{
+    "inboxEmail": {
+        "subject": {
+            "none": "(sin asunto)"
+        },
+        "people": {
+            "from": "De",
+            "to": "Para",
+            "cc": "Copia a",
+            "one": "Con {{name}}",
+            "more": "Con {{name}} y {{count}} más"
+        },
+        "text": {
+            "more": "Ver todo",
+            "less": "Ver menos"
+        },
+        "only": {
+            "image": "Es solo una imagen, sin texto. Ábrela en «Ver el correo original».",
+            "empty": "El correo llegó sin texto.",
+            "row": "Correo sin texto"
+        },
+        "more": {
+            "previous": "Ver lo anterior",
+            "previousLabel": "Los correos anteriores que traía abajo",
+            "signature": "Firma",
+            "signatureLabel": "La firma de quien escribió"
+        },
+        "original": {
+            "open": "Ver el correo original",
+            "frame": "El correo como lo mandaron: {{subject}}",
+            "images_one": "Hay una imagen sin cargar",
+            "images_other": "Hay {{count}} imágenes sin cargar",
+            "imagesWhy": "Están en otro sitio: si las muestras, quien lo mandó puede saber que lo abriste.",
+            "show": "Mostrar imágenes",
+            "download": "Descargar el correo",
+            "safe": "Se muestra sin nada que pueda ejecutarse.",
+            "noDownload": "Se muestra sin nada que pueda ejecutarse. No se puede descargar porque llegó como no deseado o con un archivo peligroso."
+        },
+        "file": {
+            "too_large": "No se guardó porque pesa demasiado. Pídele que lo comparta con un enlace.",
+            "unsafe": "No se guardó porque ese tipo de archivo puede dañar un equipo. Si lo necesitas, pídele que lo mande como PDF o como imagen."
+        }
+    }
+}

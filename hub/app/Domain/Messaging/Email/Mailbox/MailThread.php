@@ -12,7 +12,8 @@ use App\Domain\Messaging\Models\Message;
 
 /**
  * A qué conversación le toca un correo (0.96.0, docs/diseno/correo-que-entra.md §3). Un chat por hilo y por persona: dos asuntos distintos son
- * dos chats, y quien responde copiado en el hilo de otra persona tiene el suyo.
+ * dos chats, y quien se mete en el hilo de otra persona tiene el suyo. Menos quien ya estaba en la conversación (`joined`): a quien se copió
+ * se le lee en el mismo chat.
  */
 final class MailThread
 {
@@ -43,18 +44,25 @@ final class MailThread
     public static function answered(string $workspaceId, InboundMail $mail): ?Message
     {
         foreach (self::recent($mail) as $reference) {
-            $local = explode('@', $reference, 2)[0];
-            $own = preg_match('/^msg_([0-9a-z]{26})$/i', $local, $m) === 1 ? strtoupper($m[1]) : null;
-            $message = Message::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('direction', 'out')->where('channel', Channel::Email->value)
-                ->where(fn ($q) => $q->whereIn('provider_message_id', array_values(array_unique([self::id($reference, ''), '<'.$reference.'>', $local])))
-                    ->when($own !== null, fn ($q) => $q->orWhere('id', $own)))
-                ->first();
+            $message = self::sent($workspaceId, $reference);
             if ($message !== null) {
                 return $message;
             }
         }
 
         return null;
+    }
+
+    /** El correo nuestro con ese Message-ID. */
+    private static function sent(string $workspaceId, string $reference): ?Message
+    {
+        $local = explode('@', $reference, 2)[0];
+        $own = preg_match('/^msg_([0-9a-z]{26})$/i', $local, $m) === 1 ? strtoupper($m[1]) : null;
+
+        return Message::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('direction', 'out')->where('channel', Channel::Email->value)
+            ->where(fn ($q) => $q->whereIn('provider_message_id', array_values(array_unique([self::id($reference, ''), '<'.$reference.'>', $local])))
+                ->when($own !== null, fn ($q) => $q->orWhere('id', $own)))
+            ->first();
     }
 
     /** El chat en el que va, o null si empieza uno. */
@@ -83,6 +91,30 @@ final class MailThread
 
         return $mine()->where('thread_key', '!=', '')->where('last_message_at', '>=', now()->subDays(self::SAME_TOPIC_DAYS))->orderByDesc('last_message_at')->limit(50)->get()
             ->first(fn (Conversation $c): bool => self::topic(InboundMail::bareSubject((string) $c->subject)) === $topic);
+    }
+
+    /**
+     * El chat de otra persona en el que ya estaba quien escribe: el cliente lo puso en «Para» o en «Copia», o lo copió el equipo al responder.
+     * Su correo se lee ahí, con su nombre, y no abre un contacto nuevo. No es la persona del chat: nada de ella se le cuenta (`InboundEmail::provenFor`).
+     */
+    public static function joined(ChannelAccount $account, InboundMail $mail, string $writer): ?Conversation
+    {
+        $references = self::recent($mail);
+        if ($references === []) {
+            return null;
+        }
+        $theirs = Message::query()->where('channel_account_id', $account->id)->where('direction', 'in')->whereIn('provider_message_id', array_map(fn (string $r): string => self::id($r, ''), $references));
+        $ours = array_filter(array_map(fn (string $r): ?Message => self::sent($account->workspace_id, $r), $references));
+        foreach ([...$ours, ...$theirs->orderByDesc('id')->limit(self::LOOK_BACK)->get()->all()] as $message) {
+            $payload = (array) $message->payload;
+            $there = [...array_column((array) ($payload['cc'] ?? []), 'email'), ...array_values((array) ($payload['mail']['cc'] ?? [])), ...($message->direction === 'in' ? [$payload['mail']['from'] ?? null] : [])];
+            $chat = $message->conversation_id !== null && in_array($writer, $there, true) ? Conversation::query()->where('channel_account_id', $account->id)->find($message->conversation_id) : null;
+            if ($chat !== null) {
+                return $chat;
+            }
+        }
+
+        return null;
     }
 
     /** @return list<string> los correos del hilo, del más nuevo al más viejo */

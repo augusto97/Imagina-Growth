@@ -60,6 +60,7 @@ import {
 } from './lib';
 import { BubbleCards, BubbleText, OrderCard, QuotedBlock } from './Bubble';
 import { otherMailPath } from './mail/links';
+import { isMailFileGone, MailFileGone, MailFoot, MailHead, MailText } from './mail/MailParts';
 import { isGuest } from './mentions/guest';
 import { NoteText } from './mentions/NoteText';
 import { useShowNote } from './mentions/noteBus';
@@ -675,7 +676,7 @@ const MessageRow = memo(function MessageRow({
         </span>
     );
     // La hora cierra el último renglón del texto si después no viene nada más; si no, va abajo de todo.
-    const metaInText = Boolean(m.text) && !showReply && !m.sell && !m.transcript && !m.vision && (!out || visibleCards(m.cards).length === 0);
+    const metaInText = Boolean(m.text) && !m.mail && !showReply && !m.sell && !m.transcript && !m.vision && (!out || visibleCards(m.cards).length === 0);
     const actions = (
         <MessageActions
             m={m}
@@ -735,6 +736,7 @@ const MessageRow = memo(function MessageRow({
                     <span className="igr:sr-only">{out ? (author ?? t('inbox.chat.team')) : customer}: </span>
                 )}
                 {m.quoted ? <QuotedBlock quoted={m.quoted} onOpen={onOpenQuoted} /> : null}
+                {m.mail ? <MailHead mail={m.mail} out={out} inset={media} /> : null}
                 {m.attachments.map((a, k) => (
                     <Fragment key={a.id ?? k}>
                         <Attachment a={a} at={m.at} onZoom={onErase ? (z) => onZoom({ ...z, message: m }) : onZoom} conversationId={conversationId} />
@@ -746,7 +748,7 @@ const MessageRow = memo(function MessageRow({
                 {(m.contacts ?? []).map((contact, k) => (
                     <ContactCard key={k} contact={contact} />
                 ))}
-                <div className={cn(media && 'igr:px-2 igr:pt-1 igr:pb-0.5')}>
+                <div className={cn(media && (m.mail ? 'igr:px-2 igr:pt-2 igr:pb-0.5' : 'igr:px-2 igr:pt-1 igr:pb-0.5'))}>
                     {m.type === 'revoked' ? <Aside>{t('inbox.chat.revoked')}</Aside> : null}
                     {m.type === 'erased' ? <ErasedLine m={m} /> : null}
                     {m.type === 'media_placeholder' ? <Aside>{t('inbox.chat.historyMedia')}</Aside> : null}
@@ -759,7 +761,9 @@ const MessageRow = memo(function MessageRow({
                         </a>
                     ) : null}
                     {/* Como lo ve el cliente (0.27.0): formato de WhatsApp, enlaces y tarjetas. */}
-                    {m.text ? <BubbleText text={m.text} meta={metaInText ? meta : undefined} /> : null}
+                    {/* Lo que escribe un cliente por correo no lleva ese formato (0.96.0). */}
+                    {m.text ? m.mail && !out ? <MailText text={m.text} meta={metaInText ? meta : undefined} /> : <BubbleText text={m.text} meta={metaInText ? meta : undefined} /> : null}
+                    {m.mail ? <MailFoot m={m} mail={m.mail} conversationId={conversationId} /> : null}
                     {out ? <BubbleCards cards={m.cards} /> : null}
                     <MediaUnderstood m={m} conversationId={conversationId} />
                     {out && m.sell ? <SellBadge sell={m.sell} /> : null}
@@ -949,6 +953,8 @@ function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: 
     const shared = sharedKind(a.kind);
     const label = shared !== null && !a.ready ? t(`inbox.attachment.shared.${shared}`) : t(`inbox.attachment.${view}`, { defaultValue: a.kind });
     if (a.local) return <LocalAttachment a={a} label={label} preview={a.local.preview} />;
+    const gone = a.problem?.code;
+    if (a.id && !a.ready && a.name && isMailFileGone(gone)) return <MailFileGone a={a} code={gone} locale={workspace.locale} />;
     if (a.id && !a.ready && a.problem) {
         return <FailedAttachment key={`${a.problem.code}:${a.problem.at ?? ''}`} label={label} id={a.id} problem={a.problem} conversationId={conversationId} />;
     }

@@ -14,6 +14,7 @@ use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewConflict;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Notices\Data\TeamNotice;
@@ -92,6 +93,9 @@ final class EraseClientFile
             $payload = (array) $row->payload;
             $kind = ErasedFile::kind($payload);
             $written = $text && self::written($payload) !== null;
+            if (is_array($payload['mail'] ?? null)) { // los nombres de sus archivos (0.96.0) y, si se borra lo que escribió, lo que citaba
+                $payload['mail'] = array_diff_key($payload['mail'], array_flip(['files', ...($written ? ['previous', 'signature'] : [])]));
+            }
             $row->forceFill(['payload' => array_diff_key($payload, array_flip(['media', 'media_problem', 'transcript', 'vision', ...($written ? ['text'] : [])])) + ['erased' => array_filter([
                 'what' => $kind, 'reason' => $reason, 'note' => $reason === 'other' && $note !== null && trim($note) !== '' ? mb_substr(trim($note), 0, ErasedFile::NOTE_MAX) : null,
                 'by' => $userId, 'at' => now()->toIso8601String(), 'text' => $written ? true : null,
@@ -100,6 +104,8 @@ final class EraseClientFile
             ConversationEvent::record($workspace->id, $chat->id, self::EVENT, $userId, ['message' => $row->publicId(), 'what' => $kind, 'reason' => $reason]);
             $this->audit->handle('inbox.file_erased', $chat, ['file' => $kind, 'reason' => $reason], $workspace->id, null, $userId);
             MessageAttachment::query()->whereKey($files->modelKeys())->delete();
+            // El correo como venía también lo traía adentro (0.96.0).
+            InboundEmail::query()->where('message_id', $row->id)->update(['content' => null]);
             self::fromDisk($files);
 
             return $row;

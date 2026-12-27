@@ -42,6 +42,12 @@ final class MailFiles
         }
     }
 
+    /** @return list<string> cómo se llaman, sin lo que va dentro del texto: lo que la IA sabe de ellos */
+    public static function names(InboundMail $mail): array
+    {
+        return array_slice(array_values(array_map(fn (MailAttachment $a): string => mb_substr($a->name, 0, 120), array_filter($mail->attachments, fn (MailAttachment $a): bool => ! $a->inline))), 0, 10);
+    }
+
     /** Por qué un archivo de un correo no está: `too_large` o `unsafe`. null si está o si no es de un correo. */
     public static function missing(MessageAttachment $file): ?string
     {

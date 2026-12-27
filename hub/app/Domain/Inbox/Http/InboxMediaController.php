@@ -58,7 +58,7 @@ final class InboxMediaController
             ->whereKey($conversationId)->exists();
         $path = $row?->getAttribute('disk_path');
         abort_if(! $visible || ! is_string($path) || ! Storage::disk(InboxMedia::DISK)->exists($path), 404);
-        $name = 'archivo-'.strtolower(substr((string) $row->id, -8)).InboxMedia::extension($row->mime);
+        $name = self::fileName($row);
         $inline = $request->boolean('download') ? 'attachment' : 'inline';
         $type = InboxMedia::bare($row->mime) ?: 'application/octet-stream';
         $headers = [
@@ -82,6 +82,14 @@ final class InboxMediaController
         }
 
         return Storage::disk(InboxMedia::DISK)->response($path, $name, $headers, $inline);
+    }
+
+    /** Como se llama, si se sabe (0.96.0: los de un correo), sin rutas ni letras que rompan la descarga; si no, uno corto. */
+    private static function fileName(MessageAttachment $file): string
+    {
+        $name = trim((string) preg_replace('/[\/\\\\:*?"<>|%\x00-\x1F\x7F]+/u', ' ', (string) $file->name), " .\t\n");
+
+        return $name !== '' ? mb_substr($name, -150) : 'archivo-'.strtolower(substr((string) $file->id, -8)).InboxMedia::extension($file->mime);
     }
 
     /** Audio o video en el disco local: se sirve con `Range` (los de un disco remoto siguen por `Storage::response`). */

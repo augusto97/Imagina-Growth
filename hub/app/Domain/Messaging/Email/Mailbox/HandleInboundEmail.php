@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Email\Mailbox;
 
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\EmailContact;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -12,6 +13,7 @@ use App\Domain\Messaging\Email\Inbound\DkimCheck;
 use App\Domain\Messaging\Email\Inbound\InboundMail;
 use App\Domain\Messaging\Email\Inbound\MailAddress;
 use App\Domain\Messaging\Email\Inbound\MailAttachment;
+use App\Domain\Messaging\Email\Inbound\MailBody;
 use App\Domain\Messaging\Email\Inbound\MailKind;
 use App\Domain\Messaging\Email\Inbound\MailText;
 use App\Domain\Messaging\Email\Inbound\MimeReader;
@@ -215,17 +217,29 @@ final class HandleInboundEmail
     private function chat(Workspace $workspace, ChannelAccount $account, InboundEmail $email, InboundMail $mail, MailAddress $writer, ?string $other = null, bool $forwarded = false): InboundEmail
     {
         $this->wroteIt($workspace, $email, $writer);
-        $contact = EmailContact::findOrCreate($workspace, $writer->email, $writer->name);
+        // Quien ya estaba en la conversación de otra persona se lee ahí (`MailThread::joined`), sin abrirle un contacto.
+        $mine = EmailContact::find($workspace, $writer->email);
+        $answered = MailThread::answered($workspace->id, $mail);
+        $chat = $mine !== null ? MailThread::chat($account, $mine->id, $mail, $answered) : null;
+        $joined = $chat === null && ! $forwarded ? MailThread::joined($account, $mail, $writer->email) : null;
+        $contact = $joined !== null ? Contact::query()->find($joined->contact_id) : null;
+        if ($contact === null) {
+            [$joined, $contact] = [null, EmailContact::findOrCreate($workspace, $writer->email, $writer->name)];
+        }
         $passed = $forwarded ? MailText::forwarded($mail, Mailboxes::own($workspace)) : null;
         $body = MailText::body($passed->text ?? $mail->text);
-        $answered = MailThread::answered($workspace->id, $mail);
+        if ($joined !== null) {
+            $this->obeyOptOut($workspace, $mail, $writer); // lo pide quien escribe, no la persona del chat
+        }
         $message = $this->inbound->handleEmail($account, $contact, new MailIn(
             in: new InboundMessage(from: '', providerMessageId: MailThread::id($mail->messageId, $email->mail_key), type: 'email',
                 at: CarbonImmutable::instance($email->received_at), text: self::cut($body->text)),
-            chat: MailThread::chat($account, $contact->id, $mail, $answered),
+            chat: $joined ?? $chat,
             thread: MailThread::key($mail, $email->mail_key),
             subject: $passed?->subject !== null ? InboundMail::bareSubject($passed->subject) : $mail->topic(),
-            data: array_filter(['id' => $email->publicId(), 'from' => $writer->email, 'cc' => $this->copied($workspace, $mail, $writer), 'previous' => self::cut($body->previous), 'answers' => $answered?->id,
+            data: array_filter(['id' => $email->publicId(), 'from' => $writer->email, 'name' => $writer->name, 'guest' => $joined !== null ? true : null, 'to' => self::people($mail->to), 'copy' => self::people($mail->cc),
+                'cc' => $this->copied($workspace, $mail, $writer), 'previous' => self::cut($body->previous), 'signature' => self::cut($body->signature), 'answers' => $answered?->id,
+                'only' => self::only($mail, $body), 'files' => MailFiles::names($mail),
                 'other' => $other, 'passed_by' => $forwarded && $mail->from !== null ? ['email' => $mail->from->email, 'name' => $mail->from->name] : null],
                 fn (mixed $v): bool => $v !== null && $v !== []),
             files: fn (Message $m) => MailFiles::store($m, $mail),
@@ -317,6 +331,28 @@ final class HandleInboundEmail
         $others = array_filter([...$mail->to, ...$mail->cc], fn (MailAddress $a): bool => $a->email !== $writer->email && ! Mailboxes::isOwn($a->email, $own));
 
         return array_slice(array_values(array_unique(array_map(fn (MailAddress $a): string => $a->email, $others))), 0, 30);
+    }
+
+    /**
+     * Quién venía en «Para» y en «Copia», como lo escribió quien lo mandó.
+     *
+     * @param  list<MailAddress>  $people
+     * @return list<array{email: string, name?: string}>
+     */
+    private static function people(array $people): array
+    {
+        return array_map(fn (MailAddress $a): array => ['email' => $a->email] + ($a->name !== null ? ['name' => mb_substr($a->name, 0, 120)] : []), array_slice($people, 0, 30));
+    }
+
+    /** Un correo sin nada escrito: `image` si es una imagen (hay que verlo como venía) o `empty`. Null si dice algo o solo trae archivos. */
+    private static function only(InboundMail $mail, MailBody $body): ?string
+    {
+        return match (true) {
+            trim($body->text) !== '' => null,
+            preg_match('/<img\b/i', (string) $mail->html) === 1 => 'image',
+            array_filter($mail->attachments, fn (MailAttachment $a): bool => ! $a->inline) !== [] => null,
+            default => 'empty',
+        };
     }
 
     private static function cut(?string $text): ?string

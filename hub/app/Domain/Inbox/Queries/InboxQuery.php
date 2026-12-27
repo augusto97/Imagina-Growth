@@ -71,6 +71,8 @@ use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\ReplyToComment;
 use App\Domain\Messaging\Email\Mailbox\HandleInboundEmail;
 use App\Domain\Messaging\Email\Mailbox\MailFiles;
+use App\Domain\Messaging\Email\Mailbox\MailRow;
+use App\Domain\Messaging\Email\Mailbox\MailSubjects;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -227,7 +229,8 @@ final class InboxQuery
         IncidentChats::filter($query, $f['incident'] ?? null);
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
-            $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
+            $about = MailSubjects::matching($workspace->id, $q);
+            $query->where(fn (Builder $w) => $w->whereIn('contact_id', $this->searchContacts($workspace, $q))->when($about !== [], fn (Builder $w) => $w->orWhereIn('id', $about)));
         }
         // El orden (C8, 0.27.0): lo más reciente primero (el de siempre) o «Quién lleva más esperando» (`awaiting_since`
         // ascendente, los que no esperan al final). La página siguiente (E1, 0.26.1) sigue ese orden: fecha + id de
@@ -581,9 +584,10 @@ final class InboxQuery
             ? ChannelAccount::query()->find($c->channel_account_id) : null;
         $window = $account !== null ? ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, null, $account->isUnofficial()) : null;
         // Un correo sale por otra cuenta, la que envía (0.96.0, `MailReply`): lo que falló es de ella.
+        $mails = $c->isMail() ? MailRow::many($messages->toBase()) : [];
         $senders = $account?->isMailbox() === true ? ChannelAccount::query()->whereIn('id', $messages->pluck('channel_account_id')->filter()->unique()->values()->all())->get()->keyBy('id') : null;
 
-        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $senders, $window, $erased): array {
+        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $senders, $window, $erased, $mails): array {
             $payload = (array) $m->payload;
             $author = $authors[$m->publicId()] ?? null;
             // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
@@ -599,6 +603,8 @@ final class InboxQuery
                 'source' => $m->source_type,
                 'type' => isset($erased[$m->id]) ? 'erased' : (! empty($payload['revoked']) ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text'))),
                 'text' => isset($payload['text']) && is_string($payload['text']) ? $payload['text'] : null,
+                // Lo que tiene de correo (0.96.0, `MailRow`): quién lo escribió, a quién más le llegó, la firma, lo citado y si se ve como venía.
+                'mail' => $mails[$m->id] ?? null,
                 // Qué era, por qué y quién lo borró (0.88.0): «Laura borró una foto: documento de identidad».
                 'erased' => isset($erased[$m->id]) ? ['by' => $names[$erased[$m->id]['by']] ?? null] + $erased[$m->id] : null,
                 'edited' => ! empty($payload['edited']),

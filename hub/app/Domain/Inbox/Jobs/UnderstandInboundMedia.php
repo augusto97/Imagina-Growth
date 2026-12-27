@@ -65,6 +65,24 @@ final class UnderstandInboundMedia implements ShouldQueue, WorkspaceAware
         }
     }
 
+    /**
+     * Lo que se entiende de un correo (0.96.0): su primer audio y su primera foto o PDF. Un mensaje guarda una transcripción y una descripción;
+     * de los demás archivos la IA sabe el nombre (`payload.mail.files`). El logo de una firma no gasta nada (`inline`).
+     */
+    public static function forMail(Message $message): void
+    {
+        $done = [];
+        foreach (MessageAttachment::query()->where('message_id', $message->id)->where('inline', false)->whereNotNull('disk_path')->orderBy('id')->get() as $file) {
+            $key = MediaUnderstanding::wants($file->kind, $file->mime, $message->workspace_id);
+            if ($key !== null && ! isset($done[$key])) {
+                $done[$key] = true;
+                if (MediaUnderstanding::expect($message, $file) !== null) {
+                    self::dispatch($message->workspace_id, $file->id, $key);
+                }
+            }
+        }
+    }
+
     public function workspaceId(): string
     {
         return $this->workspaceIdValue;

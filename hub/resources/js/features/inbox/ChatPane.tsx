@@ -1119,7 +1119,15 @@ function WindowLine({ c }: { c: ConversationDetail }) {
         const about = c.channel === 'web' || c.channel === 'email' ? `_${c.channel}` : '';
         return (
             <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
-                <span className="igr:truncate">{[t(`inbox.channel.${c.channel}`), c.account?.name].filter(Boolean).join(' · ')}</span>
+                {/* De un correo, primero de qué es (0.96.0): a qué dirección llegó está en la ayuda si no cabe. */}
+                {c.channel === 'email' ? (
+                    <span className="igr:truncate igr:text-foreground" title={c.subject ?? undefined}>
+                        {c.subject || t('inboxEmail.subject.none')}
+                    </span>
+                ) : null}
+                <span className={cn('igr:truncate', c.channel === 'email' && 'igr:max-w-[45%] igr:shrink-0 igr:@max-2xl:sr-only')}>
+                    {[c.channel === 'email' ? '' : t(`inbox.channel.${c.channel}`), c.account?.name].filter((x) => x !== undefined).join(' · ')}
+                </span>
                 <HelpTip content={t(`inbox.window.noWindowHelp${about}`)} label={t(`inbox.window.explainLabel${about}`)} />
             </p>
         );

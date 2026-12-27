@@ -9,6 +9,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\InboundMailbox;
 use App\Domain\Messaging\Models\InboundMailSender;
+use App\Domain\Messaging\Models\Message;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
@@ -59,6 +60,21 @@ it('contestar con el hilo de otro negocio no llega a su chat', function () {
     // Y nadie ve ni responde el chat del otro.
     $this->actingAs($b->owner)->getJson("/api/w/{$b->ws->publicId()}/inbox/conversations/{$chats[0]->publicId()}")->assertNotFound();
     $this->actingAs($b->owner)->postJson("/api/w/{$b->ws->publicId()}/inbox/conversations/{$chats[0]->publicId()}/messages", ['type' => 'text', 'text' => 'Hola', 'client_id' => 'x'])->assertNotFound();
+});
+
+it('el correo original de un negocio no se abre desde otro', function () {
+    [$a, $b] = [$this->a, $this->b];
+    $email = mailTo([$a->to])[0]->refresh();
+    $path = 'conversations/'.Conversation::withoutWorkspaceScope()->findOrFail($email->conversation_id)->publicId().'/messages/'.Message::withoutWorkspaceScope()->findOrFail($email->message_id)->publicId().'/original';
+
+    $this->actingAs($a->owner)->getJson("/api/w/{$a->ws->publicId()}/inbox/{$path}")->assertOk();
+    foreach (['', '.eml'] as $end) {
+        $this->actingAs($b->owner)->getJson("/api/w/{$b->ws->publicId()}/inbox/{$path}{$end}")->assertNotFound();
+    }
+    // Ni con un mensaje ajeno dentro de un chat propio.
+    mailTo([$b->to], 'dos@cliente.example');
+    $own = Conversation::withoutWorkspaceScope()->where('workspace_id', $b->ws->id)->sole()->publicId();
+    $this->getJson("/api/w/{$b->ws->publicId()}/inbox/conversations/{$own}/messages/".Message::withoutWorkspaceScope()->findOrFail($email->message_id)->publicId().'/original')->assertNotFound();
 });
 
 it('los dominios de un negocio no cuentan como propios en otro', function () {

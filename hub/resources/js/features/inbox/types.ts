@@ -91,6 +91,8 @@ export interface ConversationSummary {
     quality_score?: number | null;
     /** Solo en el chat de la web (0.21.0): si el visitante sigue en el sitio y qué página mira. */
     visitor?: WebVisitor | null;
+    /** De qué es el correo (0.96.0): el asunto con el que empezó el chat. */
+    subject?: string | null;
     preview?: {
         direction: 'in' | 'out';
         text: string | null;
@@ -503,11 +505,41 @@ export interface ChatMessage {
     ai_fix?: 'applied' | 'sent' | null;
     /** El archivo que alguien del equipo borró (0.88.0, `EraseFile.tsx`): `type` es `erased` y `text`, lo que el cliente escribió junto a él. */
     erased?: ErasedFile | null;
+    /** Si es un correo (0.96.0): asunto, quién más estaba, firma y lo citado. */
+    mail?: MailInfo;
     /** Solo en pantalla (0.88.0, `held.ts`): la última burbuja de un envío que se puede deshacer o que no salió. */
     held?: HeldMark;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
+}
+
+/** Una dirección de un correo, con su nombre si lo trae. */
+export interface MailAddress {
+    email: string;
+    name?: string;
+}
+
+/** Lo que un correo tiene además de su texto (`MailRow` del hub, 0.96.0). */
+export interface MailInfo {
+    subject: string;
+    from: MailAddress | null;
+    /** Lo escribió alguien que estaba copiado, no la persona del chat. */
+    guest: boolean;
+    /** Se comprobó que lo mandó esa dirección. */
+    proven: boolean;
+    to: MailAddress[];
+    cc: MailAddress[];
+    /** Quiénes más estaban: sin el negocio y sin quien escribió («Responder a todos»). */
+    others: MailAddress[];
+    signature: string | null;
+    /** Los correos anteriores que traía abajo. */
+    previous: string | null;
+    /** No trae nada escrito: es solo una imagen o vino vacío. */
+    only: 'image' | 'empty' | null;
+    /** Se puede ver como lo mandó, y bajar. */
+    original: boolean;
+    download: boolean;
 }
 
 /** Qué era el archivo que se borró; `file`, lo que se compartió de otra app. */

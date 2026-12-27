@@ -469,7 +469,8 @@ final class InboundHandler
         AdChatOrigin::record($message);
 
         // En `standby` no empieza ninguna automatización y la baja se cumple sin confirmarla: Meta no dejaría salir el mensaje.
-        $keyword = self::optOutWord($account, $in);
+        // De quien escribió copiado en el correo de otra persona (0.96.0), la baja es suya y no de la del chat: ya la cumplió `HandleInboundEmail`.
+        $keyword = (((array) $message->payload)['mail']['guest'] ?? false) === true ? null : self::optOutWord($account, $in);
         $this->markReplied($workspace, $account, $contact, $message, $in, $keyword);
         $waRef = $account->channel === Channel::Email ? null : self::waRef($in->text); // en un correo, «ref: 4521» es de quien escribe
         if ($waRef !== null) {
@@ -600,7 +601,7 @@ final class InboundHandler
             if ($blocked !== null) {
                 return $this->storeBlocked($workspace, $account, $contact, $blocked, $in, $mail->payload());
             }
-            $doubt = OptOutWords::doubtful($in->text) && self::lastWasPromotion($account, $contact);
+            $doubt = ! $mail->guest() && OptOutWords::doubtful($in->text) && self::lastWasPromotion($account, $contact);
             $message = $this->store($account, $contact, $in, [
                 'workspace_id' => $workspace->id,
                 'contact_id' => $contact->id,

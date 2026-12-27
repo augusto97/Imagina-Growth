@@ -535,6 +535,9 @@ final class MailText
     {
         $url = trim($a->getAttribute('href'));
         $words = trim($label);
+        if ($words !== '' && strlen($url) > 300 && preg_match('#^https?://([^/?\#]+)#i', $url, $host) === 1) {
+            return rtrim($label).' ('.strtolower($host[1]).')'; // muy largo para leerlo: al menos, a qué sitio va
+        }
         if (preg_match('#^https?://#i', $url) !== 1 || strlen($url) > 300) {
             return $words !== '' ? $label : (preg_match('/^(?:mailto|tel):([^?]+)/i', $url, $m) === 1 ? rawurldecode($m[1]) : '');
         }
