@@ -217,6 +217,7 @@ final class HandleInboundEmail
     private function chat(Workspace $workspace, ChannelAccount $account, InboundEmail $email, InboundMail $mail, MailAddress $writer, ?string $other = null, bool $forwarded = false): InboundEmail
     {
         $this->wroteIt($workspace, $email, $writer);
+        $email->save(); // antes de entrar al chat: lo que mira de quién es (`InboundEmail::provenFor`) corre mientras entra
         // Quien ya estaba en la conversación de otra persona se lee ahí (`MailThread::joined`), sin abrirle un contacto.
         $mine = EmailContact::find($workspace, $writer->email);
         $answered = MailThread::answered($workspace->id, $mail);

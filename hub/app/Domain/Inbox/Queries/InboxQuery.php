@@ -61,6 +61,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentMail;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestionCards;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
@@ -341,7 +342,7 @@ final class InboxQuery
         }
         $waited = (int) ($f['waited'] ?? 0);
         if ($waited > 0) {
-            WaitingChats::longerThan(WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])), CarbonImmutable::now()->subMinutes($waited));
+            WaitingChats::longerThan(WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])), $workspace, $waited);
         }
         if (filter_var($f['ai_alone'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             WaitingChats::aiAlone($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id]));
@@ -516,7 +517,8 @@ final class InboxQuery
     }
 
     /**
-     * Cómo sale lo que se responda en un chat de correo (0.96.0): a quién, desde qué dirección, a quiénes se les puede copiar y con qué firma.
+     * Cómo sale lo que se responda en un chat de correo (0.96.0): a quién, desde qué dirección, a quiénes se les puede copiar y con qué firma. `ai`:
+     * qué hace la IA con los de esta dirección (`AgentMail`).
      *
      * @return array<string, mixed>
      */
@@ -525,7 +527,8 @@ final class InboxQuery
         $workspace = $this->workspaceOf($c);
         $me = User::query()->find((string) Auth::id());
 
-        return MailReply::preview($workspace, $account, $c) + ['signature' => $me !== null ? MailSignatures::person($me, $workspace) : null];
+        return MailReply::preview($workspace, $account, $c) + ['signature' => $me !== null ? MailSignatures::person($me, $workspace) : null,
+            'ai' => AgentMail::modeFor(AgentSettings::current($c->workspace_id), $c)];
     }
 
     /**

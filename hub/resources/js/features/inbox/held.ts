@@ -144,10 +144,10 @@ export function suggestionItems(text: string, files: readonly { upload: InboxUpl
 }
 
 /** La misma en un correo (0.96.0): uno solo, con sus archivos adentro y sin copia para nadie. */
-export function mailSuggestion(text: string, files: readonly { upload: InboxUpload | null; text: string }[]): HeldItem {
+export function mailSuggestion(id: string, text: string, files: readonly { upload: InboxUpload | null; text: string }[]): HeldItem {
     const [first = null, ...rest] = files.flatMap((f) => (f.upload ? [f.upload] : []));
     const links = files.flatMap((f) => (f.upload ? [] : [f.text]));
-    return part({ type: first === null ? 'text' : 'media', text: [text, ...links].join('\n\n'), upload: first, uploads: rest, cc: [] });
+    return part({ type: first === null ? 'text' : 'media', text: [text, ...links].join('\n\n'), upload: first, uploads: rest, cc: [], draft_id: id });
 }
 
 /** Los archivos de una parte: uno, o los de un correo. */

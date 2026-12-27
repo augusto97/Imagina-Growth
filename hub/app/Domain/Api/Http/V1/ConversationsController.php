@@ -41,7 +41,7 @@ final class ConversationsController
     /**
      * Listar conversaciones
      *
-     * Filtros: `contact_id`, `status` (`open`, `pending` o `closed`), `channel` (`whatsapp`, `messenger`, `instagram` o `web`) y
+     * Filtros: `contact_id`, `status` (`open`, `pending` o `closed`), `channel` (`whatsapp`, `messenger`, `instagram`, `web` o `email`) y
      * `updated_since` (con mensajes desde esa hora). Los chats marcados como personales no salen. Requiere `conversations:read`.
      */
     public function index(Request $request): JsonResponse

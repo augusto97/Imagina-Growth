@@ -275,6 +275,7 @@ it('la dirección es del negocio, no se repite y dice a quién se le escribe', f
 it('los correos de la plataforma y del negocio no abren un chat', function () {
     config(['mail.from.address' => 'avisos@growth.test']);
     expect(($this->in)(fn () => Mailboxes::own($this->ws)))->toContain('ventas@tienda.co', 'hola@tienda.co', 'tienda.co', 'growth.test', 'correo.growth.test')
-        ->and($this->arrives($this->mail('Te escribieron', from: 'Imagina Growth <avisos@growth.test>', subject: 'Tienes un mensaje nuevo'))->reason)->toBe('own')
+        ->and($this->arrives($this->mail('Te escribieron', from: 'Imagina Growth <avisos@growth.test>', subject: 'Tienes un mensaje nuevo'))->reason)->toBe('automatic')
+        ->and($this->arrives($this->mail('¿Todo bien?', from: 'Laura <laura@growth.test>', subject: 'Una pregunta'))->reason)->toBe('own')
         ->and(($this->in)(fn () => (new MailAddress('hola@tienda.co'))->domain()))->toBe('tienda.co');
 });

@@ -8,6 +8,9 @@ import type { RatingStats, ServiceLevelData, ServiceSettings } from './types';
 /** Los tiempos máximos que se ofrecen (minutos); el hub acepta de 1 a 1.440. */
 export const RESPONSE_MINUTES = [5, 10, 15, 30, 60, 120, 240, 480] as const;
 
+/** Los de un correo (0.96.0): nadie espera que se conteste en cinco minutos. */
+export const MAIL_MINUTES = [60, 120, 240, 480, 1440] as const;
+
 /** A cuántas horas de nuestro último mensaje sale «¿Sigues ahí?» (antes de 24 h: dentro de la ventana de WhatsApp). */
 export const REMIND_HOURS = [1, 2, 4, 6, 12, 20, 23] as const;
 

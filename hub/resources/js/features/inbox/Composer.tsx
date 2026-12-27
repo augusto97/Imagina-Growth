@@ -620,7 +620,7 @@ export function Composer({
             const ready = await Promise.all((s.files ?? []).map((file) => library.prepare(file.id)));
             const links = ready.flatMap((r) => (r.upload ? [] : [r.text]));
             doneWith(s);
-            await send(mailBody([s.text, ...links].join('\n\n'), ready.flatMap((r) => (r.upload ? [r.upload.id] : [])), [], null));
+            await send({ ...mailBody([s.text, ...links].join('\n\n'), ready.flatMap((r) => (r.upload ? [r.upload.id] : [])), [], null), draft_id: s.id });
         } catch (e) {
             toast.error(errorMessage(e, t));
         }

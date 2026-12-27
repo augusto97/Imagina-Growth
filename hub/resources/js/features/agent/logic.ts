@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import type { SiteCan } from '@/api/types';
 import { type BusinessHours, DEFAULT_HOURS, hoursGroups, type LegacyHours, normalizeHours } from '@/features/settings/hours';
 import { chargesPayload, normalizeCharges } from './charges';
+import { mailPayload, normalizeMail } from './mail';
 import { PROFILE_KEYS, type ProfileKey } from './knowledge';
 import { sectionsPayload } from './procedures';
 import { normalizeOrganize, organizePayload } from './organize';
@@ -59,7 +60,7 @@ export function parseKeywords(text: string): string[] {
 }
 
 /** Los grupos de los ajustes que se guardan opción por opción (`draftForm.ts`; en el hub, `AgentDraftPatch::BY_KEY`). */
-export const SETTING_PARTS = ['personality', 'attention', 'handoff_rules', 'skills', 'follow_up', 'learning', 'review', 'organize', 'charges'] as const;
+export const SETTING_PARTS = ['personality', 'attention', 'handoff_rules', 'skills', 'follow_up', 'learning', 'review', 'organize', 'charges', 'mail'] as const;
 
 /** Lo que se aplica al guardar, sin publicar: encender, el modo y cómo aprende. Lo demás espera en el borrador. */
 export const INSTANT_SETTINGS: readonly string[] = ['enabled', 'default_mode', 'learning'];
@@ -94,6 +95,8 @@ export function settingsPayload(s: AgentSettings): SettingsPayload {
         ...(s.organize ? { organize: organizePayload(normalizeOrganize(s.organize)) } : {}),
         // Lo que puede cobrar (0.80.0): solo si llegó.
         ...(s.charges ? { charges: chargesPayload(normalizeCharges(s.charges)) } : {}),
+        // Cómo atiende los correos (0.96.0): solo si llegó.
+        ...(s.mail ? { mail: mailPayload(normalizeMail(s.mail)) } : {}),
         follow_up: s.follow_up,
         learning: s.learning,
         discount_rules: s.discount_rules.enabled
@@ -178,6 +181,7 @@ const REASONS = [
     'window_closed',
     'unverified_numbers',
     'rate_limit',
+    'mail_loop',
     'optout',
     'no_text',
     'refusal',
@@ -290,9 +294,9 @@ export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimien
 export type KnowPart = (typeof KNOW_PARTS)[number];
 /**
  * «Cómo atiende»: desde la 0.22.0, también las acciones propias (las llamadas a los sistemas del negocio); desde la 0.86.0, al lado de
- * la personalidad del chat, cómo habla en los comentarios de las redes.
+ * la personalidad del chat, cómo habla en los comentarios de las redes; y desde la 0.96.0, qué hace con los correos.
  */
-export const ATTEND_PARTS = ['personalidad', 'comentarios', 'horario', 'avisos', 'habilidades', 'acciones', 'cobros', 'ordenar', 'seguimiento'] as const;
+export const ATTEND_PARTS = ['personalidad', 'comentarios', 'correo', 'horario', 'avisos', 'habilidades', 'acciones', 'cobros', 'ordenar', 'seguimiento'] as const;
 export type AttendPart = (typeof ATTEND_PARTS)[number];
 /** «Pruébalo» (0.18.0): el chat en vivo, los casos de prueba y, desde la 0.32.0, el historial de versiones. */
 export const TEST_PARTS = ['chat', 'casos', 'versiones'] as const;

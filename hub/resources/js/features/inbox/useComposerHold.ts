@@ -113,7 +113,7 @@ export function useComposerHold(c: ConversationDetail, name: string, box: Box) {
         if (ready === null) return;
         done();
         const mail = box.copies() !== null;
-        const items = mail ? [mailSuggestion(s.text, ready)] : suggestionItems(s.text, ready);
+        const items = mail ? [mailSuggestion(s.id, s.text, ready)] : suggestionItems(s.text, ready);
         if (items[0]) startSendPerf(items[0].client_id);
         hold({ items, files: [], quote: null, keepAi: box.keepAi, after: null });
     };

@@ -24,7 +24,7 @@ enum MailKind: string
     /** Un correo que no se pudo entregar. */
     case Bounce = 'bounce';
 
-    private const MACHINE = '/^(?:(?:.*[._+-])?(?:no[._-]?reply|do[._-]?not[._-]?reply|no[._-]?respond[ae]r?|no[._-]?contestar|naoresponda|nao[._-]?responda)(?:[._+-].*)?|(?:mailer[._-]?daemon|postmaster|bounces?|notifications?|notificacion(?:es)?|alerts?|alertas?|automatico|automated|mailer|system|sistema)(?:[._+-].*)?)$/i';
+    private const MACHINE = '/^(?:(?:.*[._+-])?(?:no[._-]?reply|do[._-]?not[._-]?reply|no[._-]?respond[ae]r?|no[._-]?contestar|naoresponda|nao[._-]?responda)(?:[._+-].*)?|(?:mailer[._-]?daemon|postmaster|bounces?|notifications?|notificacion(?:es)?|alerts?|alertas?|avisos?|automatico|automated|mailer|system|sistema)(?:[._+-].*)?)$/i';
 
     /** Con los dos puntos que pone el programa: una persona puede preguntar por una «respuesta automática». */
     private const OUT_OF_OFFICE = '/^(?:respuesta autom[aá]tica|automatic reply|auto(?:matic)?[ -]?(?:reply|response)|resposta autom[aá]tica|r[eé]ponse automatique|automatische antwort)\s*:|^(?:fuera de (?:la )?oficina|out of (?:the )?office)\s*(?:[:(-]|$)/iu';

@@ -83,6 +83,10 @@ final class AgentContext
             // En el chat de la web, sin comprobar quién es (0.90.0): de la ficha de alguien, solo el nombre que escribió ahí mismo.
             $hidden = $run->hidesProfile();
             $first = $hidden && ! self::toldName($run) ? null : self::firstName($run->contact?->first_name);
+            // En un correo (0.96.0), el nombre con el que lo firma quien lo escribió: puede no ser la persona del chat.
+            if ($channel === Channel::Email) {
+                $first = MailContext::firstName($run) ?? $first;
+            }
             $lines[] = $first !== null ? "La persona se llama {$first}." : 'No sabes el nombre de la persona.';
             $orders = $hidden ? 0 : (int) ($run->contact?->getAttribute('orders_count') ?? 0);
             $last = $run->contact?->getAttribute('last_order_at');
@@ -90,7 +94,7 @@ final class AgentContext
                 $ago = $last !== null ? ', la última hace '.self::ago(CarbonImmutable::instance($last), $now ?? CarbonImmutable::now()) : '';
                 $lines[] = 'Ya es cliente: '.($orders === 1 ? '1 compra' : "{$orders} compras").$ago.'.';
             }
-            $who = match ($run->identity()) {
+            $who = $channel === Channel::Email ? MailContext::who($run) : match ($run->identity()) {
                 ChatIdentity::ASKS => 'Quién es: todavía no lo ha comprobado. Lo suyo, solo con tus herramientas, que se lo piden; no des por hecho que es cliente ni que no lo es.',
                 ChatIdentity::PROVEN => 'Quién es: lo comprobó con un código que le llegó. Puedes darle y cambiarle lo suyo con tus herramientas; no le pidas comprobarlo otra vez.',
                 default => null,
@@ -105,7 +109,14 @@ final class AgentContext
                 $lines[] = 'Tiene un caso abierto con el equipo. Si habla de eso, míralo con my_cases antes de contestar.';
             }
         }
-        $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';
+        $lines[] = match (true) {
+            $channel === Channel::Email => $alreadyTalking ? 'Ya se habían escrito en este hilo.' : 'Es el primer correo de este hilo.',
+            $alreadyTalking => 'Ya venían conversando: no vuelvas a saludar.',
+            default => 'Es el inicio de la conversación.',
+        };
+        if ($channel === Channel::Email) {
+            array_push($lines, ...MailContext::lines($run));
+        }
         // Otro asistente conectado al número (0.87.0): la persona lo leyó, pero no lo dijo el negocio.
         if ($run->otherAssistant) {
             $lines[] = 'En este chat también respondió otro asistente que no es del negocio: es lo que va entre corchetes como «'.OtherAssistantWords::SPEAKER.' le respondió». '

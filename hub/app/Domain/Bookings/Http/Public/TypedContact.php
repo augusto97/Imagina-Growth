@@ -6,9 +6,9 @@ namespace App\Domain\Bookings\Http\Public;
 
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Support\ManageToken;
-use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\Cache;
 
@@ -37,9 +37,9 @@ final class TypedContact
         return match (true) {
             is_array($typed) => array_values(array_intersect(self::ALL, $typed)),
             $appointment->channel === 'page' => [],
-            // En el chat de la web también se escribe el correo sin probar que es suyo.
+            // En el chat de la web también se escribe el correo sin probar que es suyo, y a un correo se le puede poner otro remitente.
             in_array($appointment->channel, ['agent', 'inbox'], true) && Conversation::query()->where('contact_id', $appointment->contact_id)
-                ->whereIn('channel_account_id', ChannelAccount::query()->select('id')->where('channel', Channel::Web->value))->exists() => [],
+                ->whereIn('channel_account_id', ChannelAccount::query()->select('id')->whereIn('channel', array_column(ChatIdentity::UNSURE, 'value')))->exists() => [],
             default => self::ALL,
         };
     }

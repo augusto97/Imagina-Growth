@@ -128,7 +128,7 @@ export const ChatPane = memo(function ChatPane({
     useFollowPerson(workspace.id, query.data);
     const actions = useConversationActions(workspace.id, id);
     const agent = useAgentSettings(workspace.id).data?.settings;
-    const agentOn = Boolean(agent?.enabled && agent.default_mode !== 'off');
+    const chatAgentOn = Boolean(agent?.enabled && agent.default_mode !== 'off');
     const relationshipTypes = useRelationshipTypes(workspace.id).data?.data;
     const [prefsOpen, setPrefsOpen] = useState(false);
     // «Sugerir respuesta» sobre un mensaje del cliente (0.16.0): la sugerencia va sobre el editor con sus fuentes.
@@ -206,13 +206,17 @@ export const ChatPane = memo(function ChatPane({
     }
     const c = query.data;
     const block = accountBlock(c.account);
+    // En un correo manda lo que se eligió para los correos (0.96.0). Si ahí no hace nada, la barra de la IA no sale; pedirle una sugerencia sí se puede.
+    const byMail = c.channel === 'email';
+    const agentOn = byMail ? agent?.enabled === true : chatAgentOn;
+    const mailCalm = byMail && c.ai_mode === 'off' && !c.ai_hold && (c.account?.mail?.ai ?? 'off') === 'off';
     const canSuggest = agentOn && !c.blocked && composerMode(c) === 'free' && block !== 'paused' && block !== 'off';
     // Con una acción en curso (0.79.0), la barra de la IA dice cómo va y deja detenerla, también en un chat personal.
     const task = c.task?.status === 'running' ? c.task : null;
     // La barra de la IA no sale en un chat bloqueado, con una acción en curso o de alguien a quien ella no atiende.
     const personal = Boolean(c.contact?.relationship) && c.contact?.relationship !== 'customer' && hasLimits(c.contact?.relationship, relationshipTypes);
     // Tampoco si lo contesta otro asistente (0.87.0): `OtherAssistantNotice` dice qué pasa y cómo recuperarlo.
-    const showAi = !task && !c.blocked && !heldByOther(c) && (!personal || flagsOf(c.contact?.relationship ?? '', relationshipTypes).ai);
+    const showAi = !task && !c.blocked && !mailCalm && !heldByOther(c) && (!personal || flagsOf(c.contact?.relationship ?? '', relationshipTypes).ai);
     // A quien solo nombraron (0.88.0) se le quita lo que le toca a quien lleva el chat: su barra dice quién es.
     const guest = isGuest(c);
 

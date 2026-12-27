@@ -32,8 +32,9 @@ final readonly class MailReply
     /**
      * @param  array{from?: string, reply_to: string, in_reply_to?: string, references?: list<string>, signature?: string, quotes?: string}  $mail  lo que va en `payload.mail`: también su firma y el mensaje que se cita debajo (`MailLetter::whole`)
      * @param  list<array{email: string, name?: string}>  $cc
+     * @param  bool  $older  responde a uno que no es el último: el hilo muestra a cuál
      */
-    private function __construct(public ChannelAccount $sender, public Conversation $chat, public string $to, public string $subject, public array $mail, public array $cc) {}
+    private function __construct(public ChannelAccount $sender, public Conversation $chat, public string $to, public string $subject, public array $mail, public array $cc, public bool $older = false) {}
 
     /**
      * null si ese chat ya no está o no hay por dónde mandarla (`SendPolicy` lo dice antes con sus palabras).
@@ -63,7 +64,8 @@ final readonly class MailReply
             'signature' => MailSignatures::for($workspace, $letter['signed_by'] ?? null, $letter['text'] ?? ''),
             'quotes' => $answered?->id,
         ] + self::thread($answered), fn (mixed $v): bool => $v !== null && $v !== []),
-            array_values(array_filter(MailCopies::still($workspace, $letter['cc'] ?? null), fn (array $one): bool => $one['email'] !== $to)));
+            array_values(array_filter(MailCopies::still($workspace, $letter['cc'] ?? null), fn (array $one): bool => $one['email'] !== $to)),
+            $answered !== null && $quoted !== null && $answered->id !== self::answered($chat, null)?->id);
     }
 
     /**
@@ -170,7 +172,7 @@ final readonly class MailReply
      */
     private static function thread(?Message $answered): array
     {
-        $mail = $answered !== null ? InboundEmail::query()->where('message_id', $answered->id)->first() : null;
+        $mail = $answered !== null ? InboundEmail::of($answered) : null;
         $id = $mail?->envelope['message_id'] ?? null;
         if ($mail === null || ! is_string($id) || $id === '' || ($mail->envelope['from'] ?? null) !== ($mail->writer['email'] ?? null)) {
             return [];

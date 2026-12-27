@@ -83,12 +83,13 @@ final class ReplyStyle
      * Lo que se le pide al modelo para reescribir, en una frase.
      *
      * @param  list<string>  $issues
+     * @param  bool  $byMail  es un correo (0.96.0): conserva su forma y contesta todo lo que preguntó
      */
-    public static function correction(array $issues): string
+    public static function correction(array $issues, bool $byMail = false): string
     {
         $parts = [];
         if (in_array('long', $issues, true)) {
-            $parts[] = 'más corta (de 1 a 3 frases, lo principal primero)';
+            $parts[] = $byMail ? 'más corta (menos párrafos y sin relleno, pero con todo lo que preguntó)' : 'más corta (de 1 a 3 frases, lo principal primero)';
         }
         $leaks = array_map(fn (string $i) => '«'.substr($i, 5).'»', array_values(array_filter($issues, fn (string $i) => str_starts_with($i, 'leak:'))));
         if ($leaks !== []) {
@@ -102,7 +103,7 @@ final class ReplyStyle
             return trim($again).' Conserva los mismos datos y enlaces.';
         }
 
-        return 'Reescribe tu última respuesta como la escribiría una persona del equipo por chat: '.implode(' y ', $parts).'.'.$again.' Conserva los mismos datos y enlaces.';
+        return 'Reescribe tu última respuesta como la escribiría una persona del equipo por '.($byMail ? 'correo' : 'chat').': '.implode(' y ', $parts).'.'.$again.' Conserva los mismos datos y enlaces.';
     }
 
     public static function format(string $reply, Channel $channel): string

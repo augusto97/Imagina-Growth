@@ -942,6 +942,7 @@ return [
         'learning' => 'Cómo aprende',
         'organize' => 'Ordenar el chat',
         'charges' => 'Cobros de la IA',
+        'mail' => 'Correo',
         'review' => 'Revisión',
         'routing' => 'Reglas de los agentes',
         'conditions' => 'Cuándo aplica',

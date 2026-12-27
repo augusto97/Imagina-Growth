@@ -101,6 +101,98 @@
             "subject": "Asunto",
             "subjectPlaceholder": "Tu cotización",
             "submit": "Empezar a escribir"
+        },
+        "service": {
+            "minutes": "Un correo no debe esperar más de",
+            "help": "Va aparte: por correo la gente espera un poco más."
+        },
+        "agent": {
+            "modeTitle": "Qué hace la IA con los correos",
+            "modeHelp": "Va aparte de los chats. Mientras no lo cambies, los contesta tu equipo.",
+            "recommended": "Recomendado",
+            "modes": {
+                "off": {
+                    "title": "No contesta",
+                    "help": "Los correos los contesta tu equipo."
+                },
+                "assist": {
+                    "title": "Que deje el borrador",
+                    "help": "Te deja la respuesta escrita en el chat. Sale cuando alguien la revisa y la envía."
+                },
+                "auto": {
+                    "title": "Que conteste",
+                    "help": "Responde sola. Si no sabe algo o el tema es delicado, lo pasa a tu equipo."
+                }
+            },
+            "noMailbox": "Todavía no recibes correos aquí. Puedes dejarlo listo desde ya.",
+            "connect": "Recibir correos",
+            "agentOff": "El agente está apagado: mientras no lo enciendas en el resumen, no lee los correos.",
+            "safe": "No contesta boletines ni avisos automáticos. Y si un correo no comprueba quién lo mandó, no da ni cambia datos de nadie: te lo pasa.",
+            "addresses": "En cada dirección",
+            "sameAs": "Como las demás: {{mode}}",
+            "sameAll": "todas igual",
+            "addressCount_one": "{{count}} dirección: {{mode}}",
+            "addressCount_other": "{{count}} direcciones: {{mode}}",
+            "voiceTitle": "Cómo escribe los correos",
+            "voiceHelp": "Saluda por el nombre, contesta en párrafos y se despide. Lo que sabe y lo que puede hacer es lo mismo que en los chats.",
+            "length": "Largo",
+            "lengths": {
+                "short": "Corto",
+                "normal": "Normal",
+                "detailed": "Detallado"
+            },
+            "emojis": "Emojis",
+            "emojiLevels": {
+                "none": "Ninguno",
+                "few": "Pocos",
+                "some": "Algunos"
+            },
+            "greeting": "Saludo",
+            "greetingExample": "Hola, [nombre]:",
+            "closing": "Despedida",
+            "closingExample": "Quedamos atentos.",
+            "tone": "Algo más sobre el tono",
+            "toneHelp": "Se suma a la personalidad del agente.",
+            "toneExample": "Trata de usted y agradece que nos hayan escrito",
+            "signature": "La firma se pone sola: la del negocio si contesta la IA, o la tuya si envías el borrador.",
+            "signatureGo": "Ver mi firma",
+            "examples": "Ejemplos de cómo respondes",
+            "examplesHelp": "Copia la forma de escribir, no los datos. Con dos o tres basta.",
+            "exampleMail": "Lo que escribió el cliente",
+            "exampleReply": "Lo que respondes tú",
+            "exampleHalf": "Completa las dos partes: a medias no se guarda.",
+            "exampleRemove": "Quitar el ejemplo {{n}}",
+            "exampleAdd": "Agregar un ejemplo",
+            "try": {
+                "title": "Pruébalo",
+                "help": "Escribe un correo y mira cómo lo contestaría con lo que ves aquí, sin guardar. No le llega a nadie.",
+                "mail": "Correo de prueba",
+                "placeholder": "Buenas tardes, quisiera saber…",
+                "samplesLabel": "Correos de ejemplo",
+                "samples": {
+                    "ask": {
+                        "name": "Una pregunta",
+                        "text": "Buenas tardes:\n\n¿Qué horario tienen y qué formas de pago reciben?\n\nGracias,\nCarolina"
+                    },
+                    "several": {
+                        "name": "Varias cosas",
+                        "text": "Hola:\n\nLos encontré en internet y quisiera saber qué ofrecen, cuánto cuesta y si atienden en otras ciudades. También necesito factura.\n\nQuedo atento,\nJulián"
+                    },
+                    "order": {
+                        "name": "Pide datos suyos",
+                        "text": "Buenos días:\n\n¿Me cuentan en qué va lo que pedí la semana pasada?\n\nGracias,\nMarcela"
+                    }
+                },
+                "run": "Ver qué responde",
+                "again": "Probar otra vez",
+                "noAi": "La IA no está disponible en este momento.",
+                "stale": "Cambiaste algo después de esta prueba.",
+                "letter": "Cómo quedaría",
+                "files": "Adjunta: {{names}}",
+                "handoff": "Se lo pasaría a tu equipo.",
+                "handoffWhy": "Se lo pasaría a tu equipo: {{reason}}.",
+                "nothing": "No contestaría este correo."
+            }
         }
     }
 }

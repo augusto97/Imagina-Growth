@@ -17,6 +17,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\Workspace;
@@ -49,7 +50,7 @@ final class PackageNotifier
             }
             $conversation = $link->conversation_id !== null ? Conversation::query()->find($link->conversation_id) : null;
             $account = $conversation !== null ? ChannelAccount::query()->find($conversation->channel_account_id) : null;
-            $known = $conversation !== null && $conversation->contact_id === $contact->id && $account !== null && $account->channel !== Channel::Web;
+            $known = $conversation !== null && $conversation->contact_id === $contact->id && $account !== null && $account->channel !== Channel::Web && ChatIdentity::known($conversation);
             $whatsApp = ! $known && $contact->phone !== null && $contact->phone !== '' ? self::whatsApp() : null;
             $open = ! $known && $whatsApp === null ? self::openChat($contact) : null;
             $email = $contact->email !== null && $contact->email !== '';

@@ -559,6 +559,8 @@ export interface MailReplyInfo {
     others: MailAddress[];
     /** La firma de quien lo abre; null si la quitó. */
     signature: string | null;
+    /** Qué hace la IA con los correos de esta dirección; un hub de antes no lo manda. */
+    ai?: AiMode;
 }
 
 /** Qué era el archivo que se borró; `file`, lo que se compartió de otra app. */
@@ -1298,6 +1300,8 @@ export interface SendBody {
     /** Solo en un correo (0.96.0): los demás archivos (el primero va en `upload_id`) y a quién va en copia. */
     files?: string[];
     cc?: MailAddress[];
+    /** El borrador de la IA que se manda tal cual en un correo (0.96.0): si dos personas lo envían, sale una sola vez. */
+    draft_id?: string;
 }
 
 export interface SendResult {
@@ -1530,8 +1534,8 @@ export interface RatingStats {
 
 /** Atención medible (0.47.0, `ServiceLevel` en el hub): tiempo máximo de respuesta, encuesta y cierre por inactividad. */
 export interface ServiceSettings {
-    /** `away` (0.88.0): «Ausente» a quien deja de responder. */
-    response: { enabled: boolean; minutes: number; hours_only: boolean; reassign: boolean; away: boolean };
+    /** `away` (0.88.0): «Ausente» a quien deja de responder. `mail_minutes` (0.96.0): lo que puede esperar un correo; un hub de antes no lo manda. */
+    response: { enabled: boolean; minutes: number; mail_minutes?: number; hours_only: boolean; reassign: boolean; away: boolean };
     rating: { enabled: boolean };
     idle: { enabled: boolean; remind: boolean; remind_hours: number; close_hours: number; text: string | null };
 }
@@ -1554,6 +1558,8 @@ export interface HeldItem {
     /** Solo en un correo (0.96.0): los demás archivos y a quién va en copia. */
     uploads?: (InboxUpload & { library?: string })[];
     cc?: MailAddress[];
+    /** El borrador de la IA que se manda tal cual en un correo. */
+    draft_id?: string;
 }
 
 /** Cómo va un envío en el hub. `items`: lo que falta por salir (vacío si ya salió). */

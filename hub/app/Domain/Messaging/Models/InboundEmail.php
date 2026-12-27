@@ -114,7 +114,21 @@ class InboundEmail extends Model
      */
     public static function provenFor(Message $message): bool
     {
-        return (((array) $message->payload)['mail']['guest'] ?? false) !== true && self::query()->where('message_id', $message->id)->first()?->proven() === true;
+        return (((array) $message->payload)['mail']['guest'] ?? false) !== true && self::wroteBy(self::of($message), $message);
+    }
+
+    /** El correo de ese mensaje. Mientras entra al chat todavía no dice cuál es su mensaje: se busca por el que nombra el mensaje. */
+    public static function of(Message $message): ?self
+    {
+        $id = ((array) $message->payload)['mail']['id'] ?? null;
+
+        return is_string($id) ? self::findByPublicId($id) : self::query()->where('message_id', $message->id)->first();
+    }
+
+    /** ¿Ese correo comprueba que lo escribió quien dice el mensaje? */
+    public static function wroteBy(?self $email, Message $message): bool
+    {
+        return $email !== null && $email->proven() && $email->writer !== null && $email->writer['email'] === (((array) $message->payload)['mail']['from'] ?? null);
     }
 
     /** ¿Escribió después de esa fecha un correo que comprobó de quién es? (`proven`) */

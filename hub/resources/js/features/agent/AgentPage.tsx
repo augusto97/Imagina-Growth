@@ -89,6 +89,7 @@ import {
 } from './logic';
 import { ActionsPart } from './Actions';
 import { ChargesPart } from './Charges';
+import { MailPart } from './Mail';
 import { OwnPermissionLine } from './permissions/OwnPermissionLine';
 import { OwnThings } from './permissions/OwnThings';
 import { OrganizePart } from './Organize';
@@ -485,6 +486,7 @@ function SettingsStudio({
                                     </div>
                                 </Deferred>
                             ) : null}
+                            {attendPart === 'correo' ? <MailPart s={s} set={set} errors={errors} mailboxes={data.mailboxes ?? []} aiAvailable={data.ai_available} /> : null}
                             {attendPart === 'horario' ? (
                                 <div className="igr:space-y-5">
                         <StudioCard title={t('agent.attention.title')} description={t('agent.attention.description')}>

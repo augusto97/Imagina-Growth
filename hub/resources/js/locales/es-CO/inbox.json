@@ -186,6 +186,7 @@
                 "ai_unavailable": "la IA no estaba disponible",
                 "ai_failed": "la IA no pudo terminar su respuesta",
                 "rate_limit": "la conversación tuvo demasiados mensajes seguidos",
+                "mail_loop": "parece que del otro lado contesta un programa",
                 "qualified_owner": "el cliente ya está calificado",
                 "qualified_seller": "el cliente ya está calificado",
                 "review_timeout": "nadie aprobó a tiempo una respuesta en un tema delicado",
@@ -1128,8 +1129,8 @@
             "closedIdle": "Se cerró por inactividad: el cliente no respondió",
             "reopenedReminder": "Volvió a «Abiertas» por un recordatorio",
             "visitorRatingFor": "Calificó la atención de {{name}}: {{face}} {{score}} de 5",
-            "responseLate": "Pasó el tiempo máximo de respuesta ({{minutes}} min)",
-            "responseLateFor": "Pasó el tiempo máximo de respuesta ({{minutes}} min) mientras lo tenía {{name}}",
+            "responseLate": "Pasó el tiempo máximo de respuesta ({{time}})",
+            "responseLateFor": "Pasó el tiempo máximo de respuesta ({{time}}) mientras lo tenía {{name}}",
             "ratingAsked": "Se le pidió calificar la atención",
             "order": {
                 "cancel": {

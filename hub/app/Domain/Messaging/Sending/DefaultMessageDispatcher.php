@@ -70,6 +70,9 @@ use Throwable;
  */
 final class DefaultMessageDispatcher implements MessageDispatcher
 {
+    /** Lo que la IA contesta sola en un correo (0.96.0) lo dice, como piden las normas del correo: así otra máquina no lo contesta. */
+    private const AUTOMATIC = ['Auto-Submitted' => 'auto-replied', 'X-Auto-Response-Suppress' => 'All'];
+
     /** El SMS no cabe en las partes que permite su plantilla, ni sin tildes. */
     public const SMS_TOO_LONG = 'sms_too_long';
 
@@ -205,7 +208,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     'headers' => $marketing && $message->channel === Channel::Email && $contact !== null ? [
                         'List-Unsubscribe' => '<'.ContactLinkToken::unsubscribeUrl($workspace->id, $contact->id, 'email', $publicId).'>',
                         'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
-                    ] : [],
+                    ] : (($message->context['letter']['auto'] ?? false) === true ? self::AUTOMATIC : []),
                     'test' => $message->isTest,
                     'attempts' => 0,
                 ] + ($message->reminder ? ['reminder' => true] : []) + ($message->writtenAt !== null ? ['clicked_at' => $message->writtenAt->toIso8601String()] : [])
@@ -282,7 +285,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                 // «Responder a este mensaje» (0.27.0): `context.reply_to` = {id, provider_id}. Se guarda el mensaje citado (la
                 // bandeja lo pinta arriba de la burbuja) y su ID del proveedor (`context_id`, el mismo campo que guardan
                 // los entrantes); el job lo pasa como `OutgoingMessage::replyTo` y solo Meta Cloud e Imagina Whats lo usan.
-                $quote = $message->templateId === null && is_array($message->context['reply_to'] ?? null) ? (array) $message->context['reply_to'] : null;
+                $quote = $message->templateId === null && ($reply === null || $reply->older) && is_array($message->context['reply_to'] ?? null) ? (array) $message->context['reply_to'] : null;
                 if ($quote !== null && is_string($quote['id'] ?? null) && $quote['id'] !== '') {
                     $payload['reply_to'] = mb_substr($quote['id'], 0, 40);
                     if (is_string($quote['provider_id'] ?? null) && $quote['provider_id'] !== '') {

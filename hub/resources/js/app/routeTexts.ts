@@ -8,7 +8,7 @@
 export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     account: ['account'],
     agency: ['ad-visits', 'agency', 'agency-rollout', 'platform', 'team'],
-    'agency-rollout': ['agency', 'agency-carry', 'agency-rollout', 'agent', 'analytics', 'business', 'campaigns', 'campaigns-pace', 'channels', 'flows', 'flows-says', 'flows-waiting', 'loyalty', 'onsite', 'reactivation', 'segments'],
+    'agency-rollout': ['agency', 'agency-carry', 'agency-rollout', 'agent', 'analytics', 'business', 'campaigns', 'campaigns-pace', 'channels', 'flows', 'flows-says', 'flows-waiting', 'inbox-email', 'loyalty', 'onsite', 'reactivation', 'segments'],
     agenda: ['ad-visits', 'agenda', 'agenda-payment', 'agenda-rules', 'business', 'connections', 'contacts', 'guides', 'notices', 'packages', 'payments', 'sheets', 'strategy-steps'],
     agent: ['action-gallery', 'action-permission', 'agency-carry', 'agenda-payment', 'agent', 'agent-apps', 'agent-frictions', 'agent-moments', 'agent-reply', 'allow-visits', 'analytics', 'assistants', 'business', 'cases-agent', 'chat-verify', 'comments', 'contacts', 'flows-says', 'guides', 'help-page', 'home', 'inbox', 'inbox-bulk', 'inbox-email', 'inbox-now', 'inbox-team', 'other-assistant', 'other-mail', 'qualification', 'sheets', 'strategy-steps'],
     'ai-settings': ['ai-settings', 'contacts', 'guides', 'platform-settings'],

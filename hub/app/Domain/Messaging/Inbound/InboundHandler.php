@@ -31,6 +31,7 @@ use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Jobs\FetchSocialProfile;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantSignals;
 use App\Domain\Messaging\Sending\UnsubscribeService;
@@ -54,6 +55,7 @@ use App\Support\Tenancy\RedisKey;
 use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -601,7 +603,13 @@ final class InboundHandler
             if ($blocked !== null) {
                 return $this->storeBlocked($workspace, $account, $contact, $blocked, $in, $mail->payload());
             }
-            $doubt = ! $mail->guest() && OptOutWords::doubtful($in->text) && self::lastWasPromotion($account, $contact);
+            // «La 2» solo elige si está comprobado que lo escribió esa persona: un remitente se puede inventar (`MailIdentity`).
+            $email = is_string($mail->data['id'] ?? null) && ! $mail->guest() ? InboundEmail::findByPublicId($mail->data['id']) : null;
+            $chosen = $mail->chat !== null && $email?->proven() === true ? $this->numberedChoice($account, $contact, $in, $mail->chat) : null;
+            if ($chosen !== null) {
+                $in = $in->withButtonPayload($chosen);
+            }
+            $doubt = ! $mail->guest() && $chosen === null && OptOutWords::doubtful($in->text) && self::lastWasPromotion($account, $contact);
             $message = $this->store($account, $contact, $in, [
                 'workspace_id' => $workspace->id,
                 'contact_id' => $contact->id,
@@ -613,7 +621,8 @@ final class InboundHandler
                 'kind' => MessageKind::Service,
                 'source_type' => 'inbox',
                 'status' => self::RECEIVING,
-                'payload' => $mail->payload() + array_filter(['text' => $in->text, 'optout_doubt' => $doubt ? true : null], fn ($v) => $v !== null),
+                'payload' => $mail->payload() + array_filter(['text' => $in->text, 'button_payload' => $chosen, 'option_reply' => $chosen !== null ? true : null,
+                    'optout_doubt' => $doubt ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ], mail: $mail);
             ($mail->files)($message);
@@ -793,12 +802,14 @@ final class InboundHandler
      * conversación (hasta NumberedOptions::TTL_HOURS). Solo el último: si después se le escribió otra cosa, un número
      * suelto ya no elige nada.
      */
-    private function numberedChoice(ChannelAccount $account, Contact $contact, InboundMessage $in): ?string
+    private function numberedChoice(ChannelAccount $account, Contact $contact, InboundMessage $in, ?Conversation $thread = null): ?string
     {
         if ($in->buttonPayload !== null || $in->text === null || trim($in->text) === '') {
             return null;
         }
-        $last = Message::query()->where('contact_id', $contact->id)->where('channel_account_id', $account->id)->where('direction', 'out')
+        // Un correo (0.96.0) sale por la cuenta que envía y no por la que recibe: lo último es lo de su hilo.
+        $last = Message::query()->where('contact_id', $contact->id)->where('direction', 'out')
+            ->when($thread !== null, fn (Builder $q) => $q->where('conversation_id', $thread?->id), fn (Builder $q) => $q->where('channel_account_id', $account->id))
             ->where('created_at', '>=', now()->subHours(NumberedOptions::TTL_HOURS))
             ->orderByDesc('created_at')->orderByDesc('id')->first(['id', 'payload']);
 

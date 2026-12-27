@@ -17,6 +17,7 @@ use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Email\Mailbox\MailIdentity;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -115,7 +116,8 @@ final class ClassifyInboundMessage implements ShouldQueue
             }
             // La intención (y la etiqueta) del chat cambian los grupos según los chats (0.32.0, K5).
             SegmentSignals::chatChanged($workspace->id, $message->contact_id);
-            if (! $result->optOut() || $result->source !== 'ai') {
+            // La baja de quien estaba copiado en el correo de otra persona (0.96.0) no es la de ella.
+            if (! $result->optOut() || $result->source !== 'ai' || MailIdentity::byGuest($message)) {
                 return;
             }
             if ($result->confidence >= self::OPT_OUT_CONFIDENCE && $heard === null) {

@@ -8,6 +8,7 @@ use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Jobs\WatchUnansweredChat;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
+use App\Domain\Intelligence\Ai\Agent\Support\MailTraffic;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
@@ -24,6 +25,7 @@ final class AgentWake
     {
         $delay = AgentAttention::delay($conversation, $settings, $workspace);
         if ($delay !== null) {
+            $delay = max($delay, MailTraffic::wait($message)); // un correo da tiempo a que llegue el que le faltaba (0.96.0)
             RunConversationAgent::dispatch($workspace->id, $conversation->id, $message->id)->delay($delay);
             // «La IA no respondió» (0.16.0): si en un rato el cliente sigue sin respuesta, avisa al equipo.
             if ($alerts) {

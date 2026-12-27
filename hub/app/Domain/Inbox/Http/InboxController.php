@@ -53,6 +53,7 @@ use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Support\InStore;
+use App\Domain\Messaging\Email\Mailbox\SuggestedReply;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -375,11 +376,21 @@ final class InboxController
             'location.address' => ['nullable', 'string', 'max:200'],
             // La respuesta rápida que se usó (0.88.0, docs/diseno/equipo-en-orden.md §2.3): lo que hace con el chat, si el mensaje sale.
             'quick_reply_id' => ['sometimes', 'nullable', 'string', 'max:40'],
+            // El borrador de la IA que se manda tal cual en un correo (0.96.0): sale una sola vez.
+            'draft_id' => ['sometimes', 'nullable', 'string', 'max:40'],
         ]);
+        $draft = $data['draft_id'] ?? null;
+        try {
+            SuggestedReply::claim($c, $draft, (string) $data['client_id']);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
         try {
             $result = $send->handle($c, $data, $this->userId($request));
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        } finally {
+            SuggestedReply::settled($c, $draft);
         }
 
         return $this->sent($c, $result + $this->replySteps($request, $c, $data, $result['status']));

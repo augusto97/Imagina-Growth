@@ -137,7 +137,37 @@ export interface AgentSettings {
     organize?: OrganizeSettings;
     /** Lo que puede cobrar (0.80.0, `charges.ts`): la lista del negocio con sus valores; un hub de antes no lo manda. */
     charges?: ChargeSettings;
+    /** Cómo atiende los correos (0.96.0, `mail.ts`), aparte de los chats; un hub de antes no lo manda. */
+    mail?: MailRules;
     updated_at?: string | null;
+}
+
+/** Qué hace con un correo: nada, deja el borrador para que alguien lo mande o contesta. */
+export type MailMode = 'off' | 'assist' | 'auto';
+
+export interface MailExample {
+    id: string;
+    mail: string;
+    reply: string;
+}
+
+/** Cómo atiende los correos (`AgentMail` del hub). `addresses`: solo las direcciones (`cha_…`) que hacen algo distinto de las demás. */
+export interface MailRules {
+    mode: MailMode;
+    addresses: Record<string, MailMode>;
+    tone: string | null;
+    length: 'short' | 'normal' | 'detailed';
+    emojis: 'none' | 'few' | 'some';
+    greeting: string | null;
+    closing: string | null;
+    examples: MailExample[];
+}
+
+/** Una dirección que recibe correos. */
+export interface AgentMailbox {
+    id: string;
+    name: string;
+    address: string;
 }
 
 export interface ChargeItem {
@@ -195,6 +225,8 @@ export interface AgentSettingsResponse {
     can_manage: boolean;
     /** Las cuentas activas que conversan (whatsapp, messenger, instagram, web y email si hay un buzón): dónde responde. */
     channels?: string[];
+    /** Las direcciones que reciben correos (0.96.0). */
+    mailboxes?: AgentMailbox[];
     /** El único horario de Tu negocio, un horario por día (0.34.0, `features/settings/hours.ts`); null si no lo han definido. */
     business_hours?: BusinessHours | null;
     /** Servicios: preguntas de calificación de Leads y servicios de la agenda que puede ofrecer en el chat. */
@@ -581,6 +613,8 @@ export interface SandboxResult {
     transfers?: { from: string; to: string; reason: string | null }[];
     /** Lo que habría ordenado en el chat (0.24.0): etiquetas, campos, nota y cierre; en la prueba no se aplica. */
     organize?: OrganizeOp[];
+    /** La firma del negocio (0.96.0): solo al probar un correo. */
+    signature?: string | null;
 }
 
 /** `AiFailureMessage::for` del hub. */

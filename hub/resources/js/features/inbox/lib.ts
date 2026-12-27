@@ -290,6 +290,8 @@ const HANDOFF_REASONS = [
     'ai_failed',
     'window_closed',
     'rate_limit',
+    // 0.96.0: en el correo, del otro lado parece contestar un programa.
+    'mail_loop',
     'qualified_owner',
     'qualified_seller',
     'intent:complaint',
@@ -479,9 +481,11 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         }
         // Atención medible (0.47.0): la espera pasó el tiempo máximo (y a quién estaba asignado) y salió la encuesta.
         case 'response_late': {
-            const minutes = String(e.data.minutes ?? '');
-            if (minutes === '') return null;
-            return e.data.user ? { key: 'inbox.timeline.responseLateFor', values: { minutes, name: e.data.user } } : { key: 'inbox.timeline.responseLate', values: { minutes } };
+            const minutes = Number(e.data.minutes ?? 0);
+            if (minutes <= 0) return null;
+            // El de un correo son horas (0.96.0).
+            const time = minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
+            return e.data.user ? { key: 'inbox.timeline.responseLateFor', values: { time, name: e.data.user } } : { key: 'inbox.timeline.responseLate', values: { time } };
         }
         case 'rating_asked':
             return { key: 'inbox.timeline.ratingAsked', values: {} };

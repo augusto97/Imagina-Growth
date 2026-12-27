@@ -112,7 +112,7 @@ Los eventos además son idempotentes por `event_id`.
 | `GET analytics/catalog` | `analytics:read` | Métricas y dimensiones con su definición |
 | `POST analytics/query` | `analytics:read` | `metrics` (1–4), `dimensions` (0–2), `from`, `to`, `compare`, `granularity`, `channel`, `device`, `city`, `limit` |
 | `GET analytics/kpis` | `analytics:read` | KPI del tablero, los chats, sus ventas, los leads y las citas por `month=AAAA-MM` o `from`/`to`, con comparación (`compare_period` dice con qué fechas); con `daily=1`, también `daily`, una fila por día (0.80.0) |
-| `GET conversations` · `GET conversations/{cnv_…}` | `conversations:read` | Chats de la bandeja; filtros `contact_id`, `status` (`open`, `pending`, `closed`), `channel` (`whatsapp`, `messenger`, `instagram`, `web`), `updated_since` (con mensajes desde esa hora). `outcome`, `outcome_name` y `closed_at` dicen cómo terminó la última vez que se cerró (0.88.0) |
+| `GET conversations` · `GET conversations/{cnv_…}` | `conversations:read` | Chats de la bandeja; filtros `contact_id`, `status` (`open`, `pending`, `closed`), `channel` (`whatsapp`, `messenger`, `instagram`, `web` y, desde la 0.96.0, `email`), `updated_since` (con mensajes desde esa hora). `outcome`, `outcome_name` y `closed_at` dicen cómo terminó la última vez que se cerró (0.88.0) |
 | `GET conversations/{cnv_…}/messages` | `conversations:read` | Mensajes del chat, lo más nuevo primero |
 | `GET conversations/{cnv_…}/templates` | `conversations:read` | Plantillas aprobadas que pueden salir por el número de ese chat y sus variables |
 | `POST conversations/{cnv_…}/messages` | `conversations:write` | Responde con `text` o con `template_id` + `variables`; `reply_to`, `keep_ai` |
@@ -178,6 +178,7 @@ Idempotency-Key: pedido-1234-listo
 - Como cuando responde el equipo, **la IA se pausa** en ese chat; con `"keep_ai": true` sigue atendiendo. La respuesta sale en la bandeja como «Otro sistema (API)» y no cuenta en los tiempos de respuesta del equipo.
 - `from` dice quién escribió: `contact`, `team`, `ai`, `api`, `automation` u `other_assistant` (otra herramienta conectada al mismo número de WhatsApp, 0.87.0). Los archivos salen como `kind`, `mime`, `name` (el nombre con que lo mandaron, si se sabe; 0.96.0) y `caption`, sin enlace para bajarlos. Si el equipo borró el archivo que mandó el cliente, el mensaje llega con `type: "erased"`, sin archivos y con lo que haya quedado escrito en `text` (0.88.0).
 - Sin `contacts:pii`, los correos y teléfonos que aparezcan dentro de un texto salen tapados. Los chats marcados como personales no existen para la API (`404`).
+- **En un chat de correo (0.96.0)** `text` sale como un correo, en el mismo hilo, con la dirección y la firma del negocio, y no hay límite de 24 horas. Por la API no lleva copia ni archivos. Lo que llega por ahí es `email.inbound`, sin el texto (docs/eventos.md §4.6).
 - Todavía no se puede empezar un chat con alguien que nunca ha escrito ni recibido un mensaje: para eso están las campañas y las automatizaciones.
 
 ### Citas (0.80.0)

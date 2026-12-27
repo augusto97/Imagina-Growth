@@ -9,6 +9,7 @@ use App\Domain\Inbox\Models\HeldSend;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\SentAnswer;
+use App\Domain\Messaging\Email\Mailbox\SuggestedReply;
 use App\Domain\Messaging\Models\Conversation;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -58,6 +59,7 @@ final class HeldSendController
             'items.*.cc.*.email' => ['required', 'string', 'max:254'],
             'items.*.cc.*.name' => ['nullable', 'string', 'max:200'],
             'items.*.reply_to' => ['nullable', 'string', 'max:40'],
+            'items.*.draft_id' => ['sometimes', 'nullable', 'string', 'max:40'],
             'items.*.location' => ['required_if:items.*.type,location', 'nullable', 'array:lat,lng,name,address'],
             'items.*.location.lat' => ['required_with:items.*.location', 'numeric', 'between:-90,90'],
             'items.*.location.lng' => ['required_with:items.*.location', 'numeric', 'between:-180,180'],
@@ -66,10 +68,18 @@ final class HeldSendController
         ]);
         // Quien solo entró porque lo nombraron responde, y nada más: el chat lo mueve quien lo lleva (como en `InboxController::send`).
         $replyId = ChatAccess::carries($c, $userId, InboxAccess::seesAll()) ? $data['quick_reply_id'] ?? null : null;
+        $draft = $data['items'][0]['draft_id'] ?? null;
+        try {
+            SuggestedReply::claim($c, $draft, $data['client_id']);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
         try {
             $row = $this->held->hold($c, $userId, $data['client_id'], (int) $data['seconds'], array_values($data['items']), (bool) ($data['keep_ai'] ?? false), $replyId);
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        } finally {
+            SuggestedReply::settled($c, $draft);
         }
         if (is_array($row)) {
             [$body, $code] = SentAnswer::of($this->current->get(), $c, $row);

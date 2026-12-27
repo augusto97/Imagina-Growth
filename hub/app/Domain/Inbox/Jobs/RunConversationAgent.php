@@ -16,6 +16,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\InterruptedTurns;
+use App\Domain\Intelligence\Ai\Agent\Support\MailTraffic;
 use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -185,7 +186,7 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
             return null;
         }
         // La persona sigue escribiendo: el trabajo de su último mensaje lo responde todo junto.
-        $quiet = max(0, (int) config('igr-ai.agent.debounce_seconds', 5));
+        $quiet = max(0, (int) config('igr-ai.agent.debounce_seconds', 5), MailTraffic::wait($latest));
         if ($latest->id !== $this->messageId && $quiet > 0 && $latest->created_at !== null && $latest->created_at->greaterThan(now()->subSeconds($quiet))) {
             return null;
         }

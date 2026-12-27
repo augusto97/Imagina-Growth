@@ -9,6 +9,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Cache\RequestMemo;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
@@ -198,18 +199,41 @@ final class WaitingChats
 
     /**
      * De los que esperan a una persona, los que llevan más de ese tiempo (0.88.0): «5 clientes llevan más de 15 minutos» de «Ahora»,
-     * la lista que abre y «Avísame».
+     * la lista que abre y «Avísame». Un correo no lleva mucho hasta que pasa su propio tiempo (0.96.0, `lateBefore`).
      *
      * @template TQuery of Builder<*>|QueryBuilder
      *
      * @param  TQuery  $query
      * @return TQuery
      */
-    public static function longerThan(Builder|QueryBuilder $query, CarbonInterface $before): Builder|QueryBuilder
+    public static function longerThan(Builder|QueryBuilder $query, Workspace $workspace, int $minutes): Builder|QueryBuilder
     {
-        $query->whereRaw(self::sinceSql().' <= ?', [$before]);
+        $query->whereRaw(self::lateSql(), self::lateBefore($workspace, $minutes));
 
         return $query;
+    }
+
+    /**
+     * ¿Lleva más de ese tiempo?, en SQL: con lo que da `lateBefore`.
+     *
+     * @return literal-string
+     */
+    public static function lateSql(): string
+    {
+        return self::sinceSql()." <= IF(conversations.thread_key = '', ?, ?)";
+    }
+
+    /**
+     * Antes de cuándo tuvo que empezar la espera para llevar más de esos minutos: en un chat y en un correo, donde cuenta el mayor entre esos
+     * minutos y el tiempo del correo (`ServiceLevel`, `mail_minutes`).
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public static function lateBefore(Workspace $workspace, int $minutes): array
+    {
+        $now = CarbonImmutable::now();
+
+        return [$now->subMinutes($minutes), $now->subMinutes(max($minutes, ServiceLevel::of($workspace)['response']['mail_minutes']))];
     }
 
     /**
