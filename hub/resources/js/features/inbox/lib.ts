@@ -489,7 +489,7 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         }
         // Atención medible (0.47.0): la espera pasó el tiempo máximo (y a quién estaba asignado) y salió la encuesta.
         case 'response_late': {
-            const minutes = Number(e.data.minutes ?? 0);
+            const minutes = e.data.minutes ?? 0;
             if (minutes <= 0) return null;
             // El de un correo son horas (0.96.0).
             const time = minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;

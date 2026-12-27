@@ -107,6 +107,20 @@ describe('responder un correo', () => {
         expect(screen.queryByText('compa@tienda.co')).toBeNull();
     });
 
+    it('con el teclado, quien copia o quita a alguien sigue en «Copia a»', async () => {
+        const user = show({ others: OTHERS });
+        screen.getByRole('button', { name: 'Responder a todos (2 más)' }).focus();
+        await user.keyboard('{Enter}');
+        const cc = screen.getByRole('textbox', { name: 'Copia a' });
+        await waitFor(() => expect(cc).toHaveFocus());
+        screen.getByRole('button', { name: 'Quitar a juan@cliente.example de la copia' }).focus();
+        await user.keyboard('{Enter}');
+        await waitFor(() => expect(cc).toHaveFocus());
+        screen.getByTitle('juan@cliente.example').focus();
+        await user.keyboard('{Enter}');
+        await waitFor(() => expect(cc).toHaveFocus());
+    });
+
     it('si el hub lo rechaza, lo escrito queda en el chat y al corregirlo vuelve con su copia', async () => {
         post.mockRejectedValue(new ApiError(422, 'unprocessable', 'A ana@cliente.example no se le puede copiar: pidió no recibir correos.', { message: 'A ana@cliente.example no se le puede copiar: pidió no recibir correos.' }));
         const user = show({ others: OTHERS });

@@ -169,7 +169,7 @@ export function ProfilePage() {
           ? { to: chatWithContactPath(workspace.id, p.id), label: t('contacts.actions.writeWhatsapp') }
           : null;
     // Un correo con asunto (0.96.0): se escribe en la bandeja, si el negocio conectó su dirección.
-    const mailTo = canInbox && p.email && workspace.connections?.channels.includes('mailbox') ? { id: p.id, name: p.name ?? p.email, email: p.email } : null;
+    const mailTo = canInbox && p.email && workspace.connections?.channels.includes('mailbox') ? { id: p.id, name: p.name, email: p.email } : null;
     const actions = (
         <>
             {!writeTo && mailTo ? (

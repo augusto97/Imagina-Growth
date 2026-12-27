@@ -1,5 +1,5 @@
 import { AlertTriangle, Bold, Eye, Italic, Link2, List, type LucideIcon, Plus, UsersRound, X } from 'lucide-react';
-import { lazy, type RefObject, Suspense, useState } from 'react';
+import { lazy, type MouseEvent, type RefObject, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useAdministrators } from '@/app/NoAccess';
@@ -166,6 +166,10 @@ function MailTo({ chat, info, cc, open, onOpen, bad, onBad }: { chat: string; in
         onBad(read.bad);
     };
     const focus = () => window.requestAnimationFrame(() => document.getElementById(id)?.focus());
+    // Un botón que desaparece al usarlo deja sin lugar a quien va con el teclado: sigue en «Copia a». Con el dedo no, que abriría el teclado.
+    const keep = (e: MouseEvent) => {
+        if (e.detail === 0) focus();
+    };
     return (
         <div className="igr:space-y-1.5 igr:border-b igr:px-3 igr:py-1.5 igr:text-caption">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1">
@@ -176,9 +180,10 @@ function MailTo({ chat, info, cc, open, onOpen, bad, onBad }: { chat: string; in
                     <button
                         type="button"
                         className={TEXT_BUTTON}
-                        onClick={() => {
+                        onClick={(e) => {
                             add(info.others);
                             onOpen();
+                            keep(e);
                         }}
                     >
                         <UsersRound className="igr:size-3.5" aria-hidden />
@@ -210,7 +215,10 @@ function MailTo({ chat, info, cc, open, onOpen, bad, onBad }: { chat: string; in
                                 <span className="igr:truncate">{personName(p)}</span>
                                 <button
                                     type="button"
-                                    onClick={() => setMailCopies(chat, mailCopies(chat).filter((x) => x.email !== p.email))}
+                                    onClick={(e) => {
+                                        setMailCopies(chat, mailCopies(chat).filter((x) => x.email !== p.email));
+                                        keep(e);
+                                    }}
                                     aria-label={t('inboxEmail.reply.removeCopy', { name: personName(p) })}
                                     className={cn(TOUCH_AROUND, 'igr:shrink-0 igr:rounded-full igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring/60')}
                                 >
@@ -265,7 +273,16 @@ function MailTo({ chat, info, cc, open, onOpen, bad, onBad }: { chat: string; in
                         <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5" role="group" aria-label={t('inboxEmail.reply.were')}>
                             <span className="igr:text-muted-foreground">{t('inboxEmail.reply.were')}</span>
                             {left.map((p) => (
-                                <button key={p.email} type="button" title={p.email} onClick={() => add([p])} className={cn(CHIP, 'igr:border-dashed igr:outline-none igr:hover:bg-muted igr:focus-visible:ring-2 igr:focus-visible:ring-ring/60')}>
+                                <button
+                                    key={p.email}
+                                    type="button"
+                                    title={p.email}
+                                    onClick={(e) => {
+                                        add([p]);
+                                        keep(e);
+                                    }}
+                                    className={cn(CHIP, 'igr:border-dashed igr:outline-none igr:hover:bg-muted igr:focus-visible:ring-2 igr:focus-visible:ring-ring/60')}
+                                >
                                     <Plus className="igr:size-3 igr:shrink-0" aria-hidden />
                                     <span className="igr:truncate">{personName(p)}</span>
                                 </button>

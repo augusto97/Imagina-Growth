@@ -91,7 +91,7 @@ export function mailItem(base: HeldItem, text: string, files: readonly ComposerF
 /** Un correo nunca sale en varios: si no cabe, se dice cuánto sobra. */
 export function mailPlan(text: string, limits: TextLimits): SendPlan {
     const plan = textPlan(text, { ...limits, max_caption: null });
-    const over = plan.messages > 1 ? Math.max(1, [...text.trim()].length - (limits?.max_text ?? 0)) : 0;
+    const over = plan.messages > 1 ? Math.max(1, Array.from(text.trim()).length - (limits?.max_text ?? 0)) : 0;
     return { messages: 1, over, split: over > 0, mail: true };
 }
 
