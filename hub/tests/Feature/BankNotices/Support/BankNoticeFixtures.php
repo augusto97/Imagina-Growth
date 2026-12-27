@@ -4,12 +4,21 @@ declare(strict_types=1);
 
 namespace Tests\Feature\BankNotices\Support;
 
+use App\Domain\BankNotices\Matching\Candidate;
+use App\Domain\BankNotices\Matching\PaymentMatcher;
 use App\Domain\BankNotices\Models\BankPayment;
+use App\Domain\Commerce\Models\Order;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Email\Mailbox\Mailboxes;
 use App\Domain\Messaging\Email\Mailbox\ReceiveEmail;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\InboundMailbox;
+use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\DnsResolver;
+use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Sites\Models\Site;
 use Illuminate\Support\Collection;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
@@ -29,6 +38,8 @@ trait BankNoticeFixtures
     public const BANK = 'Banco de Ejemplo <avisos@banco.example>';
 
     private int $notices = 0;
+
+    public ?Site $shop = null;
 
     public function setUpBank(string $currency = 'COP', string $timezone = 'America/Bogota'): void
     {
@@ -103,6 +114,59 @@ trait BankNoticeFixtures
         $first = $this->travelTo(now()->subDays(40), fn () => $this->bank($this->notice(self::noticeText('PRIMER AVISO', '$1.000,00', 'M0000001', at: $at)))) ?? throw new RuntimeException('No quedó el primero.');
         $this->teach($first, ['amount' => '1.000,00', 'payer' => 'PRIMER AVISO', 'time' => $at, 'reference' => 'M0000001'])->assertOk();
         ($this->in)(fn () => BankPayment::query()->whereKey($first->id)->delete());
+    }
+
+    public function person(string $first, ?string $last = null): Contact
+    {
+        return ($this->in)(fn () => Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => $first, 'last_name' => $last, 'country' => 'CO']));
+    }
+
+    /** @param array<string, mixed> $more */
+    public function order(?Contact $contact, string $total, string $number, array $more = []): Order
+    {
+        $this->shop ??= $this->connectedSite($this->ws)[0];
+
+        return ($this->in)(fn () => Order::query()->create($more + ['workspace_id' => $this->ws->id, 'site_id' => $this->shop->id, 'external_id' => $number, 'number' => $number, 'contact_id' => $contact?->id,
+            'status' => 'on-hold', 'is_paid' => false, 'currency' => $this->ws->currency, 'subtotal' => $total, 'total' => $total, 'total_ws' => $total, 'refunded' => '0.00', 'created_at' => now()->subHours(3)]));
+    }
+
+    /** @param array<string, mixed> $more */
+    public function payLink(?Contact $contact, string $amount, string $concept, array $more = []): PaymentLink
+    {
+        return ($this->in)(fn () => PaymentLink::query()->forceCreate($more + ['workspace_id' => $this->ws->id, 'provider' => 'mercadopago', 'contact_id' => $contact?->id, 'kind' => 'payment', 'concept' => $concept,
+            'amount' => $amount, 'currency' => $this->ws->currency, 'status' => 'pending', 'created_via' => 'inbox', 'created_by' => $this->owner->id, 'url' => 'https://pago.example/1', 'expires_at' => now()->addDays(2), 'created_at' => now()->subHours(5)]));
+    }
+
+    /** @param array<string, mixed> $more */
+    public function chatOf(Contact $contact, array $more = []): Conversation
+    {
+        return ($this->in)(fn () => Conversation::query()->forceCreate($more + ['workspace_id' => $this->ws->id, 'channel_account_id' => $this->wa->id, 'contact_id' => $contact->id,
+            'status' => 'open', 'last_inbound_at' => now()->subHour(), 'last_message_at' => now()->subHour(), 'window_expires_at' => now()->addHours(23)]));
+    }
+
+    /** La persona mandó la foto de su comprobante por el chat y se leyó. */
+    public function receipt(Conversation $chat, string $amount, ?string $reference = null): Message
+    {
+        return ($this->in)(function () use ($chat, $amount, $reference): Message {
+            $message = Message::query()->forceCreate(['workspace_id' => $this->ws->id, 'conversation_id' => $chat->id, 'contact_id' => $chat->contact_id, 'channel_account_id' => $chat->channel_account_id, 'channel' => 'whatsapp',
+                'direction' => 'in', 'source_type' => 'inbox', 'kind' => 'service', 'status' => 'delivered', 'created_at' => now(), 'payload' => ['type' => 'image', 'vision' => ['status' => 'done', 'kind' => 'payment_receipt',
+                    'receipt' => ['amount' => $amount, 'currency' => null, 'reference' => $reference, 'date' => null, 'bank' => 'Banco de Ejemplo']]]]);
+            ConversationEvent::record($this->ws->id, $chat->id, 'payment_receipt', 'ai', ['message' => $message->publicId(), 'amount' => $amount]);
+
+            return $message;
+        });
+    }
+
+    /**
+     * De quién puede ser, como lo dice la app: «one: Pedido #1042 (same)».
+     *
+     * @return list<string>
+     */
+    public function owners(BankPayment $payment): array
+    {
+        $match = ($this->in)(fn () => PaymentMatcher::for($this->ws->id, $payment)->match($payment));
+
+        return [$match->state, ...array_map(fn (Candidate $c): string => $c->of->label.' · '.$c->name.($c->receipt !== null ? ' · '.$c->receipt : '').($c->diff !== null ? ' · '.$c->diff : '').($c->of->paid ? ' · paid' : ''), $match->candidates)];
     }
 
     /** @return Collection<int, BankPayment> */
