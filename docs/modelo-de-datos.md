@@ -1478,7 +1478,14 @@ Al borrar un negocio se van las suyas (las que llevan `workspace_id`); al borrar
   código con los que Gmail pide confirmar el reenvío, y qué cuenta lo pidió) y `confirmation_at`. Se borra al usarlo o a los 7 días.
 - `2027_11_27_960102`: `inbound_mail_senders` (prefijo `ims`): lo que alguien del equipo dijo de los correos de una dirección. `address` (**cifrada**) con `address_bidx` (única por negocio: una sola fila por dirección), `goes_to` (`chat` u `other`) y
   `said_by`. Vale para los que lleguen después y no se vence.
+- `2027_11_27_960301` a `960303`: los avisos del banco (§5 de ese documento).
+  - `bank_notice_senders` (prefijo `bns`): un banco, que aquí es el `domain` que firma sus correos (único por negocio). `recipients` (**cifrado**): a qué correos del negocio le escribe, si el banco firma eso. `auto_confirm`, `auto_cap`, `auto_by` y
+    `auto_at`: si los claros se confirman solos, hasta cuánto y quién lo prendió; `auto_off_reason` y `auto_off_at`, por qué se apagó; `streak_from`, desde cuándo se cuentan los confirmados bien.
+  - `bank_notice_patterns`: cada tipo de aviso de ese banco. `kind` es `income` o `ignore` (no es plata que entra), `ways` (**cifrado**) dice qué rodea a cada dato y `style`, cómo separa los miles y los decimales.
+  - `bank_payments` (prefijo `bpa`): cada aviso. `state` es `unread` (falta enseñarlo), `unproven` (sin la firma del banco: no guarda valor), `open`, `confirmed` o `dismissed`. `mail_key` es única por negocio: el mismo correo cuenta una vez.
+    `payer` y `reference`, **cifrados**, con `reference_bidx` para encontrar la repetida. Al confirmarlo: `target_kind`, `target_id` y `target_label` (de qué es), `outcome` (`paid`, `part`, `already` o `noted`), `record_id` (el cobro anotado en
+    `payment_links`, con `provider = bank`), `was_clear` (lo había propuesto la app), `auto` y quién lo hizo.
 - En `platform_settings`, `inbound.*`: por dónde se recibe, el subdominio, la región y la dirección fija, que se cambian en la pantalla; y lo que anota la app sola: para qué dominio quedó listo (`ready_for`), el tema de avisos y el sitio de Amazon, y la
   clave y el secreto de la otra puerta (cifrados).
 
-La exportación de una persona incluye los correos que no quedaron en un chat (`other_emails`) y lo que el equipo dijo de sus direcciones (`email_rules`). Al borrarla se van las dos cosas, con lo guardado en el disco. Fusionar contactos los pasa al que queda, y cada hilo sigue siendo un chat aparte.
+La exportación de una persona incluye los correos que no quedaron en un chat (`other_emails`) y lo que el equipo dijo de sus direcciones (`email_rules`). Al borrarla se van las dos cosas, con lo guardado en el disco. También incluye los pagos que avisó el banco y son suyos (`bank_payments`); al borrarla queda cada pago con su valor y su fecha, sin quién lo hizo. Fusionar contactos los pasa al que queda, y cada hilo sigue siendo un chat aparte.

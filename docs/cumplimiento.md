@@ -412,6 +412,9 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Los correos que no abrieron un chat, en «Otros correos» (0.96.0, cifrados) | 30 días; los que sí, lo mismo que los mensajes |
 | El código o el enlace con el que Gmail confirma un reenvío (0.96.0, cifrado) | Hasta que se usa, y nunca más de 7 días; ese correo se borra apenas se lee |
 | Un correo en Amazon mientras la app lo recoge (0.96.0) | Segundos; si algo falla, 7 días |
+| Un aviso del banco que nadie enseñó o que no se pudo comprobar (0.96.0) | 30 días |
+| Un pago que avisó el banco y no es de nadie, o no era de una venta (0.96.0, el nombre cifrado) | Un año |
+| Un pago confirmado (0.96.0) | El valor y de qué era, como los demás cobros; el nombre de quien pagó y la referencia, lo mismo que los mensajes; el correo del que salió, 30 días |
 | Lo que dice un caso cerrado (0.91.0: textos, historia y archivos) | Lo mismo que los mensajes desde que se cerró, y nunca menos de un año; el número, el tipo y las fechas quedan |
 | Lo que buscaron en la página de ayuda y si cada respuesta sirvió (0.91.0: sumado por día y sin nada de la persona; el texto, cifrado y sin correos ni teléfonos) | 180 días |
 | El correo o el WhatsApp de quien aprueba una campaña sin tener cuenta (0.94.0, cifrado) | 90 días después de que vence el enlace; su nombre queda con la prueba |
@@ -683,6 +686,12 @@ El negocio reenvía su buzón a una dirección de la app y lo que le escriben en
 - **No se le cree a cualquiera.** Un correo se puede escribir a nombre de otro. Nada que muestre o cambie los datos de una persona se hace por correo si no lo firma el dominio de quien dice escribirlo (`InboundEmail::proven`, la misma regla de «Comprobar quién es», 0.90.0): por ejemplo, confirmar una cita contestando «Confirmo». El spam y los virus no entran.
 - **Lo de afuera no se carga** en «Otros correos»: ni imágenes, ni archivos, ni enlaces dentro del texto. Así quien lo mandó no sabe que lo abrieron.
 - **La IA no lee** lo que está en «Otros correos», y lo que dice un correo es un dato, no una orden.
+- **Los avisos del banco** (`diseno/correo-que-entra.md` §5) dicen el nombre de quien pagó, que a veces no es el cliente. Se guarda para saber de quién es el pago y para nada más: no crea una persona, no sirve para escribirle y no entra en ningún grupo. Se cifra, no queda en los registros con el valor, y lo ve quien ve todos los clientes; quien solo ve sus chats, únicamente lo que parece ser de los suyos.
+  - **La app no entra al banco,** no pide claves y no mueve plata. Lee el correo que el negocio reenvía.
+  - **Solo cuenta un correo con la firma del banco** (DKIM), comprobada por nosotros. Uno sin firma no se muestra, no se puede enseñar y no propone nada. Uno firmado que iba para otra persona, tampoco.
+  - **Lo que no es plata que entra** (una compra, un retiro, publicidad) se ignora si el negocio lo dice, y no queda nada guardado.
+  - **La IA no participa:** ni lee el valor ni ve los avisos. El agente no puede decir que un pago llegó si nadie lo confirmó.
+  - **Al borrar a una persona** se van su nombre, la referencia y el correo; queda que entró ese valor ese día, porque es la contabilidad del negocio.
 - **Darse de baja por correo vale igual** que por los demás canales (§5.1), aunque el equipo haya dicho que lo de esa dirección no es un chat o haya mandado demasiados en una hora. Escribirle a un negocio no es un permiso para promociones: por un chat de correo solo sale la respuesta.
 - **Avisarle a la gente.** La guía de la política de privacidad de cada negocio nombra a Amazon como quien recibe esos correos en cuanto hay una dirección conectada. Si el reenvío incluye correos personales de quienes trabajan ahí, el negocio tiene que decírselo antes **[validar con el abogado]**: lo recomendado es reenviar la dirección de atención y no la de una persona.
 
