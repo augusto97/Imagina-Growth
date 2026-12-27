@@ -129,7 +129,7 @@
             "agentOff": "El agente está apagado: mientras no lo enciendas en el resumen, no lee los correos.",
             "safe": "No contesta boletines ni avisos automáticos. Y si un correo no comprueba quién lo mandó, no da ni cambia datos de nadie: te lo pasa.",
             "addresses": "En cada dirección",
-            "sameAs": "Como las demás: {{mode}}",
+            "same": "Igual que arriba",
             "sameAll": "todas igual",
             "addressCount_one": "{{count}} dirección: {{mode}}",
             "addressCount_other": "{{count}} direcciones: {{mode}}",

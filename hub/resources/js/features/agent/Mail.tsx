@@ -1,6 +1,7 @@
 import { Mail as MailIcon, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { ChoiceCard } from '@/components/ui/choice-card';
@@ -59,7 +60,7 @@ export function MailPart({ s, set, errors = {}, mailboxes, aiAvailable }: { s: A
                             checked={m.mode === mode}
                             onChange={() => update({ mode, addresses: Object.fromEntries(Object.entries(m.addresses).filter(([, own]) => own !== mode)) })}
                             title={t(`inboxEmail.agent.modes.${mode}.title`)}
-                            badge={mode === 'assist' ? t('inboxEmail.agent.recommended') : undefined}
+                            badge={mode === 'assist' ? <Badge variant="brand">{t('inboxEmail.agent.recommended')}</Badge> : null}
                             description={t(`inboxEmail.agent.modes.${mode}.help`)}
                         />
                     ))}
@@ -142,7 +143,7 @@ function Addresses({ rules, mailboxes, onChange }: { rules: MailRules; mailboxes
                             value={rules.addresses[box.id] ?? ''}
                             onChange={(e) => onChange(box.id, MAIL_MODES.find((mode) => mode === e.target.value) ?? null)}
                         >
-                            <option value="">{t('inboxEmail.agent.sameAs', { mode: t(`inboxEmail.agent.modes.${rules.mode}.title`) })}</option>
+                            <option value="">{t('inboxEmail.agent.same')}</option>
                             {MAIL_MODES.filter((mode) => mode !== rules.mode).map((mode) => (
                                 <option key={mode} value={mode}>
                                     {t(`inboxEmail.agent.modes.${mode}.title`)}

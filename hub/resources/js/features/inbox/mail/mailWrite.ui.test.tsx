@@ -56,7 +56,10 @@ const sent = () => post.mock.calls.filter(([path]) => /\/messages$/u.test(String
 beforeEach(() => {
     keepDraft('cnv_1', '', 'customer');
     Element.prototype.scrollIntoView = vi.fn();
-    for (const store of [useHeldStore, useSendingStore, useUnsentStore, useMailDraftStore]) store.setState({ chats: {} } as never);
+    useHeldStore.setState({ chats: {} });
+    useSendingStore.setState({ chats: {} });
+    useUnsentStore.setState({ chats: {} });
+    useMailDraftStore.setState({ chats: {} });
     get.mockReset().mockResolvedValue({ data: [] });
     post.mockReset().mockResolvedValue({ status: 'queued', message_id: 'msg_9', until: null, reason: null, text: 'ok' });
     vi.spyOn(api, 'get').mockImplementation(get);
