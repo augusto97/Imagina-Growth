@@ -42,7 +42,7 @@ final class MarkAbsent
 
     /** Lo que una persona hace a mano en un chat y queda en su historia con ella como autora. */
     private const DOES = ['message', 'note', 'status', 'assigned', 'unassigned', 'team', 'ai_mode', 'ai_instruction', 'label', 'scheduled', 'call',
-        'payment_link', 'order_action', 'chat_task', 'chat_form', 'contact_details', 'contact_field', 'board', 'lead_stage', 'review_resolved'];
+        'payment_link', 'payment_confirmed', 'bank_payment', 'order_action', 'chat_task', 'chat_form', 'contact_details', 'contact_field', 'board', 'lead_stage', 'review_resolved'];
 
     public function __construct(private readonly InboxPresence $presence, private readonly SetInboxStatus $statuses) {}
 

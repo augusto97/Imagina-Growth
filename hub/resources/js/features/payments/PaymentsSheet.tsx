@@ -73,6 +73,14 @@ export function PaymentsSheet() {
                     ) : null}
                 </SheetSection>
             ) : null}
+            {canSeeCharges ? (
+                <SheetSection title={t('bankNotices.charges.ask')}>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('bankNotices.charges.body')}</p>
+                    <Link className="igr:text-support igr:font-medium igr:text-primary igr:hover:underline" to={`/w/${workspace.id}/cobros/banco`}>
+                        {t('bankNotices.charges.open')}
+                    </Link>
+                </SheetSection>
+            ) : null}
             {canManage && provider !== null ? (
                 <SheetSection
                     title={

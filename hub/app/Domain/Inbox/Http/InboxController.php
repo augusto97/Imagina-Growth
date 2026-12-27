@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Http;
 
+use App\Domain\BankNotices\Models\BankPayment;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Consent\Policy\PolicyDecision;
@@ -270,6 +271,8 @@ final class InboxController
             // Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los últimos enlaces de la persona.
             $contact = Contact::query()->find($c->contact_id);
             $data['charges'] = $contact !== null ? PaymentLinks::panel($contact) : null;
+            // Avisos del banco (0.96.0): si hay alguno por confirmar, el perfil pide los que parecen ser de esta persona.
+            $data['bank_payments'] = $contact !== null && BankPayment::query()->where('state', BankPayment::OPEN)->exists();
             // Todas sus cotizaciones (0.92.0): la franja de arriba lleva solo las que piden algo.
             $data['sales_quotes'] = app(QuoteStrip::class)->all($contact?->id);
             // «Sumar compra en el local» (0.56.0): con el programa activo y la opción encendida; null si no.

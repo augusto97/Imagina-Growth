@@ -76,7 +76,7 @@ export function ForwardSteps({ box, confirm, part, onPart, again }: { box: Mailb
 }
 
 /** El mensaje para quien administra el correo de la empresa, listo para copiar o mandar. */
-function AskAdmin({ provider, email, address }: { provider: 'workspace' | 'm365'; email: string; address: string }) {
+export function AskAdmin({ provider, email, address }: { provider: 'workspace' | 'm365'; email: string; address: string }) {
     const { t } = useTranslation();
     const base = `emailIn.admin.${provider}`;
     const letter = t(`${base}.letter`, { email, address });

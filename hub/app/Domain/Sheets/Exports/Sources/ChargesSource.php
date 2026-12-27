@@ -69,7 +69,7 @@ final class ChargesSource extends ExportSource
                     'user' => $by['name'], 'ai' => (string) __('El agente con IA'), 'api' => (string) __('Otro sistema'),
                     'booking', 'chat_booking' => (string) ($c->package_purchase_id !== null ? __('Compra de un paquete') : __('Reserva de cita')), default => null,
                 },
-                'payment_id' => $c->provider !== PaymentLink::MANUAL ? $c->provider_payment_id : null,
+                'payment_id' => $c->gatewayPayment(),
             ], $c->contact_id, $scope->reaches($c->created_at) || $scope->reaches($c->paid_at));
         }
 

@@ -46,7 +46,7 @@ final class PackageTeamNotice
             'provider' => PaymentTexts::provider($link->provider), 'payment' => (string) $link->provider_payment_id];
         DeliverTeamNotice::for($ws, new TeamNotice(
             kind: 'package.review', group: 'appointments', title: (string) __('Hay un pago por devolver de alguien que borraron'),
-            body: $link->provider === PaymentLink::MANUAL
+            body: $link->outside()
                 ? (string) __('Tenía un paquete de sesiones sin terminar y sus datos se borraron. Devuélvele :amount: pagó en el negocio (:method).', $vars)
                 : (string) __('Tenía un paquete de sesiones sin terminar y sus datos se borraron. Devuélvele :amount en :provider: pago :payment.', $vars),
             path: 'agenda', dedupe: 'pyl:'.$link->id.':orphan', userIds: self::ids([$link->created_by]),

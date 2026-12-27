@@ -794,6 +794,8 @@ export interface ChatEvent {
         | 'order_action'
         // Cobros (0.51.0): el cliente pagó un enlace de Mercado Pago o Wompi (`amount`, `currency`, `concept`, `provider`, `method`).
         | 'payment_link'
+        // Un pago que avisó el banco (0.96.0): qué se hizo con él (`status` paid|part|already|noted|undone, `amount`, `currency`, `concept`).
+        | 'bank_payment'
         // Formularios de WhatsApp (0.52.0): se mandó uno (`status` sent|deferred) o el cliente lo llenó (`answered`, con `outcome`).
         | 'chat_form'
         // Acciones dentro del chat (0.79.0): empezó o terminó una (`kind` booking|questions, `status`, `reason` y `name`).
@@ -878,6 +880,8 @@ export interface ChatEvent {
         role?: string | null;
         /** 0.32.0 (`payment_confirmed`): el número del pedido. */
         number?: string | null;
+        /** 0.96.0 (`payment_confirmed`): 1 si fue con el aviso del banco. */
+        bank?: number | null;
         /** 0.32.0 (`scheduled`): cuándo sale el mensaje programado (ISO). */
         send_at?: string | null;
         /** 0.32.0 (`comment_reply`): la palabra de la regla que comentó y la red (`facebook` | `instagram`). */
@@ -1132,6 +1136,8 @@ export interface ContactPanelData {
     form_answers?: FormAnswer[];
     /** Los cobros por enlace del contacto (0.51.0); null sin permiso de la bandeja para cobrar. */
     charges?: Charges | null;
+    /** Hay pagos del banco por confirmar (0.96.0): se piden los que parecen ser de esta persona. */
+    bank_payments?: boolean;
     /** Todas sus cotizaciones (0.92.0), también las que ya no se mueven; vacío sin permiso del embudo. */
     sales_quotes?: QuoteRow[];
     /** «Sumar compra en el local» (0.56.0): con el programa de puntos activo y la opción encendida; null si no. */

@@ -99,7 +99,7 @@ final class HoldTeamNotice
         $parts = array_map(function (array $due) use ($appointment): string {
             [$l, $amount] = [$due['payment'], OrderActions::money($due['amount'], (string) $appointment->currency)];
 
-            return $l->provider === PaymentLink::MANUAL
+            return $l->outside()
                 ? (string) __(':amount que pagó en el negocio (:method)', ['amount' => $amount, 'method' => PaymentTexts::method((string) $l->payment_method)])
                 : (string) __(':amount en :provider (pago :payment)', ['amount' => $amount, 'provider' => PaymentTexts::provider($l->provider), 'payment' => (string) $l->provider_payment_id]);
         }, RefundPolicy::due($appointment));
@@ -115,7 +115,7 @@ final class HoldTeamNotice
      */
     public static function orphan(Workspace $ws, PaymentLink $link, ?string $part = null): void
     {
-        $here = $link->provider === PaymentLink::MANUAL;
+        $here = $link->outside();
         $vars = [
             'amount' => OrderActions::money((string) ($here ? $link->paid_amount : $link->received_amount ?? $link->paid_amount), $link->currency), 'method' => PaymentTexts::method((string) $link->payment_method),
             'provider' => PaymentTexts::provider($link->provider), 'payment' => (string) $link->provider_payment_id, 'part' => OrderActions::money((string) $part, $link->currency),

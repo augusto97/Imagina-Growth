@@ -55,7 +55,7 @@ final class BalancePresenter
                 'amount' => $l->counts_in !== null ? Decimal::of($l->paid_amount) : '0.00', 'extra' => $l->status === 'paid' ? self::extra($l) : '0.00',
                 'refunded' => $l->refunded_amount, 'currency' => $l->currency,
                 'provider_label' => PaymentTexts::provider($l->provider), 'method' => $l->payment_method !== null ? PaymentTexts::method($l->payment_method) : null,
-                'payment_id' => $l->provider !== PaymentLink::MANUAL ? $l->provider_payment_id : null, 'paid_at' => $l->paid_at?->toIso8601ZuluString(),
+                'payment_id' => $l->gatewayPayment(), 'paid_at' => $l->paid_at?->toIso8601ZuluString(),
                 'by' => $l->provider === PaymentLink::MANUAL ? ($users[(string) $l->created_by] ?? null) : null, 'note' => $l->note,
                 'can_undo' => $l->provider === PaymentLink::MANUAL && $l->status === 'paid' && ($manages || RecordBalancePayment::recent($l)),
             ])->values()->all(),

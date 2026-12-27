@@ -15,6 +15,7 @@ import { LockedState } from '@/components/ui/locked-state';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { BankWaiting } from '@/features/bank-notices/BankHint';
 import { errorMessage } from '@/features/contacts/errors';
 import { NewChargeDialog } from '@/features/payments/NewChargeDialog';
 import { conceptOf, linkTone, paidInAll } from '@/features/payments/payments';
@@ -146,6 +147,7 @@ export function ChargesPage() {
                 }
             />
             {sheet.dialog}
+            <BankWaiting />
             <StaleLine query={list} />
             {blockedByError(list) ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
             {!blockedByError(list) && !never ? (
@@ -193,7 +195,11 @@ export function ChargesPage() {
             ) : null}
             {first !== undefined && rows.length === 0 ? (
                 never ? (
-                    <EmptyState icon={CreditCard} title={t('chargeList.never.title')} description={t(workspace.connections?.payments ? 'chargeList.never.description' : 'chargeList.never.descriptionOff')} action={start('default')} />
+                    <EmptyState icon={CreditCard} title={t('chargeList.never.title')} description={t(workspace.connections?.payments ? 'chargeList.never.description' : 'chargeList.never.descriptionOff')} action={start('default')} secondary={
+                            <Button asChild variant="ghost">
+                                <Link to={`/w/${workspace.id}/cobros/banco`}>{t('bankNotices.charges.ask')}</Link>
+                            </Button>
+                        } />
                 ) : (
                     <EmptyState size="compact" icon={Check} title={q !== '' ? t('chargeList.noResults') : t(`chargeList.empty.${filters.state}`)} />
                 )

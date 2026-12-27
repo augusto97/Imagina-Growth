@@ -140,7 +140,7 @@ final class PaymentAccountController
         $currency = strtoupper((string) ($workspace->currency ?: 'COP'));
         // Solo lo cobrado en la moneda del negocio (0.81.0): si la cambió, los cobros de antes no se suman como si fueran la misma.
         // Lo que se pagó en el negocio (0.82.0) no pasó por estas cuentas.
-        $paid = PaymentLink::query()->where('status', 'paid')->where('provider', '!=', PaymentLink::MANUAL)->where('paid_at', '>=', $since)->where('currency', $currency)
+        $paid = PaymentLink::query()->where('status', 'paid')->whereNotIn('provider', [PaymentLink::MANUAL, PaymentLink::BANK])->where('paid_at', '>=', $since)->where('currency', $currency)
             ->selectRaw('COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS total')->toBase()->first();
         $pending = PaymentLink::live(PaymentLink::query())->count();
 

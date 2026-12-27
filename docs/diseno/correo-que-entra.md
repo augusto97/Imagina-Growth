@@ -81,11 +81,53 @@ No hay un número fijo de días: a `ventas@` de una tienda le escriben cada hora
 
 - **Se reenvía solo el aviso del banco** con un filtro. La app da el filtro listo.
 - **Se le enseña una vez, con un aviso de verdad:** se abre el primero que llegó y se toca el valor y el nombre de quien pagó. Desde ahí reconoce los siguientes de ese banco. Sirve con cualquier banco, sin esperar a que la plataforma lo conozca. Si el banco cambia su correo, lo dice y pide enseñárselo otra vez.
-- **Busca de quién es:** mismo valor exacto, cerca de la hora, y el nombre si lo trae, entre los pedidos por transferencia, los enlaces de pago, los anticipos, los saldos y las facturas que esperan pago.
-- **Lo propone y una persona lo confirma:** «Llegaron $120.000 a nombre de A. Gómez a las 3:42. Parece ser el pedido 1024 de Ana Gómez». **Confirmar** hace lo de siempre: el pedido pasa a pagado y al cliente se le puede avisar. Si hay dos posibles, se elige. Si no es de nadie, queda en Cobros, en **«Pagos sin dueño»**.
+- **Busca de quién es:** mismo valor exacto, cerca de la hora, y el nombre si lo trae, entre los pedidos por transferencia, los enlaces de pago, los anticipos, los saldos y las cotizaciones que esperan pago.
+- **Lo propone y una persona lo confirma:** «Llegaron $120.000 a nombre de A. Gómez a las 3:42. Parece ser el pedido 1024 de Ana Gómez». **Confirmar** hace lo de siempre: el pedido pasa a pagado y al cliente se le puede avisar. Si hay dos posibles, se elige. Si no es de nadie, queda en Cobros → «Avisos del banco», con **«Buscar de quién es»**.
 - **Solo si el correo es del banco.** Cualquiera puede escribir un correo que diga «te transferimos». La app comprueba la firma del dominio del banco; si no se puede comprobar, no propone nada y lo dice.
 - **Que se confirme solo** es una opción que el negocio enciende después de confirmar diez bien. Solo cuando el valor es exacto, el nombre coincide y no hay otro posible. Tiene un tope por valor.
 - El agente nunca confirma un pago por lo que diga un correo o una captura: eso no cambia.
+
+### 5.1 Lo que se decidió al construirlo
+
+**Enseñar y reconocer (`app/Domain/BankNotices/Reading`)**
+
+- **Un banco es el dominio que firma sus correos** (`bank_notice_senders`). Cada tipo de aviso que se le enseña guarda qué rodea a cada dato (`NoticeReader`), no en qué posición está. Un aviso se da por leído solo si dos maneras de encontrar el valor dicen lo mismo y si todas sus líneas que hablan de plata son las del que se enseñó: «Tipo: débito» no pasa por «Tipo: crédito».
+- **`1.250` se pregunta una vez,** con las dos respuestas a la vista. Lo que diga la persona vale para los siguientes de ese banco.
+- **Lo que no terminó no es un pago:** rechazado, reversado, pendiente o programado.
+- **Un aviso de verdad que iba para otra persona no se usa.** Quien le transfiere a un amigo recibe la firma del banco igual que el negocio y podría reenviarlo. Si el banco firma a quién le escribe y no es el correo de siempre, queda sin leer y se pregunta.
+- **Un dominio casi igual** al de un banco conocido (`banc0.example`) se señala: «Cuidado: puede ser un engaño».
+- **Un correo sin firma no se muestra ni se puede enseñar.** Se dice que llegó, de quién dice ser y qué revisar. El caso más común es reenviarlo a mano: pierde la firma, y por eso la conexión pide un filtro.
+- **El mismo pago dos veces:** el mismo correo, o la misma referencia con el mismo valor, el mismo nombre y casi la misma hora, cuenta una vez y no se dice nada. Si solo se parece, salen los dos con «¿Es el mismo?».
+- Hasta 30 esperando que alguien los enseñe: con más, alguien está llenando el buzón.
+
+**De quién es (`Matching`)**
+
+- **Los pedidos se buscan hasta 20 días atrás** y no antes de creados. Un saldo, hasta 30 días después de la cita. Un comprobante que mandó el cliente al chat, tres días.
+- **Se propone uno solo si no queda duda:** es el único con ese valor, o el único que tiene además el nombre o el comprobante. La referencia del comprobante pesa más que el nombre.
+- **A nombre de otra persona se dice, no se descarta:** el esposo paga el pedido de su esposa.
+- **Uno que no es el valor exacto** solo se muestra si coincide el nombre o el comprobante, con «Faltan $5.000», y nunca se confirma con un toque.
+- **Lo que ya se pagó por otra parte** sale solo si es de la misma persona y del mismo valor, para anotarlo ahí sin contar otra venta.
+
+**Confirmar (`Actions`)**
+
+- **Se usa la puerta de cada cosa:** el pedido pasa por `ConfirmChatPayment`, el lead por `RecordLeadPayment`, el saldo por `RecordBalancePayment`, la cotización por `QuoteCharge` y un enlace por `SettlePaymentLink::byBank`. La venta cuenta una vez, y al confirmar se vuelve a mirar todo: no se usa lo que decía la pantalla.
+- **Si llegó menos** en un pedido o en un enlace, hay que decir si es una parte o si queda pagado así. Las partes se van sumando. Una cotización y el saldo de una cita ya llevan esa cuenta solas.
+- **A quien no tiene nada pendiente** se le anota en su historia, sin una venta: puede ser un abono o un regalo.
+- **Avisarle al cliente se elige cada vez,** con el mensaje a la vista. En una cita o un paquete no se ofrece: la agenda ya le escribe.
+- **«Soltar este pago»** devuelve lo que se puede y dice qué sigue hecho: el pedido sigue pagado en la tienda y la cita sigue en pie. Se puede durante 24 horas; después, solo quien administra los servicios.
+- **Las facturas de la agencia quedaron por fuera.** Son de la cuenta y no de un negocio, y un aviso llega a un negocio: cruzarlos le mostraría a un cliente lo que la agencia cobra.
+
+**Que se confirme solo (`AutoConfirm`)**
+
+- **El banco tiene que firmar a quién le escribe y la fecha.** Si no lo hace, no se ofrece y se dice por qué.
+- Solo en la moneda del negocio, de las últimas 48 horas, hasta el tope ($500.000 en Colombia, $2.500 en México, US$150 y Bs. 10.000 de fábrica), y si no hay otro pago igual sin dueño.
+- **Los diez son seguidos** y de los que la app propuso. Corregir uno empieza la cuenta otra vez; soltar uno confirmado lo apaga y se avisa a quien administra.
+- **Nunca le escribe al cliente.** Eso sigue siendo de una persona.
+
+**Dónde se ve**
+
+- **«Avisos del banco»** es la pantalla hermana de los enlaces de pago, en Conversaciones → Cobros. También sale arriba de «Cobros», en «Para hoy», en un aviso de la app y en el perfil del chat de quien parece ser.
+- **El agente no se entera** de un aviso sin confirmar, ni para decir que «parece que llegó». Quien atiende ese chat sí recibe el aviso. Cuando alguien lo confirma, queda en la conversación como cualquier pago y ahí sí lo sabe.
 
 ## 6. Lo que necesita la plataforma
 
@@ -118,7 +160,8 @@ No hay un número fijo de días: a `ventas@` de una tienda le escriben cada hora
 | `inbound_mailboxes` (`imb_`) | Cada dirección que recibe: su nombre, para quién, si deja avisos del banco, y cuándo llegó el último |
 | `inbound_emails` (`iem_`) | Cada correo recibido: de quién es, qué se hizo con él y por qué. El texto, cifrado; «Otros» se borra a los 30 días |
 | `inbound_mail_senders` (`ims_`) | Lo que el equipo dijo de los correos de una dirección: «Este sí es un chat» o «No es un chat» |
-| `bank_notice_patterns` | Lo que se le enseñó de cada banco |
+| `bank_notice_senders` (`bns_`) | Cada banco que se reconoce: el dominio que firma, a qué correos le escribe al negocio (cifrado) y si se confirma solo |
+| `bank_notice_patterns` | Cada tipo de aviso que se le enseñó de un banco, o que se dijo que no es plata que entra |
 | `bank_payments` (`bpa_`) | Cada pago avisado: valor, hora, quién pagó (cifrado), con qué se cruzó y quién lo confirmó |
 
 - El correo entra por el mismo camino que los demás mensajes (`InboundHandler`): perfiles unidos, bloqueados, bajas, reparto, avisos y borrado de datos funcionan igual.

@@ -55,9 +55,33 @@ final class ConfirmChatPayment
     {
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
         $order = $this->order($conversation, (string) $input['order_id']);
+        $receipt = $order->is_paid ? null : ChatPayments::receipt($conversation, $workspace, is_string($input['receipt_message_id'] ?? null) ? $input['receipt_message_id'] : null);
+        $name = (string) (User::query()->find($userId)?->name ?: __('el equipo'));
+        $done = $this->mark($workspace, $order, $conversation, ChatPayments::note($name, $receipt), $userId, $receipt['message'] ?? null, ['notify' => (bool) ($input['notify'] ?? false)]);
+
+        return [
+            'status' => $done['status'],
+            'order' => $done['order'],
+            'notice' => ! $done['paid_before'] && ($input['notify'] ?? false) === true ? $this->notify($conversation, $order, $done['order']['number'], $input['message'] ?? null, $userId) : null,
+        ];
+    }
+
+    /**
+     * El pedido pasa a pagado en la tienda: la única puerta, venga del chat o de un pago que avisó el banco (0.96.0, `ConfirmBankPayment`).
+     *
+     * @param  Conversation|null  $conversation  donde queda la línea; puede no tener chat
+     * @param  string|null  $userId  null si se confirmó solo
+     * @param  string|null  $receipt  el mensaje del comprobante
+     * @param  array<string, mixed>  $more  para la auditoría
+     * @return array{status: 'confirmed'|'already', paid_before: bool, order: array{id: string, number: string, status: string}} `paid_before`: aquí ya estaba pagado y no se hizo nada
+     *
+     * @throws ChatPaymentRefused
+     */
+    public function mark(Workspace $workspace, Order $order, ?Conversation $conversation, string $note, ?string $userId, ?string $receipt = null, array $more = [], bool $byBank = false): array
+    {
         $number = (string) ($order->getAttribute('number') ?? $order->external_id);
         if ($order->is_paid) {
-            return ['status' => 'already', 'order' => self::orderData($order, $number), 'notice' => null];
+            return ['status' => 'already', 'paid_before' => true, 'order' => self::orderData($order, $number)];
         }
         if (! ChatPayments::confirmable($order)) {
             throw new ChatPaymentRefused('not_payable', $order->is_cod
@@ -75,13 +99,11 @@ final class ConfirmChatPayment
             throw new ChatPaymentRefused('busy', __('Alguien del equipo está confirmando este pago en este momento.'));
         }
         try {
-            $receipt = ChatPayments::receipt($conversation, $workspace, is_string($input['receipt_message_id'] ?? null) ? $input['receipt_message_id'] : null);
-            $name = (string) (User::query()->find($userId)?->name ?: __('el equipo'));
+            if ($order->refresh()->is_paid) {
+                return ['status' => 'already', 'paid_before' => true, 'order' => self::orderData($order, $number)]; // lo confirmó otra persona mientras tanto
+            }
             try {
-                $data = $this->site->handle($site, 'order.mark_paid', [
-                    'order_id' => $order->external_id,
-                    'note' => mb_substr(ChatPayments::note($name, $receipt), 0, 2000),
-                ]);
+                $data = $this->site->handle($site, 'order.mark_paid', ['order_id' => $order->external_id, 'note' => mb_substr($note, 0, 2000)]);
             } catch (RuntimeException $e) {
                 // Lo que dijo la tienda, sin el nombre técnico del comando («El pedido está Completado: …»).
                 $said = (string) preg_replace('/^.*?order\.mark_paid \(\d+\): /u', '', $e->getMessage());
@@ -89,30 +111,30 @@ final class ConfirmChatPayment
             }
             $already = ($data['already'] ?? false) === true;
             $this->project($order, $site, $data);
-            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'payment_confirmed', $userId, array_filter([
-                'order' => $order->publicId(),
-                'number' => $number,
-                'receipt' => $receipt['message'] ?? null,
-                'already' => $already ?: null,
-            ], fn ($v) => $v !== null));
+            if ($conversation !== null) {
+                ConversationEvent::record($workspace->id, $conversation->id, 'payment_confirmed', $userId ?? 'system', array_filter([
+                    'order' => $order->publicId(),
+                    'number' => $number,
+                    'receipt' => $receipt,
+                    'already' => $already ?: null,
+                    'bank' => $byBank ?: null,
+                ], fn ($v) => $v !== null));
+            }
             $this->audit->handle('inbox.payment_confirmed', $order, [
-                'conversation' => $conversation->publicId(),
+                'conversation' => $conversation?->publicId(),
                 'number' => $number,
                 'status' => $order->status,
                 'already' => $already,
                 'receipt' => $receipt !== null,
-                'notify' => (bool) ($input['notify'] ?? false),
-            ], $workspace->id, null, $userId);
+            ] + $more, $workspace->id, null, $userId);
         } finally {
             $lock->release();
         }
-        event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'payment', $conversation->assignee_id));
+        if ($conversation !== null) {
+            event(new InboxUpdated($workspace->id, $conversation->publicId(), 'payment', $conversation->assignee_id));
+        }
 
-        return [
-            'status' => $already ? 'already' : 'confirmed',
-            'order' => self::orderData($order, $number),
-            'notice' => ($input['notify'] ?? false) === true ? $this->notify($conversation, $order, $number, $input['message'] ?? null, $userId) : null,
-        ];
+        return ['status' => $already ? 'already' : 'confirmed', 'paid_before' => false, 'order' => self::orderData($order, $number)];
     }
 
     private function order(Conversation $conversation, string $publicId): Order

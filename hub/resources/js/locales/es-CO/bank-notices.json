@@ -1,0 +1,340 @@
+{
+    "bankNotices": {
+        "timeline": {
+            "order": "{{name}} confirmó el pago del pedido #{{number}} con el aviso del banco",
+            "orderAuto": "El pago del pedido #{{number}} se confirmó solo con el aviso del banco",
+            "paid": "{{name}} confirmó que llegaron {{amount}} por {{concept}}",
+            "paidAuto": "Se confirmó solo con el aviso del banco: llegaron {{amount}} por {{concept}}",
+            "part": "{{name}} anotó {{amount}} que llegaron al banco como una parte de {{concept}}",
+            "already": "{{name}} dijo que los {{amount}} que avisó el banco son de {{concept}}, que ya estaba pagado",
+            "noted": "{{name}} dijo que los {{amount}} que avisó el banco son de esta persona",
+            "undone": "{{name}} dijo que el pago de {{amount}} que avisó el banco no era de aquí"
+        },
+        "title": "Avisos del banco",
+        "lead": "Los pagos que tu banco avisa por correo, con el pedido o la persona de la que parecen ser.",
+        "actions": "Más opciones",
+        "forbidden": {
+            "title": "No tienes acceso a los avisos del banco",
+            "body": "Los ve quien atiende los chats o administra el negocio."
+        },
+        "intro": {
+            "title": "Entérate aquí cuando te transfieran",
+            "body": "Tu banco ya te manda un correo cuando te llega plata. Si nos lo reenvías, te decimos de quién parece ser y lo confirmas con un toque, sin abrir la app del banco ni pedir la captura.",
+            "steps": [
+                "Reenvías solo los avisos del banco a una dirección que te damos.",
+                "Nos señalas en el primero dónde está el valor y quién pagó.",
+                "Los siguientes llegan aquí con el pedido, la cita o la cotización que parecen pagar."
+            ],
+            "safe": "No entramos a tu banco, no te pedimos claves y no movemos plata. Tampoco usamos la IA para leer el valor.",
+            "start": "Conectar los avisos",
+            "askAdmin": "Los conecta quien administra el negocio.",
+            "notReady": "La plataforma todavía no puede recibir correos. Cuando pueda, se conecta desde aquí."
+        },
+        "views": {
+            "label": "Qué pagos ver",
+            "open": "Por confirmar",
+            "confirmed": "Confirmados",
+            "dismissed": "Descartados"
+        },
+        "empty": {
+            "open": "No hay pagos por confirmar",
+            "openHint": "El próximo que avise tu banco sale aquí.",
+            "confirmed": "Todavía no has confirmado ninguno",
+            "dismissed": "No has descartado ninguno",
+            "first": "Esperando el primer aviso",
+            "firstHint": "Llega solo cuando tu banco te mande el próximo. Te avisamos para que nos lo enseñes.",
+            "steps": "Ver los pasos para reenviar"
+        },
+        "opened": "El que abriste",
+        "gone": {
+            "title": "Ese pago ya no está",
+            "body": "Se borró, o no lo puedes ver."
+        },
+        "more": "Ver más",
+        "row": {
+            "from": "de {{payer}}",
+            "ref": "Ref. {{reference}}",
+            "one": "Parece ser",
+            "several_one": "Puede ser",
+            "several_other": "Puede ser de {{count}}",
+            "none": "No encontramos de quién es.",
+            "of": "de {{name}}",
+            "confirm": "Confirmar",
+            "confirmTell": "Confirmar y avisar",
+            "review": "Revisar y confirmar",
+            "pick": "Elegir de quién es",
+            "search": "Buscar de quién es",
+            "other": "Es de otra persona o pedido",
+            "chat": "Abrir el chat",
+            "notSale": "No es de una venta",
+            "same": "Llegó otro aviso con el mismo valor el {{when}}. ¿Es el mismo pago o son dos?",
+            "sameDone": "Ese ya está confirmado.",
+            "isSame": "Es el mismo pago",
+            "undo": "Soltar este pago",
+            "reopen": "Volver a ponerlo por confirmar",
+            "by": "Lo confirmó {{name}} · {{when}}",
+            "byTeam": "Lo confirmó alguien del equipo · {{when}}",
+            "auto": "Se confirmó solo · {{when}}",
+            "reason": {
+                "not_sale": "No era de una venta",
+                "repeated": "Era el mismo pago que otro"
+            },
+            "ofWho": "de"
+        },
+        "outcome": {
+            "paid": "Pagó",
+            "part": "Una parte de",
+            "already": "Ya estaba pagado:",
+            "noted": "Es de"
+        },
+        "why": {
+            "receiptReference": "Mandó el comprobante con la misma referencia",
+            "receiptAmount": "Mandó un comprobante por el mismo valor",
+            "nameSame": "Mismo nombre",
+            "nameLikely": "El nombre se parece",
+            "nameOther": "A nombre de otra persona",
+            "short": "Faltan {{amount}}",
+            "over": "Sobran {{amount}}",
+            "paid": "Ya está pagado",
+            "agreed": "Ya la aceptó",
+            "since": "Desde el {{when}}",
+            "exact": "Mismo valor"
+        },
+        "done": {
+            "paid": "Pago confirmado",
+            "part": "Quedó anotado como una parte",
+            "already": "Quedó anotado, sin contar otra venta",
+            "noted": "Quedó anotado en su historia",
+            "told": "Le avisamos a {{name}} por el chat.",
+            "dismissed": "Descartado",
+            "reopened": "Volvió a «Por confirmar»",
+            "undone": "Pago suelto: volvió a «Por confirmar»"
+        },
+        "undo": {
+            "title": "¿Soltar este pago de {{amount}}?",
+            "body": "Vuelve a «Por confirmar» y deja de contar en {{label}}.",
+            "order": "El pedido sigue pagado en tu tienda. Si no lo pagaron, cámbialo allá.",
+            "booking": "La cita sigue en pie. Si no la pagaron, revísala en la agenda.",
+            "package": "El paquete sigue activo. Si no lo pagaron, anúlalo en la agenda.",
+            "confirm": "Soltar",
+            "auto": "Se había confirmado solo. Al soltarlo se apaga «Confirmar solo» para este banco."
+        },
+        "assign": {
+            "title": "¿De quién son estos {{amount}}?",
+            "titleOne": "Confirmar {{amount}}",
+            "help": "{{bank}} · {{when}}",
+            "helpPayer": "De {{payer}} · {{bank}} · {{when}}",
+            "options": "Puede ser",
+            "found": "Encontramos",
+            "search": "Buscar otro",
+            "searchFirst": "Busca de quién es",
+            "searchHint": "Por el nombre, el teléfono, el correo o el número del pedido o de la cotización.",
+            "placeholder": "Nombre, teléfono o pedido",
+            "nothing": "No encontramos nada con eso.",
+            "expects": "Espera {{amount}}",
+            "person": "Sin una venta: queda en su historia",
+            "phoneEnd": "Teléfono terminado en {{end}}",
+            "short": "Llegaron {{amount}} y espera {{expects}}: faltan {{gap}}.",
+            "part": "Es una parte: falta el resto",
+            "whole": "Darlo por pagado así",
+            "partHint": "Queda anotado y sigue esperando lo que falta.",
+            "wholeHint": "Queda pagado y cuentan {{amount}}.",
+            "over": "Llegaron {{gap}} de más. Cuéntale a tu cliente.",
+            "already": "Ya está pagado. Queda anotado que es este pago, sin contar otra venta.",
+            "tell": "Avisarle a {{name}} por el chat",
+            "tellNoName": "Avisarle por el chat",
+            "message": "Mensaje para el cliente",
+            "confirm": "Confirmar pago",
+            "note": "Anotarlo"
+        },
+        "waiting": {
+            "title_one": "Falta que nos enseñes un aviso",
+            "title_other": "Falta que nos enseñes {{count}} avisos",
+            "new": "Es la primera vez que vemos uno así.",
+            "changed": "No es como los que ya nos enseñaste de {{bank}}: es de otro tipo, o cambió su correo.",
+            "recipient": "Es un aviso de verdad, pero iba para {{to}}. No se usa hasta que lo confirmes.",
+            "recipientUnknown": "Es un aviso de verdad, pero iba para otra persona. No se usa hasta que lo confirmes.",
+            "teach": "Enseñar",
+            "notMoney": "No es plata que entra",
+            "ask": "Lo hace quien administra el negocio.",
+            "noText": "El correo ya se borró: nos sirve el próximo.",
+            "remove": "Quitar",
+            "removed": "Quitado",
+            "noSubject": "(sin asunto)"
+        },
+        "unproven": {
+            "title_one": "Llegó un correo que no se puede comprobar",
+            "title_other": "Llegaron {{count}} correos que no se pueden comprobar",
+            "body_one": "Dice ser de tu banco, pero no trae su firma. No lo usamos: así nadie puede inventarse un pago.",
+            "body_other": "Dicen ser de tu banco, pero no traen su firma. No los usamos: así nadie puede inventarse un pago.",
+            "like": "{{domain}} se parece a {{real}}, pero no es el mismo. Cuidado: puede ser un engaño.",
+            "help": "¿Y si sí es de tu banco?",
+            "helpBody": "La firma se pierde si el correo se reenvía a mano o con una regla que lo reescribe. En Outlook usa «Redirigir» y no «Reenviar»; en Gmail, un filtro con «Reenviarlo a». Los siguientes ya llegan con su firma."
+        },
+        "teach": {
+            "title": "Enséñanos este aviso",
+            "titleBank": "Enséñanos este aviso de {{bank}}",
+            "lead": "Toca en el correo cada dato. Con uno basta para reconocer los siguientes, aunque cambien el nombre y el valor.",
+            "field": "Qué vas a señalar",
+            "amount": "El valor",
+            "payer": "Quién pagó",
+            "time": "La hora",
+            "reference": "La referencia",
+            "hint": {
+                "amount": "Toca el número de cuánto te pagaron.",
+                "payer": "Toca la primera palabra del nombre y después la última. Si no está, sáltalo.",
+                "time": "Toca la fecha y la hora, de la primera palabra a la última. Si no está, usamos la del correo.",
+                "reference": "Toca el número de la operación. Ayuda a no contar dos veces el mismo pago."
+            },
+            "mail": "El correo del banco",
+            "subject": "Asunto",
+            "clear": "Quitar",
+            "missing": "Falta señalar el valor",
+            "understood": "¿Está bien?",
+            "none": "No está",
+            "twoWays": "«{{text}}» se puede leer de dos formas. ¿Cuánto te pagaron?",
+            "doubt": "Este correo parece de una compra o un retiro, no de un pago que te hicieron. Míralo bien antes de guardarlo.",
+            "name": "Cómo se llama este banco",
+            "nameHint": "Así lo ve tu equipo. Lo firma {{domain}}.",
+            "save": "Sí, está bien",
+            "saved": "Listo: ya lo reconocemos",
+            "read_one": "Leímos {{count}} pago. Míralo en «Por confirmar».",
+            "read_other": "Leímos {{count}} pagos. Míralos en «Por confirmar».",
+            "ignore": "No es plata que entra",
+            "ignored": "No te mostraremos más avisos así",
+            "ignoreTitle": "¿No es plata que te llega?",
+            "ignoreBody": "Para compras con la tarjeta, retiros o publicidad. No volvemos a mostrar los que se parezcan y no guardamos nada de ellos.",
+            "ignoreConfirm": "No mostrar más así"
+        },
+        "banks": {
+            "title": "Bancos que reconocemos",
+            "signed": "Firma {{domain}}",
+            "last": "El último llegó el {{when}}",
+            "read_one": "{{count}} leído",
+            "read_other": "{{count}} leídos",
+            "more": "Más opciones de {{name}}",
+            "rename": "Cambiar el nombre",
+            "renameLabel": "Nombre del banco",
+            "renamed": "Nombre cambiado",
+            "remove": "Dejar de leerlo",
+            "removeTitle": "¿Dejar de leer los avisos de {{name}}?",
+            "removeBody": "Los pagos que ya llegaron se quedan. Si vuelve a escribir, te pediremos enseñarlo otra vez.",
+            "removed": "Ya no leemos los avisos de {{name}}"
+        },
+        "auto": {
+            "title": "Confirmar solo",
+            "on": "Confirma solo los que no dejan duda, hasta {{cap}}.",
+            "off": "Apagado: todos los confirma una persona.",
+            "counting_one": "Se puede encender cuando confirmes {{needed}} pagos seguidos sin corregir ninguno. Va {{count}}.",
+            "counting_other": "Se puede encender cuando confirmes {{needed}} pagos seguidos sin corregir ninguno. Van {{count}}.",
+            "unsigned": "Los correos de este banco no dicen de forma comprobable a quién van. Por eso siempre confirma una persona.",
+            "undone": "Se apagó el {{when}} porque alguien soltó un pago que se había confirmado solo.",
+            "change": "Cambiar",
+            "turnOff": "Apagar",
+            "turnedOff": "Los pagos de {{name}} los confirma una persona",
+            "turnedOn": "Los pagos claros de {{name}} se confirman solos",
+            "dialog": {
+                "title": "Confirmar solo los pagos de {{name}}",
+                "when": "Solo si todo esto se cumple:",
+                "rules": [
+                    "El valor es exacto y el nombre es el mismo.",
+                    "Es lo único que espera ese valor, y no hay otro parecido.",
+                    "No pasa del tope que pongas aquí."
+                ],
+                "risk": "Lo que puede salir mal",
+                "risks": "Un pedido se da por pagado en tu tienda y no se devuelve solo. Si tu banco reversa la transferencia, este aviso no lo sabe. Al cliente no se le escribe solo.",
+                "after": "Si alguien suelta uno, se apaga y te avisamos.",
+                "cap": "Hasta cuánto",
+                "capHint": "Los que pasen de aquí los confirma una persona.",
+                "save": "Encender",
+                "update": "Guardar"
+            }
+        },
+        "connect": {
+            "title": "Conectar los avisos del banco",
+            "steps": {
+                "mail": "El correo",
+                "forward": "Reenvío",
+                "wait": "El primero"
+            },
+            "mail": {
+                "title": "¿A qué correo te escribe tu banco?",
+                "existing": "Uno que ya recibes aquí",
+                "other": "Otro correo",
+                "otherHint": "El de la persona que recibe los avisos, por ejemplo.",
+                "email": "Ese correo",
+                "sender": "¿Desde qué dirección escribe tu banco?",
+                "senderHint": "Está en cualquier aviso que ya tengas, junto al nombre. Con eso armamos el filtro para reenviar solo esos.",
+                "senderPlaceholder": "avisos@tubanco.com",
+                "senderBad": "Escribe el correo completo, o lo que va después de la @.",
+                "continue": "Continuar"
+            },
+            "forward": {
+                "title": "Reenvía solo los avisos del banco",
+                "already": "Este correo ya llega aquí. Si reenvías todo el buzón, los avisos también llegan: pasa al siguiente paso.",
+                "address": "Dirección para reenviar",
+                "addressHint": "Es de tu negocio y no cambia.",
+                "filter": "Lo que va en el filtro",
+                "filterHint": "Solo reenvía lo que escribe tu banco.",
+                "filterAny": "Pon ahí la dirección desde la que escribe tu banco.",
+                "later": "Seguir después",
+                "next": "Ya quedó",
+                "gmail": [
+                    "En Gmail abre Configuración → «Ver todos los ajustes» → «Reenvío y correo POP/IMAP».",
+                    "Toca «Añadir una dirección de reenvío», pega la de arriba y sigue: «Siguiente», «Continuar» y «Aceptar».",
+                    "Gmail manda una confirmación a esa dirección. Sale en esta pantalla: confírmala.",
+                    "En el buscador de Gmail pega el texto del filtro, abre las opciones de búsqueda y toca «Crear filtro».",
+                    "Marca «Reenviarlo a», elige la dirección de arriba y toca «Crear filtro»."
+                ],
+                "outlook": [
+                    "En Outlook abre Configuración → Correo → «Reglas» → «Agregar nueva regla».",
+                    "En la condición elige «De» y escribe la dirección de tu banco.",
+                    "En la acción elige «Redirigir a» y pega la dirección de arriba. No uses «Reenviar a»: le quita la firma del banco y no lo podríamos comprobar.",
+                    "Toca «Guardar»."
+                ],
+                "other": [
+                    "Entra a donde administras tu correo y crea una regla o filtro para lo que escribe tu banco.",
+                    "Que lo mande a la dirección de arriba. Si te deja elegir entre «redirigir» y «reenviar», usa «redirigir».",
+                    "Si solo puedes reenviar todo el buzón, también sirve: aquí separamos los avisos del banco."
+                ]
+            },
+            "wait": {
+                "title": "Espera el primer aviso",
+                "body": "Llega solo la próxima vez que te transfieran. Si no quieres esperar, pídele a alguien que te transfiera un valor pequeño.",
+                "old": "Reenviar a mano uno viejo no sirve: pierde la firma del banco.",
+                "leave": "Puedes cerrar esto: te avisamos apenas llegue.",
+                "waiting": "Esperando…",
+                "arrived": "Llegó el primero",
+                "arrivedBody": "Ahora enséñanos dónde está el valor y quién pagó.",
+                "teach": "Enseñarlo",
+                "unproven": "Llegó un correo, pero sin la firma del banco",
+                "back": "Ver los pasos",
+                "finish": "Listo"
+            }
+        },
+        "manage": {
+            "connect": "Agregar otro correo",
+            "boxes": "Llegan a",
+            "stop": "Dejar de usar {{email}} para esto",
+            "stopped": "Los avisos que lleguen a {{email}} ya no se leen como pagos"
+        },
+        "mailbox": {
+            "label": "Aquí llegan los avisos del banco",
+            "hint": "Los pagos que avise tu banco salen en Cobros → «Avisos del banco», no como chats."
+        },
+        "chat": {
+            "title": "Avisó el banco",
+            "confirm": "Confirmar",
+            "help": "Confírmalo si es de esta persona.",
+            "see": "Ver los avisos del banco"
+        },
+        "charges": {
+            "ask": "¿Te pagan por transferencia?",
+            "body": "Conecta los avisos que te manda tu banco y te decimos de quién es cada pago.",
+            "open": "Ver cómo",
+            "waiting_one": "Llegó {{count}} pago al banco por confirmar",
+            "waiting_other": "Llegaron {{count}} pagos al banco por confirmar",
+            "see": "Verlos"
+        }
+    }
+}

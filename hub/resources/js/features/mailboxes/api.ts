@@ -83,6 +83,8 @@ export interface MailboxForm {
     provider: MailProvider | null;
     /** Sin esto no se toca; null se lo deja a las reglas de la bandeja. */
     to?: MailTarget | null;
+    /** Aquí llegan avisos del banco: los que sean de un pago van a Cobros y no a los chats. */
+    bank_notices?: boolean;
 }
 
 export const mailboxesKey = (ws: string) => ['ws', ws, 'mailboxes'] as const;
@@ -106,7 +108,7 @@ function useMailboxMutation<TBody, TResult>(ws: string, fn: (body: TBody) => Pro
     const qc = useQueryClient();
     return useMutation({
         mutationFn: fn,
-        onSuccess: () => Promise.all([mailboxesKey(ws), alertsKey(ws), ['ws', ws, 'channels'], ['ws', ws, 'inbox', 'settings']].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+        onSuccess: () => Promise.all([mailboxesKey(ws), alertsKey(ws), ['ws', ws, 'channels'], ['ws', ws, 'inbox', 'settings'], ['ws', ws, 'bank']].map((queryKey) => qc.invalidateQueries({ queryKey }))),
     });
 }
 

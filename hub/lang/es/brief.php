@@ -36,6 +36,17 @@ return [
             'why' => 'En total, :amount. Un recordatorio a tiempo ayuda a que paguen.',
             'action' => '{1} Ver el cobro|[2,*] Ver los cobros',
         ],
+        // Los avisos del banco (0.96.0): los que falta confirmar, y el que no se sabe leer.
+        'bank_payments' => [
+            'title' => '{1} 1 pago del banco por confirmar|[2,*] :count pagos del banco por confirmar',
+            'why' => '{1} Llegaron :amount. Quien pagó sigue esperando que le confirmes.|[2,*] Quienes pagaron siguen esperando que les confirmes.',
+            'action' => '{1} Ver el pago|[2,*] Ver los pagos',
+        ],
+        'bank_teach' => [
+            'title' => 'Enséñanos a leer un aviso de tu banco',
+            'why' => 'Toca el valor y quién pagó, y los siguientes se leen solos.',
+            'action' => 'Enseñar',
+        ],
         // Los casos (0.91.0): lo que se venció sin resolver, y lo que se vence hoy.
         'cases_late' => [
             'title' => '{1} 1 caso se venció sin resolver|[2,*] :count casos se vencieron sin resolver',

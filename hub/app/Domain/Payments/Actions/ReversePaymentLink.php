@@ -155,10 +155,10 @@ final class ReversePaymentLink
         return true;
     }
 
-    /** Un pago en el negocio que se registró mal (0.82.0). Quien llama pone al día el saldo y lo deja en la auditoría. */
+    /** Un pago en el negocio que se registró mal (0.82.0), o el del banco que se confirmó en el enlace equivocado (0.96.0). Quien llama pone al día el saldo y lo deja en la auditoría. */
     public function undo(PaymentLink $link): bool
     {
-        $workspace = $link->provider === PaymentLink::MANUAL ? Workspace::query()->find($link->workspace_id) : null;
+        $workspace = $link->outside() ? Workspace::query()->find($link->workspace_id) : null;
 
         return $workspace !== null && $this->take($workspace, $link, 'cancelled')[0];
     }
@@ -300,7 +300,7 @@ final class ReversePaymentLink
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'payment_link', 'system', [
                 'link' => $link->publicId(), 'status' => 'refunded', 'amount' => $amount, 'currency' => $link->currency,
                 // La línea dice «en :provider»: lo que se pagó en persona se devuelve «en el negocio» (0.85.0).
-                'kind' => $link->kind, 'provider' => $link->provider === PaymentLink::MANUAL ? __('el negocio') : PaymentTexts::provider($link->provider), 'concept' => $link->concept,
+                'kind' => $link->kind, 'provider' => $link->outside() ? __('el negocio') : PaymentTexts::provider($link->provider), 'concept' => $link->concept,
             ] + ($left !== null ? ['left' => $left] : []));
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
         }

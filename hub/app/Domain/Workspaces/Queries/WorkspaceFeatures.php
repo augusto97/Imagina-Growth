@@ -46,7 +46,7 @@ use Throwable;
  *   conversación (WhatsApp, Messenger, Instagram) desconectado que ya tiene conversaciones también cuenta: como la web
  *   desconectada, su historial sigue y la bandeja se abre con el aviso para reconectarlo.
  * - `connections.payments`: hay una pasarela activa (0.51.0); `connections.charges`: el negocio usa cobros, porque conectó
- *   una pasarela o ya tiene enlaces de pago (0.81.0); `connections.sheets`: la plataforma ya puede conectar cuentas de
+ *   una pasarela, ya tiene enlaces de pago (0.81.0) o recibe los avisos de su banco (0.96.0); `connections.sheets`: la plataforma ya puede conectar cuentas de
  *   Google, así que las listas ofrecen «Guardar en una hoja» (0.90.0); `connections.cases`: ya se abrió un caso, el formulario
  *   público está prendido o el negocio pidió ver «Casos» en el menú (0.91.0), o el agente los abre (0.93.0, `CaseMenu`).
  * - `upgrade_plans`: para cada módulo fuera del plan, el nombre del plan público más barato que lo incluye (del
@@ -133,6 +133,10 @@ final class WorkspaceFeatures
             if ($row->status === 'active') {
                 $payments[(string) $row->workspace_id] = true;
             }
+        }
+        // Y con los avisos del banco (0.96.0): quien cobra por transferencia tampoco tiene pasarela.
+        foreach (DB::table('inbound_mailboxes')->whereIn('workspace_id', $ids)->where('bank_notices', true)->distinct()->pluck('workspace_id') as $id) {
+            $charges[(string) $id] = true;
         }
         $sheets = $this->providers->configured(ConnectionProvider::Google);
         $cases = CaseMenu::used($ids);

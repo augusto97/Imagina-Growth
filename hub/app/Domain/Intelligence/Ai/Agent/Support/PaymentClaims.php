@@ -22,6 +22,8 @@ final class PaymentClaims
         '/\b(ya\s+)?(recibimos|recibi|nos\s+llego|me\s+llego|llego|entro|vimos|vi|tenemos|esta)\s+(tu|el|su|la)\s+(pago|dinero|plata|transferencia|consignacion|abono|deposito)\b/',
         '/\b(tu|el|su)\s+(pago|dinero|plata|transferencia)\s+(ya\s+)?(llego|entro|esta\s+listo|quedo\s+listo|se\s+reflejo|esta\s+reflejado)\b/',
         '/\bpago\s+(ok|listo)\b/',
+        // «El banco ya nos avisó» (0.96.0): aunque sea cierto, falta que una persona diga de quién es.
+        '/\b(?:el|tu|nuestro)\s+banco\s+(?:ya\s+)?(?:nos\s+|me\s+|lo\s+)?(?:aviso|confirmo|notifico|reporto|registro|informo|avisa|confirma|reporta|registra)\b/',
     ];
 
     /** Una parte de la frase que empieza así habla de lo que pasará, no de lo que ya pasó. */

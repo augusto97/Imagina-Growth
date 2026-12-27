@@ -62,7 +62,7 @@ it('dice qué dominio firmó, con cualquiera de las formas del estándar', funct
     $raw = signedBy('banco.example', (new DkimOptions)->headerCanon($header)->bodyCanon($body)->toArray());
     $check = dkim([BANK_DNS => dkimKey()['record']]);
 
-    expect($check->check($raw))->toEqual([new DkimSignature('banco.example', 's1')])->and($check->senderDomain($raw))->toBe('banco.example')
+    expect($check->check($raw))->toEqual([new DkimSignature('banco.example', 's1', null, ['from', 'to', 'subject', 'date', 'mime-version', 'message-id'])])->and($check->senderDomain($raw))->toBe('banco.example')
         // guardado con saltos de Unix da lo mismo
         ->and($check->senderDomain(str_replace("\r\n", "\n", $raw)))->toBe('banco.example');
 })->with([['relaxed', 'relaxed'], ['simple', 'simple'], ['relaxed', 'simple'], ['simple', 'relaxed']]);

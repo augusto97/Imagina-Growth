@@ -22,6 +22,7 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Money\Decimal;
 use App\Support\Tenancy\RedisKey;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -91,13 +92,15 @@ final class QuoteCharge
      *
      * @param  string  $method  uno de `PaymentTexts::MANUAL_METHODS`
      * @param  string  $clientId  el del formulario: repetirlo (dos toques, la red que falla) no anota otro pago
+     * @param  string|null  $userId  null si lo confirmó sola la app (0.96.0)
+     * @param  CarbonImmutable|null  $paidAt  cuándo pagó, si se sabe (0.96.0: lo dice el banco); si no, ahora
      *
      * @throws QuoteRefused
      * @throws ValidationException el valor no está bien
      */
-    public function record(SalesQuote $quote, string $amount, string $method, ?string $note, string $userId, string $clientId): PaymentLink
+    public function record(SalesQuote $quote, string $amount, string $method, ?string $note, ?string $userId, string $clientId, ?CarbonImmutable $paidAt = null): PaymentLink
     {
-        return Cache::lock(self::lock($quote), 60)->block(30, function () use ($quote, $amount, $method, $note, $userId, $clientId): PaymentLink {
+        return Cache::lock(self::lock($quote), 60)->block(30, function () use ($quote, $amount, $method, $note, $userId, $clientId, $paidAt): PaymentLink {
             $same = PaymentLink::query()->where('client_id', $clientId)->where('sales_quote_id', $quote->id)->first();
             if ($same !== null) {
                 return $same;
@@ -124,7 +127,7 @@ final class QuoteCharge
                 'expires_at' => now(),
             ]);
             try {
-                $this->settle->handle($link, new GatewayPayment('manual:'.$link->id, 'approved', $amount, $q->currency, $method, now()->toImmutable()));
+                $this->settle->handle($link, new GatewayPayment('manual:'.$link->id, 'approved', $amount, $q->currency, $method, $paidAt ?? now()->toImmutable()));
             } catch (Throwable $e) {
                 if ($link->refresh()->status !== 'paid') {
                     $link->delete();

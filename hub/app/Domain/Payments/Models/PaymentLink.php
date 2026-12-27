@@ -74,6 +74,9 @@ class PaymentLink extends Model
     /** Lo que se pagó en el negocio, sin pasarela (0.82.0). */
     public const MANUAL = 'manual';
 
+    /** Lo pagó por transferencia y lo avisó el banco (0.96.0, `ConfirmBankPayment`): el enlace era de una pasarela y ya no se puede pagar ahí. */
+    public const BANK = 'bank';
+
     public const STATUSES = ['pending', 'paid', 'expired', 'cancelled', 'refunded'];
 
     protected $fillable = [
@@ -134,6 +137,18 @@ class PaymentLink extends Model
     public function forAppointment(): bool
     {
         return $this->booking_id !== null || $this->balance_for !== null || $this->package_purchase_id !== null || $this->sales_quote_id !== null;
+    }
+
+    /** El pago no pasó por la pasarela: lo anotó el equipo o lo avisó el banco (0.96.0). No hay un número que buscar ahí para devolverlo. */
+    public function outside(): bool
+    {
+        return in_array($this->provider, [self::MANUAL, self::BANK], true);
+    }
+
+    /** El número del pago en la pasarela. */
+    public function gatewayPayment(): ?string
+    {
+        return $this->outside() ? null : $this->provider_payment_id;
     }
 
     /**

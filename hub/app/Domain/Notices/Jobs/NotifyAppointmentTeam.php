@@ -157,7 +157,7 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
 
         return ' '.match (true) {
             $what === 'booked' => (float) $a->balance_due > 0 ? __('Pagó :amount y faltan :due.', $vars) : __('Pagó :amount.', $vars),
-            $a->payment_status === 'refund_due' && $a->hasDeposit() => __('Devuélvele :payments y márcalo en la cita.', ['payments' => HoldTeamNotice::payments($a)]).$kept,
+            $a->payment_status === 'refund_due' && ($a->hasDeposit() || $link?->outside() === true) => __('Devuélvele :payments y márcalo en la cita.', ['payments' => HoldTeamNotice::payments($a)]).$kept,
             $a->payment_status === 'refund_due' => __('Devuélvele :amount en :provider (pago :payment) y márcalo en la cita.', $vars).$kept,
             $a->payment_status === 'refunded' => __('Ya se le devolvieron :amount.', $vars),
             default => __('Pagó :amount y no se le devuelve.', $vars),
