@@ -1,0 +1,29 @@
+From: Marcela Ruiz <marcela@negocio.example>
+To: negocio-7k2m@entra.example
+Subject: Se los paso
+Date: Thu, 24 Dec 2026 09:30:00 -0500
+Message-ID: <adj1@negocio.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="xx1"
+
+--xx1
+Content-Type: text/plain; charset=utf-8
+
+Va adjunto.
+--xx1
+Content-Type: message/rfc822
+Content-Disposition: attachment
+
+From: Paola Vega <paola@cliente.example>
+To: marcela@negocio.example
+Subject: =?UTF-8?Q?Cotizaci=C3=B3n_urgente?=
+Date: Wed, 23 Dec 2026 18:02:00 -0500
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="yy2"
+
+--yy2
+Content-Type: text/plain; charset=utf-8
+
+Necesito el precio hoy.
+--yy2--
+--xx1--

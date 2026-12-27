@@ -1,0 +1,11 @@
+Date: Thu, 24 Dec 2026 14:00:00 +0000
+To: ventas@negocio.example
+From: Sitio web <wordpress@negocio.example>
+Reply-To: Camila Rojas <camila@cliente.example>
+Subject: Nuevo mensaje de la web
+Message-ID: <php123@negocio.example>
+X-Mailer: PHPMailer 6.9.3 (https://github.com/PHPMailer/PHPMailer)
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+
+<table width="99%" border="0" cellpadding="1" cellspacing="0" bgcolor="#EAEAEA"><tr><td><table width="100%" border="0" cellpadding="5" cellspacing="0" bgcolor="#FFFFFF"><tr bgcolor="#EAF2FA"><td colspan="2"><strong>Nombre</strong></td></tr><tr bgcolor="#FFFFFF"><td width="20">&nbsp;</td><td>Camila Rojas</td></tr><tr bgcolor="#EAF2FA"><td colspan="2"><strong>Mensaje</strong></td></tr><tr bgcolor="#FFFFFF"><td width="20">&nbsp;</td><td>Quiero una cotización para mi oficina.</td></tr></table></td></tr></table>

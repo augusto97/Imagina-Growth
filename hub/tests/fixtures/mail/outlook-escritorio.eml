@@ -1,0 +1,80 @@
+From: Carlos Ruiz <carlos@empresa.example>
+To: Ventas <ventas@negocio.example>
+Subject: RE: Pedido de repuestos
+Thread-Topic: Pedido de repuestos
+Thread-Index: AQHbVa1example
+Date: Thu, 24 Dec 2026 15:12:33 +0000
+Message-ID:
+ <DM6PR01MB0001ABCDEF@DM6PR01MB0001.prod.exchange.example>
+References: <0102018f-2@correo.negocio.example>
+In-Reply-To: <0102018f-2@correo.negocio.example>
+Accept-Language: es-CO, en-US
+Content-Language: es-CO
+X-MS-Has-Attach:
+X-MS-TNEF-Correlator:
+Content-Type: multipart/alternative;
+	boundary="_000_DM6PR01MB0001ABCDEF_"
+MIME-Version: 1.0
+
+--_000_DM6PR01MB0001ABCDEF_
+Content-Type: text/plain; charset="iso-8859-1"
+Content-Transfer-Encoding: quoted-printable
+
+Buenas tardes, (la versi=F3n de texto)
+--_000_DM6PR01MB0001ABCDEF_
+Content-Type: text/html; charset="iso-8859-1"
+Content-Transfer-Encoding: quoted-printable
+
+<html xmlns:v=3D"urn:schemas-microsoft-com:vml" xmlns:o=3D"urn:schemas-micr=
+osoft-com:office:office" xmlns:w=3D"urn:schemas-microsoft-com:office:word" =
+xmlns=3D"http://www.w3.org/TR/REC-html40">
+<head>
+<meta http-equiv=3D"Content-Type" content=3D"text/html; charset=3Diso-8859-=
+1">
+<meta name=3D"Generator" content=3D"Microsoft Word 15 (filtered medium)">
+<style><!--
+/* Style Definitions */
+p.MsoNormal, li.MsoNormal, div.MsoNormal
+	{margin:0cm;
+	font-size:11.0pt;}
+--></style><!--[if gte mso 9]><xml>
+<o:shapedefaults v:ext=3D"edit" spidmax=3D"1026" />
+</xml><![endif]-->
+</head>
+<body lang=3D"ES-CO" link=3D"#0563C1" vlink=3D"#954F72" style=3D"word-wrap:=
+break-word">
+<div class=3D"WordSection1">
+<p class=3D"MsoNormal"><span style=3D"mso-fareast-language:EN-US">Buenas ta=
+rdes,<o:p></o:p></span></p>
+<p class=3D"MsoNormal"><span style=3D"mso-fareast-language:EN-US"><o:p>&nbs=
+p;</o:p></span></p>
+<p class=3D"MsoNormal"><span style=3D"mso-fareast-language:EN-US">Necesito =
+3 unidades para el lunes.
+ =BFCu=E1nto sale el env=EDo a Bucaramanga?<o:p></o:p></span></p>
+<p class=3D"MsoNormal"><span style=3D"mso-fareast-language:EN-US"><o:p>&nbs=
+p;</o:p></span></p>
+<p class=3D"MsoNormal"><b>Carlos Ruiz</b><o:p></o:p></p>
+<p class=3D"MsoNormal">Compras =96 Empresa de Ejemplo<o:p></o:p></p>
+<p class=3D"MsoNormal"><o:p>&nbsp;</o:p></p>
+<p class=3D"MsoNormal"><span style=3D"font-size:8.0pt;color:gray">AVISO LEG=
+AL: Este mensaje y sus archivos adjuntos son confidenciales y van dirigidos=
+ exclusivamente a su destinatario. Si usted no lo es, por favor notif=EDque=
+lo al remitente y elim=EDnelo; su uso o divulgaci=F3n est=E1 prohibido.<o:p=
+></o:p></span></p>
+<p class=3D"MsoNormal"><o:p>&nbsp;</o:p></p>
+<div>
+<div style=3D"border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm =
+0cm 0cm">
+<p class=3D"MsoNormal"><b><span lang=3D"ES">De:</span></b><span lang=3D"ES"=
+> Ventas &lt;ventas@negocio.example&gt; <br>
+<b>Enviado el:</b> mi=E9rcoles, 23 de diciembre de 2026 4:40 p. m.<br>
+<b>Para:</b> Carlos Ruiz &lt;carlos@empresa.example&gt;<br>
+<b>Asunto:</b> Pedido de repuestos<o:p></o:p></span></p>
+</div>
+</div>
+<p class=3D"MsoNormal"><o:p>&nbsp;</o:p></p>
+<p class=3D"MsoNormal">Hola Carlos, s=ED tenemos existencias.<o:p></o:p></p>
+</div>
+</body>
+</html>
+--_000_DM6PR01MB0001ABCDEF_--

@@ -1,0 +1,46 @@
+Date: Thu, 24 Dec 2026 12:30:00 -0500
+Subject: =?UTF-8?B?UkU6IERhdG9zIHBhcmEgZWwgcGFnbw==?=
+Message-ID: <abc123.1766597400000@email.android.example>
+In-Reply-To: <0102018f-6@correo.negocio.example>
+Importance: normal
+From: Luis Mora <luis@cliente.example>
+To: Ventas <ventas@negocio.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="--_com.samsung.android.email_1"
+
+----_com.samsung.android.email_1
+Content-Type: multipart/alternative; boundary="--_com.samsung.android.email_2"
+
+----_com.samsung.android.email_2
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+SG9sYSwgeWEgaGljZSBsYSB0cmFuc2ZlcmVuY2lhLg==
+
+----_com.samsung.android.email_2
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGhlYWQ+PG1ldGEgaHR0cC1lcXVpdj0iQ29udGVudC1UeXBlIiBjb250ZW50PSJ0ZXh0
+L2h0bWw7IGNoYXJzZXQ9VVRGLTgiPjwvaGVhZD48Ym9keSBkaXI9ImF1dG8iPjxkaXYgZGlyPSJh
+dXRvIj5Ib2xhLCB5YSBoaWNlIGxhIHRyYW5zZmVyZW5jaWEuIEFkanVudG8gZWwgY29tcHJvYmFu
+dGUuPC9kaXY+PGRpdiBkaXI9ImF1dG8iPjxicj48L2Rpdj48ZGl2IGlkPSJjb21wb3Nlcl9zaWdu
+YXR1cmUiIGRpcj0iYXV0byI+PGRpdiBzdHlsZT0iZm9udC1zaXplOjEycHg7Y29sb3I6IzU3NTc1
+NyIgZGlyPSJhdXRvIj5FbnZpYWRvIGRlc2RlIG1pIEdhbGF4eTwvZGl2PjwvZGl2PjxkaXY+PGJy
+PjwvZGl2PjxkaXYgYWxpZ249ImxlZnQiIGRpcj0iYXV0byIgc3R5bGU9ImZvbnQtc2l6ZToxMDAl
+O2NvbG9yOiMwMDAwMDAiPjxkaXY+LS0tLS0tLS0gTWVuc2FqZSBvcmlnaW5hbCAtLS0tLS0tLTwv
+ZGl2PjxkaXY+RGU6IFZlbnRhcyAmbHQ7dmVudGFzQG5lZ29jaW8uZXhhbXBsZSZndDsgPC9kaXY+
+PGRpdj5GZWNoYTogMjMvMTIvMjYgIDQ6NDAgcC4gbS4gIChHTVQtMDU6MDApIDwvZGl2PjxkaXY+
+UGFyYTogTHVpcyBNb3JhICZsdDtsdWlzQGNsaWVudGUuZXhhbXBsZSZndDsgPC9kaXY+PGRpdj5B
+c3VudG86IERhdG9zIHBhcmEgZWwgcGFnbyA8L2Rpdj48ZGl2Pjxicj48L2Rpdj48L2Rpdj48ZGl2
+PkhvbGEgTHVpcywgZXN0b3Mgc29uIGxvcyBkYXRvcy48L2Rpdj48L2JvZHk+PC9odG1sPg==
+
+----_com.samsung.android.email_2--
+----_com.samsung.android.email_1
+Content-Type: image/jpeg; name="comprobante.jpg"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="comprobante.jpg"; size="22"
+
+/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==
+
+----_com.samsung.android.email_1--

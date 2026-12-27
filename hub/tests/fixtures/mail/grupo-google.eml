@@ -1,0 +1,24 @@
+X-Received: by 2002:a05:6a20:: with SMTP id a1mr1.1; Thu, 24 Dec 2026 08:12:33 -0800 (PST)
+MIME-Version: 1.0
+From: "'Ana Gómez' via Ventas" <ventas@negocio.example>
+Date: Thu, 24 Dec 2026 11:12:33 -0500
+Message-ID: <CAKn7Pq9@mail.gmail.example>
+Subject: Consulta por el servicio
+To: ventas@negocio.example
+Content-Type: text/plain; charset="UTF-8"
+X-Original-Sender: ana@cliente.example
+X-Original-From: =?UTF-8?B?QW5hIEfDs21leg==?= <ana@cliente.example>
+Reply-To: =?UTF-8?B?QW5hIEfDs21leg==?= <ana@cliente.example>
+Precedence: list
+Mailing-list: list ventas@negocio.example; contact ventas+owners@negocio.example
+List-ID: <ventas.negocio.example>
+X-Spam-Checked-In-Group: ventas@negocio.example
+X-Google-Group-Id: 100000000001
+List-Post: <https://groups.google.example/a/negocio.example/group/ventas/post>, <mailto:ventas@negocio.example>
+List-Unsubscribe: <mailto:googlegroups-manage+100000000001+unsubscribe@googlegroups.example>
+
+¿Atienden los domingos?
+
+-- 
+You received this message because you are subscribed to the Google Groups "Ventas" group.
+To unsubscribe from this group and stop receiving emails from it, send an email to ventas+unsubscribe@negocio.example.

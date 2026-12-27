@@ -7,7 +7,6 @@ namespace App\Domain\Inbox\Watches;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Watches\WatchedMoment;
 use App\Domain\Inbox\Models\InboxTeam;
-use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
@@ -36,7 +35,7 @@ abstract class ChatMoment implements WatchedMoment
 
     public function available(Workspace $workspace): bool
     {
-        return ChannelAccount::query()->whereIn('channel', self::conversational())->exists();
+        return ChannelAccount::query()->holdsChats()->exists();
     }
 
     /** `channels` y `teams`: solo los chats de esos canales o de esos equipos; vacío, todos. */
@@ -45,7 +44,7 @@ abstract class ChatMoment implements WatchedMoment
         $channels = $teams = [];
         foreach ((array) ($raw['channels'] ?? []) as $id) {
             $account = is_string($id) ? ChannelAccount::findByPublicId($id) : null;
-            if ($account === null || ! $account->channel->isConversational()) {
+            if ($account === null || ! $account->holdsChats()) {
                 $errors['channels'] = __('Uno de los canales que elegiste ya no existe.');
 
                 continue;
@@ -69,7 +68,7 @@ abstract class ChatMoment implements WatchedMoment
 
     public function choices(Workspace $workspace): array
     {
-        $accounts = ChannelAccount::query()->whereIn('channel', self::conversational())->orderByDesc('is_default')->orderBy('created_at')->get();
+        $accounts = ChannelAccount::query()->holdsChats()->orderByDesc('is_default')->orderBy('created_at')->get();
         // «Instagram», o «WhatsApp: Ventas» si hay más de uno de ese canal.
         $many = $accounts->countBy(fn (ChannelAccount $a): string => $a->channel->value);
 
@@ -156,11 +155,5 @@ abstract class ChatMoment implements WatchedMoment
         }
 
         return $only !== null ? $query->whereIn('conversations.id', $only) : $query;
-    }
-
-    /** @return list<string> los canales que tienen chats */
-    private static function conversational(): array
-    {
-        return array_values(array_map(fn (Channel $c): string => $c->value, array_filter(Channel::cases(), fn (Channel $c): bool => $c->isConversational())));
     }
 }

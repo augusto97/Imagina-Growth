@@ -1,0 +1,17 @@
+Date: Thu, 24 Dec 2026 20:42:10 +0000
+From: Banco de Ejemplo <avisos@notificaciones.banco.example>
+To: ventas@negocio.example
+Subject: =?UTF-8?Q?Recibiste_una_transferencia?=
+Message-ID: <n-88123@notificaciones.banco.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body style=3D"margin:0"><table width=3D"600"><tr><td style=3D"font-s=
+ize:0"><img src=3D"https://banco.example/logo.png" alt=3D"Banco de Ejemplo"=
+></td></tr><tr><td style=3D"font-size:16px"><p>Hola, NEGOCIO DE EJEMPLO</p>=
+<p>Recibiste una transferencia en tu cuenta terminada en <b>*4821</b>.</p><=
+table><tr><td>Valor</td><td><b>$120.000,00</b></td></tr><tr><td>De</td><td>=
+ANA GOMEZ R</td></tr><tr><td>Fecha y hora</td><td>24/12/2026 15:42</td></tr=
+><tr><td>Referencia</td><td>M0042917</td></tr></table></td></tr></table></b=
+ody></html>
