@@ -8,12 +8,12 @@ import { startSendPerf } from './ChatPremium';
 import { sendQuoteToComposer } from './chatBus';
 import { beforeWritten, useComposerBack } from './composerBack';
 import type { useComposerFiles } from './ComposerFiles';
-import { composerItems, suggestionItems } from './held';
+import { composerItems, mailSuggestion, suggestionItems } from './held';
 import { useHeldSends } from './heldSends';
 import type { useLibrary } from './LibraryFiles';
 import { useChatPrefs } from './prefs';
 import type { useQuickReplyPicker } from './QuickReplies';
-import type { AiSuggestion, ConversationDetail, LibraryFileUse } from './types';
+import type { AiSuggestion, ConversationDetail, LibraryFileUse, MailAddress } from './types';
 
 /** Lo que hay en la caja del editor. */
 interface Box {
@@ -30,6 +30,10 @@ interface Box {
     keepAi: boolean;
     /** ¿Hay una nota interna (o una instrucción para la IA) abierta? */
     note: boolean;
+    /** En un correo (0.96.0), a quién va en copia; si no, null. */
+    copies: () => MailAddress[] | null;
+    /** Vacía «Copia a»: ya se fue con el correo. */
+    clearCopies: () => void;
     /** ¿Se le puede escribir a la persona? */
     canWrite: boolean;
     /** Pasa a «Responder» y deja el cursor en la caja. */
@@ -75,7 +79,7 @@ export function useComposerHold(c: ConversationDetail, name: string, box: Box) {
             if (ready === null) return;
         }
         const ready = files.now().filter((f) => keys.includes(f.key));
-        const items = composerItems({ text: written, files: ready, place: quick.place, replyTo: quote.quote?.id ?? null });
+        const items = composerItems({ text: written, files: ready, place: quick.place, replyTo: quote.quote?.id ?? null, cc: box.copies() ?? undefined });
         const [first] = items;
         if (!first) return;
         const after = box.after();
@@ -83,6 +87,7 @@ export function useComposerHold(c: ConversationDetail, name: string, box: Box) {
         if (text.current.trim() === written) box.setText('');
         quick.clearPlace();
         quote.clear();
+        box.clearCopies();
         usedAfterSend(c.id, after);
         startSendPerf(first.client_id);
         hold({ items, files: ready, quote: quote.quote, keepAi: box.keepAi, after });
@@ -107,7 +112,8 @@ export function useComposerHold(c: ConversationDetail, name: string, box: Box) {
                   });
         if (ready === null) return;
         done();
-        const items = suggestionItems(s.text, ready);
+        const mail = box.copies() !== null;
+        const items = mail ? [mailSuggestion(s.text, ready)] : suggestionItems(s.text, ready);
         if (items[0]) startSendPerf(items[0].client_id);
         hold({ items, files: [], quote: null, keepAi: box.keepAi, after: null });
     };

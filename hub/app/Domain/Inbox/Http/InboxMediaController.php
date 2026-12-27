@@ -8,6 +8,7 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Understanding\Actions\RetryMediaUnderstanding;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Support\Ids\PrefixedId;
@@ -39,7 +40,8 @@ final class InboxMediaController
         $c = $this->conversation($request, $conversation);
         $request->validate(['file' => ['required', 'file', 'max:'.(InboxMedia::MAX_BYTES / 1024)]]);
         try {
-            $upload = InboxMedia::upload($c->workspace_id, $c->id, $request->file('file'), $request->boolean('voice'));
+            $upload = InboxMedia::upload($c->workspace_id, $c->id, $request->file('file'), $request->boolean('voice'),
+                own: ChannelAccount::query()->find($c->channel_account_id)?->isMailbox() === true);
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

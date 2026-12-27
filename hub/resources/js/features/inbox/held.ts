@@ -5,7 +5,8 @@ import type { ComposerFile } from './ComposerFiles';
 import { newClientId, optimisticMessage } from './lib';
 import { arrivedIds, partId } from './sending';
 import { type TextLimits, textPlan } from './textParts';
-import type { ChatMessage, HeldItem, HeldState, InboxUpload, QuickReplyPlace } from './types';
+import { mailItem, mailText, ownMail } from './mail/mailDraft';
+import type { ChatMessage, HeldItem, HeldState, InboxUpload, MailAddress, QuickReplyPlace } from './types';
 import { mediaSendPlan } from './voiceNote';
 
 /*
@@ -109,9 +110,25 @@ const textItem = (text: string): HeldItem => part({ type: 'text', text });
 
 /**
  * Lo que hay en la caja, en el orden en que sale: los archivos, con lo escrito como pie del primero que lo admite (si son audios, sale
- * después), y al final la ubicación de una respuesta rápida. La cita va con el primero.
+ * después), y al final la ubicación de una respuesta rápida. La cita va con el primero. Un correo (`cc`, 0.96.0) sale en uno solo.
  */
-export function composerItems({ text, files, place, replyTo }: { text: string; files: readonly ComposerFile[]; place: QuickReplyPlace | null; replyTo: string | null }): HeldItem[] {
+export function composerItems({
+    text,
+    files,
+    place,
+    replyTo,
+    cc,
+}: {
+    text: string;
+    files: readonly ComposerFile[];
+    place: QuickReplyPlace | null;
+    replyTo: string | null;
+    cc?: readonly MailAddress[] | undefined;
+}): HeldItem[] {
+    if (cc) {
+        const mail = mailItem(part({ type: 'text' }), mailText(text, place), files, cc, replyTo);
+        return mail.text === null && mail.upload === null ? [] : [mail];
+    }
     const captioned = files.find((f) => mediaSendPlan(f.kind, text).caption !== undefined)?.key ?? null;
     const items = [
         ...files.flatMap((f) => (f.upload ? [part({ type: 'media', upload: f.upload, text: f.key === captioned ? text : null })] : [])),
@@ -126,9 +143,19 @@ export function suggestionItems(text: string, files: readonly { upload: InboxUpl
     return [textItem(text), ...files.map((f) => (f.upload ? part({ type: 'media', upload: f.upload }) : textItem(f.text)))];
 }
 
+/** La misma en un correo (0.96.0): uno solo, con sus archivos adentro y sin copia para nadie. */
+export function mailSuggestion(text: string, files: readonly { upload: InboxUpload | null; text: string }[]): HeldItem {
+    const [first = null, ...rest] = files.flatMap((f) => (f.upload ? [f.upload] : []));
+    const links = files.flatMap((f) => (f.upload ? [] : [f.text]));
+    return part({ type: first === null ? 'text' : 'media', text: [text, ...links].join('\n\n'), upload: first, uploads: rest, cc: [] });
+}
+
+/** Los archivos de una parte: uno, o los de un correo. */
+export const uploadsOf = (i: HeldItem) => [...(i.upload ? [i.upload] : []), ...(i.uploads ?? [])];
+
 /** ¿Dice y lleva lo mismo? Repetir lo que no se supo si llegó es el mismo envío, y el hub no lo manda dos veces. */
 export function sameItems(a: readonly HeldItem[], b: readonly HeldItem[]): boolean {
-    const what = (items: readonly HeldItem[]) => JSON.stringify(items.map((i) => [i.type, i.text ?? '', i.reply_to ?? '', i.location, i.upload?.id ?? '']));
+    const what = (items: readonly HeldItem[]) => JSON.stringify(items.map((i) => [i.type, i.text ?? '', i.reply_to ?? '', i.location, uploadsOf(i).map((u) => u.id), (i.cc ?? []).map((p) => p.email)]));
     return what(a) === what(b);
 }
 
@@ -144,6 +171,11 @@ export function heldFile(upload: NonNullable<HeldItem['upload']>, files: readonl
 
 /* ---- Cómo se ve en el chat ---- */
 
+function sentFile(h: Held, file: InboxUpload): ChatMessage['attachments'][number] {
+    const own = h.files.find((f) => f.upload?.id === file.id);
+    return { kind: file.kind, mime: file.mime, caption: null, name: file.name, size: file.size, local: { preview: own?.preview ?? null, voice: file.voice === true } };
+}
+
 /** Las burbujas de una parte: un texto que no cabe en un mensaje se ve en los que va a salir, como en `withSending`. */
 function rowsOf(h: Held, item: HeldItem, limits: TextLimits): ChatMessage[] {
     const row = (n: number, text: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -154,15 +186,13 @@ function rowsOf(h: Held, item: HeldItem, limits: TextLimits): ChatMessage[] {
     });
     const quoted = item.reply_to !== null && h.quote ? { id: h.quote.id, direction: h.quote.direction, type: h.quote.type, text: h.quote.text } : null;
     if (item.type === 'location') return [row(0, '', { type: 'location', location: item.location, quoted })];
+    if (item.cc !== undefined || item.uploads !== undefined) {
+        return [row(0, item.text ?? '', { type: item.type, quoted, attachments: uploadsOf(item).map((u) => sentFile(h, u)), mail: ownMail(item.cc) })];
+    }
     const file = item.upload;
     const plan = textPlan(item.text ?? '', limits, file?.kind ?? null);
     if (file === null) return plan.parts.map((text, n) => row(n, text, n === 0 ? { quoted } : {}));
-    const own = h.files.find((f) => f.upload?.id === file.id);
-    const media: Partial<ChatMessage> = {
-        type: file.kind,
-        quoted,
-        attachments: [{ kind: file.kind, mime: file.mime, caption: null, name: file.name, size: file.size, local: { preview: own?.preview ?? null, voice: file.voice === true } }],
-    };
+    const media: Partial<ChatMessage> = { type: file.kind, quoted, attachments: [sentFile(h, file)] };
     // Si lo escrito no cabe en el pie, el archivo sale solo y el texto después (`SendTextParts` del hub).
     return plan.messages === 1 ? [row(0, plan.parts[0] ?? '', media)] : [row(0, '', media), ...plan.parts.map((text, n) => row(n + 1, text))];
 }

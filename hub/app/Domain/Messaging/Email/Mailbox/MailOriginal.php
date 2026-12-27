@@ -9,6 +9,7 @@ use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Messaging\Email\Inbound\MailHtml;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Mime\Address;
@@ -31,7 +32,12 @@ final class MailOriginal
     public static function view(Message $message, bool $images = false): ?array
     {
         if ($message->direction === 'out') {
-            $html = ((array) $message->payload)['html'] ?? null;
+            $payload = (array) $message->payload;
+            $html = $payload['html'] ?? null;
+            // El que se escribió en un chat, con la firma y lo citado: lo mismo que recibió la persona.
+            if (is_string($html) && isset($payload['mail'])) {
+                $html = MailLetter::whole(Workspace::query()->findOrFail($message->workspace_id), $payload, $html, null)['html'];
+            }
 
             return is_string($html) && $html !== '' ? MailHtml::page($html, images: $images, marks: false) + ['text' => null] : null;
         }

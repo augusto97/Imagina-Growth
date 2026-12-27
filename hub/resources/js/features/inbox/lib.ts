@@ -29,6 +29,12 @@ import type {
 
 /* Lógica pura de la bandeja (probada con Vitest). */
 
+/** El nombre de un canal dentro de una frase: «por correo», pero «por WhatsApp» (0.96.0). */
+export function channelWord(t: TFunction, channel: string): string {
+    const name = t(`inbox.channel.${channel}`, { defaultValue: channel });
+    return channel === 'email' ? name.toLocaleLowerCase('es') : name;
+}
+
 /** Los canales de la bandeja en el orden de los filtros (el chat de la web desde la 0.21.0; el correo desde la 0.96.0). */
 export const INBOX_CHANNELS: readonly InboxChannel[] = ['whatsapp', 'messenger', 'instagram', 'web', 'email'];
 
@@ -746,18 +752,22 @@ export const SENDABLE_MIME: Record<InboxUpload['kind'], readonly string[]> = {
     audio: ['audio/mpeg', 'audio/ogg', 'audio/aac', 'audio/mp4'],
 };
 
+/** Lo que además se manda por correo, por su extensión (`InboxMedia::BY_MAIL`, 0.96.0): el navegador no siempre sabe qué tipo es. */
+const MAIL_FILES = /\.(?:docx?|xlsx?|pptx?|odt|ods|csv|txt|zip)$/iu;
+const MAIL_ACCEPT = '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.csv,.txt,.zip';
+
 /** El `accept` del selector de archivos según lo que manda el número. */
-export function acceptFor(types: readonly InboxUpload['kind'][] | undefined): string {
-    return (types ?? []).flatMap((t) => SENDABLE_MIME[t]).join(',');
+export function acceptFor(types: readonly InboxUpload['kind'][] | undefined, mail = false): string {
+    return [...(types ?? []).flatMap((t) => SENDABLE_MIME[t]), ...(mail ? [MAIL_ACCEPT] : [])].join(',');
 }
 
 /** El tipo de mensaje de un archivo que se quiere enviar (null si el número no lo manda o no se puede enviar). */
-export function uploadKind(mime: string, types: readonly InboxUpload['kind'][] | undefined): InboxUpload['kind'] | null {
+export function uploadKind(mime: string, types: readonly InboxUpload['kind'][] | undefined, mailName: string | null = null): InboxUpload['kind'] | null {
     const bare = mime.split(';')[0]?.trim().toLowerCase() ?? '';
     for (const kind of types ?? []) {
         if (SENDABLE_MIME[kind].includes(bare)) return kind;
     }
-    return null;
+    return mailName !== null && MAIL_FILES.test(mailName) ? 'document' : null;
 }
 
 /** Tope de un archivo (16 MB, como el hub). */

@@ -15,6 +15,8 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Email\Mailbox\MailFiles;
+use App\Domain\Messaging\Email\Mailbox\MailLetter;
 use App\Domain\Messaging\Email\Mailbox\MailReply;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -123,8 +125,10 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                 return DispatchResult::denied((string) $chat->reason);
             }
             $quoted = $message->context['reply_to'] ?? null;
+            $letter = is_array($message->context['letter'] ?? null) ? $message->context['letter'] : [];
             $reply = MailReply::for($workspace, $account, $contact, $message->chatId(),
-                is_array($quoted) && is_string($quoted['id'] ?? null) ? PrefixedId::decode(Message::ID_PREFIX, $quoted['id']) : null);
+                is_array($quoted) && is_string($quoted['id'] ?? null) ? PrefixedId::decode(Message::ID_PREFIX, $quoted['id']) : null,
+                ['text' => (string) ($message->context['text'] ?? ''), 'cc' => $letter['cc'] ?? null, 'signed_by' => is_string($letter['signed_by'] ?? null) ? $letter['signed_by'] : null]);
             $account = $reply?->sender;
         }
         // Correo transaccional o de utilidad sin un correo del negocio conectado: sale por el correo de la plataforma con
@@ -171,7 +175,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         $id = strtoupper($message->writtenAt !== null ? Ulid::generate($message->writtenAt) : (string) Str::ulid());
         $publicId = Message::ID_PREFIX.'_'.$id;
         try {
-            [$rendered, $composed] = $this->render($workspace, $message, $contact, $account, $publicId);
+            [$rendered, $composed] = $this->render($workspace, $message, $contact, $account, $publicId, $reply !== null);
         } catch (Throwable $e) {
             // La plantilla no se pudo renderizar: el cupo de frecuencia vuelve al contacto.
             $this->policy->release($request, $now);
@@ -205,7 +209,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     'test' => $message->isTest,
                     'attempts' => 0,
                 ] + ($message->reminder ? ['reminder' => true] : []) + ($message->writtenAt !== null ? ['clicked_at' => $message->writtenAt->toIso8601String()] : [])
-                    + ($message->secret !== null ? ['secret' => true] : []) + ($reply !== null ? ['mail' => $reply->mail] : [])
+                    + ($message->secret !== null ? ['secret' => true] : []) + ($reply !== null ? ['mail' => $reply->mail] + ($reply->cc !== [] ? ['cc' => $reply->cc] : []) + MailFiles::sending($workspace->id, $message->context['letter'] ?? null) : [])
                     // «Con el chat abierto, como mensaje del chat» (0.94.0): lo decide `OpenChatMessage` cuando ya va a salir.
                     + ($message->chatWhenOpen && $rendered->waTemplateName !== null && $caps->official && $contact !== null && ! $message->isTest ? ['chat_when_open' => true] : []);
                 // El aviso del navegador (0.57.0): título, texto, el enlace rastreado como cualquier otro, la imagen del producto,
@@ -460,7 +464,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
     /**
      * @return array{0: RenderedMessage, 1: array{options: list<array{n: int, id: string, title: string}>, media: array{type: string, url: string}|null, dropped: list<string>}|null}
      */
-    private function render(Workspace $workspace, OutboundMessage $message, ?Contact $contact, ChannelAccount $account, string $publicId): array
+    private function render(Workspace $workspace, OutboundMessage $message, ?Contact $contact, ChannelAccount $account, string $publicId, bool $letter = false): array
     {
         $links = $contact !== null ? [
             'baja' => ContactLinkToken::unsubscribeUrl($workspace->id, $contact->id, $message->channel->value, $publicId),
@@ -469,7 +473,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         if ($message->templateId === null) {
             // Avisos del sistema y respuestas libres: el contenido llega en el contexto.
             $text = isset($message->context['text']) ? (string) $message->context['text'] : null;
-            $html = isset($message->context['html']) ? (string) $message->context['html'] : ($text !== null && $message->channel === Channel::Email ? nl2br(e($text)) : null);
+            $html = isset($message->context['html']) ? (string) $message->context['html'] : ($text !== null && $message->channel === Channel::Email ? ($letter ? MailLetter::body($text) : nl2br(e($text))) : null);
             // La plantilla de autenticación del número (0.90.0, `CheckTemplate`): Meta pone el texto y aquí solo va el código, así que
             // no tiene una plantilla de la app detrás.
             $wa = $message->kind === MessageKind::Authentication && $message->channel === Channel::WhatsApp && is_array($message->context['wa_template'] ?? null) ? $message->context['wa_template'] : null;

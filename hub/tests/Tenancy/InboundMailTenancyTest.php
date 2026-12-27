@@ -77,6 +77,30 @@ it('el correo original de un negocio no se abre desde otro', function () {
     $this->getJson("/api/w/{$b->ws->publicId()}/inbox/conversations/{$own}/messages/".Message::withoutWorkspaceScope()->findOrFail($email->message_id)->publicId().'/original')->assertNotFound();
 });
 
+it('responder y empezar correos no sale del negocio: ni la vista previa, ni a quién se le escribe, ni los archivos ni la firma', function () {
+    [$a, $b] = [$this->a, $this->b];
+    mailTo([$a->to]);
+    mailTo([$b->to], 'dos@cliente.example');
+    $chat = fn ($one) => Conversation::withoutWorkspaceScope()->where('workspace_id', $one->ws->id)->sole();
+    $api = fn ($one) => "/api/w/{$one->ws->publicId()}/inbox/conversations";
+    $a->ws->forceFill(['name' => 'Pinturas de A'])->save();
+
+    // El mismo dueño podría estar en los dos: aquí cada quien solo entra al suyo.
+    $this->actingAs($b->owner)->postJson("{$api($b)}/{$chat($a)->publicId()}/mail-preview", ['text' => 'Hola'])->assertNotFound();
+    $this->postJson("{$api($a)}/{$chat($a)->publicId()}/mail-preview", ['text' => 'Hola'])->assertNotFound();
+    $mine = $this->postJson("{$api($b)}/{$chat($b)->publicId()}/mail-preview", ['text' => 'Hola'])->assertOk()->json('data.html');
+    expect($mine)->toContain('Hola')->not->toContain('Pinturas de A');
+
+    // Citar el mensaje de otro negocio no trae su texto.
+    $theirs = Message::withoutWorkspaceScope()->where('workspace_id', $a->ws->id)->sole();
+    $theirs->forceFill(['payload' => ['text' => 'Secreto de A'] + (array) $theirs->payload])->save();
+    expect($this->postJson("{$api($b)}/{$chat($b)->publicId()}/mail-preview", ['text' => 'Hola', 'reply_to' => $theirs->publicId()])->assertOk()->getContent())->not->toContain('Secreto de A');
+
+    $contact = Contact::withoutWorkspaceScope()->where('workspace_id', $a->ws->id)->sole();
+    expect($this->postJson($api($b), ['contact_id' => $contact->publicId(), 'subject' => 'Tu cotización'])->status())->toBeIn([404, 422])
+        ->and(Conversation::withoutWorkspaceScope()->where('workspace_id', $b->ws->id)->count())->toBe(1);
+});
+
 it('los dominios de un negocio no cuentan como propios en otro', function () {
     [$a, $b] = [$this->a, $this->b];
     $own = fn ($one) => app(CurrentWorkspace::class)->run($one->ws, fn () => Mailboxes::own($one->ws));

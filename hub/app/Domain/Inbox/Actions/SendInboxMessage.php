@@ -31,6 +31,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Email\Mailbox\MailDraft;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -89,6 +90,9 @@ use RuntimeException;
  *   canales que mandan ese tipo de archivo (`ChannelCapabilities::$media`: WhatsApp oficial e Imagina Whats y, desde
  *   la 0.32.0, Messenger, Instagram sin audio y el chat de la web con fotos y PDF); el proveedor lo baja de una URL
  *   pública firmada y queda en `message_attachments` para verlo en el chat.
+ *
+ * En un chat de correo (0.96.0, `MailDraft`), `text` y `media` llevan además `files` (más archivos subidos) y `cc`: todo sale en un solo
+ * correo, con la firma de quien lo escribió.
  *
  * Un texto que no cabe en un mensaje del canal, o en el pie del archivo, sale en varios seguidos (0.84.0, `SendTextParts`). Lo
  * que escribe una persona, en 5 como mucho (0.85.0): si son más, no sale nada y dice cuánto recortar.
@@ -163,7 +167,9 @@ final class SendInboxMessage
             return $blocked;
         }
 
-        $upload = $type === 'media' ? $this->upload($conversation, $account, (string) ($input['upload_id'] ?? '')) : null;
+        // Un correo (0.96.0) lleva todo junto: el texto, sus archivos y su copia.
+        $draft = self::draft($conversation, $account, $input);
+        $upload = $type === 'media' && $draft === null ? $this->upload($conversation, $account, (string) ($input['upload_id'] ?? '')) : null;
         [$kind, $templateId, $context, $text] = match ($type) {
             'text', 'media' => [MessageKind::Service, null, [], $this->written($account, $input, $upload['kind'] ?? null, $human)],
             'template' => $this->template($input),
@@ -185,7 +191,7 @@ final class SendInboxMessage
             'quote' => $this->quoteText($conversation, $input),
             default => throw new InvalidArgumentException(__('Tipo de envío desconocido.')),
         };
-        if ($templateId === null && ($text === null || $text === '') && $upload === null) {
+        if ($templateId === null && ($text === null || $text === '') && $upload === null && ($draft->files ?? []) === []) {
             throw new InvalidArgumentException(__('Escribe el mensaje.'));
         }
         [$first, $more] = ['', []];
@@ -213,6 +219,10 @@ final class SendInboxMessage
             if ($quote !== null) {
                 $context['reply_to'] = $quote;
             }
+            if ($account?->isMailbox() === true) {
+                // Firma la persona que lo escribió; lo de la IA y lo que sale solo, el negocio.
+                $context['letter'] = ($draft?->letter() ?? []) + ['signed_by' => $human ? $actor : null];
+            }
         }
 
         $result = $this->dispatcher->dispatch(new OutboundMessage(
@@ -236,6 +246,7 @@ final class SendInboxMessage
             if ($upload !== null) {
                 self::attach($conversation, $result->messageId, $upload, (string) ($context['text'] ?? ''));
             }
+            $draft?->attach($conversation, $result->messageId);
             // Un enlace para comprar o pagar (0.16.0): la burbuja dice si se abrió o se pagó (`SellStatus`).
             $sell = match ($type) {
                 'cart_link' => ['kind' => 'cart'],
@@ -248,7 +259,7 @@ final class SendInboxMessage
             if ($sell !== null) {
                 self::markSell($result->messageId, $sell);
             }
-            $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']), $upload['library'] ?? null, $clickedAt, empty($input['many']));
+            $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']), $upload['library'] ?? $draft->files[0]['library'] ?? null, $clickedAt, empty($input['many']));
             [$stopped, $sent] = $this->parts->handle($conversation, $result->messageId, $more, $actor, $human, $clickedAt) ?? [null, 0];
         }
 
@@ -272,15 +283,26 @@ final class SendInboxMessage
     {
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         foreach ($items as $item) {
-            $upload = ($item['type'] ?? null) === 'media' ? $this->upload($conversation, $account, (string) ($item['upload_id'] ?? '')) : null;
+            $draft = self::draft($conversation, $account, $item);
+            $upload = ($item['type'] ?? null) === 'media' && $draft === null ? $this->upload($conversation, $account, (string) ($item['upload_id'] ?? '')) : null;
             $text = ($item['type'] ?? null) === 'location' ? QuickReplyContent::locationText(self::place($item)) : $this->written($account, $item, $upload['kind'] ?? null, true);
-            if ($text === '' && $upload === null) {
+            if ($text === '' && $upload === null && ($draft->files ?? []) === []) {
                 throw new InvalidArgumentException(__('Escribe el mensaje.'));
             }
             $this->quoteOf($conversation, $item['reply_to'] ?? null);
         }
 
         return $this->blocked($conversation, $account, $account->channel ?? Channel::WhatsApp, $actor);
+    }
+
+    /**
+     * Lo que lleva un correo además del texto, si el chat es de correo y lo que se manda lo escribió alguien.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function draft(Conversation $conversation, ?ChannelAccount $account, array $input): ?MailDraft
+    {
+        return $account?->isMailbox() === true && in_array($input['type'] ?? 'text', ['text', 'media'], true) ? MailDraft::of($conversation, $input, trim((string) ($input['text'] ?? ''))) : null;
     }
 
     /**
@@ -354,7 +376,8 @@ final class SendInboxMessage
         }
         $products = $this->lookupMany($conversation, $ids);
         $currency = (string) ($this->siteFor($conversation)->currency ?: 'COP');
-        $images = $caps !== null && $caps->sends('image');
+        // En un correo, los productos van en el mismo texto: uno por producto serían tres correos (0.96.0).
+        $images = $caps !== null && $caps->sends('image') && $account?->isMailbox() !== true;
         $note = is_string($input['note'] ?? null) ? $input['note'] : null;
         // Sin carrusel posible (productos sin foto), más de 3 van en un solo texto para no mandar una ráfaga de fotos.
         $messages = ($carousel && count($products) > 1 ? ProductPhotos::carousel($products, $currency, $note) : null)
@@ -367,6 +390,7 @@ final class SendInboxMessage
             if ($n === 0 && $quote !== null) {
                 $context['reply_to'] = $quote;
             }
+            $context['letter'] = ['signed_by' => PrefixedId::isUlid($actor) ? $actor : null]; // si es un correo
             $result = $this->dispatcher->dispatch(new OutboundMessage(
                 workspaceId: $conversation->workspace_id,
                 contactId: $conversation->contact_id,
@@ -451,7 +475,8 @@ final class SendInboxMessage
         $type = (string) ($input['type'] ?? 'text');
         $upload = $type === 'media' ? InboxMedia::pending($conversation->workspace_id, $conversation->id, (string) ($input['upload_id'] ?? '')) : null;
         if ($upload !== null && ! MessageAttachment::query()->where('message_id', $message->id)->exists()) {
-            self::attach($conversation, $message->id, $upload, (string) (((array) $message->payload)['text'] ?? ''));
+            $draft = rescue(fn (): ?MailDraft => self::draft($conversation, ChannelAccount::query()->find($conversation->channel_account_id), $input), null, false);
+            $draft !== null ? $draft->attach($conversation, $message->id) : self::attach($conversation, $message->id, $upload, (string) (((array) $message->payload)['text'] ?? ''));
         }
         $this->record($conversation, $message->id, $type, $actor, ! empty($input['keep_ai']), $upload['library'] ?? null, $clickedAt);
     }

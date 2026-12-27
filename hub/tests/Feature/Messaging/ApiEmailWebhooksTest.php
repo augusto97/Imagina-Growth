@@ -133,7 +133,7 @@ it('entregado, abierto sin contar Apple MPP, clic ignorado, rebote duro que supr
     expect($fresh()->status)->toBe('bounced')->and($fresh()->failed_reason)->not->toContain('ana@ejemplo.com');
     $this->apiHook($account, apiMailEvent($provider, 'complaint'))->assertOk();
     app(CurrentWorkspace::class)->run($this->ws, function () {
-        expect(Suppression::query()->where('channel', 'email')->where('value_bidx', BlindIndex::email($this->ws->id, 'ana@ejemplo.com'))->pluck('reason')->all())->toBe(['bounce'])
+        expect(Suppression::query()->where('channel', 'email')->where('value_bidx', BlindIndex::email($this->ws->id, 'ana@ejemplo.com'))->pluck('reason')->all())->toBe(['complaint']) // una queja le gana al rebote, que se perdona si vuelve a escribir (0.96.0)
             ->and(ContactConsent::query()->where('contact_id', $this->contact->id)->where('channel', 'email')->value('status'))->toBe('revoked');
     });
 })->with('apiMailProviders');

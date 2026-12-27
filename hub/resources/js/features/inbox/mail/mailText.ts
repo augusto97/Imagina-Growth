@@ -1,3 +1,5 @@
+import { type ChatPiece, chatPieces } from '@/features/agent/chatText';
+
 /*
  * El texto de un correo, sin React (0.96.0, docs/diseno/correo-que-entra.md §4). Lo que escribe un cliente no lleva el formato de WhatsApp: un
  * asterisco es un asterisco. Solo las direcciones se pueden tocar, y se ve a qué sitio van.
@@ -8,6 +10,22 @@ export interface MailPiece {
     /** A dónde lleva; sin esto es texto. */
     url?: string;
 }
+
+/** Lo que escribe el equipo: el formato de siempre y, además, enlaces con palabras (`[palabras](https://…)`). */
+export type OwnPiece = ChatPiece & { url?: string };
+
+export function ownMailPieces(text: string): OwnPiece[] {
+    const out: OwnPiece[] = [];
+    let last = 0;
+    for (const m of text.matchAll(/\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)/giu)) {
+        out.push(...chatPieces(text.slice(last, m.index)), { kind: 'link', text: m[1] ?? '', url: m[2] ?? '' });
+        last = m.index + m[0].length;
+    }
+    return [...out, ...(last < text.length ? chatPieces(text.slice(last)) : [])];
+}
+
+/** El mismo texto en un renglón, para la lista de chats: del enlace quedan sus palabras. */
+export const plainMail = (text: string): string => text.replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s()]+\)/giu, '$1');
 
 /** Una dirección más larga que esto se muestra cortada (el sitio siempre se ve entero). */
 const SHOWN = 56;

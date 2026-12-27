@@ -28,6 +28,7 @@ use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Coexistence\ImportBusinessAppHistory;
 use App\Domain\Messaging\Coexistence\RecordBusinessAppEcho;
+use App\Domain\Messaging\Email\Mailbox\MailCopies;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Domain\Messaging\Inbound\InboundRetry;
@@ -469,6 +470,9 @@ final class WebhookProcessor
     {
         $at = $update->at;
         $this->pricing($workspace, $message, $update->pricing);
+        if ($message->channel === Channel::Email && MailCopies::returned($workspace, $message, $update)) {
+            return;
+        }
         switch ($update->status) {
             case 'sent':
                 if (in_array($message->status, ['queued', 'sending'], true)) {
@@ -562,7 +566,8 @@ final class WebhookProcessor
                 if ($message->status === 'bounced') {
                     break;
                 }
-                $message->forceFill(['status' => 'bounced', 'failed_reason' => $update->error, 'error_code' => $update->errorCode])->save();
+                $message->forceFill(['status' => 'bounced', 'failed_reason' => $update->error, 'error_code' => $update->errorCode,
+                    'payload' => ['bounce' => $update->bounceType] + (array) $message->payload])->save();
                 $this->events->emit($workspace, $message, 'message.bounced', ['bounce_type' => $update->bounceType, 'reason' => $update->error !== null ? mb_substr($update->error, 0, 500) : null], $at);
                 if ($update->bounceType === 'hard') {
                     $this->suppress($workspace, $message, $update, 'bounce');

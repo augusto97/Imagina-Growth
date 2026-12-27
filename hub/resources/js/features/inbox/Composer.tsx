@@ -49,6 +49,8 @@ import { useChatPrefs } from './prefs';
 import { CloseButton } from './outcomes/CloseButton';
 import { isGuest } from './mentions/guest';
 import { useNaming } from './mentions/useNaming';
+import { mailBody, mailPlan, mailText } from './mail/mailDraft';
+import { MailTools, useMailComposer } from './mail/MailComposer';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { PendingPlace, useQuickReplyPicker } from './QuickReplies';
 import { QuickReplyMenu } from './QuickReplyMenu';
@@ -116,6 +118,9 @@ const ACTIONS = 'igr:shrink-0 igr:gap-1 igr:px-2 igr:text-caption igr:pointer-co
  * solo entra al chat porque lo nombraron no se le ofrece lo que es de quien lo lleva (`isGuest`).
  * 0.88.0: lo que se escribe aquí espera 5 o 10 segundos en el hub y se puede deshacer (`useComposerHold`); las plantillas, los
  * productos, los cupones y las acciones no esperan: tienen su propia ventana para revisarlos. Con «No esperar», todo sale como antes.
+ *
+ * 0.96.0: un correo sale en un solo mensaje, con sus archivos adentro, su formato, «Copia a», la firma y «Ver cómo llega» (`mail/MailComposer.tsx`);
+ * Enter siempre hace una línea nueva y sale con ⌘ o Ctrl y Enter. No lleva plantillas ni notas de voz.
  */
 export function Composer({
     c,
@@ -223,6 +228,7 @@ export function Composer({
     const coupons = store && websCan(workspace, 'coupons');
     // Cobros (0.51.0): con Mercado Pago o Wompi conectado, «Cobrar» manda un enlace de pago o anticipo.
     const charges = workspace.connections?.payments === true;
+    const isMail = c.channel === 'email';
     const mediaTypes = c.account?.media_types ?? [];
     // Un archivo sale donde sale un texto: también el de una persona en Messenger e Instagram después de 24 horas (0.87.0).
     const writes = open || mode === 'human';
@@ -237,7 +243,7 @@ export function Composer({
     const templates = useInboxTemplates(workspace.id, mode === 'template' && !note, c.id);
     const help = note || block ? null : mode === 'human' ? 'humanAgentHelp' : mode === 'none' ? `closedHelp_${c.channel}` : null;
     const name = c.contact?.name ?? t('inbox.unknownContact');
-    const files = useComposerFiles({ mediaTypes, canAttach, upload: actions.upload.mutateAsync });
+    const files = useComposerFiles({ mediaTypes, canAttach, mail: isMail, upload: actions.upload.mutateAsync });
     // Respuestas rápidas con datos de la persona, archivo y ubicación (0.32.0, C6).
     const quick = useQuickReplyPicker(c, {
         getText: () => latestText.current,
@@ -260,9 +266,10 @@ export function Composer({
     // En cuántos mensajes sale lo que hay en la caja, con la ubicación de una respuesta rápida, que va aparte.
     const plan = useMemo(() => {
         if (note || !canType) return null;
+        if (isMail) return mailPlan(mailText(text.trim(), quick.place), c.account);
         const written = sendPlan(text, c.account, files.files.map((f) => f.kind));
         return quick.place ? { ...written, messages: written.messages + 1 } : written;
-    }, [note, canType, text, c.account, files.files, quick.place]);
+    }, [note, canType, text, c.account, files.files, quick.place, isMail]);
     const planId = `inbox-composer-sends-${c.id}`;
     const tooLong = plan !== null && plan.over > 0;
     const slash = useSlashMenu(c, {
@@ -292,6 +299,19 @@ export function Composer({
         },
         focus: () => window.requestAnimationFrame(() => textRef.current?.focus()),
     });
+    // Lo que un correo tiene de más (0.96.0).
+    const mail = useMailComposer(c, {
+        text,
+        latest: latestText,
+        setText: (value) => {
+            latestText.current = value;
+            setText(value);
+        },
+        field: textRef,
+        files: files.files,
+        off: note || !canType,
+        quoteId: quote.quote?.id ?? null,
+    });
     // Con la espera puesta (0.88.0), lo que hay en la caja sale por aquí y se puede deshacer.
     const hold = useComposerHold(c, name, {
         text: latestText,
@@ -306,6 +326,8 @@ export function Composer({
         after: () => stillAfter(),
         keepAi: offerKeepAi && keepAi,
         note,
+        copies: () => (mail.on ? mail.copies() : null),
+        clearCopies: mail.clear,
         canWrite: mode === 'free' || mode === 'human',
         reply: () => {
             setNote(false);
@@ -343,6 +365,12 @@ export function Composer({
         sendingRef.current = true;
         setSendingFiles(true);
         const written = latestText.current.trim();
+        if (mail.on) {
+            await sendMail(written);
+            sendingRef.current = false;
+            setSendingFiles(false);
+            return;
+        }
         const { place } = quick;
         const keys = files.now().map((f) => f.key);
         const captioned = files.now().find((f) => mediaSendPlan(f.kind, written).caption !== undefined)?.key ?? null;
@@ -390,6 +418,27 @@ export function Composer({
         } else {
             sendPlace(place);
         }
+    };
+
+    /** Un correo con sus archivos (0.96.0) sale entero o se queda en la caja como estaba. */
+    const sendMail = async (written: string) => {
+        const now = files.now();
+        const uploads: string[] = [];
+        for (const file of now) {
+            const upload = await files.store(file);
+            if (upload === null) return;
+            uploads.push(upload.id);
+        }
+        const then = stillAfter();
+        const { place } = quick;
+        const outcome = await send(mailBody(mailText(written, place), uploads, mail.copies(), quote.quote?.id ?? null), undefined, undefined, { after: then });
+        if (outcome === 'failed') return;
+        usedAfterSend(c.id, then);
+        now.forEach((f) => files.remove(f.key));
+        if (latestText.current.trim() === written) setText('');
+        quick.clearPlace();
+        quote.clear();
+        mail.clear();
     };
 
     /** La ubicación de una respuesta rápida, que siempre es lo último. */
@@ -498,6 +547,10 @@ export function Composer({
         }
         // La ubicación de una respuesta rápida sale después del texto o del archivo (o sola), 0.32.0.
         const { place } = quick;
+        if (mail.on && !hold.on && place !== null) {
+            void sendFiles();
+            return;
+        }
         if (value === '') {
             if (hold.on) void hold.send();
             else sendPlace(place);
@@ -513,6 +566,12 @@ export function Composer({
         setText('');
         const quoted = quote.quote;
         quote.clear();
+        if (mail.on) {
+            const body = mailBody(value, [], mail.copies(), quoted?.id ?? null);
+            mail.clear();
+            sendText(body, null, quoted);
+            return;
+        }
         sendText({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, place, quoted);
     };
     /** Una sugerencia ocupa la caja; si había algo escrito, se puede recuperar (0.84.0). */
@@ -537,6 +596,7 @@ export function Composer({
     /** La sugerencia sale como cualquier texto y, detrás, sus archivos (0.87.0). El que no salga queda en la caja para reintentarlo. */
     const sendSuggestion = async (s: AiSuggestion) => {
         if (hold.on) return hold.sendSuggestion(s, () => doneWith(s));
+        if (mail.on) return sendMailSuggestion(s);
         doneWith(s);
         const said = await send({ type: 'text', text: s.text });
         for (const file of s.files ?? []) {
@@ -552,6 +612,17 @@ export function Composer({
             const { upload } = ready;
             const outcome = await send(upload ? { type: 'media', upload_id: upload.id } : { type: 'text', text: ready.text });
             if (outcome === 'failed' && upload) await files.addLibrary({ ...upload, id: file.id }, () => Promise.resolve(ready));
+        }
+    };
+    /** En un correo, la sugerencia y sus archivos van juntos (0.96.0). Si uno no se puede preparar, sigue a la vista. */
+    const sendMailSuggestion = async (s: AiSuggestion) => {
+        try {
+            const ready = await Promise.all((s.files ?? []).map((file) => library.prepare(file.id)));
+            const links = ready.flatMap((r) => (r.upload ? [] : [r.text]));
+            doneWith(s);
+            await send(mailBody([s.text, ...links].join('\n\n'), ready.flatMap((r) => (r.upload ? [r.upload.id] : [])), [], null));
+        } catch (e) {
+            toast.error(errorMessage(e, t));
         }
     };
     // R, N y ⌘J (también desde ⌘K y los avisos del celular), 0.19.0.
@@ -744,16 +815,17 @@ export function Composer({
     }
 
     const canSend =
-        canType && !busy && !recording && !files.uploading && !quick.loading && !library.loading && !naming.loading && left >= 0 && !tooLong && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
+        canType && mail.ready && !busy && !recording && !files.uploading && !quick.loading && !library.loading && !naming.loading && left >= 0 && !tooLong && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
     const voiceBlock = voiceBlocked({ note, open: writes, mediaTypes, busy: busy || files.files.length > 0, browser: voiceBrowser });
     const firstFile = files.files[0];
     // «Enviar más tarde» programa un mensaje: con un archivo ya subido o solo el texto.
-    const canSchedule = !tooLong && files.files.length <= 1 && !files.uploading && firstFile?.status !== 'failed' && canScheduleDraft({ note, canType, text, hasFile: firstFile !== undefined });
+    const canSchedule = !tooLong && mail.ready && (mail.on || files.files.length <= 1) && !files.uploading && files.files.every((f) => f.status !== 'failed') && canScheduleDraft({ note, canType, text, hasFile: firstFile !== undefined });
     const scheduleIt = () => {
         if (!holdsName('later', () => setLaterOpen(true))) setLaterOpen(true);
     };
     // En el celular (0.84.0): lo menos usado va con su nombre en «Más», en vez de una fila de íconos que se desliza.
     const extras: { key: string; icon: typeof Send; label: string; disabled: boolean; run: () => void }[] = [
+        ...mail.tools.map((tool) => ({ ...tool, disabled: !canType })),
         ...(c.channel === 'whatsapp' ? [{ key: 'template', icon: FileText, label: t('inbox.composer.template'), disabled: false, run: () => pickTemplate(null) }] : []),
         ...(store
             ? [{ key: 'product', icon: Package, label: t('inbox.composer.product'), disabled: !canType, run: () => setDialog('product') }]
@@ -783,6 +855,7 @@ export function Composer({
                     {t(`inbox.window.${help}`, { until: c.human_agent_until ? formatDate(c.human_agent_until, workspace.locale, workspace.timezone) : '' })}
                 </p>
             ) : null}
+            {block ? null : mail.notice}
             {!note ? review.banner : null}
             {suggestion && open && !note && !isReviewSuggestion(c, suggestion) ? (
                 <div className="igr:mb-2 igr:rounded-xl igr:border igr:border-ai-line igr:bg-ai-soft igr:p-3">
@@ -866,8 +939,9 @@ export function Composer({
                     {closeButton}
                 </div>
                 <SendsInStatus plan={recording ? null : plan} />
+                {mail.head}
                 {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}
-                {!note ? <PendingFiles files={files.files} onRemove={files.remove} /> : null}
+                {!note ? <PendingFiles files={files.files} onRemove={files.remove} together={mail.on} /> : null}
                 {quick.place && !note ? <PendingPlace place={quick.place} onRemove={quick.clearPlace} /> : null}
                 {after ? (
                     <AfterSendLine
@@ -894,6 +968,8 @@ export function Composer({
                     className={cn(
                         'igr:block igr:max-h-48 igr:min-h-11 igr:w-full igr:resize-none igr:bg-transparent igr:px-3 igr:pt-2 igr:pb-1 igr:text-body igr:outline-none igr:max-sm:text-base igr:[field-sizing:content] igr:disabled:opacity-60',
                         recording && 'igr:hidden',
+                        // Un correo se escribe con más espacio (0.96.0).
+                        mail.on && !note && 'igr:max-h-[40dvh] igr:min-h-28 igr:md:min-h-36',
                     )}
                     aria-describedby={(instruction ? [`inbox-composer-left-${c.id}`] : [...(plan?.split ? [planId] : []), ...(after ? [afterId] : [])]).join(' ') || undefined}
                     aria-invalid={tooLong || undefined}
@@ -907,8 +983,8 @@ export function Composer({
                               ? t(!naming.offered ? 'inbox.notes.placeholder' : phone ? 'named.placeholderShort' : 'named.placeholder')
                               : canType
                                 ? firstFile
-                                    ? t(files.files.every((f) => f.kind === 'audio') ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
-                                    : t(phone ? 'inbox.composer.placeholderShort' : library.offered ? 'inbox.composer.library.placeholder' : 'inbox.composer.placeholder')
+                                    ? t(mail.on ? 'inboxEmail.reply.placeholder' : files.files.every((f) => f.kind === 'audio') ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
+                                    : t(mail.on ? 'inboxEmail.reply.placeholder' : phone ? 'inbox.composer.placeholderShort' : library.offered ? 'inbox.composer.library.placeholder' : 'inbox.composer.placeholder')
                                 : t(block && block !== 'problem' ? 'inbox.account.placeholder' : 'inbox.composer.placeholderNone')
                     }
                     value={text}
@@ -921,7 +997,9 @@ export function Composer({
                     onKeyDown={(e) => {
                         if (slash.onKey(e.key) || library.onKey(e.key) || naming.onKey(e.key)) {
                             e.preventDefault();
-                        } else if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends)) {
+                        } else if (mail.onKey(e)) {
+                            e.preventDefault();
+                        } else if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends && (!mail.on || note))) {
                             e.preventDefault();
                             if (canSend) submit();
                         } else if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
@@ -933,6 +1011,7 @@ export function Composer({
                     }}
                 />
                 {recording ? null : naming.line}
+                {mail.foot}
                 {/* Siempre una sola línea (0.37.1 en el celular, 0.59.0 también en el escritorio): las herramientas son íconos
                     con su nombre en el tooltip y, si no caben, se deslizan de lado (con la rueda o arrastrando; el borde se
                     desvanece para que se note que hay más); las acciones («La IA sigue», el reloj, el micrófono y «Enviar»)
@@ -956,7 +1035,7 @@ export function Composer({
                                     type="file"
                                     multiple
                                     className="igr:hidden"
-                                    accept={acceptFor(mediaTypes)}
+                                    accept={acceptFor(mediaTypes, mail.on)}
                                     onChange={(e) => {
                                         attach(Array.from(e.target.files ?? []));
                                         e.target.value = '';
@@ -974,6 +1053,7 @@ export function Composer({
                                     <span className="igr:sr-only">{t('inbox.composer.attach')}</span>
                                 </Button>
                                 <QuickReplyMenu replies={usableReplies} disabled={!canType && usableReplies.length === 0} className={TOOL} onPick={quick.pick} />
+                                <MailTools tools={mail.tools} disabled={!canType} className={DESKTOP_TOOL} />
                                 {c.channel === 'whatsapp' ? (
                                     <Button size="sm" variant="ghost" className={DESKTOP_TOOL} onClick={() => pickTemplate(null)} title={t('inbox.composer.template')}>
                                         <FileText aria-hidden />
@@ -1068,7 +1148,7 @@ export function Composer({
                                 <span className={COMPACT_LABEL}>{t('inbox.composer.keepAi')}</span>
                             </button>
                         ) : null}
-                        <span className="igr:hidden igr:text-caption igr:text-muted-foreground igr:min-[1800px]:inline">{enterSends ? t('inbox.composer.hint') : t('inbox.composer.hintCtrl')}</span>
+                        <span className="igr:hidden igr:text-caption igr:text-muted-foreground igr:min-[1800px]:inline">{enterSends && (!mail.on || note) ? t('inbox.composer.hint') : t('inbox.composer.hintCtrl')}</span>
                         {!note && canType ? (
                             <Button
                                 size="icon"
@@ -1082,7 +1162,7 @@ export function Composer({
                                 <Clock aria-hidden />
                             </Button>
                         ) : null}
-                        {!note && canType ? <VoiceButton blocked={voiceBlock} starting={voice.state === 'starting'} onStart={() => void voice.start()} /> : null}
+                        {!note && canType && !mail.on ? <VoiceButton blocked={voiceBlock} starting={voice.state === 'starting'} onStart={() => void voice.start()} /> : null}
                         <Button
                             size="sm"
                             variant={note ? 'outline' : 'default'}
@@ -1099,17 +1179,19 @@ export function Composer({
                 </div>
             </div>
             {templateDialog}
+            {mail.dialogs}
             {naming.dialog}
             {laterOpen ? (
                 <LaterDialog
                     c={c}
                     mode="schedule"
-                    draft={{ text, uploadId: firstFile?.upload?.id ?? null, fileName: firstFile?.name ?? null, fileKind: firstFile?.kind ?? null, keepAi: offerKeepAi && keepAi, after }}
+                    draft={{ text, uploadId: firstFile?.upload?.id ?? null, fileName: firstFile?.name ?? null, fileKind: firstFile?.kind ?? null, keepAi: offerKeepAi && keepAi, after, ...(mail.on ? { more: files.files.slice(1).flatMap((f) => (f.upload ? [f.upload.id] : [])), cc: mail.cc } : {}) }}
                     onClose={() => setLaterOpen(false)}
                     onScheduled={() => {
                         setText('');
                         files.clear();
                         quote.clear();
+                        mail.clear();
                         usedAfterSend(c.id, after);
                     }}
                     onOfferTemplate={(when) => {

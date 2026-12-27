@@ -71,7 +71,9 @@ use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\ReplyToComment;
 use App\Domain\Messaging\Email\Mailbox\HandleInboundEmail;
 use App\Domain\Messaging\Email\Mailbox\MailFiles;
+use App\Domain\Messaging\Email\Mailbox\MailReply;
 use App\Domain\Messaging\Email\Mailbox\MailRow;
+use App\Domain\Messaging\Email\Mailbox\MailSignatures;
 use App\Domain\Messaging\Email\Mailbox\MailSubjects;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\FetchQuotedMessage;
@@ -444,7 +446,7 @@ final class InboxQuery
                 'calls' => CallingAccount::receives($account),
                 // 0.87.0: los chats del número le están llegando a otro asistente.
                 'other_assistant' => OtherAssistant::present($account),
-            ],
+            ] + ($account->isMailbox() ? ['mail' => $this->mailReply($c, $account)] : []),
             // El anuncio del que llegó (0.80.0): qué decía y qué mostraba, para responderle con el mismo producto en mente.
             'ad' => AdChatOrigin::shown($c->workspace_id, $c->id),
             'messages' => $this->messageRows($c, $page['messages']),
@@ -511,6 +513,19 @@ final class InboxQuery
             return ['id' => $c->publicId(), 'name' => $contact !== null ? self::name($contact, $channel) : (string) __('Sin nombre'), 'channel' => $channel->value,
                 'account' => $accounts->get($c->channel_account_id), 'scope' => (string) $c->blocked_scope, 'at' => self::iso($c->blocked_at), 'by' => $users[(string) $c->blocked_by] ?? null];
         })->all());
+    }
+
+    /**
+     * Cómo sale lo que se responda en un chat de correo (0.96.0): a quién, desde qué dirección, a quiénes se les puede copiar y con qué firma.
+     *
+     * @return array<string, mixed>
+     */
+    private function mailReply(Conversation $c, ChannelAccount $account): array
+    {
+        $workspace = $this->workspaceOf($c);
+        $me = User::query()->find((string) Auth::id());
+
+        return MailReply::preview($workspace, $account, $c) + ['signature' => $me !== null ? MailSignatures::person($me, $workspace) : null];
     }
 
     /**

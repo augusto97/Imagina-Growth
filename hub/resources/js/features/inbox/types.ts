@@ -540,6 +540,25 @@ export interface MailInfo {
     /** Se puede ver como lo mandó, y bajar. */
     original: boolean;
     download: boolean;
+    /** De los que iban en copia, a quién no le llegó. */
+    missed?: string[];
+}
+
+/** Cómo sale lo que se responda en un chat de correo (0.96.0, `MailReply::preview` del hub). */
+export interface MailReplyInfo {
+    to: string | null;
+    subject: string;
+    /** Hay con qué enviar. */
+    ready: boolean;
+    /** Desde qué dirección le llega, y si es la del negocio. */
+    from: string | null;
+    own: boolean;
+    /** La dirección del negocio a la que escriben. */
+    public: string | null;
+    /** Quiénes más estaban en el último correo: «Responder a todos». */
+    others: MailAddress[];
+    /** La firma de quien lo abre; null si la quitó. */
+    signature: string | null;
 }
 
 /** Qué era el archivo que se borró; `file`, lo que se compartió de otra app. */
@@ -985,6 +1004,8 @@ export interface ConversationAccount {
     /** 0.52.0: manda formularios de WhatsApp (agendar, cotizar, calificar) y carrusel de productos (WhatsApp oficial). */
     forms?: boolean;
     carousel?: boolean;
+    /** Solo en un chat de correo (0.96.0). */
+    mail?: MailReplyInfo;
 }
 
 /**
@@ -1274,6 +1295,9 @@ export interface SendBody {
     location?: QuickReplyPlace;
     /** La respuesta rápida que se usó (0.88.0): si el mensaje sale, el hub hace lo que dice su «Y además». */
     quick_reply_id?: string;
+    /** Solo en un correo (0.96.0): los demás archivos (el primero va en `upload_id`) y a quién va en copia. */
+    files?: string[];
+    cc?: MailAddress[];
 }
 
 export interface SendResult {
@@ -1527,6 +1551,9 @@ export interface HeldItem {
     reply_to: string | null;
     location: QuickReplyPlace | null;
     upload: (InboxUpload & { library?: string }) | null;
+    /** Solo en un correo (0.96.0): los demás archivos y a quién va en copia. */
+    uploads?: (InboxUpload & { library?: string })[];
+    cc?: MailAddress[];
 }
 
 /** Cómo va un envío en el hub. `items`: lo que falta por salir (vacío si ya salió). */

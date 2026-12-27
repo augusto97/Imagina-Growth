@@ -50,6 +50,13 @@ final class HeldSendController
             // Sin tope aquí, como en `InboxController::send`: cuánto cabe depende del canal.
             'items.*.text' => ['required_if:items.*.type,text', 'nullable', 'string'],
             'items.*.upload_id' => ['required_if:items.*.type,media', 'nullable', 'string', 'max:40'],
+            // Un correo (0.96.0): más archivos y a quién va en copia. Lo revisa `MailDraft`, que dice cuál corregir.
+            'items.*.files' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'items.*.files.*' => ['string', 'max:40'],
+            'items.*.cc' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'items.*.cc.*' => ['array:email,name'],
+            'items.*.cc.*.email' => ['required', 'string', 'max:254'],
+            'items.*.cc.*.name' => ['nullable', 'string', 'max:200'],
             'items.*.reply_to' => ['nullable', 'string', 'max:40'],
             'items.*.location' => ['required_if:items.*.type,location', 'nullable', 'array:lat,lng,name,address'],
             'items.*.location.lat' => ['required_with:items.*.location', 'numeric', 'between:-90,90'],

@@ -68,6 +68,7 @@ final class ResendDriver extends ApiEmailDriverBase
         $body = array_filter([
             'from' => $email->fromHeader(),
             'to' => [$email->to],
+            'cc' => $email->cc !== [] ? $email->ccHeaders() : null,
             'subject' => $email->subject,
             'html' => $email->html,
             'text' => $email->text,

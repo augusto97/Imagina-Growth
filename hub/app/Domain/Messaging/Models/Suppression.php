@@ -47,8 +47,10 @@ class Suppression extends Model
             'workspace_id' => $workspaceId, 'channel' => $channel, 'value_bidx' => $bidx, 'reason' => $reason, 'created_at' => now(),
         ]) > 0;
         if (! $added && in_array($reason, self::HARD, true)) {
+            // Desde la 0.96.0 un rebote se perdona si la persona vuelve a escribir (`SendPolicy`): una queja o un bloqueo le ganan, y otro rebote
+            // cuenta desde ahora.
             return DB::table('suppressions')->where('workspace_id', $workspaceId)->where('channel', $channel)->where('value_bidx', $bidx)
-                ->where('reason', self::ERASED)->update(['reason' => $reason]) > 0;
+                ->whereIn('reason', [self::ERASED, 'bounce'])->update(['reason' => $reason, 'created_at' => now()]) > 0;
         }
 
         return $added;

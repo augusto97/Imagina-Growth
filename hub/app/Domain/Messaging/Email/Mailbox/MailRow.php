@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
  * firma, lo citado y si se puede ver como venía.
  *
  * @phpstan-type Person array{email: string, name?: string}
- * @phpstan-type Row array{subject: string|null, from: Person|null, guest: bool, proven: bool|null, to: list<Person>, cc: list<Person>, others: list<Person>, signature: string|null, previous: string|null, only: string|null, original: bool, download: bool}
+ * @phpstan-type Row array{subject: string|null, from: Person|null, guest: bool, proven: bool|null, to: list<Person>, cc: list<Person>, others: list<Person>, signature: string|null, previous: string|null, only: string|null, original: bool, download: bool, missed?: list<string>}
  */
 final class MailRow
 {
@@ -65,7 +65,7 @@ final class MailRow
             'subject' => self::text($payload['subject'] ?? null), 'from' => self::people([['email' => $mail['from'] ?? null]])[0] ?? null, 'guest' => false, 'proven' => null,
             'to' => self::people([['email' => $payload['to'] ?? null]]), 'cc' => self::people($payload['cc'] ?? []), 'others' => [],
             'signature' => self::text($mail['signature'] ?? null), 'previous' => null, 'only' => null, 'original' => is_string($payload['html'] ?? null) && $payload['html'] !== '', 'download' => false,
-        ];
+        ] + (($missed = array_values(array_filter((array) ($payload['cc_failed'] ?? []), is_string(...)))) !== [] ? ['missed' => $missed] : []); // a quién de los que iban en copia no le llegó
     }
 
     /** @return list<Person> */

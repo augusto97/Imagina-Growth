@@ -1,4 +1,4 @@
-import { ChevronDown, FileWarning, ImageIcon, MailOpen, Users } from 'lucide-react';
+import { AlertTriangle, ChevronDown, FileWarning, ImageIcon, MailOpen, Users } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TOUCH_AROUND } from '@/components/ui/touch';
@@ -19,11 +19,12 @@ const MailOriginalDialog = lazy(() => import('./MailOriginalDialog'));
 /** Lo de arriba de un correo en su burbuja; `inset`, si después viene un archivo que llega a los bordes. */
 export function MailHead({ mail, out, inset }: { mail: MailInfo; out: boolean; inset: boolean }) {
     const people = out ? mail.cc : mail.others;
-    if (!mail.guest && people.length === 0) return null;
+    if (!mail.guest && people.length === 0 && !mail.missed) return null;
     return (
         <div className={cn(inset && 'igr:px-2 igr:pt-1')}>
             <MailWriter mail={mail} />
             <MailPeople mail={mail} out={out} />
+            <MailMissed who={mail.missed} />
         </div>
     );
 }
@@ -53,6 +54,26 @@ function MailWriter({ mail }: { mail: MailInfo }) {
             {mail.from.name ? <span className="igr-bubble-meta igr:break-all"> · {mail.from.email}</span> : null}
         </p>
     );
+}
+
+/** De los que iban en copia, a quién no le llegó. */
+function MailMissed({ who }: { who: string[] | undefined }) {
+    const { t } = useTranslation();
+    if (!who || who.length === 0) return null;
+    return (
+        <p className="igr:mb-1 igr:flex igr:items-start igr:gap-1 igr:text-caption igr:font-medium">
+            <AlertTriangle className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+            <span className="igr:min-w-0 igr:break-words">{t('inboxEmail.people.missed', { who: who.join(', ') })}</span>
+        </p>
+    );
+}
+
+/** «Copia a dos personas» y los demás archivos de un correo que sale más tarde. */
+export function MailExtras({ files = 0, cc = [], inline = false }: { files?: number | undefined; cc?: readonly string[] | undefined; inline?: boolean }) {
+    const { t } = useTranslation();
+    const parts = [...(files > 0 ? [t('inboxEmail.reply.moreFiles', { count: files })] : []), ...(cc.length > 0 ? [t('inboxEmail.reply.copyTo', { who: cc.join(', ') })] : [])];
+    if (parts.length === 0) return null;
+    return inline ? <span className="igr:text-muted-foreground"> · {parts.join(' · ')}</span> : <p className="igr:text-caption igr:break-words igr:text-muted-foreground">{parts.join(' · ')}</p>;
 }
 
 /** «Para Ventas y 2 más», que se abre. Solo si había alguien más: de un correo entre dos ya se sabe a quién le llegó. */

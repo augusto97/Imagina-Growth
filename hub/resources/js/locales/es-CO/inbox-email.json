@@ -8,7 +8,8 @@
             "to": "Para",
             "cc": "Copia a",
             "one": "Con {{name}}",
-            "more": "Con {{name}} y {{count}} más"
+            "more": "Con {{name}} y {{count}} más",
+            "missed": "No le llegó a {{who}}"
         },
         "text": {
             "more": "Ver todo",
@@ -39,6 +40,67 @@
         "file": {
             "too_large": "No se guardó porque pesa demasiado. Pídele que lo comparta con un enlace.",
             "unsafe": "No se guardó porque ese tipo de archivo puede dañar un equipo. Si lo necesitas, pídele que lo mande como PDF o como imagen."
+        },
+        "reply": {
+            "placeholder": "Escribe tu correo…",
+            "noAddress": "sin correo",
+            "all_one": "Responder a todos (1 más)",
+            "all_other": "Responder a todos ({{count}} más)",
+            "copyPlaceholder": "nombre@empresa.com",
+            "copyMax": "Van {{max}}, que es lo máximo",
+            "removeCopy": "Quitar a {{name}} de la copia",
+            "badCopy": "«{{typed}}» no parece un correo. Corrígelo o bórralo.",
+            "were": "También estaban:",
+            "copyTo": "copia a {{who}}",
+            "moreFiles_one": "{{count}} archivo más",
+            "moreFiles_other": "{{count}} archivos más",
+            "heavy": "Los archivos pesan más de 15 MB juntos: muchos correos no los reciben. Quita alguno o compártelo con un enlace.",
+            "fileType": "Por correo puedes mandar imágenes, PDF, Word, Excel, PowerPoint, texto, zip, audio y video MP4",
+            "trim_one": "Recorta {{count}} letra",
+            "trim_other": "Recorta {{count}} letras",
+            "tooLong": "Es muy largo para un solo correo"
+        },
+        "from": {
+            "none": "Todavía no hay con qué enviar correos: lo que escribas no puede salir.",
+            "other": "Le llegará desde {{from}}, no desde {{address}}. Si responde, te llega aquí igual.",
+            "usual": "Le llegará desde {{from}}. Si responde, te llega aquí igual.",
+            "fix": "Enviar con mi dirección",
+            "connect": "Conectar el correo",
+            "ask": "Pídele a {{who}} que lo arregle en Conexiones."
+        },
+        "format": {
+            "bold": "Negrita (Ctrl B)",
+            "italic": "Cursiva (Ctrl I)",
+            "list": "Lista",
+            "link": "Enlace"
+        },
+        "link": {
+            "title": "Agregar un enlace",
+            "help": "La persona lee las palabras y, al tocarlas, abre la página.",
+            "words": "Palabras que se leen",
+            "wordsPlaceholder": "Ver el catálogo",
+            "url": "Dirección",
+            "bad": "Revisa la dirección: por ejemplo, https://tutienda.com/catalogo",
+            "add": "Agregar"
+        },
+        "signature": {
+            "with": "Firma: {{signature}}",
+            "none": "Sale sin tu firma.",
+            "change": "Cambiar",
+            "add": "Poner mi firma"
+        },
+        "preview": {
+            "open": "Ver cómo llega",
+            "frame": "Cómo le llega: {{subject}}",
+            "help": "Todavía no se ha enviado. Abajo va tu firma y el último correo que te mandó."
+        },
+        "start": {
+            "open": "Escribir un correo",
+            "title": "Escribir un correo a {{name}}",
+            "help": "Se abre un chat nuevo con ese asunto, a {{email}}. Lo escribes ahí y lo ves antes de enviarlo.",
+            "subject": "Asunto",
+            "subjectPlaceholder": "Tu cotización",
+            "submit": "Empezar a escribir"
         }
     }
 }

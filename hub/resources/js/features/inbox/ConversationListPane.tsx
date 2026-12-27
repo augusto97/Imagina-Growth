@@ -33,6 +33,7 @@ import { ChannelBadge } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { heldByOther, INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
+import { plainMail } from './mail/mailText';
 import { FindInOtherMail, OtherMailItem, OtherMailRowLink, receivesMail } from './mail/links';
 import { isGuest } from './mentions/guest';
 import { MentionedChip, MentionRowMark, marksMention } from './mentions/MentionedMarks';
@@ -940,7 +941,7 @@ const PREVIEW_ICON = {
 function PreviewText({ preview, mail }: { preview: ConversationSummary['preview']; mail: boolean }) {
     const { t } = useTranslation();
     const kind = previewKind(preview);
-    if (kind === 'text') return <>{preview?.text}</>;
+    if (kind === 'text') return <>{mail && preview?.text ? plainMail(preview.text) : preview?.text}</>;
     if (kind === 'none') return <>{mail && preview ? t('inboxEmail.only.row') : '—'}</>;
     const Icon = PREVIEW_ICON[kind];
     return (

@@ -221,7 +221,7 @@ it('SES por SNS: firma verificada, entregas, aperturas sin MPP, rebotes duros y 
     sesEvent($this, ['eventType' => 'Complaint', 'mail' => ['messageId' => 'ses-001'], 'complaint' => ['complainedRecipients' => [['emailAddress' => 'ana@ejemplo.com']]]])->assertOk();
     app(CurrentWorkspace::class)->run($this->ws, function () {
         $bidx = BlindIndex::email($this->ws->id, 'ana@ejemplo.com');
-        expect(Suppression::query()->where('value_bidx', $bidx)->pluck('reason')->all())->toBe(['bounce'])
+        expect(Suppression::query()->where('value_bidx', $bidx)->pluck('reason')->all())->toBe(['complaint'])
             ->and(ContactConsent::query()->where('contact_id', $this->contact->id)->where('channel', 'email')->value('status'))->toBe('revoked');
     });
     expect(hubEvents($this, 'message.bounced'))->toHaveCount(1)->and(hubEvents($this, 'message.complained'))->toHaveCount(1)

@@ -37,6 +37,7 @@ import {
     attachmentView,
     BUBBLE_CLASS,
     chatDay,
+    channelWord,
     chatTime,
     chatWhen,
     composerMode,
@@ -762,7 +763,7 @@ const MessageRow = memo(function MessageRow({
                     ) : null}
                     {/* Como lo ve el cliente (0.27.0): formato de WhatsApp, enlaces y tarjetas. */}
                     {/* Lo que escribe un cliente por correo no lleva ese formato (0.96.0). */}
-                    {m.text ? m.mail && !out ? <MailText text={m.text} meta={metaInText ? meta : undefined} /> : <BubbleText text={m.text} meta={metaInText ? meta : undefined} /> : null}
+                    {m.text ? m.mail && !out ? <MailText text={m.text} meta={metaInText ? meta : undefined} /> : <BubbleText text={m.text} meta={metaInText ? meta : undefined} named={m.mail !== undefined} /> : null}
                     {m.mail ? <MailFoot m={m} mail={m.mail} conversationId={conversationId} /> : null}
                     {out ? <BubbleCards cards={m.cards} /> : null}
                     <MediaUnderstood m={m} conversationId={conversationId} />
@@ -1183,7 +1184,7 @@ function EventLine({ e, time, agents }: { e: ChatEvent; time: string; agents: In
         reason: named.reason ? t(`inbox.handoff.reasons.${named.reason}`, { defaultValue: t('inbox.handoff.reasons.other') }) : '',
         // «Enviar más tarde» (0.32.0): la fecha en la hora del negocio.
         // Un seguimiento que salió por otro canal (0.73.0).
-        ...(named.channel ? { channel: t(`inbox.channel.${named.channel}`, { defaultValue: named.channel }) } : {}),
+        ...(named.channel ? { channel: channelWord(t, named.channel) } : {}),
         ...(named.when ? { when: formatDateTime(named.when, workspace.locale, workspace.timezone) } : {}),
     };
     return (

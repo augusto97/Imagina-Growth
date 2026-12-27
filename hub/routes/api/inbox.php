@@ -178,4 +178,5 @@ Route::delete('inbox/mail-senders/{sender}', [OtherMailController::class, 'forge
 // Un correo como venía (0.96.0, docs/diseno/correo-que-entra.md §4): la página, limpia, y para descargarlo.
 $mail = ['conversation' => $cnv, 'message' => 'msg_[0-9A-Z]{26}'];
 Route::get('inbox/conversations/{conversation}/messages/{message}/original', [MailOriginalController::class, 'show'])->where($mail)->middleware('throttle:120,1,igr-mail-original');
+Route::post('inbox/conversations/{conversation}/mail-preview', [MailOriginalController::class, 'preview'])->where('conversation', $cnv)->middleware('throttle:120,1,igr-mail-preview');
 Route::get('inbox/conversations/{conversation}/messages/{message}/original.eml', [MailOriginalController::class, 'download'])->where($mail)->middleware('throttle:60,1,igr-mail-eml');

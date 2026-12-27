@@ -12,7 +12,7 @@ export function SendsIn({ plan, id, short = false, className }: { plan: SendPlan
     const over = plan.over > 0;
     return (
         <span id={id} aria-hidden={id !== undefined || undefined} className={cn('igr:text-caption igr:tabular-nums', over ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground', className)}>
-            {over ? t(short ? 'inbox.composer.trim' : 'inbox.composer.trimWhy', { count: plan.over, max: MAX_PARTS }) : t('inbox.composer.split', { count: plan.messages })}
+            {over && plan.mail ? t('inboxEmail.reply.trim', { count: plan.over }) : over ? t(short ? 'inbox.composer.trim' : 'inbox.composer.trimWhy', { count: plan.over, max: MAX_PARTS }) : t('inbox.composer.split', { count: plan.messages })}
         </span>
     );
 }
@@ -22,7 +22,7 @@ export function SendsInStatus({ plan }: { plan: SendPlan | null }) {
     const { t } = useTranslation();
     return (
         <span role="status" className="igr:sr-only">
-            {!plan?.split ? '' : plan.over > 0 ? t('inbox.composer.tooLong', { max: MAX_PARTS }) : t('inbox.composer.split', { count: plan.messages })}
+            {!plan?.split ? '' : plan.over > 0 ? (plan.mail ? t('inboxEmail.reply.tooLong') : t('inbox.composer.tooLong', { max: MAX_PARTS })) : t('inbox.composer.split', { count: plan.messages })}
         </span>
     );
 }

@@ -117,6 +117,13 @@ class InboundEmail extends Model
         return (((array) $message->payload)['mail']['guest'] ?? false) !== true && self::query()->where('message_id', $message->id)->first()?->proven() === true;
     }
 
+    /** ¿Escribió después de esa fecha un correo que comprobó de quién es? (`proven`) */
+    public static function wroteSince(string $workspaceId, string $bidx, string $since): bool
+    {
+        return self::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('writer_bidx', $bidx)->whereNotNull('signed_by')->where('received_at', '>', $since)
+            ->orderByDesc('received_at')->limit(5)->get(['id', 'workspace_id', 'signed_by', 'writer', 'envelope'])->contains(fn (self $e): bool => $e->proven());
+    }
+
     /** Lo que decía, como venía: la página y, si no traía, el texto. */
     public function keepContent(?string $html, string $text): void
     {

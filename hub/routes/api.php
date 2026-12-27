@@ -10,6 +10,7 @@ use App\Http\Controllers\Spa\EmailChangeController;
 use App\Http\Controllers\Spa\GettingStartedController;
 use App\Http\Controllers\Spa\InvitationController;
 use App\Http\Controllers\Spa\LeaveWorkspaceController;
+use App\Http\Controllers\Spa\MailSignatureController;
 use App\Http\Controllers\Spa\MeController;
 use App\Http\Controllers\Spa\MemberController;
 use App\Http\Controllers\Spa\MenuNoticeController;
@@ -45,6 +46,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     // Mi cuenta (0.81.0): confirmar o cancelar el correo nuevo y salir de un negocio por cuenta propia.
     Route::post('me/email/confirm', [EmailChangeController::class, 'confirm'])->middleware('throttle:10,1');
     Route::delete('me/email', [EmailChangeController::class, 'destroy'])->middleware('throttle:10,1');
+    Route::get('me/mail-signature', [MailSignatureController::class, 'show']);
+    Route::put('me/mail-signature', [MailSignatureController::class, 'update'])->middleware('throttle:30,1');
     Route::delete('me/workspaces/{workspace}', LeaveWorkspaceController::class)->middleware('throttle:10,1');
     // 0.67.0 (A7/D4): con tope por persona (además del de cuentas propias de CreateWorkspace).
     Route::post('workspaces', [WorkspaceController::class, 'store'])->middleware('throttle:'.SecurityAuthServiceProvider::WORKSPACE_CREATE);

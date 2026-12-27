@@ -84,7 +84,7 @@ it('una automatización empieza con un correo y le contesta en su hilo', functio
     $this->artisan('igr:flows:tick');
 
     expect(DB::table('flow_runs')->where('flow_id', $flow->id)->count())->toBe(1)->and($this->sentCount())->toBe(1)
-        ->and(trim($this->lastSent()->text))->toBe('Hola Luisa, ya lo estamos mirando.')->and($this->lastSent()->subject)->toBe('Re: Pintura para la sala');
+        ->and(trim($this->lastSent()->text))->toStartWith('Hola Luisa, ya lo estamos mirando.')->and($this->lastSent()->subject)->toBe('Re: Pintura para la sala');
 });
 
 it('la API muestra el chat y sus archivos, sin los que van dentro del texto', function () {

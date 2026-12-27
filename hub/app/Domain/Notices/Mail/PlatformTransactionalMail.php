@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Notices\Mail;
 
+use App\Domain\Messaging\Email\Mailbox\MailFiles;
+use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
@@ -17,7 +19,10 @@ use Illuminate\Mail\Mailables\Headers;
  */
 final class PlatformTransactionalMail extends Mailable
 {
-    /** @param array<string, string> $extraHeaders */
+    /**
+     * @param  array<string, string>  $extraHeaders
+     * @param  list<array{path: string, name: string, mime: string}>  $files  los de la respuesta a un correo (0.96.0)
+     */
     public function __construct(
         public string $subjectLine,
         public ?string $htmlBody,
@@ -26,6 +31,7 @@ final class PlatformTransactionalMail extends Mailable
         public ?string $replyToAddress,
         public string $reference,
         public array $extraHeaders = [],
+        public array $files = [],
     ) {}
 
     public function envelope(): Envelope
@@ -42,6 +48,12 @@ final class PlatformTransactionalMail extends Mailable
     public function headers(): Headers
     {
         return new Headers(text: ['X-IGR-Message' => $this->reference] + $this->extraHeaders);
+    }
+
+    /** @return list<Attachment> */
+    public function attachments(): array
+    {
+        return array_map(fn (array $file): Attachment => Attachment::fromData(fn (): string => $file['content'], $file['name'])->withMime($file['mime']), MailFiles::contents($this->files));
     }
 
     public function content(): Content

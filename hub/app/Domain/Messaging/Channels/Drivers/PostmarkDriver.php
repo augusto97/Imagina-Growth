@@ -94,6 +94,7 @@ final class PostmarkDriver extends ApiEmailDriverBase
         $body = array_filter([
             'From' => $email->fromHeader(),
             'To' => $email->to,
+            'Cc' => $email->cc !== [] ? implode(', ', $email->ccHeaders()) : null,
             'Subject' => $email->subject,
             'HtmlBody' => $email->html,
             'TextBody' => $email->text !== '' ? $email->text : null,

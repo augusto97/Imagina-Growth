@@ -6,9 +6,13 @@ namespace App\Domain\Inbox\Http;
 
 use App\Domain\Inbox\Erase\ErasedFile;
 use App\Domain\Inbox\Premium\InboxAccess;
+use App\Domain\Messaging\Channels\Drivers\MailboxDriver;
 use App\Domain\Messaging\Email\Mailbox\MailOriginal;
+use App\Domain\Messaging\Email\Mailbox\MailReply;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,6 +46,19 @@ final class MailOriginalController
 
         return response($eml, 200, ['Content-Type' => 'message/rfc822', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store',
             'Content-Disposition' => HeaderUtils::makeDisposition('attachment', $name, Str::ascii($name))]);
+    }
+
+    /** POST inbox/conversations/{id}/mail-preview {text, reply_to?}: cómo le va a llegar lo que se está escribiendo, sin mandarlo. */
+    public function preview(Request $request, string $conversation): JsonResponse
+    {
+        $c = $this->access->open($request, $conversation);
+        $data = $request->validate(['text' => ['present', 'nullable', 'string', 'max:'.MailboxDriver::MAX_TEXT], 'reply_to' => ['nullable', 'string', 'max:40']]);
+        $account = ChannelAccount::query()->find($c->channel_account_id);
+        abort_if($account?->isMailbox() !== true, 404);
+        $id = PrefixedId::decode(Message::ID_PREFIX, (string) ($data['reply_to'] ?? ''));
+
+        return response()->json(['data' => MailReply::draft(Workspace::query()->findOrFail($c->workspace_id), $c, trim((string) $data['text']), InboxAccess::userId($request), $id)],
+            options: JSON_UNESCAPED_UNICODE)->header('Cache-Control', 'private, no-store');
     }
 
     private function find(Request $request, string $conversation, string $message): Message

@@ -8,6 +8,7 @@ import { formatMoney } from '@/lib/format';
 import { attachmentUrl } from './api';
 import { quoteAuthor, quoteKind, quotePreview, safeHref, visibleCards } from './bubble';
 import { type ComposerQuote, useComposerQuoteListener } from './chatBus';
+import { ownMailPieces, type OwnPiece } from './mail/mailText';
 import { Marked, useMarkedPieces } from './search/Marked';
 import type { CatalogOrder, ChatCard, ChatQuoted } from './types';
 
@@ -21,8 +22,8 @@ import type { CatalogOrder, ChatCard, ChatQuoted } from './types';
  * hora y si lo leyó) va al final del último renglón si cabe y, si no, en uno propio: un «Sí» ocupa un renglón, no dos. `mark`
  * resalta algo dentro del texto: los nombres del equipo en una nota (0.88.0).
  */
-export function BubbleText({ text, meta, mark }: { text: string; meta?: ReactNode; mark?: (piece: string) => ReactNode }) {
-    const pieces = chatPieces(text);
+export function BubbleText({ text, meta, mark, named = false }: { text: string; meta?: ReactNode; mark?: (piece: string) => ReactNode; named?: boolean }) {
+    const pieces: OwnPiece[] = named ? ownMailPieces(text) : chatPieces(text);
     // Con lo que se busca en el chat resaltado (0.88.0).
     const marked = useMarkedPieces(pieces.map((p) => p.text));
     const shown = mark ? pieces.map((p) => mark(p.text)) : marked;
@@ -43,9 +44,9 @@ export function BubbleText({ text, meta, mark }: { text: string; meta?: ReactNod
                             </code>
                         );
                     case 'link': {
-                        const href = safeHref(p.text);
+                        const href = safeHref(p.url ?? p.text);
                         return href ? (
-                            <a key={i} href={href} target="_blank" rel="noopener noreferrer nofollow" className="igr:break-all igr:underline igr:underline-offset-2">
+                            <a key={i} href={href} title={p.url} target="_blank" rel="noopener noreferrer nofollow" className="igr:break-all igr:underline igr:underline-offset-2">
                                 {shown[i]}
                             </a>
                         ) : (

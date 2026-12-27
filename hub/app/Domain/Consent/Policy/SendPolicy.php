@@ -15,6 +15,7 @@ use App\Domain\Messaging\Email\Mailbox\MailReply;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Push\Models\ShopperPushSubscription;
@@ -547,7 +548,14 @@ final class SendPolicy
             return PolicyDecision::CONTACT_BLOCKED;
         }
         $suppressions = DB::table('suppressions')->where('workspace_id', $request->workspace->id)
-            ->where('channel', $request->channel->value)->where('value_bidx', $bidx)->pluck('reason')->all();
+            ->where('channel', $request->channel->value)->where('value_bidx', $bidx)->pluck('created_at', 'reason');
+        $since = $suppressions->get('bounce');
+        $suppressions = $suppressions->keys()->all();
+        // Un correo suyo volvió hace tiempo y hoy escribió desde esa dirección, con la firma de su dominio: existe, y se le responde (0.96.0). Lo
+        // que la persona pidió, o si lo marcó como spam, no cambia.
+        if (! $commercial && $request->channel === Channel::Email && $request->to !== null && is_string($since) && InboundEmail::wroteSince($request->workspace->id, (string) $bidx, $since)) {
+            $suppressions = array_values(array_diff($suppressions, ['bounce']));
+        }
         if (array_intersect($suppressions, self::HARD_SUPPRESSIONS) !== []) {
             return PolicyDecision::SUPPRESSED;
         }

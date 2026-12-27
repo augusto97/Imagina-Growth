@@ -9,6 +9,7 @@ use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Messaging\Email\Inbound\InboundMail;
 use App\Domain\Messaging\Email\Inbound\MailAttachment;
 use App\Domain\Messaging\Models\Message;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Los archivos de un correo en su chat (0.96.0, docs/diseno/correo-que-entra.md §4). Un correo trae varios y cada uno es una fila de
@@ -53,6 +54,41 @@ final class MailFiles
     {
         return $file->getAttribute('disk_path') !== null || ! str_starts_with((string) $file->provider_media_id, self::PREFIX) ? null
             : ((int) $file->getAttribute('size') > InboxMedia::MAX_BYTES ? 'too_large' : 'unsafe');
+    }
+
+    /**
+     * Los archivos de un correo que sale, para guardarlos en el mensaje (`payload.files`). Solo los que alguien subió para mandar en ese negocio.
+     *
+     * @param  mixed  $letter  `OutboundMessage::$context['letter']`
+     * @return array{files?: list<array{path: string, name: string, mime: string}>}
+     */
+    public static function sending(string $workspaceId, mixed $letter): array
+    {
+        $files = [];
+        foreach (is_array($letter) && is_array($letter['files'] ?? null) ? $letter['files'] : [] as $file) {
+            if (is_array($file) && is_string($file['path'] ?? null) && str_starts_with($file['path'], 'inbox/'.$workspaceId.'/out/')) {
+                $files[] = ['path' => $file['path'], 'name' => mb_substr((string) ($file['name'] ?? 'archivo'), 0, 120), 'mime' => (string) ($file['mime'] ?? 'application/octet-stream')];
+            }
+        }
+
+        return $files === [] ? [] : ['files' => $files];
+    }
+
+    /**
+     * Lo que llevan por dentro, al armar el correo.
+     *
+     * @param  list<array{path: string, name: string, mime: string}>  $files
+     * @return list<array{content: string, name: string, mime: string}>
+     */
+    public static function contents(array $files): array
+    {
+        return array_map(fn (array $file): array => ['content' => (string) Storage::disk(InboxMedia::DISK)->get($file['path']), 'name' => $file['name'], 'mime' => $file['mime']], $files);
+    }
+
+    /** ¿Falta alguno? Alguien lo borró mientras el correo esperaba su turno: sin él no sale. */
+    public static function gone(mixed $files): bool
+    {
+        return is_array($files) && array_filter($files, fn (mixed $f): bool => ! is_array($f) || ! Storage::disk(InboxMedia::DISK)->exists((string) ($f['path'] ?? ''))) !== [];
     }
 
     private static function one(Message $message, int $n, MailAttachment $file): void

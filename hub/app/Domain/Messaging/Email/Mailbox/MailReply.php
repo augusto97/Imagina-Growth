@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Email\Mailbox;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Email\Inbound\MailHtml;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -28,16 +29,20 @@ final readonly class MailReply
     /** Los de antes que se nombran: el primero del hilo y los últimos. */
     private const REFERENCES = 10;
 
-    /** @param array{from?: string, reply_to: string, in_reply_to?: string, references?: list<string>} $mail lo que va en `payload.mail` */
-    private function __construct(public ChannelAccount $sender, public Conversation $chat, public string $to, public string $subject, public array $mail) {}
+    /**
+     * @param  array{from?: string, reply_to: string, in_reply_to?: string, references?: list<string>, signature?: string, quotes?: string}  $mail  lo que va en `payload.mail`: también su firma y el mensaje que se cita debajo (`MailLetter::whole`)
+     * @param  list<array{email: string, name?: string}>  $cc
+     */
+    private function __construct(public ChannelAccount $sender, public Conversation $chat, public string $to, public string $subject, public array $mail, public array $cc) {}
 
     /**
      * null si ese chat ya no está o no hay por dónde mandarla (`SendPolicy` lo dice antes con sus palabras).
      *
      * @param  string|null  $chatId  el chat; sin esto, el último de esa persona en esa dirección
      * @param  string|null  $quoted  a cuál de sus correos responde; sin esto, al último
+     * @param  array{text?: string, cc?: mixed, signed_by?: string|null}  $letter  lo que se escribió, a quién va en copia y quién firma
      */
-    public static function for(Workspace $workspace, ChannelAccount $mailbox, Contact $contact, ?string $chatId, ?string $quoted = null): ?self
+    public static function for(Workspace $workspace, ChannelAccount $mailbox, Contact $contact, ?string $chatId, ?string $quoted = null, array $letter = []): ?self
     {
         $box = Mailboxes::of($mailbox);
         $sender = $box !== null ? self::sender($workspace, $box) : null;
@@ -46,15 +51,86 @@ final readonly class MailReply
         if ($box === null || $sender === null || $chat === null) {
             return null;
         }
-        $theirs = fn () => Message::query()->where('conversation_id', $chat->id)->where('direction', 'in');
-        $answered = ($quoted !== null ? $theirs()->whereKey($quoted)->first() : null) ?? $theirs()->orderByDesc('id')->first();
-        $written = ((array) ($answered?->payload))['mail'] ?? null;
-        $to = is_array($written) && is_string($written['from'] ?? null) ? $written['from'] : (string) $contact->email;
+        $answered = self::answered($chat, $quoted);
+        $to = self::address($answered, $contact);
+        if ($to === null) {
+            return null;
+        }
 
-        return new self($sender, $chat, $to, 'Re: '.($chat->subject ?? __('tu correo')), array_filter([
+        return new self($sender, $chat, $to, self::subject($chat, $answered !== null), array_filter([
             'from' => self::from($sender, $box),
             'reply_to' => $box->public_address ?? Mailboxes::address($box),
-        ] + self::thread($answered), fn (mixed $v): bool => $v !== null && $v !== []));
+            'signature' => MailSignatures::for($workspace, $letter['signed_by'] ?? null, $letter['text'] ?? ''),
+            'quotes' => $answered?->id,
+        ] + self::thread($answered), fn (mixed $v): bool => $v !== null && $v !== []),
+            array_values(array_filter(MailCopies::still($workspace, $letter['cc'] ?? null), fn (array $one): bool => $one['email'] !== $to)));
+    }
+
+    /**
+     * Cómo saldría una respuesta en ese chat, para decirlo antes de escribir: a quién, con qué dirección y si es la del negocio. `ready` es false
+     * si no hay por dónde mandarla.
+     *
+     * @return array{to: string|null, subject: string, ready: bool, from: string|null, own: bool, public: string|null, others: list<array{email: string, name?: string}>}
+     */
+    public static function preview(Workspace $workspace, ChannelAccount $mailbox, Conversation $chat): array
+    {
+        $box = Mailboxes::of($mailbox);
+        $sender = $box !== null ? self::sender($workspace, $box) : null;
+        $contact = $chat->contact_id !== null ? Contact::query()->find($chat->contact_id) : null;
+        $answered = self::answered($chat, null);
+        $own = $sender !== null && $box !== null ? self::from($sender, $box) : null;
+
+        return [
+            'to' => $contact !== null ? self::address($answered, $contact) : null, 'subject' => self::subject($chat, $answered !== null), 'ready' => $sender !== null,
+            'from' => $own ?? ($sender !== null ? self::usual($sender) : null), 'own' => $own !== null, 'public' => $box?->public_address,
+            'others' => $answered !== null ? (MailRow::many(collect([$answered]))[$answered->id]['others'] ?? []) : [],
+        ];
+    }
+
+    /**
+     * Lo que se está escribiendo, como le va a llegar a la persona: el mismo correo que arma el envío, con su asunto.
+     *
+     * @return array{subject: string, html: string}
+     */
+    public static function draft(Workspace $workspace, Conversation $chat, string $text, string $userId, ?string $quoted = null): array
+    {
+        $answered = self::answered($chat, $quoted);
+        $mail = ['mail' => ['signature' => MailSignatures::for($workspace, $userId, $text), 'quotes' => $answered?->id]];
+
+        return ['subject' => self::subject($chat, $answered !== null), 'html' => MailHtml::page(MailLetter::whole($workspace, $mail, MailLetter::body($text), $text)['html'], images: false, marks: false)['html']];
+    }
+
+    /** El correo al que se responde: el que se eligió o el último que llegó. */
+    private static function answered(Conversation $chat, ?string $quoted): ?Message
+    {
+        $theirs = fn () => Message::query()->where('conversation_id', $chat->id)->where('direction', 'in');
+
+        return ($quoted !== null ? $theirs()->whereKey($quoted)->first() : null) ?? $theirs()->orderByDesc('id')->first();
+    }
+
+    /** A dónde escribió quien mandó ese correo; en un chat que empezó el equipo, el correo de la ficha. */
+    private static function address(?Message $answered, Contact $contact): ?string
+    {
+        $written = ((array) $answered?->payload)['mail'] ?? null;
+        $to = is_array($written) && is_string($written['from'] ?? null) ? $written['from'] : (string) $contact->email;
+
+        return $to !== '' ? $to : null;
+    }
+
+    /** Siempre en un renglón: un salto de línea en un asunto abriría otra cabecera. */
+    private static function subject(Conversation $chat, bool $answers): string
+    {
+        $subject = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', (string) ($chat->subject ?? __('tu correo'))));
+
+        return ($answers ? 'Re: ' : '').$subject;
+    }
+
+    /** La dirección con la que envía siempre esa cuenta. */
+    private static function usual(ChannelAccount $sender): ?string
+    {
+        $from = (string) ($sender->credential('from_email') ?? config('mail.from.address'));
+
+        return $from !== '' ? $from : null;
     }
 
     /**

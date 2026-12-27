@@ -17,6 +17,22 @@ export function cancelEmailChange() {
     return api.delete<unknown>('/api/me/email');
 }
 
+/** «Tu firma» de los correos que se responden en los chats (0.96.0). */
+export interface MailSignature {
+    off: boolean;
+    name: string;
+    role: string;
+    phone: string;
+}
+
+export function fetchMailSignature(signal?: AbortSignal) {
+    return api.get<{ data: MailSignature }>('/api/me/mail-signature', signal).then((r) => r.data);
+}
+
+export function saveMailSignature(data: MailSignature) {
+    return api.put<{ data: MailSignature }>('/api/me/mail-signature', data).then((r) => r.data);
+}
+
 export function leaveWorkspace(id: string) {
     return api.delete<unknown>(`/api/me/workspaces/${encodeURIComponent(id)}`);
 }

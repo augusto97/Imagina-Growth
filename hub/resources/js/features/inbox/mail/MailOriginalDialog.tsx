@@ -13,6 +13,7 @@ import { api } from '@/lib/api';
 import { blockedByError } from '@/lib/staleQuery';
 import { inboxKeys } from '../api';
 import type { MailInfo } from '../types';
+import { MailFrame } from './MailFrame';
 import { PeopleRow } from './MailParts';
 
 interface Original {
@@ -22,12 +23,6 @@ interface Original {
     /** Cuántas imágenes de afuera hay sin cargar. */
     outside: number;
 }
-
-/*
- * El marco no ejecuta nada: sin `allow-scripts`, `allow-forms` ni `allow-same-origin`, lo de adentro no tiene la sesión ni ve el panel.
- * Los dos permisos que lleva son solo para que un enlace que la persona toca se abra en otra pestaña.
- */
-const SANDBOX = 'allow-popups allow-popups-to-escape-sandbox';
 
 /**
  * «Ver el correo original» (0.96.0, docs/diseno/correo-que-entra.md §4): como lo mandó, con sus colores y sus tablas, encerrado. Las
@@ -78,8 +73,7 @@ export default function MailOriginalDialog({ conversationId, messageId, mail, on
                         </Callout>
                     ) : null}
                     {page?.html ? (
-                        // Siempre sobre blanco, también en oscuro: así lo pensó quien lo mandó. `color-scheme` evita que el navegador le ponga fondo negro.
-                        <iframe title={t('inboxEmail.original.frame', { subject: title })} sandbox={SANDBOX} referrerPolicy="no-referrer" srcDoc={page.html} className="igr:h-[52dvh] igr:w-full igr:rounded-xl igr:border igr:bg-white igr:[color-scheme:light]" />
+                        <MailFrame title={t('inboxEmail.original.frame', { subject: title })} html={page.html} />
                     ) : page ? (
                         <div className="igr:max-h-[60dvh] igr:overflow-y-auto igr:rounded-xl igr:border igr:p-4 igr:whitespace-pre-wrap igr:break-words" tabIndex={0} role="group" aria-label={t('inboxEmail.original.frame', { subject: title })}>
                             {page.text ?? t('inboxEmail.only.empty')}

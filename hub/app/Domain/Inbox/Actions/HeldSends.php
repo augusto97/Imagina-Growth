@@ -16,6 +16,7 @@ use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\SentAnswer;
 use App\Domain\Inbox\Support\TeamStepsIn;
 use App\Domain\Messaging\Data\DispatchResult;
+use App\Domain\Messaging\Email\Mailbox\MailDraft;
 use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -352,7 +353,7 @@ final class HeldSends
             'items' => $row->status === 'sent' ? [] : array_map(fn (array $item): array => [
                 'type' => $item['type'], 'client_id' => $item['client_id'], 'text' => $item['text'] ?? null, 'reply_to' => $item['reply_to'] ?? null, 'location' => $item['location'] ?? null,
                 'upload' => is_array($item['upload'] ?? null) ? array_diff_key($item['upload'], ['path' => true]) : null,
-            ], array_values($row->items ?? [])),
+            ] + (isset($item['uploads']) ? ['uploads' => array_map(fn (array $u): array => array_diff_key($u, ['path' => true]), $item['uploads'])] : []) + (isset($item['cc']) ? ['cc' => $item['cc']] : []), array_values($row->items ?? [])),
             'problem' => $row->status === 'failed' ? $row->problem : null,
         ];
     }
@@ -426,9 +427,12 @@ final class HeldSends
         $out = [];
         foreach ($items as $n => $item) {
             $upload = $item['type'] === 'media' ? InboxMedia::pending($c->workspace_id, $c->id, (string) ($item['upload_id'] ?? '')) : null;
+            // Un correo (0.96.0) lleva varios en la misma parte, y su copia.
+            $more = array_values(array_filter(array_map(fn (string $id): ?array => InboxMedia::pending($c->workspace_id, $c->id, $id), array_slice(MailDraft::ids($item), $upload !== null ? 1 : 0))));
             $out[] = ['n' => $n, 'type' => $item['type'], 'client_id' => (string) $item['client_id']] + array_filter([
                 'text' => $item['text'] ?? null, 'reply_to' => $item['reply_to'] ?? null, 'location' => $item['type'] === 'location' ? $item['location'] ?? null : null, 'upload' => $upload,
-            ], fn ($v) => $v !== null && $v !== '');
+                'uploads' => $more, 'cc' => $item['cc'] ?? null,
+            ], fn ($v) => $v !== null && $v !== '' && $v !== []);
         }
 
         return $out;
@@ -496,10 +500,11 @@ final class HeldSends
     private function sendPart(Conversation $c, HeldSend $row, array $item): ?array
     {
         $upload = is_array($item['upload'] ?? null) ? $item['upload'] : null;
-        if ($upload !== null) {
-            InboxMedia::restore($c->workspace_id, $c->id, $upload);
+        foreach (self::uploads($item) as $one) {
+            InboxMedia::restore($c->workspace_id, $c->id, $one);
         }
-        $input = array_diff_key($item, ['n' => true, 'upload' => true]) + ['keep_ai' => $row->keep_ai] + ($upload !== null ? ['upload_id' => (string) $upload['id']] : []);
+        $input = array_diff_key($item, ['n' => true, 'upload' => true, 'uploads' => true]) + ['keep_ai' => $row->keep_ai] + ($upload !== null ? ['upload_id' => (string) $upload['id']] : [])
+            + (isset($item['uploads']) ? ['files' => array_column($item['uploads'], 'id')] : []);
         try {
             $result = $this->send->handle($c, $input, $row->user_id, $row->clicked_at->addMilliseconds(self::PART_MS * (int) ($item['n'] ?? 0)));
         } catch (InvalidArgumentException $e) {
@@ -582,8 +587,8 @@ final class HeldSends
     private static function restoreFiles(HeldSend $row): void
     {
         foreach ($row->items ?? [] as $item) {
-            if (is_array($item['upload'] ?? null)) {
-                InboxMedia::restore($row->workspace_id, $row->conversation_id, $item['upload']);
+            foreach (self::uploads($item) as $one) {
+                InboxMedia::restore($row->workspace_id, $row->conversation_id, $one);
             }
         }
     }
@@ -594,7 +599,18 @@ final class HeldSends
      */
     private static function paths(array $items): array
     {
-        return array_values(array_filter(array_map(fn ($item) => is_array($item) && is_array($item['upload'] ?? null) ? ($item['upload']['path'] ?? null) : null, $items), 'is_string'));
+        return array_values(array_filter(array_column(array_merge(...array_values(array_map(fn ($item): array => is_array($item) ? self::uploads($item) : [], $items))), 'path'), 'is_string'));
+    }
+
+    /**
+     * Los archivos de una parte: el de siempre y, en un correo, los demás.
+     *
+     * @param  array<array-key, mixed>  $item
+     * @return list<array<string, mixed>>
+     */
+    private static function uploads(array $item): array
+    {
+        return array_values(array_filter([$item['upload'] ?? null, ...(is_array($item['uploads'] ?? null) ? $item['uploads'] : [])], 'is_array'));
     }
 
     /** @param list<string> $paths */
