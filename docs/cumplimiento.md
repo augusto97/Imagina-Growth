@@ -15,7 +15,7 @@
   copias, Alemania), Anthropic (la IA: el agente, la clasificación, los resúmenes y, desde la 0.16.0, lo que se ve en las fotos y
   los PDF que manda el cliente; sin entrenamiento con los datos según sus términos comerciales **[validar]**), Meta
   (WhatsApp, Messenger e Instagram), Amazon (enviar correos con SES y, desde la 0.96.0, recibir los que reenvía un negocio,
-  §10.19), Twilio, Infobip y BulkGate (SMS), Imagina Whats y Zender si
+  §10.22), Twilio, Infobip y BulkGate (SMS), Imagina Whats y Zender si
   el cliente los usa, y el servicio de transcripción por API que elija el administrador de la plataforma, si no se
   transcribe en el propio servidor (0.16.0, §10.1).
   - **SMS por Infobip y BulkGate (0.58.0), si el cliente los usa:** la cuenta es del cliente (él acepta los términos del
