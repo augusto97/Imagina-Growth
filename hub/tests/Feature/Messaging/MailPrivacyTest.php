@@ -9,6 +9,7 @@ use App\Domain\Messaging\Email\Mailbox\MailVault;
 use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Privacy\Actions\DeleteContactData;
 use App\Domain\Privacy\Actions\ExportContactData;
+use App\Domain\Privacy\Support\ContactDataPdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Messaging\Support\MailboxFixtures;
@@ -45,6 +46,9 @@ it('la copia de sus datos trae lo que escribió y los correos que quedaron apart
 
     expect($export['other_emails'])->toHaveCount(1)->and($export['other_emails'][0])->toMatchArray(['from' => 'luisa@cliente.example', 'subject' => 'Respuesta automática: Fuera de la oficina'])
         ->and((string) json_encode($export['messages'], JSON_UNESCAPED_UNICODE))->toContain('pintar una sala');
+    // En el PDF que recibe, con su fecha y su asunto.
+    $section = collect(($this->in)(fn () => ContactDataPdf::view($this->ws, $export))['sections'])->firstWhere('title', 'Otros correos que mandaste');
+    expect($section['rows'])->toHaveCount(1)->and($section['rows'][0][1])->toBe('Respuesta automática: Fuera de la oficina');
 });
 
 it('al unir dos fichas, cada tema sigue siendo un chat aparte', function () {

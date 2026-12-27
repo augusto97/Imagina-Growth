@@ -132,6 +132,9 @@ final class ContactDataPdf
                 $time($c['started_at'] ?? null), (string) (($c['direction'] ?? '') === 'in' ? __('Tú') : __('El negocio')),
                 (int) ($c['duration_seconds'] ?? 0) > 0 ? gmdate('H:i:s', (int) $c['duration_seconds']) : (string) __('Sin contestar'),
             ], $list('calls'))),
+            self::section(__('Otros correos que mandaste'), [__('Fecha'), __('Asunto')], array_map(fn (array $e) => [
+                $time($e['received_at'] ?? null), self::plain($e['subject'] ?? '') ?: (string) __('Sin asunto'),
+            ], $list('other_emails'))),
             self::section(__('Lo que el asistente anotó de tus chats'), [__('Dato')], $remembered),
             self::section(__('Copias en hojas de cálculo del negocio'), [__('Qué guarda'), __('Filas'), __('Desde')], array_map(fn (array $s) => [
                 self::plain($s['what'] ?? ''), (string) (int) ($s['rows'] ?? 0), $day($s['since'] ?? null),
