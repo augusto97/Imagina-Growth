@@ -3,7 +3,8 @@ import { type AfterSend, readAfterSend, setAfterSend } from './bulk/afterSend';
 import type { ComposerQuote } from './chatBus';
 import type { ComposerFile } from './ComposerFiles';
 import { draftFor, keepDraft } from './lib';
-import type { QuickReplyPlace } from './types';
+import { restoreCopies } from './mail/mailDraft';
+import type { MailAddress, QuickReplyPlace } from './types';
 
 /*
  * Lo que vuelve al editor al deshacer un envío (0.88.0, `heldSends.ts`): el texto, los archivos, la ubicación de una respuesta rápida, lo que
@@ -17,6 +18,8 @@ export interface ComposerBack {
     place: QuickReplyPlace | null;
     quote: ComposerQuote | null;
     after: AfterSend | null;
+    /** A quién iba en copia, en un correo (0.96.0). */
+    cc?: MailAddress[];
 }
 
 interface Editor {
@@ -45,6 +48,7 @@ export function composerFree(conversation: string): boolean {
 /** Lo devuelve al editor de ese chat. False si ahora no lo puede recibir. */
 export function returnToComposer(conversation: string, back: ComposerBack): boolean {
     if (!composerFree(conversation)) return false;
+    restoreCopies(conversation, back.cc);
     const editor = editors.get(conversation);
     if (editor) {
         editor.put(back);

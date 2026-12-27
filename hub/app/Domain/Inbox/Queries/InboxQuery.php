@@ -62,6 +62,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentMail;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestionCards;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
@@ -72,6 +73,10 @@ use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\ReplyToComment;
 use App\Domain\Messaging\Email\Mailbox\HandleInboundEmail;
 use App\Domain\Messaging\Email\Mailbox\MailFiles;
+use App\Domain\Messaging\Email\Mailbox\MailReply;
+use App\Domain\Messaging\Email\Mailbox\MailRow;
+use App\Domain\Messaging\Email\Mailbox\MailSignatures;
+use App\Domain\Messaging\Email\Mailbox\MailSubjects;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -228,7 +233,8 @@ final class InboxQuery
         IncidentChats::filter($query, $f['incident'] ?? null);
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
-            $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
+            $about = MailSubjects::matching($workspace->id, $q);
+            $query->where(fn (Builder $w) => $w->whereIn('contact_id', $this->searchContacts($workspace, $q))->when($about !== [], fn (Builder $w) => $w->orWhereIn('id', $about)));
         }
         // El orden (C8, 0.27.0): lo más reciente primero (el de siempre) o «Quién lleva más esperando» (`awaiting_since`
         // ascendente, los que no esperan al final). La página siguiente (E1, 0.26.1) sigue ese orden: fecha + id de
@@ -337,7 +343,7 @@ final class InboxQuery
         }
         $waited = (int) ($f['waited'] ?? 0);
         if ($waited > 0) {
-            WaitingChats::longerThan(WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])), CarbonImmutable::now()->subMinutes($waited));
+            WaitingChats::longerThan(WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])), $workspace, $waited);
         }
         if (filter_var($f['ai_alone'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             WaitingChats::aiAlone($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id]));
@@ -442,7 +448,7 @@ final class InboxQuery
                 'calls' => CallingAccount::receives($account),
                 // 0.87.0: los chats del número le están llegando a otro asistente.
                 'other_assistant' => OtherAssistant::present($account),
-            ],
+            ] + ($account->isMailbox() ? ['mail' => $this->mailReply($c, $account)] : []),
             // El anuncio del que llegó (0.80.0): qué decía y qué mostraba, para responderle con el mismo producto en mente.
             'ad' => AdChatOrigin::shown($c->workspace_id, $c->id),
             'messages' => $this->messageRows($c, $page['messages']),
@@ -509,6 +515,21 @@ final class InboxQuery
             return ['id' => $c->publicId(), 'name' => $contact !== null ? self::name($contact, $channel) : (string) __('Sin nombre'), 'channel' => $channel->value,
                 'account' => $accounts->get($c->channel_account_id), 'scope' => (string) $c->blocked_scope, 'at' => self::iso($c->blocked_at), 'by' => $users[(string) $c->blocked_by] ?? null];
         })->all());
+    }
+
+    /**
+     * Cómo sale lo que se responda en un chat de correo (0.96.0): a quién, desde qué dirección, a quiénes se les puede copiar y con qué firma. `ai`:
+     * qué hace la IA con los de esta dirección (`AgentMail`).
+     *
+     * @return array<string, mixed>
+     */
+    private function mailReply(Conversation $c, ChannelAccount $account): array
+    {
+        $workspace = $this->workspaceOf($c);
+        $me = User::query()->find((string) Auth::id());
+
+        return MailReply::preview($workspace, $account, $c) + ['signature' => $me !== null ? MailSignatures::person($me, $workspace) : null,
+            'ai' => AgentMail::modeFor(AgentSettings::current($c->workspace_id), $c)];
     }
 
     /**
@@ -582,9 +603,10 @@ final class InboxQuery
             ? ChannelAccount::query()->find($c->channel_account_id) : null;
         $window = $account !== null ? ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, null, $account->isUnofficial()) : null;
         // Un correo sale por otra cuenta, la que envía (0.96.0, `MailReply`): lo que falló es de ella.
+        $mails = $c->isMail() ? MailRow::many($messages->toBase()) : [];
         $senders = $account?->isMailbox() === true ? ChannelAccount::query()->whereIn('id', $messages->pluck('channel_account_id')->filter()->unique()->values()->all())->get()->keyBy('id') : null;
 
-        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $senders, $window, $erased): array {
+        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $senders, $window, $erased, $mails): array {
             $payload = (array) $m->payload;
             $author = $authors[$m->publicId()] ?? null;
             // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
@@ -600,6 +622,8 @@ final class InboxQuery
                 'source' => $m->source_type,
                 'type' => isset($erased[$m->id]) ? 'erased' : (! empty($payload['revoked']) ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text'))),
                 'text' => isset($payload['text']) && is_string($payload['text']) ? $payload['text'] : null,
+                // Lo que tiene de correo (0.96.0, `MailRow`): quién lo escribió, a quién más le llegó, la firma, lo citado y si se ve como venía.
+                'mail' => $mails[$m->id] ?? null,
                 // Qué era, por qué y quién lo borró (0.88.0): «Laura borró una foto: documento de identidad».
                 'erased' => isset($erased[$m->id]) ? ['by' => $names[$erased[$m->id]['by']] ?? null] + $erased[$m->id] : null,
                 'edited' => ! empty($payload['edited']),

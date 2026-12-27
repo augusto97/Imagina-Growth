@@ -113,6 +113,8 @@ export interface SendPlan {
     over: number;
     /** El texto no va en un solo mensaje ni en el pie de su archivo: se dice antes de enviarlo. */
     split: boolean;
+    /** Un correo (0.96.0) sale en uno solo: si no cabe, no sale. */
+    mail?: boolean;
 }
 
 /**

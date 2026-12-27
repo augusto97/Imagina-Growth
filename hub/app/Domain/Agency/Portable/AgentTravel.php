@@ -32,6 +32,8 @@ final class AgentTravel
         'review' => ['topics' => self::GO, 'custom' => self::GO, 'hold_message' => self::GO, 'hold_text' => self::GO,
             'enabled' => self::KEPT, 'timeout_minutes' => self::KEPT, 'on_timeout' => self::KEPT],
         'organize' => ['labels' => self::GO, 'fields' => self::GO, 'notes' => self::GO, 'close' => self::GO, 'stage' => self::GO],
+        'mail' => ['tone' => self::GO, 'length' => self::GO, 'emojis' => self::GO, 'greeting' => self::GO, 'closing' => self::GO, 'examples' => self::GO,
+            'mode' => self::KEPT, 'addresses' => self::OWN],
         'attention' => self::KEPT, 'follow_up' => self::KEPT, 'discount_rules' => self::KEPT, 'permissions' => self::KEPT,
         'enabled' => self::KEPT, 'default_mode' => self::KEPT, 'learning' => self::KEPT, 'quality' => self::KEPT,
         'profile' => self::OWN, 'policies' => self::OWN, 'charges' => self::OWN,

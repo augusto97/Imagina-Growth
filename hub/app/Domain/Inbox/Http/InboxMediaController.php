@@ -8,6 +8,7 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Understanding\Actions\RetryMediaUnderstanding;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Support\Ids\PrefixedId;
@@ -39,7 +40,8 @@ final class InboxMediaController
         $c = $this->conversation($request, $conversation);
         $request->validate(['file' => ['required', 'file', 'max:'.(InboxMedia::MAX_BYTES / 1024)]]);
         try {
-            $upload = InboxMedia::upload($c->workspace_id, $c->id, $request->file('file'), $request->boolean('voice'));
+            $upload = InboxMedia::upload($c->workspace_id, $c->id, $request->file('file'), $request->boolean('voice'),
+                own: ChannelAccount::query()->find($c->channel_account_id)?->isMailbox() === true);
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -58,7 +60,7 @@ final class InboxMediaController
             ->whereKey($conversationId)->exists();
         $path = $row?->getAttribute('disk_path');
         abort_if(! $visible || ! is_string($path) || ! Storage::disk(InboxMedia::DISK)->exists($path), 404);
-        $name = 'archivo-'.strtolower(substr((string) $row->id, -8)).InboxMedia::extension($row->mime);
+        $name = self::fileName($row);
         $inline = $request->boolean('download') ? 'attachment' : 'inline';
         $type = InboxMedia::bare($row->mime) ?: 'application/octet-stream';
         $headers = [
@@ -82,6 +84,14 @@ final class InboxMediaController
         }
 
         return Storage::disk(InboxMedia::DISK)->response($path, $name, $headers, $inline);
+    }
+
+    /** Como se llama, si se sabe (0.96.0: los de un correo), sin rutas ni letras que rompan la descarga; si no, uno corto. */
+    private static function fileName(MessageAttachment $file): string
+    {
+        $name = trim((string) preg_replace('/[\/\\\\:*?"<>|%\x00-\x1F\x7F]+/u', ' ', (string) $file->name), " .\t\n");
+
+        return $name !== '' ? mb_substr($name, -150) : 'archivo-'.strtolower(substr((string) $file->id, -8)).InboxMedia::extension($file->mime);
     }
 
     /** Audio o video en el disco local: se sirve con `Range` (los de un disco remoto siguen por `Storage::response`). */

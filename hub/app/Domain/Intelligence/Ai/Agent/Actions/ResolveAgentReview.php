@@ -25,6 +25,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -136,7 +137,8 @@ final class ResolveAgentReview
         try {
             // Cada texto con su clave (0.85.0): el mismo manda solo las partes que faltaban y uno corregido sale entero.
             $clientId = 'review-'.$turn->id.'-'.substr(sha1($final), 0, 12);
-            $result = $this->send->handle($conversation, ['type' => 'text', 'client_id' => $clientId, 'text' => $final, 'keep_ai' => true], $userId);
+            $result = $this->send->handle($conversation, ['type' => 'text', 'client_id' => $clientId, 'text' => $final, 'keep_ai' => true]
+                + ($conversation->isMail() && $turn->inbound_message_id !== null ? ['reply_to' => PrefixedId::encode(Message::ID_PREFIX, $turn->inbound_message_id)] : []), $userId);
         } catch (InvalidArgumentException $e) {
             $this->reopen($turn);
 

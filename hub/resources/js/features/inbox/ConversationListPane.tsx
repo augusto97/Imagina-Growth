@@ -33,6 +33,7 @@ import { ChannelBadge } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { heldByOther, INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
+import { plainMail } from './mail/mailText';
 import { FindInOtherMail, OtherMailItem, OtherMailRowLink, receivesMail } from './mail/links';
 import { isGuest } from './mentions/guest';
 import { MentionedChip, MentionRowMark, marksMention } from './mentions/MentionedMarks';
@@ -833,8 +834,10 @@ function Row({ c, selected, onSelect, pickable, picking, checked, asBox, showSta
                         </span>
                     ) : (
                         <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-support', unread ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>
+                            {/* Un correo se reconoce por su asunto (0.96.0); lo que dice, después. */}
+                            {c.subject ? <span className={unread ? undefined : 'igr:text-foreground'}>{c.subject} · </span> : null}
                             {author ? `${'name' in author ? author.name : t(author.key)}: ` : ''}
-                            <PreviewText preview={c.preview} />
+                            <PreviewText preview={c.preview} mail={c.channel === 'email'} />
                         </span>
                     )}
                     {unread ? (
@@ -935,11 +938,11 @@ const PREVIEW_ICON = {
 } as const;
 
 /** El último mensaje en la lista; si es un archivo sin texto, su ícono y qué es («Foto», «Audio»…); un documento, con su nombre (0.87.0). */
-function PreviewText({ preview }: { preview: ConversationSummary['preview'] }) {
+function PreviewText({ preview, mail }: { preview: ConversationSummary['preview']; mail: boolean }) {
     const { t } = useTranslation();
     const kind = previewKind(preview);
-    if (kind === 'text') return <>{preview?.text}</>;
-    if (kind === 'none') return <>—</>;
+    if (kind === 'text') return <>{mail && preview?.text ? plainMail(preview.text) : preview?.text}</>;
+    if (kind === 'none') return <>{mail && preview ? t('inboxEmail.only.row') : '—'}</>;
     const Icon = PREVIEW_ICON[kind];
     return (
         <span className="igr:inline-flex igr:items-center igr:gap-1 igr:align-bottom">

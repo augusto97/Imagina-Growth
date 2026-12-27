@@ -435,6 +435,7 @@ final class UpdateConversation
             'unverified_numbers' => __('la IA no pudo confirmar un precio o una cifra'),
             'ai_unavailable' => __('la IA no está respondiendo ahora'),
             'ai_failed' => __('la IA no pudo terminar su respuesta'),
+            'mail_loop' => __('parece que del otro lado contesta un programa'),
             'manipulation' => __('el cliente intentó varias veces darle órdenes a la IA'),
             'no_team_answer' => __('nadie contestó a tiempo lo que la IA le preguntó al equipo'),
             'answer_not_sent' => __('la respuesta del equipo está lista y falta enviársela'),

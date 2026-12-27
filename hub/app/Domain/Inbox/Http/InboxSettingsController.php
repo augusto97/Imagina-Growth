@@ -94,6 +94,7 @@ final class InboxSettingsController
         $data = $request->validate([
             'response.enabled' => ['required', 'boolean'],
             'response.minutes' => ['required', 'integer', 'min:'.ServiceLevel::MINUTES_MIN, 'max:'.ServiceLevel::MINUTES_MAX],
+            'response.mail_minutes' => ['sometimes', 'integer', 'min:'.ServiceLevel::MINUTES_MIN, 'max:'.ServiceLevel::MINUTES_MAX],
             'response.hours_only' => ['required', 'boolean'],
             'response.reassign' => ['required', 'boolean'],
             'response.away' => ['sometimes', 'boolean'],
@@ -106,8 +107,10 @@ final class InboxSettingsController
         ], [
             'idle.remind_hours.max' => __('El recordatorio sale antes de 24 horas: después, WhatsApp ya no deja escribirle sin una plantilla.'),
         ]);
-        // Una pestaña abierta desde antes de la 0.88.0 no manda «Ausente»: queda como estaba.
-        $data['response']['away'] ??= ServiceLevel::of($this->current->get())['response']['away'];
+        // Una pestaña abierta desde antes no manda «Ausente» (0.88.0) ni el tiempo del correo (0.96.0): quedan como estaban.
+        $saved = ServiceLevel::of($this->current->get())['response'];
+        $data['response']['away'] ??= $saved['away'];
+        $data['response']['mail_minutes'] ??= $saved['mail_minutes'];
         $value = ServiceLevel::normalize($data);
         // El texto de fábrica no se guarda: así cambia con el idioma y con las versiones.
         if ($value['idle']['text'] === ServiceLevel::defaultIdleText()) {

@@ -74,8 +74,11 @@ final class SentFiles
         $lost = Message::query()->whereIn('id', $ids)->whereIn('status', Undelivered::STATUSES)->pluck('id')->map(fn (mixed $id): string => PrefixedId::encode(Message::ID_PREFIX, (string) $id))->all();
         $out = [];
         foreach ($events as $event) {
-            $file = $event->data['file'] ?? null;
-            if (is_array($file) && is_string($file['source'] ?? null) && ! in_array($event->getAttribute('message_id'), $lost, true)) {
+            // Un correo (0.96.0) puede llevar varios: `file` es el primero y `files`, los demás.
+            foreach ([$event->data['file'] ?? null, ...array_values((array) ($event->data['files'] ?? []))] as $file) {
+                if (! is_array($file) || ! is_string($file['source'] ?? null) || in_array($event->getAttribute('message_id'), $lost, true)) {
+                    continue;
+                }
                 $out[] = ['source' => $file['source'], 'version' => (string) ($file['version'] ?? ''), 'name' => (string) ($file['name'] ?? ''), 'minutes' => (int) $event->created_at?->diffInMinutes(now(), true)];
             }
         }

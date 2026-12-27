@@ -14,6 +14,7 @@ import { formatDate } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useBlockChat, useBlockedPeople, useInboxSettings, useSaveReadReceipts } from './api';
+import { channelWord } from './lib';
 import { isGuest } from './mentions/guest';
 import type { ConversationDetail } from './types';
 
@@ -28,7 +29,7 @@ export function useBlockDialog(c: ConversationDetail) {
     const { workspace } = useWorkspace();
     const [open, setOpen] = useState(false);
     const { block } = useBlockChat(workspace.id, c.id);
-    const channel = t(`inbox.channel.${c.channel}`, { defaultValue: c.channel });
+    const channel = channelWord(t, c.channel);
     return {
         open: () => setOpen(true),
         dialog: (
@@ -65,7 +66,7 @@ export function BlockedBar({ c, blocked }: { c: ConversationDetail; blocked: Non
             <p className="igr:min-w-48 igr:flex-1 igr:text-support">
                 <span className="igr:block igr:font-medium">{t('inbox.block.title')}</span>
                 <span className="igr:block igr:text-caption igr:text-muted-foreground">
-                    {t(`inbox.block.scope.${blocked.scope}`, { channel: t(`inbox.channel.${c.channel}`, { defaultValue: c.channel }) })}
+                    {t(`inbox.block.scope.${blocked.scope}`, { channel: channelWord(t, c.channel) })}
                 </span>
             </p>
             {isGuest(c) ? null : (

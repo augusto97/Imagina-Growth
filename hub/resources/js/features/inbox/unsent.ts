@@ -11,6 +11,7 @@ import { afterBody, type AfterSend, setAfterSend, useReplySteps, withWaits } fro
 import { type ComposerQuote, isComposerOpen, sendQuoteToComposer, sendTextToComposer } from './chatBus';
 import { clearHeld, useHeld, withHeld } from './held';
 import { clientIdFor, draftFor, keepDraft, newClientId, optimisticMessage, settleAttempt } from './lib';
+import { asOwnMail, restoreCopies } from './mail/mailDraft';
 import { arrivedIds, clearSent, partId, useSending, withSending } from './sending';
 import { type TextLimits, textParts, textPlan } from './textParts';
 import type { ChatMessage, ConversationDetail, SendBody, SendResult } from './types';
@@ -112,10 +113,11 @@ export function useOwnMessages(c: ConversationDetail, messages: ChatMessage[]): 
         clearHeld(c.id, c.messages);
         unsent.filter((u) => leftOf(c.messages, u, c.account).text === null).forEach((u) => dropUnsent(c.id, u.clientId));
     }, [c, sending, held, unsent]);
-    return useMemo(
-        () => withUnsent(withHeld(withSending(messages, sending, c.account), held, c.account), unsent, c.account),
-        [messages, sending, held, unsent, c.account],
-    );
+    const mail = c.channel === 'email';
+    return useMemo(() => {
+        const own = withUnsent(withHeld(withSending(messages, sending, c.account), held, c.account), unsent, c.account);
+        return mail ? own.map(asOwnMail) : own;
+    }, [messages, sending, held, unsent, c.account, mail]);
 }
 
 /** Si ese chat ya no está en pantalla, un aviso dice a quién no le llegó y lleva a él. False si está a la vista. */
@@ -188,6 +190,7 @@ export function useUnsentActions(workspaceId: string, c: ConversationDetail, nam
             dropUnsent(conversationId, clientId);
             if (action === 'edit' && item.quote && !left.some) sendQuoteToComposer(conversationId, item.quote);
             if (action === 'edit' && item.after) setAfterSend(conversationId, item.after);
+            if (action === 'edit') restoreCopies(conversationId, item.body.cc);
             if (action !== 'retry' || left.text === null) return;
             // El mismo identificador si no se supo cómo terminó (el hub manda solo lo que falte); si lo rechazó, uno nuevo.
             const again = left.some ? clientId : clientIdFor(conversationId, item.body);

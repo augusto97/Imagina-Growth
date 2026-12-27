@@ -52,13 +52,13 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-function wrap(node: React.ReactNode) {
+function wrap(node: React.ReactNode, ws = workspace) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
         <QueryClientProvider client={client}>
             <MemoryRouter>
                 <TooltipProvider>
-                    <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+                    <WorkspaceContext.Provider value={{ workspace: ws, me }}>{node}</WorkspaceContext.Provider>
                 </TooltipProvider>
             </MemoryRouter>
         </QueryClientProvider>,
@@ -96,8 +96,9 @@ describe('las líneas del chat', () => {
     const event = (over: Partial<ChatEvent>): ChatEvent => ({ id: 1, kind: 'response_late', at: '2026-12-14T15:00:00Z', actor: { kind: 'system', name: null }, data: {}, ...over });
 
     it('pasó el tiempo máximo, con y sin la persona que lo tenía', () => {
-        expect(eventLine(event({ data: { minutes: 15 } }))).toEqual({ key: 'inbox.timeline.responseLate', values: { minutes: '15' } });
-        expect(eventLine(event({ data: { minutes: 15, user: 'Laura' } }))).toEqual({ key: 'inbox.timeline.responseLateFor', values: { minutes: '15', name: 'Laura' } });
+        expect(eventLine(event({ data: { minutes: 15 } }))).toEqual({ key: 'inbox.timeline.responseLate', values: { time: '15 min' } });
+        expect(eventLine(event({ data: { minutes: 240 } }))).toEqual({ key: 'inbox.timeline.responseLate', values: { time: '4 h' } });
+        expect(eventLine(event({ data: { minutes: 15, user: 'Laura' } }))).toEqual({ key: 'inbox.timeline.responseLateFor', values: { time: '15 min', name: 'Laura' } });
         expect(eventLine(event({ data: {} }))).toBeNull();
     });
 
@@ -118,6 +119,23 @@ describe('las líneas del chat', () => {
 });
 
 describe('el recuadro «Tiempo de respuesta, encuesta y cierre»', () => {
+    it('quien recibe correos les pone su propio tiempo; quien no, no lo ve (0.96.0)', async () => {
+        const mail = { ...service, response: { ...service.response, enabled: true, mail_minutes: 240 } };
+        vi.spyOn(api, 'get').mockResolvedValue({ ...settings, service: mail });
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ service: mail });
+        const receives = { ...workspace, connections: { channels: ['mailbox'] } } as unknown as Workspace;
+        const page = wrap(<ServiceLevelCard />, receives);
+        const wait = await screen.findByLabelText<HTMLSelectElement>('Un correo no debe esperar más de');
+        expect(wait.selectedOptions[0]?.text).toBe('4 horas');
+        fireEvent.change(wait, { target: { value: '480' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar la atención' }));
+        await waitFor(() => expect(put.mock.calls[0]?.[1]).toMatchObject({ response: { minutes: 15, mail_minutes: 480 } }));
+        page.unmount();
+        wrap(<ServiceLevelCard />);
+        await screen.findByLabelText('Un cliente no debe esperar más de');
+        expect(screen.queryByLabelText('Un correo no debe esperar más de')).toBeNull();
+    });
+
     it('prende el tiempo máximo, la encuesta y el cierre, y guarda sin el texto de fábrica', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(settings);
         const put = vi.spyOn(api, 'put').mockResolvedValue({ service });

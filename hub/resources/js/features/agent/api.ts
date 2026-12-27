@@ -14,6 +14,7 @@ import type {
     ChatMessage,
     LessonStatus,
     LessonsResponse,
+    MailRules,
     QuestionSaveAs,
     QuestionStatus,
     QuestionsResponse,
@@ -126,6 +127,14 @@ export function useReviewTurn(ws: string) {
     return useMutation({
         mutationFn: ({ id, status }: { id: string; status: 'ok' | 'wrong' | 'needs_fix' }) => api.put(`${wsPath(ws)}/agent/turns/${id}/review`, { review_status: status }),
         onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
+    });
+}
+
+/** «Pruébalo» del correo (0.96.0): el mismo agente, con la forma de escribir que hay en la pantalla y sin guardarla. */
+export function useTryMail(ws: string) {
+    return useMutation({
+        mutationFn: ({ text, mail }: { text: string; mail: Omit<MailRules, 'mode' | 'addresses'> }) =>
+            api.post<SandboxResult>(`${wsPath(ws)}/agent/sandbox`, { messages: [{ role: 'user', content: text }], config: 'draft', situation: { channel: 'email' }, mail }),
     });
 }
 

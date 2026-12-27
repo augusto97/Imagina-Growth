@@ -137,6 +137,10 @@ final class BookingAgentTools
             ->where(fn (Builder $q) => $q->where('access', '!=', 'public')->orWhereNotNull('free_rule'))->exists() || $this->rules->packagesInUse())) {
             return [];
         }
+        if ($run->conversation?->isMail() === true) {
+            return ['identity_note' => 'Este correo no comprueba quién lo escribió y hay servicios que dependen de eso. Si dice que ya es cliente o que tiene un plan, una membresía o un paquete, no se lo confirmes: '
+                .'pásala a una persona del equipo.'];
+        }
         if ($run->identity() !== null) {
             return ['identity_note' => 'Todavía no sabemos quién escribe y hay servicios que dependen de eso. Si dice que ya es cliente o que tiene un plan, una membresía o un paquete, no se lo confirmes: usa '
                 .IdentityGate::TOOL.' y, apenas lo compruebe, mira otra vez los servicios.'];
@@ -401,7 +405,7 @@ final class BookingAgentTools
 
     /**
      * De dónde sabemos quién es (`BookingRules`): escribe desde su propio número o cuenta, salvo en el chat de la web, donde
-     * pudo dejar los datos de otra persona. Ahí, solo si lo comprobó con un código (0.90.0).
+     * pudo dejar los datos de otra persona. Ahí, solo si lo comprobó con un código (0.90.0); en un correo, si lo comprueba su firma (0.96.0).
      *
      * @return 'chat'|'typed'
      */

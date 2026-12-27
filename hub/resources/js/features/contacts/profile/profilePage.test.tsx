@@ -151,6 +151,24 @@ describe('El perfil de la persona', () => {
         expect(await screen.findByRole('menuitem', { name: 'Agregar a un grupo' })).toBeInTheDocument();
     });
 
+    it('«Escribir un correo» pide el asunto y abre el chat; solo si el negocio recibe correos y la persona tiene uno (0.96.0)', async () => {
+        const mails = { ...shop, connections: { site: 'connected', channels: ['mailbox'] } } as unknown as Workspace;
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ conversation_id: 'cnv_9' });
+        profile = person({ phone: null });
+        const user = mount(mails);
+        await user.click(await screen.findByRole('button', { name: 'Escribir un correo' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Escribir un correo a Ana Gómez' }));
+        expect(dialog.getByRole('button', { name: 'Empezar a escribir' })).toBeDisabled();
+        await user.type(dialog.getByLabelText('Asunto'), 'Tu cotización');
+        await user.click(dialog.getByRole('button', { name: 'Empezar a escribir' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/conversations', { contact_id: 'ct_1', subject: 'Tu cotización' }));
+        cleanup();
+        profile = person({ email: null, phone: null });
+        mount(mails);
+        await screen.findByRole('heading', { level: 1 });
+        expect(screen.queryByRole('button', { name: 'Escribir un correo' })).toBeNull();
+    });
+
     it('quien no usa el embudo no cotiza: la segunda sigue siendo «Agregar a un grupo»', async () => {
         mount({ ...shop, abilities: shop.abilities.filter((a) => a !== 'useLeads') });
         await screen.findByRole('heading', { level: 1, name: 'Ana Gómez' });

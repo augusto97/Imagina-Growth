@@ -43,11 +43,11 @@ final class AgentConfig
 {
     /** Los campos de `ai_agent_settings` que se editan en borrador. `instructions` sigue a `instruction_sections`. */
     public const DRAFT_FIELDS = ['persona_name', 'avatar', 'personality', 'tone', 'scope', 'attention', 'handoff_rules', 'skills', 'follow_up',
-        'discount_rules', 'max_steps', 'review', 'organize', 'charges', 'instruction_sections', 'instructions', 'profile', 'routing'];
+        'discount_rules', 'max_steps', 'review', 'organize', 'charges', 'mail', 'instruction_sections', 'instructions', 'profile', 'routing'];
 
     /** Los grupos de «Cómo atiende» que se comparan uno por uno (las secciones, la ficha y los procedimientos van aparte). */
     private const SETTING_GROUPS = ['persona_name', 'avatar', 'personality', 'tone', 'scope', 'attention', 'handoff_rules', 'skills', 'follow_up',
-        'discount_rules', 'max_steps', 'review', 'organize', 'charges'];
+        'discount_rules', 'max_steps', 'review', 'organize', 'charges', 'mail'];
 
     /** Versión de la forma de `snapshot()`: súbela si cambia lo que guarda. 2 (0.23.0): con `agents` y `routing`. */
     public const SNAPSHOT_SCHEMA = 2;
@@ -716,6 +716,9 @@ final class AgentConfig
         if (! array_key_exists('charges', $values)) {
             $edited->setAttribute('charges', null);
         }
+        if (! array_key_exists('mail', $values)) {
+            $edited->setAttribute('mail', null);
+        }
         $settings->setAttribute('draft', ['settings' => [], 'updated_by' => $userId, 'updated_at' => Carbon::now()->toIso8601String(), 'restored_from' => $restoredFrom]);
         self::storeDraft($settings, $edited, $userId);
         $settings->fill(['workspace_id' => $workspaceId])->save();
@@ -896,6 +899,7 @@ final class AgentConfig
             'review' => $s->reviewRules(),
             'organize' => $s->organizeRules(),
             'charges' => $s->chargeRules(),
+            'mail' => $s->mailRules(),
             'instruction_sections' => $s->instructionSections(),
             'instructions' => trim((string) ($s->instructions ?? '')),
             'profile' => $s->profileTexts(),

@@ -4,6 +4,7 @@ import { type AgentLookup, agentChangeText } from './agents';
 import { waitLabel } from './followUp';
 import { saleChoice } from './logic';
 import { chargesChangeText } from './charges';
+import { mailChangeLine } from './mail';
 import { organizeChangeText } from './organize';
 import { changeText } from './procedures';
 import { REVIEW_TOPICS } from './types';
@@ -21,6 +22,7 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 type Line = [label: string, value: string] | null;
 
 const LINES: Record<string, (t: TFunction, key: string, v: unknown, all: Rec) => Line> = {
+    mail: mailChangeLine,
     personality: (t, key, v) => {
         const p = 'agent.studio.personality';
         if (key === 'style') return [t(`${p}.styleTitle`), t(`${p}.styles.${String(v)}`)];

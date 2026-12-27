@@ -22,6 +22,7 @@ use App\Domain\Knowledge\Support\SendableFile;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\WebChat\ChatStore;
 use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Messaging\WebChat\Verify\CheckPerson;
@@ -129,6 +130,9 @@ final class AgentRun
      * @var array{from: 'business'|'customer'|'other', text: string}|null
      */
     public ?array $quoted = null;
+
+    /** El correo que se contesta (0.96.0, `MailContext::answering`): a quien lo escribió, y no al último que llegue, le sale la respuesta. */
+    public ?Message $mail = null;
 
     /** En lo que lee del chat también respondió otro asistente conectado al número (0.87.0, `OtherAssistantWords`): no lo dijo el negocio. */
     public bool $otherAssistant = false;
@@ -308,12 +312,13 @@ final class AgentRun
     /** `false`: todavía no se ha mirado. */
     private ProductFeed|false|null $productFile = false;
 
-    /** El canal de la conversación; sin conversación (la prueba del panel), WhatsApp. */
+    /** El canal de la conversación; sin conversación (la prueba del panel), WhatsApp o un correo si es lo que se prueba (0.96.0). */
     public function channel(): Channel
     {
         if ($this->channel === null) {
             $account = $this->conversation !== null ? ChannelAccount::query()->find($this->conversation->channel_account_id) : null;
-            $this->channel = $account !== null && $account->channel instanceof Channel ? $account->channel : Channel::WhatsApp;
+            $this->channel = $account !== null && $account->channel instanceof Channel ? $account->channel
+                : (($this->situation['channel'] ?? null) === Channel::Email->value ? Channel::Email : Channel::WhatsApp);
         }
 
         return $this->channel;
@@ -332,7 +337,7 @@ final class AgentRun
     public function identity(): ?string
     {
         if ($this->identity === false) {
-            $this->identity = $this->channel() === Channel::Web ? ChatIdentity::of($this->conversation) : null;
+            $this->identity = in_array($this->channel(), ChatIdentity::UNSURE, true) ? ChatIdentity::of($this->conversation) : null;
         }
 
         return $this->identity;
@@ -340,12 +345,13 @@ final class AgentRun
 
     /**
      * ¿Detrás del chat hay una ficha de alguien y quien escribe todavía no comprobó que es esa persona? (0.90.0) Lo que dice esa ficha (el
-     * nombre, las compras, lo que recuerda la IA) no sale de ahí. Si dejó sus datos en este mismo chat, la ficha es de quien escribe.
+     * nombre, las compras, lo que recuerda la IA) no sale de ahí. Si dejó sus datos en este mismo chat, la ficha es de quien escribe. En un
+     * correo (0.96.0) la ficha siempre es de la dirección que alguien puso: sin comprobarla, nada de ella.
      */
     public function hidesProfile(): bool
     {
         return $this->hidesProfile ??= $this->contact !== null && $this->conversation !== null && $this->identity() === ChatIdentity::ASKS
-            && CheckPerson::isSomeone($this->contact) && ! CheckPerson::metHere($this->contact, $this->conversation);
+            && ($this->conversation->isMail() || (CheckPerson::isSomeone($this->contact) && ! CheckPerson::metHere($this->contact, $this->conversation)));
     }
 
     /** El archivo de donde salen los productos de la tienda (0.95.0): no están en vivo y cada dato tiene su fecha. Null con nuestro plugin. */
@@ -358,9 +364,9 @@ final class AgentRun
         return $this->productFile;
     }
 
-    /** ¿Quien escribe es esa persona y no alguien que escribió sus datos? En el chat de la web, solo si lo comprobó (0.90.0). */
+    /** ¿Quien escribe es esa persona y no alguien que escribió sus datos? En el chat de la web (0.90.0) y en un correo (0.96.0), solo si está comprobado. */
     public function knowsWho(): bool
     {
-        return $this->channel() !== Channel::Web || $this->identity() === ChatIdentity::PROVEN;
+        return ! in_array($this->channel(), ChatIdentity::UNSURE, true) || $this->identity() === ChatIdentity::PROVEN;
     }
 }

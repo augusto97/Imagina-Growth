@@ -72,8 +72,15 @@ class SmtpDriver implements ChannelDriver
         if ($code < 500 || $code > 599) {
             return SendResult::failed($detail, $code >= 400 && $code <= 499 ? 'smtp_'.$code : 'smtp', true);
         }
-        if (in_array($code, self::HARD_BOUNCE_CODES, true) && preg_match(self::HARD_BOUNCE_STATUS, $e->getMessage()) === 1) {
-            $this->suppress($account, $message->to);
+        // Con una copia mala, el servidor rechaza todo el correo (0.96.0): se dice cuál fue. Si no dice a quién rechazó, no se suprime a nadie.
+        $copies = array_column($message->cc, 'email');
+        $copy = array_find($copies, fn (string $email): bool => stripos($e->getMessage(), $email) !== false);
+        $sure = $copy !== null || $copies === [] || stripos($e->getMessage(), $message->to) !== false;
+        if ($sure && in_array($code, self::HARD_BOUNCE_CODES, true) && preg_match(self::HARD_BOUNCE_STATUS, $e->getMessage()) === 1) {
+            $this->suppress($account, $copy ?? $message->to);
+        }
+        if ($copy !== null) {
+            return SendResult::failed((string) __('El correo no salió: tu servidor no aceptó a :email, que iba en copia. Vuelve a enviarlo sin esa dirección.', ['email' => $copy]), 'copy_rejected', false);
         }
 
         return SendResult::failed($detail, 'smtp_'.$code, false);

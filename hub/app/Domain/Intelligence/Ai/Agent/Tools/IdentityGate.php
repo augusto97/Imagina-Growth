@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\PersonalActions;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
 use App\Domain\Intelligence\Ai\Data\AiTool;
+use App\Domain\Messaging\Email\Mailbox\MailIdentity;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WebChatCheck;
@@ -38,6 +39,10 @@ use Closure;
  *
  * Lo que nació en ese mismo chat (la cita que agendó ahí, el paquete que compró ahí, la cotización que le mandaron ahí, el caso que abrió ahí) sigue abierto sin pedir nada: ese navegador ya
  * tiene el enlace para verlo y cambiarlo.
+ *
+ * **En un correo** (0.96.0, docs/diseno/correo-que-entra.md §4.3) no hay tarjeta ni código: lo dice la firma de su dominio (`MailIdentity`). Sin ella
+ * el remitente lo pudo escribir cualquiera, así que no vale ni lo que nació en ese mismo hilo, tampoco se guarda nada en la ficha de esa
+ * persona (`WRITES`), y lo suyo lo atiende alguien del equipo.
  */
 final class IdentityGate
 {
@@ -53,6 +58,9 @@ final class IdentityGate
         'list_packages', 'send_package_link', 'get_qualification', 'save_qualification_answer', 'list_quote_calculators', 'calculate_quote', SalesQuoteTools::PREPARE, CaseAgentTools::OPEN, 'send_charge', ProductChargeTools::NAME, 'search_knowledge', 'send_file',
         'notify_team', 'request_review', 'transfer_to_agent', 'add_label', 'save_contact_field', 'add_note', 'close_conversation', 'move_lead_stage', 'ask_team', 'check_later',
         'handoff_to_human', 'open_procedure', TeamApproval::WITHDRAW, self::TOOL];
+
+    /** Lo que guarda en la ficha de la persona o mueve lo suyo: en un correo sin comprobar, solo si la ficha nació con ese mismo hilo. */
+    private const WRITES = ['save_contact_field', 'save_qualification_answer', 'move_lead_stage'];
 
     /** Lo que sigue a cualquier pedido de comprobar quién es. */
     private const RULES = ' No le pidas tú el código, el número del pedido ni documentos, y no digas si está o no registrada ni si ese dato es suyo. No lo busques de otra manera ni se lo preguntes al equipo con ask_team.'
@@ -81,7 +89,7 @@ final class IdentityGate
     /** @return list<AiTool> */
     public function for(AgentRun $run): array
     {
-        if ($run->identity() === null) {
+        if ($run->identity() === null || self::byMail($run)) {
             return [];
         }
 
@@ -110,6 +118,10 @@ final class IdentityGate
             if ($tool->name === 'get_qualification') {
                 return self::withoutAnswers($run, $tool);
             }
+            if (self::byMail($run) && in_array($tool->name, self::WRITES, true) && ! self::newHere($run)) {
+                return self::answering($tool, fn (array $in): array => ['ok' => false, 'message' => 'No se guardó: el correo no comprueba que lo escribió esa persona y su ficha ya existía. No se lo digas; '
+                    .'si es importante para el equipo, déjalo en una nota o en el resumen al pasar el chat.']);
+            }
             $action = $actions->get($tool->name);
             if ($action !== null ? ! $this->personal->waits($run, $action) : in_array($tool->name, self::OPEN, true)) {
                 return $tool;
@@ -127,6 +139,10 @@ final class IdentityGate
      */
     private function fromHere(AgentRun $run, AiTool $tool, array $in): ?array
     {
+        // Un correo falso puede entrar al hilo de esa persona, con el mismo asunto: que algo haya nacido ahí no prueba nada.
+        if (self::byMail($run)) {
+            return null;
+        }
         $only = ['others_note' => 'Aquí solo sale lo de este chat. Si pregunta por algo más suyo, usa '.self::TOOL.'.'];
         if ($tool->name === PackageAgentTools::MINE) {
             $out = ($tool->handler)($in);
@@ -212,6 +228,11 @@ final class IdentityGate
     private function said(AgentRun $run): string
     {
         $chat = $run->conversation;
+        if (self::byMail($run)) {
+            return 'Este correo no comprueba que lo haya escrito esa persona: la dirección del remitente se puede inventar. No hay datos suyos para dar ni para cambiar. '
+                .'Escribe que, por seguridad, eso lo revisa alguien del equipo y le responde, sin decir si está registrada ni si ese dato es suyo, y pasa el chat con handoff_to_human (needs_person) diciendo en el resumen qué pidió '
+                .'y que el correo no está comprobado.'.self::RULES;
+        }
         if ($run->followUpPlan !== null) {
             return 'Todavía no comprobó quién es, así que no hay datos suyos para dar. Escribe el mensaje sin ellos y sin pedirle que lo compruebe.';
         }
@@ -248,6 +269,16 @@ final class IdentityGate
         return 'Todavía no comprobó quién es, así que no hay datos suyos para dar. '.($card
             ? "Ya le aparece una tarjeta en el chat para comprobarlo con un código que le llega a {$to}. Dile en una o dos frases que la llene para ver eso y que apenas lo haga le contestas, sin que pregunte otra vez."
             : "Dile en una o dos frases que, para ver eso, escriba aquí {$to}: si lo tenemos, le llega un código de seis números para comprobar que es esa persona, y apenas lo escriba le contestas.").self::RULES;
+    }
+
+    private static function byMail(AgentRun $run): bool
+    {
+        return $run->conversation?->isMail() === true;
+    }
+
+    private static function newHere(AgentRun $run): bool
+    {
+        return $run->contact !== null && $run->conversation !== null && MailIdentity::bornHere($run->contact, $run->conversation);
     }
 
     /** Ya escribió su correo o su WhatsApp con la pregunta: el código sale de una vez y la tarjeta espera el código. */

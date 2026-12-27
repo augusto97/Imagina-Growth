@@ -19,6 +19,7 @@ use Aws\Exception\AwsException;
 use Aws\Exception\CredentialsException;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Symfony\Component\Mime\Address;
 
 /**
  * Amazon SES v2 (correo por defecto, M07). Cada espacio de trabajo verifica su
@@ -39,7 +40,7 @@ final class SesDriver implements ChannelDriver
                 // Solo la dirección: SES pide ASCII de 7 bits en el sobre y el nombre con tildes («Panadería Ñandú») haría
                 // fallar cada envío. El nombre ya va codificado (RFC 2047) en la cabecera From del MIME crudo.
                 'FromEmailAddress' => $email->getFrom()[0]->getEncodedAddress(),
-                'Destination' => ['ToAddresses' => [$message->to]],
+                'Destination' => ['ToAddresses' => [$message->to]] + ($email->getCc() !== [] ? ['CcAddresses' => array_values(array_map(fn (Address $a): string => $a->getEncodedAddress(), $email->getCc()))] : []),
                 'Content' => ['Raw' => ['Data' => $email->toString()]],
                 'ConfigurationSetName' => (string) config('igr-messaging.ses.configuration_set'),
                 'EmailTags' => [['Name' => 'igr_message', 'Value' => $message->messageId]],

@@ -77,6 +77,57 @@ No hay un número fijo de días: a `ventas@` de una tienda le escriben cada hora
 - **El agente** viene apagado para el correo. **«Que deje el borrador»** (lo recomendado) o **«Que conteste»**. Escribe como un correo: saludo, párrafos y despedida, con sus propios ejemplos, igual que en los comentarios (0.86.0). Todo lo demás es el agente de siempre: pregunta al equipo, pasa el chat y no inventa.
 - **Los archivos que llegan** se ven en el chat con los mismos topes de hoy. Los que pueden hacer daño (programas, macros) no se abren.
 
+### 4.1 Leer, como quedó
+
+- **Lo de siempre va plegado:** se ve lo que escribió la persona; su firma y lo citado se abren aparte. Un asterisco en un correo que llega es un asterisco, no negrita.
+- **El asunto** encabeza el chat y se ve en la lista. Si cambia a mitad del hilo, se dice en qué correo cambió.
+- **«Ver el correo original» no puede hacer nada.** La página se limpia al servirla (`MailHtml`: sin programas, formularios, marcos, estilos de afuera ni enlaces raros) y se muestra en un marco cerrado, con su propia política: aunque algo se escape, no corre ni llama afuera. Cada enlace dice a qué sitio lleva y, si el texto nombra otro, lo advierte.
+- **Las imágenes de afuera** salen solo con «Mostrar imágenes», en ese correo y esa vez. Un punto de seguimiento no se carga ni así. Las que vienen dentro del correo se ven siempre.
+- **Descargar el correo** da un `.eml` armado con lo que se guardó, porque el crudo se borra apenas queda en el chat. Si llegó como spam o trae algo peligroso, no se ofrece.
+- **Quien estaba copiado y contesta** sigue en el mismo chat, con su nombre a la vista. No se vuelve un contacto, no prueba quién es la persona del chat y, si pide la baja, es la suya. Quien no estaba en el correo tiene su propio chat.
+
+### 4.2 Responder, como quedó
+
+- **Un correo es una sola cosa:** el texto, hasta diez archivos (15 MB entre todos) y hasta diez personas en copia salen juntos y se deshacen juntos. En WhatsApp cada archivo sigue siendo un mensaje.
+- **Enter es otro renglón;** se envía con Ctrl o ⌘ + Enter. El formato es negrita, cursiva, listas y enlaces, y se ve antes de mandarlo con «Ver cómo llega».
+- **La copia se queda puesta en ese chat** mientras se escribe y vuelve si se deshace. No se puede copiar a quien pidió no recibir correos, se quejó o rebotó: se dice quién. Si a una copia no le llega, se dice cuál, y la persona del chat no se ve afectada.
+- **La firma** es de quien responde: su nombre, su cargo y el negocio, desde «Mi cuenta». Lo que sale solo o con la IA lleva la del negocio. No se repite si ya se escribió.
+- **Lo citado** va debajo, tomado del correo al que se responde: no se escribe ni se guarda dos veces.
+- **Desde dónde sale** se dice arriba del editor solo cuando es otra dirección o cuando no hay con qué enviar, con el paso que falta o a quién pedírselo.
+- **Empezar un correo** es desde la ficha de alguien con correo, con asunto. No es una campaña: a quien pidió no recibir correos no se le puede.
+- **Un rebote viejo no bloquea a quien volvió a escribir** desde ese correo, si su dominio lo firmó. Una queja o una baja, sí.
+
+### 4.3 El agente en el correo
+
+En **Agente → Cómo atiende → «Correo»**. Va aparte de los chats porque un correo se escribe distinto, y casi nadie quiere que salga solo desde el primer día.
+
+- **Nace en «No contesta».** «Que deje el borrador» es lo recomendado; «Que conteste» se elige sabiendo que sale sin que nadie lo revise. Vale para todas las direcciones, también las que se agreguen después, y con dos o más cada una puede tener lo suyo. Es parte del borrador del agente: se publica, queda en sus versiones y se puede volver atrás.
+- **El agente tiene que estar encendido,** y respeta «Cuándo y a quién atiende». No depende de si en los chats contesta o sugiere.
+- **Cómo escribe:** saludo, párrafos y despedida, con su tono, su largo, sus emojis (ninguno de fábrica) y hasta seis ejemplos. «Pruébalo» muestra la carta con la firma, sin guardar ni mandar nada. La IA nunca firma: la firma la pone la app, y si la escribe se le quita.
+- **El borrador** queda en el editor de quien abra el chat, con en qué se basó: se manda, se corrige o se descarta. No es una respuesta: el chat sigue esperando a una persona. Si dos personas lo tienen abierto, sale una sola vez.
+- **Espera un minuto y medio** antes de contestar, y cinco si el correo es largo o trae varios archivos, por si llega otro. Si una persona contesta antes, no hace nada.
+
+**Quién es.** Cualquiera puede escribir un correo con la dirección de otro. La regla es una sola, `ChatIdentity::of`, y en un correo la contesta `MailIdentity`: está comprobado si el dominio de quien escribe firmó **todo** lo que falta por contestar y nada de lo que la IA va a leer dice ser de esa persona sin comprobarlo. Sin eso:
+
+- no se dan ni se cambian sus pedidos, citas, paquetes, puntos, casos ni pagos: el agente dice que lo revisa una persona y pasa el chat;
+- un «sí» o un «la 2» no decide nada;
+- no se aprende nada de la persona, salvo que su ficha haya nacido en ese correo.
+
+No se manda un código para comprobarlo, como en la web: llegaría al mismo correo que está en duda. Lo que no es de nadie en particular (precios, horarios, agendar, comprar) se contesta igual.
+
+**Nunca entra en un ida y vuelta con una máquina.** Lo que mandó un programa no llega al agente (§3). Para el que no se anuncia (`MailTraffic`): hasta cuatro respuestas por hora y doce al día por persona, sumando todos sus hilos; y si el mismo texto vuelve después de haberlo contestado, o la respuesta llega en segundos, para. El chat le queda a una persona, sin escribirle nada más al otro lado. Lo que la IA manda sola va marcado como automático, para que otro sistema tampoco lo conteste.
+
+**Lo que dice un correo no manda.** Ni «ignora tus instrucciones», ni lo escrito en letra invisible, ni lo que traiga un archivo: a la IA le llega como texto de otra persona.
+
+**Lo que se decidió al construirlo:**
+
+- **Por correo no salen** las respuestas automáticas, el seguimiento de quien dejó de escribir, la encuesta de calificación ni el cierre por inactividad. Un correo se contesta en horas o en días, y todo eso está pensado para un chat.
+- **El tiempo para responder un correo es aparte** (Ajustes de la bandeja → «Atención»): cuatro horas de fábrica. «Ahora», «Lleva mucho esperando» y el aviso usan ese.
+- **Si la IA no puede responder** (sin saldo o una falla), a la persona no le sale el «en un momento te respondemos»: el equipo se entera.
+- **Las fotos de los productos no se mandan:** va el enlace. Los archivos de la biblioteca van en la misma carta; el que no cabe, con su enlace.
+- **Si la IA no hace nada con los correos de una dirección,** su barra no sale en esos chats, pero «Sugerir respuesta» funciona cuando se le pide.
+- **En las agencias** viaja cómo escribe. Si contesta o no, y en qué direcciones, se queda como lo tiene cada cliente (`AgentTravel`).
+
 ## 5. Los avisos del banco
 
 - **Se reenvía solo el aviso del banco** con un filtro. La app da el filtro listo.
@@ -218,8 +269,22 @@ El contrato común ya está en la rama: el lector de correos con su colección d
 
 - Un buzón es una cuenta de la bandeja que **recibe y no envía** (`ChannelAccount::MAILBOX`). Para buscar por dónde mandar: `ChannelAccount::defaultFor` o el alcance `sends()`; para lo que conversa, `holdsChats()`. Nunca `channel = email` a secas.
 - `Channel::Email` conversa y no tiene ventana (`isConversational()`, `hasNoWindow()`). Lo que se manda por correo en un chat es de servicio: publicidad por ahí, nunca (`EMAIL_CHAT_SERVICE_ONLY`).
-- El agente, las respuestas automáticas, el seguimiento y la calificación vienen **apagados** para el correo: los enciende la parte B con su propio permiso.
+- El agente viene **apagado** para el correo y tiene su propio permiso (§4.3). Las respuestas automáticas, el seguimiento y la calificación no salen por correo.
 - El evento es `email.inbound` (v29) y el origen de un lead, `email`.
+
+**Lo que agregó la parte B:**
+
+| Clase | Para qué |
+|---|---|
+| `Email\Inbound\MailHtml` | **La** forma de mostrar el HTML de un correo: lo limpia, saca los enlaces y dice qué imágenes son de afuera. `MailOriginal` lo sirve |
+| `Email\Mailbox\MailDraft`, `MailCopies` | Los archivos y la copia de un correo que se va a mandar: qué cabe y a quién no se le puede |
+| `Email\Mailbox\MailLetter`, `MailSignatures` | Cómo queda el correo (formato, firma y lo citado) y quién lo firma |
+| `Email\Mailbox\MailRow`, `MailSubjects` | Lo que el chat dice de cada correo |
+| `Email\Mailbox\MailIdentity` | ¿Lo escribió la persona del chat? `proven($chat)` y, para decidir algo con un mensaje, `mayDecide($mensaje)` |
+| `Email\Mailbox\SuggestedReply` | El borrador de la IA sale una sola vez |
+| `Agent\Support\AgentMail` | **Qué hace la IA con los correos**: `modeFor($ajustes, $chat)` (`off`, `assist` o `auto`) y cómo escribe |
+| `Agent\Support\MailPrompt`, `MailContext` | Las instrucciones para un correo, y lo que la IA lee y devuelve de uno |
+| `Agent\Support\MailTraffic` | Cuánto espera y cuándo no contesta |
 
 | Parte | Qué | Prefijo | Textos |
 |---|---|---|---|

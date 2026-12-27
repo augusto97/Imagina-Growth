@@ -15,6 +15,7 @@ import { api, isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { inboxKeys } from './api';
 import { ERASE_NOTE_MAX, ERASE_REASONS, erasedKind, type EraseReason } from './erase';
+import { channelWord } from './lib';
 import type { ChatMessage, ConversationDetail, ErasedKind } from './types';
 
 /** Lo que se sabe antes de borrarlo (`EraseClientFile::preview`). */
@@ -114,7 +115,7 @@ function EraseForm({ c, m, onClose }: { c: ConversationDetail; m: ChatMessage; o
     };
     const failed = ask.error !== null && info === undefined;
     const held = info?.state === 'hold';
-    const where = t(`inbox.channel.${c.channel}`, { defaultValue: c.channel });
+    const where = channelWord(t, c.channel);
     return (
         <form onSubmit={submit} noValidate>
             <DialogHeader>

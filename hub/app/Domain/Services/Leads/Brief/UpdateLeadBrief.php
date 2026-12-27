@@ -6,6 +6,7 @@ namespace App\Domain\Services\Leads\Brief;
 
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Email\Mailbox\MailIdentity;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -163,8 +164,8 @@ final class UpdateLeadBrief
      */
     public function transcript(Conversation $conversation): array
     {
-        $rows = Message::query()->where('conversation_id', $conversation->id)->where('created_at', '>=', now()->subDays(30))
-            ->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse()->values();
+        $rows = MailIdentity::theirs($conversation, Message::query()->where('conversation_id', $conversation->id)->where('created_at', '>=', now()->subDays(30))
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse()->values());
         $out = [];
         $last = null;
         foreach ($rows as $m) {

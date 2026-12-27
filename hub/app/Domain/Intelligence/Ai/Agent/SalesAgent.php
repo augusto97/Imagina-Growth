@@ -59,10 +59,13 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfigView;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentMail;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentNews;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRouter;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\MailContext;
+use App\Domain\Intelligence\Ai\Agent\Support\MailTraffic;
 use App\Domain\Intelligence\Ai\Agent\Support\OrderAttempts;
 use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Agent\Support\PaymentClaims;
@@ -183,6 +186,9 @@ final class SalesAgent implements ConversationAgent
 
     private const HISTORY = 30;
 
+    /** Cuántas letras lee de cada mensaje de un chat; de un correo, `MailContext::READS`. */
+    private const READS = 2000;
+
     /**
      * Fallas de la IA en una respuesta (0.24.1): pasa el chat, pero sigue respondiendo lo que puede mientras nadie del
      * equipo lo atiende (`handoff`).
@@ -216,6 +222,10 @@ final class SalesAgent implements ConversationAgent
         if (! $settings->enabled || ! in_array($mode, ['assist', 'auto'], true) || $inbound->direction !== 'in' || $inbound->conversation_id !== $conversation->id) {
             return;
         }
+        // Un correo que alguien rescató de «Otros correos» (0.96.0) lo contesta una persona.
+        if ($conversation->isMail() && (((array) $inbound->payload)['no_ai'] ?? false)) {
+            return;
+        }
         // El toque a un horario de la agenda lo atiende ChatBookingReply, el «Sí, quiero» de recibir novedades de un chat
         // con atribución WhatsAppLinkInbound y el «Confirmo»/«Reprogramar» de un recordatorio AppointmentReply (también
         // escritos como número en un canal sin botones): el agente no les contesta encima.
@@ -242,7 +252,23 @@ final class SalesAgent implements ConversationAgent
         if (ActionConfirmationReply::handles($conversation, $inbound) || $conversation->ai_review_turn_id !== null) {
             return;
         }
+        // Nunca se queda conversando con una máquina (0.96.0).
+        if ($conversation->isMail() && ($stop = MailTraffic::stops($conversation, $inbound)) !== null) {
+            $this->leaveMail($conversation, $inbound, $mode, $stop);
+
+            return;
+        }
         $this->turn($conversation, $inbound, $mode, $settings, true, true);
+    }
+
+    /** No le contesta a ese correo (`MailTraffic`): si atendía sola, le queda a una persona y no le escribe nada más; con borradores, no hay borrador. */
+    private function leaveMail(Conversation $conversation, Message $inbound, string $mode, string $reason): void
+    {
+        AgentTurn::query()->create(['workspace_id' => $conversation->workspace_id, 'conversation_id' => $conversation->id, 'inbound_message_id' => $inbound->id,
+            'mode' => $mode, 'is_test' => false, 'status' => $mode === 'auto' ? 'handoff' : 'blocked', 'handoff_reason' => $reason, 'ai_agent_id' => $conversation->ai_agent_id]);
+        if ($mode === 'auto') {
+            $this->update->handoff($conversation, $reason, 'ai');
+        }
     }
 
     public function suggest(Conversation $conversation, ?Message $message = null): ?string
@@ -291,13 +317,17 @@ final class SalesAgent implements ConversationAgent
      *
      * `$moments` (0.93.0): «Pruébalo» contesta con los avisos del momento, como un chat; un caso de prueba, sin ellos.
      *
+     * `$mail` (0.96.0): cómo escribe los correos según lo que se está cambiando y todavía no se guardó (`AgentMail::VOICE`).
+     *
      * @param  list<array{role: 'user'|'assistant', content: string}>  $history
      * @param  array<string, mixed>|null  $situation
+     * @param  array<string, mixed>|null  $mail
      */
-    public function sandbox(Workspace $workspace, array $history, ?AgentProcedure $procedure = null, ?array $situation = null, string $config = 'draft', ?string $agent = null, bool $moments = true): AgentTurn
+    public function sandbox(Workspace $workspace, array $history, ?AgentProcedure $procedure = null, ?array $situation = null, string $config = 'draft', ?string $agent = null, bool $moments = true, ?array $mail = null): AgentTurn
     {
         $team = AgentConfig::for($workspace->id, $config);
-        $history = self::normalize(array_map(fn (array $m) => $m['role'] === 'user' ? ['role' => 'user', 'content' => UntrustedText::clean($m['content'])] : $m, $history));
+        $history = self::normalize(array_map(fn (array $m) => $m['role'] === 'user' ? ['role' => 'user', 'content' => UntrustedText::clean($m['content'])] : $m, $history),
+            ($situation['channel'] ?? null) === Channel::Email->value ? MailContext::READS : self::READS);
         $multi = $team->agents !== [];
         $routed = null;
         $key = $agent;
@@ -318,7 +348,11 @@ final class SalesAgent implements ConversationAgent
         $previous = null;
         for ($hop = 0; ; $hop++) {
             $view = AgentConfig::forAgent($team, $current?->key);
-            $run = new AgentRun($workspace, $view->settings, ChatStore::of($workspace->id, null), null, null, true);
+            $settings = $view->settings;
+            if ($mail !== null) {
+                $settings = (clone $settings)->setAttribute('mail', AgentMail::normalize(array_replace($settings->mailRules(), $mail)));
+            }
+            $run = new AgentRun($workspace, $settings, ChatStore::of($workspace->id, null), null, null, true);
             $run->situation = $situation;
             $run->withoutMoments = ! $moments;
             $run->procedures = $view->procedures;
@@ -433,7 +467,7 @@ final class SalesAgent implements ConversationAgent
                 $history[] = self::line($m, $text);
             }
         }
-        $history = self::normalize($history);
+        $history = self::normalize($history, $conversation->isMail() ? MailContext::READS : self::READS);
         // La novedad va entera: `normalize` recorta cada mensaje.
         $note = implode("\n", $news->notes);
         $end = count($history) - 1;
@@ -460,6 +494,7 @@ final class SalesAgent implements ConversationAgent
         $agent = ! $multi ? null : ($route ? $this->routeChat($conversation, $inbound, $team, $workspace, $contact) : self::agentOf($conversation, $team));
         $site = ChatStore::of($workspace->id, $conversation);
         $history = $this->history($conversation, $inbound);
+        $mail = $conversation->isMail() ? $inbound : null;
         $previous = null;
         // Con un traspaso a otro agente, el agente nuevo responde el mismo mensaje en la siguiente vuelta (los topes de
         // `TransferConversationAgent` cortan antes: a la tercera pasa a una persona).
@@ -470,6 +505,7 @@ final class SalesAgent implements ConversationAgent
             if ($multi) {
                 self::joinTeam($run, $view, $previous);
             }
+            $run->mail = $mail;
             $run->memory = AgentMemory::for($contact, $settings);
             $run->formAnswers = $contact !== null ? FormAnswers::forAi($contact->id) : [];
             $run->chatInstructions = ChatInstructions::texts($conversation);
@@ -555,7 +591,7 @@ final class SalesAgent implements ConversationAgent
         }
 
         $account = $run->conversation !== null ? ChannelAccount::query()->find($run->conversation->channel_account_id) : null;
-        $channel = $account?->channel instanceof Channel ? $account->channel : Channel::WhatsApp;
+        $channel = $run->channel();
         // «Escribiendo…» en WhatsApp oficial mientras se prepara la respuesta (0.6.0): solo cuando el agente contesta solo.
         if ($mode === 'auto' && $account !== null && $inbound !== null) {
             $this->typing($account, $inbound, ReadReceipts::on($run->workspace));
@@ -596,7 +632,10 @@ final class SalesAgent implements ConversationAgent
         $usage = ['in' => 0, 'out' => 0, 'cached' => 0, 'cost' => 0.0];
         $model = null;
         $steps = max(2, min(10, (int) $run->settings->max_steps));
-        $maxChars = ReplyStyle::maxChars($run->settings->personalityRules()['length']);
+        // Un correo (0.96.0) tiene su propio largo y sale sin la firma que haya escrito: la pone el envío.
+        $byMail = $channel === Channel::Email;
+        $maxChars = $byMail ? AgentMail::LENGTHS[$run->settings->mailRules()['length']] : ReplyStyle::maxChars($run->settings->personalityRules()['length']);
+        $format = fn (string $text): string => $byMail ? MailContext::unsigned($run, ReplyStyle::format($text, $channel)) : ReplyStyle::format($text, $channel);
         try {
             $result = $this->ai->withTools($request, $tools, $steps);
             [$calls, $model] = [$result->toolCalls, $result->model];
@@ -623,7 +662,7 @@ final class SalesAgent implements ConversationAgent
             // Lo que consultaron los agentes que pasaron este mensaje también respalda las cifras (0.23.0).
             // Y lo que contestó una persona del equipo o lo que la tienda ya sabe de un pedido (0.87.0).
             $prior = [...$run->transferCalls, ...TeamQuestions::facts($run), ...OrderChecks::facts($run)];
-            $reply = ReplyStyle::format(trim($result->text), $channel);
+            $reply = $format(trim($result->text));
             // Los datos que aprendió del equipo (aprobados) valen como la ficha, y las instrucciones del negocio
             // (0.17.0: las escribe el dueño, sus cifras son del negocio). La instrucción del equipo en este chat y lo
             // que se lee en los comprobantes (0.16.0) también son hechos.
@@ -671,11 +710,11 @@ final class SalesAgent implements ConversationAgent
                 $correction = trim(($loose ? TeamPromises::CORRECTION : ($unfinished ? (SendFileTools::claims($run, $reply) ? SendFileTools::CORRECTION : ReplyStyle::UNFINISHED) : '')).' '.(! $check['ok'] ? self::correction($check, in_array('get_product', array_map(fn (AiTool $t) => $t->name, $tools), true)) : ''));
                 $correction = trim($correction.' '.($untold !== [] ? TeamQuestions::untoldCorrection($untold) : '').' '.($untoldOrders !== [] ? OrderChecks::untoldCorrection($untoldOrders) : ''));
                 $correction = trim($correction.' '.$stale);
-                $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($caseClaims !== [] ? CaseClaims::correction($caseClaims, $run) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
+                $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($caseClaims !== [] ? CaseClaims::correction($caseClaims, $run) : '').' '.($style !== [] ? ReplyStyle::correction($style, $byMail) : ''));
                 $retry = $this->ai->withTools($request->followUp($reply !== '' ? $reply : '…', $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
                 $usage = self::add($usage, $retry);
-                $retried = ReplyStyle::format(trim($retry->text), $channel);
+                $retried = $format(trim($retry->text));
                 $retriedCheck = $this->guard->check($retried, [...$prior, ...$calls], $facts, $customerTexts, $said, $own);
                 $retriedStyle = self::styleIssues($retried, $maxChars, $history);
                 // Si la reescritura sale vacía o con cifras sin respaldo y la primera estaba bien de cifras, queda la primera.
@@ -701,7 +740,7 @@ final class SalesAgent implements ConversationAgent
                 $final = $this->ai->withTools($request->followUp($reply, self::withoutNumbers($check)), $tools, $steps);
                 $calls = [...$calls, ...$final->toolCalls];
                 $usage = self::add($usage, $final);
-                $bare = ReplyStyle::format(trim($final->text), $channel);
+                $bare = $format(trim($final->text));
                 $bareCheck = $this->guard->check($bare, [...$prior, ...$calls], $facts, $customerTexts, $said, $own);
                 if ($bare !== '' && $bareCheck['ok'] && ! self::unfinished($run, $final, $bare)) {
                     [$result, $reply, $check, $style, $unfinished] = [$final, $bare, $bareCheck, self::styleIssues($bare, $maxChars, $history), false];
@@ -938,7 +977,7 @@ final class SalesAgent implements ConversationAgent
      * Pasar el chat a otro agente (0.23.0, §3.4). En un chat, `TransferConversationAgent` aplica los topes y lo guarda; en
      * «Pruébalo», los mismos topes con lo que pasó en la prueba. Pasado un tope, a una persona (`agent_loop`).
      */
-    private function transfer(AgentRun $run, AgentTurn $turn, string $mode, ?Message $inbound): string
+    private function transfer(AgentRun $run, AgentTurn $turn, string $mode, ?Message $inbound): ?string
     {
         $request = (array) $run->transferRequest;
         $toKey = (string) ($request['agent'] ?? AgentProfile::MAIN);
@@ -991,14 +1030,16 @@ final class SalesAgent implements ConversationAgent
             }
         }
         $rules = $run->settings->handoffRules();
+        // El borrador de un correo (0.96.0) siempre lo lee una persona antes de mandarlo: no hay que pasárselo.
+        $draft = $mode === 'assist' && $run->conversation?->isMail() === true;
         $normalized = ' '.trim((string) preg_replace('/[^a-z0-9 ]+/', ' ', strtolower(Str::ascii($text)))).' ';
         foreach ((array) ($rules['keywords'] ?? []) as $keyword) {
             $k = trim((string) preg_replace('/[^a-z0-9 ]+/', ' ', strtolower(Str::ascii((string) $keyword))));
-            if ($k !== '' && str_contains($normalized, ' '.$k.' ')) {
+            if (! $draft && $k !== '' && str_contains($normalized, ' '.$k.' ')) {
                 return $this->handoff($run, $turn, $mode, 'keyword');
             }
         }
-        if (in_array($classification->intent, (array) ($rules['intents'] ?? []), true)) {
+        if (! $draft && in_array($classification->intent, (array) ($rules['intents'] ?? []), true)) {
             return $this->handoff($run, $turn, $mode, 'intent:'.$classification->intent);
         }
         // Tres intentos de mandar a la IA en un día (0.87.0): se pausa en este chat y lo atiende una persona.
@@ -1027,6 +1068,7 @@ final class SalesAgent implements ConversationAgent
         $ask = $what === 'audio'
             ? __('Disculpa, no pude escuchar tu nota de voz. ¿Me lo escribes, por favor?')
             : __('Disculpa, no alcancé a ver bien lo que enviaste. ¿Me cuentas en un mensaje qué necesitas?');
+        $ask = $run->channel() === Channel::Email ? MailContext::letter($run, $ask) : $ask;
         if ($mode === 'assist' || $run->conversation === null) {
             $turn->forceFill(['status' => 'suggested', 'suggestion' => $ask]);
 
@@ -1216,13 +1258,24 @@ final class SalesAgent implements ConversationAgent
      * del equipo escribe o toma el chat (`UpdateConversation::pauseForTeam`). Si vuelve a fallar en ese mismo traspaso,
      * lo pasa del todo. Que la IA no estuviera (0.77.0, `unavailable`) nunca la apaga ni cuenta como una falla suya.
      */
-    private function handoff(AgentRun $run, AgentTurn $turn, string $mode, string $reason, ?string $closing = null): string
+    private function handoff(AgentRun $run, AgentTurn $turn, string $mode, string $reason, ?string $closing = null): ?string
     {
         // Si alguien del equipo ya se encargó (0.84.0), no hay a quién pasarlo ni de qué despedirse.
         if (self::teamSteppedIn($run, $turn, $mode, $turn->inbound_message_id ?? $run->seenUntil)) {
             return 'superseded';
         }
         $turn->forceFill(['handoff_reason' => mb_substr($reason, 0, 64)]);
+        $byMail = $run->conversation?->isMail() === true;
+        // El borrador de un correo (0.96.0): el chat ya espera a una persona, así que no hay a quién pasarlo. Si la IA alcanzó a escribir algo, queda
+        // como borrador; si no, no hay.
+        if ($byMail && $mode === 'assist') {
+            if ($closing === null) {
+                return 'blocked';
+            }
+            $turn->forceFill(['status' => 'suggested', 'suggestion' => $closing]);
+
+            return null;
+        }
         if ($run->conversation === null) {
             // «Probar el agente»: la despedida se ve en el chat de prueba.
             if ($closing !== null) {
@@ -1237,7 +1290,9 @@ final class SalesAgent implements ConversationAgent
         $open = self::windowOpen($run->conversation);
         // «En un momento te respondemos» va una vez por mensaje: también si alguien le devuelve el chat y la IA sigue caída.
         // La del límite por hora también sale una vez (0.81.0): si le devuelven el chat a la IA, no se despide de nuevo.
+        // En un correo (0.96.0), ninguna de las dos: «recibimos tu mensaje» es lo que pone a dos máquinas a contestarse.
         $told = match (true) {
+            $byMail && ($outage || $reason === 'rate_limit') => true,
             $outage => AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('inbound_message_id', $turn->inbound_message_id)
                 ->where('handoff_reason', self::UNAVAILABLE)->whereNotNull('reply_message_id')->exists(),
             $reason === 'rate_limit' => AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('handoff_reason', 'rate_limit')
@@ -1252,6 +1307,7 @@ final class SalesAgent implements ConversationAgent
             }
             $orders = $closing !== null ? OrderChecks::claim($run, $turn, $closing) : [];
             $sent = $this->send($run, $turn, $closing ?? match (true) {
+                $byMail => MailContext::letter($run, (string) __('Recibimos tu correo y ya lo tiene una persona de nuestro equipo, que te responde por este mismo medio.')),
                 $keepAi && $reason === 'unverified_numbers' => __('Déjame confirmar ese dato con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
                 $keepAi && ! $outage => __('Déjame revisarlo con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
                 default => __('Te comunico con una persona de nuestro equipo; en breve te responde.'),
@@ -1281,7 +1337,7 @@ final class SalesAgent implements ConversationAgent
      * respondemos» (quien responda después puede ser la IA o una persona), y solo la primera vez: si el chat ya espera a
      * alguien, ni el cliente ni el equipo reciben otro aviso por lo mismo.
      */
-    private function unavailable(AgentRun $run, AgentTurn $turn, AiUnavailable $e): string
+    private function unavailable(AgentRun $run, AgentTurn $turn, AiUnavailable $e): ?string
     {
         RecoverAiChats::schedule($run->workspace->id);
         if ($run->conversation?->ai_hold === 'handoff') {
@@ -1362,6 +1418,14 @@ final class SalesAgent implements ConversationAgent
             $interactive = WhatsAppInteractive::withBody($run->interactive, $text);
             $context = ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive];
         }
+        // Un correo (0.96.0): le responde al que atendió, no a otro que haya llegado mientras tanto; sus archivos van en la misma carta y dice que salió
+        // solo, para que otra máquina no lo conteste.
+        $enclosed = null;
+        if ($channel === Channel::Email) {
+            $enclosed = $run->files !== [] ? app(SendTurnFiles::class)->enclose($turn, $conversation, $context['text']) : null;
+            $context = ['text' => $enclosed['text'] ?? $context['text'], 'letter' => ['auto' => true, 'files' => $enclosed['files'] ?? []],
+                'reply_to' => ['id' => MailContext::answering($run)?->publicId()]] + $context;
+        }
         // Sin humanAgent: la IA nunca usa la etiqueta HUMAN_AGENT de Messenger e Instagram (solo responde dentro de las 24 h).
         $result = $this->dispatcher->dispatch(new OutboundMessage(
             $run->workspace->id, $conversation->contact_id, $channel instanceof Channel ? $channel : Channel::from((string) $channel), MessageKind::Service, 'inbox',
@@ -1371,6 +1435,9 @@ final class SalesAgent implements ConversationAgent
 
         if (! $this->afterSend($run, $turn, $conversation, $result, $media, $keySuffix)) {
             return false;
+        }
+        if ($enclosed !== null) {
+            app(SendTurnFiles::class)->enclosed($turn, $conversation, (string) $result->messageId, $enclosed);
         }
         app(SendTextParts::class)->handle($conversation, (string) $result->messageId, $more, 'ai');
         // Ya sabe el número de su caso (0.93.0): el reloj no se lo manda otra vez.
@@ -1674,7 +1741,7 @@ final class SalesAgent implements ConversationAgent
             }
         }
 
-        return self::normalize($out);
+        return self::normalize($out, $conversation->isMail() ? MailContext::READS : self::READS);
     }
 
     /**
@@ -1689,6 +1756,10 @@ final class SalesAgent implements ConversationAgent
             return ['role' => 'user', 'content' => OtherAssistantWords::quote($text)];
         }
 
+        if ($m->direction === 'in' && $m->channel === Channel::Email) {
+            $text = MailContext::said($m, $text); // uno falso en el hilo no pasa por lo que dijo la persona (0.96.0)
+        }
+
         return ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
     }
 
@@ -1696,15 +1767,16 @@ final class SalesAgent implements ConversationAgent
      * Une los mensajes seguidos del mismo rol y empieza por la persona.
      *
      * @param  list<array{role: string, content: string}>  $messages
+     * @param  int  $reads  cuántas letras lee de cada uno
      * @return list<array{role: 'user'|'assistant', content: string}>
      */
-    private static function normalize(array $messages): array
+    private static function normalize(array $messages, int $reads = self::READS): array
     {
         /** @var list<array{role: 'user'|'assistant', content: string}> $out */
         $out = [];
         foreach ($messages as $m) {
             $role = $m['role'] === 'assistant' ? 'assistant' : 'user';
-            $content = mb_substr(trim((string) $m['content']), 0, 2000);
+            $content = mb_substr(trim((string) $m['content']), 0, $reads);
             if ($content === '' || ($out === [] && $role === 'assistant')) {
                 continue;
             }

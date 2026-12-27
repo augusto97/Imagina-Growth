@@ -12,6 +12,19 @@
             "submit": "Guardar el nombre",
             "saved": "Nombre guardado"
         },
+        "signature": {
+            "title": "Tu firma en los correos",
+            "help": "Va al final de cada correo que respondes en los chats.",
+            "on": "Firmar mis correos",
+            "name": "Nombre",
+            "role": "Cargo",
+            "rolePlaceholder": "Ventas",
+            "phone": "Teléfono",
+            "preview": "Así queda",
+            "business": "Nombre del negocio",
+            "submit": "Guardar la firma",
+            "saved": "Firma guardada"
+        },
         "email": {
             "title": "Tu correo",
             "help": "Hoy entras con {{email}}. Ahí te llegan también los avisos de tu cuenta.",

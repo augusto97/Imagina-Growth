@@ -14,6 +14,7 @@ use App\Domain\Inbox\Support\LaterRefused;
 use App\Domain\Inbox\Support\LaterTimes;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Data\DispatchResult;
+use App\Domain\Messaging\Email\Mailbox\MailDraft;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -117,6 +118,15 @@ final class ScheduledMessages
             } elseif ($text === '') {
                 throw new LaterRefused('invalid', __('Escribe el mensaje.'));
             }
+            if ($account?->isMailbox() === true) {
+                // Un correo (0.96.0): los demás archivos y su copia.
+                try {
+                    $draft = MailDraft::of($conversation, $input, $text);
+                } catch (InvalidArgumentException $e) {
+                    throw new LaterRefused('invalid', $e->getMessage());
+                }
+                $payload += array_filter(['uploads' => array_values(array_filter($draft->files, fn (array $f): bool => $f['id'] !== ($payload['upload']['id'] ?? null))), 'cc' => $draft->cc], fn (array $v): bool => $v !== []);
+            }
             $this->checkLength($account, $text, $payload);
             $payload['text'] = $text;
         } else {
@@ -131,9 +141,9 @@ final class ScheduledMessages
             'send_at' => $at, 'type' => $type, 'payload' => $payload, 'keep_ai' => (bool) ($input['keep_ai'] ?? false),
             'cancel_on_reply' => (bool) ($input['cancel_on_reply'] ?? false), 'status' => 'scheduled',
         ]);
-        if (isset($payload['upload']['id'])) {
+        foreach (self::uploads($payload) as $one) {
             // El archivo ya no espera en el editor: queda con el mensaje programado.
-            InboxMedia::forget($conversation->workspace_id, $conversation->id, (string) $payload['upload']['id']);
+            InboxMedia::forget($conversation->workspace_id, $conversation->id, (string) ($one['id'] ?? ''));
         }
         ConversationEvent::record($workspace->id, $conversation->id, 'scheduled', $userId, ['id' => $scheduled->publicId(), 'at' => $at->toIso8601String(), 'type' => $type]);
         $this->audit->handle('inbox.message_scheduled', $scheduled, ['conversation' => $conversation->publicId(), 'type' => $type, 'at' => $at->toIso8601String()], $workspace->id, null, $userId);
@@ -273,15 +283,17 @@ final class ScheduledMessages
             $input += ['template_id' => $payload['template_id'] ?? null, 'variables' => (array) ($payload['variables'] ?? [])];
         } else {
             $input['text'] = (string) ($payload['text'] ?? '');
+            $input['cc'] = $payload['cc'] ?? [];
         }
         if ($scheduled->type === 'media') {
-            $upload = is_array($payload['upload'] ?? null) ? $payload['upload'] : null;
+            $uploads = self::uploads($payload);
             // Un reintento después de un envío que sí salió no necesita el archivo: el despachador responde `duplicate`.
             $sent = Message::query()->where('idempotency_key', 'inbox:'.$conversation->id.':'.$clientId)->exists();
-            if (! $sent && ($upload === null || ! InboxMedia::restore($conversation->workspace_id, $conversation->id, $upload))) {
+            if (! $sent && ($uploads === [] || array_filter($uploads, fn (array $u): bool => ! InboxMedia::restore($conversation->workspace_id, $conversation->id, $u)) !== [])) {
                 return $this->fail($workspace, $conversation, $scheduled, 'file_gone', __('El archivo ya no está.'));
             }
-            $input['upload_id'] = (string) ($upload['id'] ?? '');
+            $input['upload_id'] = (string) ($uploads[0]['id'] ?? '');
+            $input['files'] = array_column(array_slice($uploads, 1), 'id');
         }
 
         try {
@@ -419,10 +431,7 @@ final class ScheduledMessages
             } catch (Throwable) {
                 $payload = null;
             }
-            $path = is_array($payload) && is_array($payload['upload'] ?? null) ? ($payload['upload']['path'] ?? null) : null;
-            if (is_string($path) && str_starts_with($path, 'inbox/'.$workspaceId.'/out/')) {
-                Storage::disk(InboxMedia::DISK)->delete($path);
-            }
+            self::deleteFiles($workspaceId, is_array($payload) ? $payload : []);
         }
 
         return DB::table('inbox_scheduled_messages')->where('workspace_id', $workspaceId)->whereIn('conversation_id', $conversationIds)->delete();
@@ -431,9 +440,27 @@ final class ScheduledMessages
     /** El archivo de un mensaje que ya no va a salir se borra (solo los que el equipo subió para enviar). */
     private static function discardFile(ScheduledInboxMessage $scheduled): void
     {
-        $path = ((array) $scheduled->payload)['upload']['path'] ?? null;
-        if (is_string($path) && str_starts_with($path, 'inbox/'.$scheduled->workspace_id.'/out/')) {
-            Storage::disk(InboxMedia::DISK)->delete($path);
+        self::deleteFiles($scheduled->workspace_id, (array) $scheduled->payload);
+    }
+
+    /** @param array<array-key, mixed> $payload */
+    private static function deleteFiles(string $workspaceId, array $payload): void
+    {
+        foreach (self::uploads($payload) as $file) {
+            if (is_string($file['path'] ?? null) && str_starts_with($file['path'], 'inbox/'.$workspaceId.'/out/')) {
+                Storage::disk(InboxMedia::DISK)->delete($file['path']);
+            }
         }
+    }
+
+    /**
+     * El archivo de siempre y, en un correo, los demás.
+     *
+     * @param  array<array-key, mixed>  $payload
+     * @return list<array<string, mixed>>
+     */
+    public static function uploads(array $payload): array
+    {
+        return array_values(array_filter([$payload['upload'] ?? null, ...(is_array($payload['uploads'] ?? null) ? $payload['uploads'] : [])], 'is_array'));
     }
 }

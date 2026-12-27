@@ -108,10 +108,34 @@ class InboundEmail extends Model
         return $this->signed_by !== null && $this->sender() !== null && $this->sender()['email'] === ($this->envelope['from'] ?? null);
     }
 
-    /** `proven`, para un mensaje de un chat de correo. */
+    /**
+     * ¿Está comprobado que ese mensaje de un chat de correo lo escribió la persona del chat? `proven`, y que no sea alguien que estaba copiado
+     * (`MailThread::joined`): ese es quien dice, pero no es ella.
+     */
     public static function provenFor(Message $message): bool
     {
-        return self::query()->where('message_id', $message->id)->first()?->proven() === true;
+        return (((array) $message->payload)['mail']['guest'] ?? false) !== true && self::wroteBy(self::of($message), $message);
+    }
+
+    /** El correo de ese mensaje. Mientras entra al chat todavía no dice cuál es su mensaje: se busca por el que nombra el mensaje. */
+    public static function of(Message $message): ?self
+    {
+        $id = ((array) $message->payload)['mail']['id'] ?? null;
+
+        return is_string($id) ? self::findByPublicId($id) : self::query()->where('message_id', $message->id)->first();
+    }
+
+    /** ¿Ese correo comprueba que lo escribió quien dice el mensaje? */
+    public static function wroteBy(?self $email, Message $message): bool
+    {
+        return $email !== null && $email->proven() && $email->writer !== null && $email->writer['email'] === (((array) $message->payload)['mail']['from'] ?? null);
+    }
+
+    /** ¿Escribió después de esa fecha un correo que comprobó de quién es? (`proven`) */
+    public static function wroteSince(string $workspaceId, string $bidx, string $since): bool
+    {
+        return self::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('writer_bidx', $bidx)->whereNotNull('signed_by')->where('received_at', '>', $since)
+            ->orderByDesc('received_at')->limit(5)->get(['id', 'workspace_id', 'signed_by', 'writer', 'envelope'])->contains(fn (self $e): bool => $e->proven());
     }
 
     /** Lo que decía, como venía: la página y, si no traía, el texto. */

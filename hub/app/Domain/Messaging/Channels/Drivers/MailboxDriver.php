@@ -53,7 +53,7 @@ final class MailboxDriver implements ChannelDriver
             lists: false,
             templateButtons: false,
             templateMediaHeader: false,
-            media: [],
+            media: ['image', 'document', 'video', 'audio'],
             location: false,
             contactCard: false,
             reactions: false,

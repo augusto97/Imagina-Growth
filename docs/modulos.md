@@ -1761,6 +1761,13 @@ igual que siempre.
   mano no lo contesta la IA ni empieza automatizaciones. Quien ve solo sus chats ve los de las direcciones sin destino, las suyas y las de
   sus equipos; los que traen un código o un enlace para entrar a una cuenta los abre solo quien administra. API: `GET inbox/other-mail`,
   `POST inbox/other-mail/{id}/chat`, `POST inbox/conversations/{id}/not-chat`, `inbox/mail-senders`.
+  - **Leer un correo (docs/diseno/correo-que-entra.md §4.1):** se ve lo nuevo, con la firma y lo citado plegados, el asunto, quién más estaba y sus archivos. **«Ver el correo original»** lo muestra encerrado: nada corre, los enlaces dicen a
+    dónde llevan y las imágenes de afuera salen solo al pedirlas. Quien estaba copiado y contesta sigue en el mismo chat, con su nombre. API: `GET inbox/conversations/{id}/messages/{msg}/original` y `…/original.eml`.
+  - **Responderlo (§4.2):** en un solo correo, con formato, hasta 10 archivos (15 MB), copia a otras personas y la firma de quien responde (**Mi cuenta → «Tu firma en los correos»**). «Ver cómo llega» lo muestra antes (`POST inbox/conversations/{id}/mail-preview`). Sale con la dirección del negocio; si
+    es otra o no hay con qué enviar, lo dice arriba del editor. **«Escribir un correo»**, desde la ficha de una persona, abre un chat nuevo con su asunto.
+  - **El agente en el correo (§4.3, docs/inteligencia.md §6.34):** Agente → Cómo atiende → **«Correo»**: «No contesta» (así nace), «Que deje el borrador» o «Que conteste», para todas las direcciones o para cada una, con su tono, su largo, sus ejemplos y
+    «Pruébalo». Si el correo no comprueba quién lo escribió, no da ni cambia datos de nadie: lo pasa a una persona. Nunca entra en un ida y vuelta con una máquina.
+  - **Su tiempo para responder** es aparte del de los chats (Ajustes de la bandeja → «Atención»): 4 horas de fábrica. Por correo no salen respuestas automáticas, seguimiento, encuesta ni cierre por inactividad.
 
 - **Canal «Web»: el chat de la web (0.21.0, docs/diseno/chat-web.md):** el visitante escribe desde la burbuja del sitio y
   la conversación entra a la bandeja como una más, con el canal «Web». Una cuenta por sitio (`provider = web`, se crea al

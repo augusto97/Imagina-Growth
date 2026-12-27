@@ -28,7 +28,7 @@ function person(user: Partial<Me['user']> = {}, rest: Partial<Me> = {}): Me {
 }
 
 function show(me: Me, path = '/cuenta') {
-    vi.spyOn(api, 'get').mockResolvedValue(me);
+    vi.spyOn(api, 'get').mockImplementation((path) => Promise.resolve(path.includes('mail-signature') ? { data: { off: false, name: '', role: '', phone: '' } } : me));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData(keys.me, me);
     render(
@@ -111,6 +111,24 @@ describe('Mi cuenta', () => {
         await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Salir del negocio' }));
         expect(remove).toHaveBeenCalledWith('/api/me/workspaces/ws_1');
         await waitFor(() => expect(useToasts.getState().toasts[0]?.description).toBe('Eres la única persona dueña.'));
+    });
+
+    it('la firma de los correos sale sola y se cambia o se quita (0.96.0); sin una dirección que reciba correos no aparece', async () => {
+        show(person());
+        expect(screen.queryByText('Tu firma en los correos')).toBeNull();
+        cleanup();
+        const me = person({}, { workspaces: [{ id: 'ws_1', name: 'Café del Eje', role: 'agent', status: 'active', connections: { site: 'none', channels: ['mailbox'] } }] as unknown as Me['workspaces'] });
+        const user = show(me);
+        const put = vi.spyOn(api, 'put').mockImplementation((_path, body) => Promise.resolve({ data: body }));
+        const card = within((await screen.findByText('Tu firma en los correos')).closest('#firma') as HTMLElement);
+        await user.type(await card.findByLabelText('Cargo'), 'Ventas');
+        expect(card.getByText(/Laura Gómez\s+Ventas · Café del Eje/u)).toBeInTheDocument();
+        await user.click(card.getByRole('button', { name: 'Guardar la firma' }));
+        expect(put).toHaveBeenLastCalledWith(expect.stringContaining('mail-signature'), { off: false, name: '', role: 'Ventas', phone: '' });
+        await user.click(card.getByRole('switch', { name: 'Firmar mis correos' }));
+        expect(card.queryByLabelText('Cargo')).toBeNull();
+        await user.click(card.getByRole('button', { name: 'Guardar la firma' }));
+        expect(put).toHaveBeenLastCalledWith(expect.stringContaining('mail-signature'), expect.objectContaining({ off: true }));
     });
 
     it('dentro de la cuenta de otra persona solo se mira', () => {

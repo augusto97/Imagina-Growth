@@ -56,7 +56,7 @@ final class OwnOrders
                 $orders = self::mine($site, $contact)->latest('created_at')->latest('id')->limit(self::LATEST)->get();
                 $last = $orders->first();
                 if ($last === null) {
-                    return ['found' => false, 'message' => 'No tiene pedidos con el correo o el WhatsApp que comprobó. Si sabe el número, pídeselo; si compró con otros datos, le ayuda una persona.'];
+                    return ['found' => false, 'message' => ($run->conversation?->isMail() === true ? 'No tiene pedidos con este correo.' : 'No tiene pedidos con el correo o el WhatsApp que comprobó.').' Si sabe el número, pídeselo; si compró con otros datos, le ayuda una persona.'];
                 }
 
                 return $this->look($run, $site, $contact, self::number($last), $last)
@@ -102,6 +102,10 @@ final class OwnOrders
      */
     private static function proven(AgentRun $run, Contact $contact): array
     {
+        // En un correo comprobado (0.96.0) lo que se sabe es que es el dueño de esa dirección.
+        if ($run->conversation?->isMail() === true) {
+            return $run->knowsWho() && is_string($contact->email) && $contact->email !== '' ? ['email' => $contact->email] : [];
+        }
         $check = $run->conversation !== null ? ChatIdentity::proof($run->conversation) : null;
 
         return match (true) {

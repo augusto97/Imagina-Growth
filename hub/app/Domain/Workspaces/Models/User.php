@@ -26,6 +26,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $two_factor_exempt_until cuenta para el revisor sin 2FA (0.44.1, TwoFactorRequirement)
  * @property Carbon|null $two_factor_reset_at la plataforma quitó su 2FA y la app se la pide otra vez (0.81.0, TwoFactorRequirement)
  * @property string|null $pending_email el correo nuevo sin confirmar (0.81.0, EmailChange)
+ * @property array<string, mixed>|null $mail_signature cómo firma los correos que responde (0.96.0, `MailSignatures`)
  * @property-read Pivot|null $pivot rol en workspace_user o account_user
  */
 #[UseFactory(UserFactory::class)]
@@ -38,12 +39,13 @@ class User extends Authenticatable
 
     protected $fillable = ['name', 'email', 'password', 'locale'];
 
-    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'pending_email', 'pending_email_token'];
+    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'pending_email', 'pending_email_token', 'mail_signature'];
 
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            'mail_signature' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
             'two_factor_exempt_until' => 'datetime',
             'two_factor_reset_at' => 'datetime',

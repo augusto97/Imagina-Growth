@@ -45,6 +45,10 @@ final class AiNoReply
         if ($last === null || RunConversationAgent::answered($c, $last)) {
             return null;
         }
+        // Un correo lo contesta después de unos minutos, por si llega otro (0.96.0): todavía no falta nada.
+        if ($c->isMail() && $last->created_at?->greaterThan($now->subSeconds($wait + MailTraffic::wait($last))) === true) {
+            return null;
+        }
         $status = AgentAttention::status($c, $settings, $workspace, $now);
         if ($status['reply_at'] !== null) {
             return null;

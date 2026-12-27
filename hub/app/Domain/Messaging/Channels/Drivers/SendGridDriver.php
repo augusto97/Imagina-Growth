@@ -84,7 +84,7 @@ final class SendGridDriver extends ApiEmailDriverBase
             ['type' => 'text/html', 'value' => $email->html],
         ]));
         $body = array_filter([
-            'personalizations' => [['to' => [['email' => $email->to]]]],
+            'personalizations' => [['to' => [['email' => $email->to]]] + ($email->cc !== [] ? ['cc' => $email->ccList()] : [])],
             'from' => array_filter(['email' => $email->fromEmail, 'name' => $email->fromName]),
             'reply_to' => $email->replyTo !== null ? ['email' => $email->replyTo] : null,
             'subject' => $email->subject,

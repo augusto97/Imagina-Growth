@@ -17,6 +17,7 @@ use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
@@ -58,7 +59,8 @@ final class InboxNow
     {
         $agents = AssignConversation::agents($workspace->id);
         $minutes = self::minutes($workspace);
-        $n = Cache::remember(self::key($workspace->id), self::REMEMBER_SECONDS, fn (): array => $this->numbers($workspace->id, $minutes));
+        $late = WaitingChats::lateBefore($workspace, $minutes);
+        $n = Cache::remember(self::key($workspace->id), self::REMEMBER_SECONDS, fn (): array => $this->numbers($workspace->id, $late));
         $transfers = $this->transfers->recent($workspace->id);
         $teams = InboxTeam::query()->orderBy('name')->limit(InboxTeam::MAX_PER_WORKSPACE)->get();
         // Quien tiene chats y ya no atiende la bandeja también sale: esos chats no los mira nadie.
@@ -71,7 +73,7 @@ final class InboxNow
         return [
             'at' => CarbonImmutable::now()->toIso8601String(),
             'minutes' => $minutes,
-            'waiting' => $n['waiting'] + ['rows' => $this->rows($n['rows'], $names, $teams->pluck('name', 'id')->all(), $minutes)],
+            'waiting' => $n['waiting'] + ['rows' => $this->rows($n['rows'], $names, $teams->pluck('name', 'id')->all(), $late)],
             'people' => array_map(fn (string $id): array => [
                 'id' => PrefixedId::encode(User::ID_PREFIX, $id),
                 'name' => (string) ($names[$id] ?? __('Alguien que ya no está')),
@@ -119,13 +121,14 @@ final class InboxNow
     /**
      * Los números de los chats abiertos, por persona y por equipo. Sin datos personales: se guarda en la caché.
      *
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $late  `WaitingChats::lateBefore`
      * @return array{waiting: array{total: int, late: int, since: string|null}, people: array<string, array{waiting: int, late: int, since: string|null}>, ownerless: array{waiting: int, late: int, since: string|null}, teams: array<string, array{waiting: int, late: int, since: string|null}>, open: array<string, int>, ai_alone: int, rows: list<array{id: string, contact: string, account: string, assignee: string|null, team: string|null, hold: string|null, asks: bool, since: string|null}>}
      */
-    private function numbers(string $workspaceId, int $minutes): array
+    private function numbers(string $workspaceId, array $late): array
     {
         $cutoff = WaitingChats::inboxCutoff($workspaceId);
-        $before = CarbonImmutable::now()->subMinutes($minutes);
         $since = WaitingChats::sinceSql();
+        $tooLong = WaitingChats::lateSql();
         $asking = WaitingChats::asking([$workspaceId]);
         $chats = fn (): QueryBuilder => DB::table('conversations')->where('conversations.workspace_id', $workspaceId);
 
@@ -134,7 +137,7 @@ final class InboxNow
         $people = [];
         $teams = [];
         $groups = WaitingChats::waiting($chats(), $cutoff, $asking)->groupBy('assignee_id', 'team_id')
-            ->selectRaw("assignee_id, team_id, COUNT(*) AS waiting, SUM({$since} <= ?) AS late, MIN({$since}) AS since", [$before])->get();
+            ->selectRaw("assignee_id, team_id, COUNT(*) AS waiting, SUM({$tooLong}) AS late, MIN({$since}) AS since", $late)->get();
         foreach ($groups as $group) {
             $all = self::add($all, $group);
             if ($group->assignee_id !== null) {
@@ -198,18 +201,18 @@ final class InboxNow
      * @param  list<array{id: string, contact: string, account: string, assignee: string|null, team: string|null, hold: string|null, asks: bool, since: string|null}>  $rows
      * @param  array<string, string>  $names
      * @param  array<string, string>  $teams
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $late
      * @return list<array<string, mixed>>
      */
-    private function rows(array $rows, array $names, array $teams, int $minutes): array
+    private function rows(array $rows, array $names, array $teams, array $late): array
     {
         if ($rows === []) {
             return [];
         }
         $contacts = Contact::query()->whereIn('id', array_column($rows, 'contact'))->get()->keyBy('id');
         $channels = ChannelAccount::query()->whereIn('id', array_column($rows, 'account'))->get(['id', 'channel'])->keyBy('id');
-        $before = CarbonImmutable::now()->subMinutes($minutes)->toIso8601String();
 
-        return array_map(function (array $r) use ($contacts, $channels, $names, $teams, $before): array {
+        return array_map(function (array $r) use ($contacts, $channels, $names, $teams, $late): array {
             $contact = $contacts->get($r['contact']);
             $channel = $channels->get($r['account'])?->channel;
 
@@ -218,7 +221,7 @@ final class InboxNow
                 'name' => $contact !== null ? InboxQuery::name($contact, $channel) : __('Sin nombre'),
                 'channel' => $channel?->value,
                 'since' => $r['since'],
-                'late' => $r['since'] !== null && $r['since'] <= $before,
+                'late' => $r['since'] !== null && $late[$channel === Channel::Email ? 1 : 0]->greaterThanOrEqualTo($r['since']),
                 'hold' => $r['hold'],
                 'asks' => $r['asks'],
                 'assignee' => $r['assignee'] !== null ? ['id' => PrefixedId::encode(User::ID_PREFIX, $r['assignee']), 'name' => (string) ($names[$r['assignee']] ?? __('Alguien que ya no está'))] : null,

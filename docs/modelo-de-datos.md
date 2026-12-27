@@ -1478,6 +1478,10 @@ Al borrar un negocio se van las suyas (las que llevan `workspace_id`); al borrar
   código con los que Gmail pide confirmar el reenvío, y qué cuenta lo pidió) y `confirmation_at`. Se borra al usarlo o a los 7 días.
 - `2027_11_27_960102`: `inbound_mail_senders` (prefijo `ims`): lo que alguien del equipo dijo de los correos de una dirección. `address` (**cifrada**) con `address_bidx` (única por negocio: una sola fila por dirección), `goes_to` (`chat` u `other`) y
   `said_by`. Vale para los que lleguen después y no se vence.
+- `2027_11_27_960201`: `users.mail_signature` (**cifrada**: `{off?, name?, role?, phone?}`): la firma de cada persona al responder un correo, la misma en todos sus negocios. Vacía, se arma con su nombre y el del negocio donde responde.
+- `2027_11_27_960202`: `ai_agent_settings.mail` (JSON, `AgentMail`): `mode` (`off` | `assist` | `auto`), `addresses` (las que hacen otra cosa que las demás, por su `cha_`), `tone`, `length`, `emojis`, `greeting`, `closing` y `examples` (hasta 6 `{id, mail, reply}`; lo que
+  escribió el cliente, sin correos ni teléfonos). Null: no contesta. Entra en `draft` y en `ai_agent_versions`.
+- Sin migración: `messages.payload.mail` lleva lo de cada correo (su `Message-ID`, a quién contesta, quién estaba, los archivos que no se guardaron y, en lo que sale, la copia y desde dónde), y `inbox_settings.response.mail_minutes`, cuánto puede esperar un correo (240).
 - `2027_11_27_960301` a `960303`: los avisos del banco (§5 de ese documento).
   - `bank_notice_senders` (prefijo `bns`): un banco, que aquí es el `domain` que firma sus correos (único por negocio). `recipients` (**cifrado**): a qué correos del negocio le escribe, si el banco firma eso. `auto_confirm`, `auto_cap`, `auto_by` y
     `auto_at`: si los claros se confirman solos, hasta cuánto y quién lo prendió; `auto_off_reason` y `auto_off_at`, por qué se apagó; `streak_from`, desde cuándo se cuentan los confirmados bien.

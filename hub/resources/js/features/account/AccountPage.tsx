@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Building2, KeyRound, LogOut, Mail, ShieldAlert, UserRound, type LucideIcon } from 'lucide-react';
-import { useState, type ReactNode, type SyntheticEvent } from 'react';
+import { Building2, KeyRound, LogOut, Mail, ShieldAlert, UserRound } from 'lucide-react';
+import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { keys, useMe } from '@/api/queries';
@@ -8,19 +8,15 @@ import type { Me, Workspace } from '@/api/types';
 import { FullPageSkeleton } from '@/components/layout/guards';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { IconTile } from '@/components/ui/icon-tile';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { FieldError } from '@/components/ui/misc';
 import { PASSWORD_MIN } from '@/features/auth/password';
-import { isApiError } from '@/lib/api';
 import { safeNext } from '@/lib/forms';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { AccountFrame } from './AccountFrame';
 import { cancelEmailChange, changePassword, leaveWorkspace, updateProfile } from './api';
+import { MailSignatureCard } from './MailSignatureCard';
+import { Field, Section, useSubmit } from './parts';
 
 /*
  * «Mi cuenta» (0.81.0, modulos.md M01): el nombre, el correo y la contraseña de la persona, y salir de un negocio. El
@@ -34,6 +30,8 @@ export function AccountPage() {
     if (!me) {
         return <FullPageSkeleton />;
     }
+    // Solo donde se responden correos en los chats: algún negocio con su dirección conectada.
+    const signs = me.workspaces.some((w) => w.connections?.channels.includes('mailbox') === true);
     return (
         <AccountFrame me={me} title={t('nav.account')} page="/cuenta" next={safeNext(params.get('next'))}>
             {me.impersonation ? (
@@ -44,64 +42,12 @@ export function AccountPage() {
                 <div className="igr:space-y-4">
                     <NameCard me={me} />
                     <EmailCard me={me} />
+                    {signs ? <MailSignatureCard me={me} /> : null}
                     <PasswordCard />
                     <BusinessesCard workspaces={me.workspaces.filter((w) => !w.support)} />
                 </div>
             )}
         </AccountFrame>
-    );
-}
-
-function Section({ icon, title, description, children }: { icon: LucideIcon; title: string; description: string; children: ReactNode }) {
-    return (
-        <Card>
-            <CardHeader>
-                <div className="igr:flex igr:items-start igr:gap-3">
-                    <IconTile icon={icon} tone="slate" size="sm" />
-                    <div className="igr:min-w-0 igr:flex-1">
-                        <CardTitle className="igr:text-body">{title}</CardTitle>
-                        <CardDescription className="igr:mt-1">{description}</CardDescription>
-                    </div>
-                </div>
-            </CardHeader>
-            <CardContent>{children}</CardContent>
-        </Card>
-    );
-}
-
-type Errors = Record<string, string | undefined>;
-
-/** Envía un formulario corto: los errores van a su campo; lo que no es de un campo, a un aviso. */
-function useSubmit(fields: readonly string[]) {
-    const { t } = useTranslation();
-    const [errors, setErrors] = useState<Errors>({});
-    const [busy, setBusy] = useState(false);
-    const run = async (action: () => Promise<void>) => {
-        setBusy(true);
-        setErrors({});
-        try {
-            await action();
-        } catch (e) {
-            const own = isApiError(e) ? Object.fromEntries(Object.entries(e.fieldErrors).filter(([field]) => fields.includes(field))) : {};
-            if (Object.keys(own).length > 0) {
-                setErrors(own);
-            } else {
-                toast.error(t('errors.title'), isApiError(e, 'rate_limited') ? t('auth.tooManyAttempts') : isApiError(e) && e.message !== '' ? e.message : t('errors.generic'));
-            }
-        } finally {
-            setBusy(false);
-        }
-    };
-    return { errors, setErrors, busy, run };
-}
-
-function Field({ id, label, error, ...input }: { id: string; label: string; error?: string | undefined } & Omit<React.ComponentProps<typeof Input>, 'id'>) {
-    return (
-        <div className="igr:space-y-1.5">
-            <Label htmlFor={id}>{label}</Label>
-            <Input id={id} aria-invalid={error ? true : undefined} {...input} />
-            <FieldError message={error} />
-        </div>
     );
 }
 

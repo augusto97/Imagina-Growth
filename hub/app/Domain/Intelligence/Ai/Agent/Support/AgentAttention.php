@@ -42,15 +42,16 @@ final class AgentAttention
     /** Lo que los ajustes le dan a este chat (sin mirar `ai_hold`). */
     public static function settingsMode(AgentSettings $settings, Conversation $conversation, ?Contact $contact): string
     {
-        // En un correo (0.96.0) no atiende hasta que el negocio lo prenda aparte: lee cualquiera que lo reenvíen y se guarda.
-        if (! $settings->enabled || $conversation->isMail() || ! in_array($settings->default_mode, ['assist', 'auto'], true)) {
+        // Un correo (0.96.0) tiene su propio modo, que nace apagado (`AgentMail`): prender la IA en los chats no la prende ahí, ni al revés.
+        $mode = $conversation->isMail() ? AgentMail::modeFor($settings, $conversation) : (string) $settings->default_mode;
+        if (! $settings->enabled || ! in_array($mode, ['assist', 'auto'], true)) {
             return 'off';
         }
         if ($settings->attentionRules()['who'] === 'new_contacts' && ! self::isNewContact($contact, $conversation)) {
             return 'off';
         }
 
-        return (string) $settings->default_mode;
+        return $mode;
     }
 
     /**

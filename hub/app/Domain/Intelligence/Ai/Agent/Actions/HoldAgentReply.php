@@ -53,7 +53,8 @@ final class HoldAgentReply
         }
         $conversation->forceFill(['ai_hold' => 'review', 'ai_review_turn_id' => $turn->id])->save();
         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'review_requested', 'ai', ['turn' => $turn->publicId()] + $described);
-        if ($rules['hold_message'] && Cache::add('ws:'.$conversation->workspace_id.':review-hold:'.$conversation->id, 1, self::HOLD_EVERY_SECONDS)) {
+        // En un correo (0.96.0) no: un «lo estamos revisando» que sale solo es lo que otra máquina contestaría.
+        if ($rules['hold_message'] && ! $conversation->isMail() && Cache::add('ws:'.$conversation->workspace_id.':review-hold:'.$conversation->id, 1, self::HOLD_EVERY_SECONDS)) {
             $this->messages->send($conversation, ReviewTopics::holdText($run->settings), 'agent:'.$turn->id.':hold');
         }
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'review', $conversation->assignee_id));

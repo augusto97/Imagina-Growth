@@ -138,6 +138,9 @@ export const inboxKeys = {
     /** Muchos escriben por lo mismo (0.93.0, `incidents/api.ts`). */
     incidents: (ws: string) => ['ws', ws, 'inbox', 'incidents'] as const,
     incident: (ws: string, id: string) => ['ws', ws, 'inbox', 'incidents', id] as const,
+    /** El correo como lo mandó el cliente (0.96.0, `mail/MailOriginalDialog.tsx`); con las imágenes de afuera o sin ellas. */
+    mailOriginal: (ws: string, message: string, images: boolean) => ['ws', ws, 'inbox', 'mail-original', message, images] as const,
+    mailPreview: (ws: string, id: string, text: string, replyTo: string | null) => ['ws', ws, 'inbox', 'mail-preview', id, text, replyTo] as const,
 };
 
 /** Lo que va en «Tomar el chat»: a quién se veía asignado; sin el chat en la caché, nada (el hub no lo compara). */

@@ -1,0 +1,198 @@
+{
+    "inboxEmail": {
+        "subject": {
+            "none": "(sin asunto)"
+        },
+        "people": {
+            "from": "De",
+            "to": "Para",
+            "cc": "Copia a",
+            "one": "Con {{name}}",
+            "more": "Con {{name}} y {{count}} más",
+            "missed": "No le llegó a {{who}}"
+        },
+        "text": {
+            "more": "Ver todo",
+            "less": "Ver menos"
+        },
+        "only": {
+            "image": "Es solo una imagen, sin texto. Ábrela en «Ver el correo original».",
+            "empty": "El correo llegó sin texto.",
+            "row": "Correo sin texto"
+        },
+        "more": {
+            "previous": "Ver lo anterior",
+            "previousLabel": "Los correos anteriores que traía abajo",
+            "signature": "Firma",
+            "signatureLabel": "La firma de quien escribió"
+        },
+        "original": {
+            "open": "Ver el correo original",
+            "frame": "El correo como lo mandaron: {{subject}}",
+            "images_one": "Hay una imagen sin cargar",
+            "images_other": "Hay {{count}} imágenes sin cargar",
+            "imagesWhy": "Están en otro sitio: si las muestras, quien lo mandó puede saber que lo abriste.",
+            "show": "Mostrar imágenes",
+            "download": "Descargar el correo",
+            "safe": "Se muestra sin nada que pueda ejecutarse.",
+            "noDownload": "Se muestra sin nada que pueda ejecutarse. No se puede descargar porque llegó como no deseado o con un archivo peligroso."
+        },
+        "file": {
+            "too_large": "No se guardó porque pesa demasiado. Pídele que lo comparta con un enlace.",
+            "unsafe": "No se guardó porque ese tipo de archivo puede dañar un equipo. Si lo necesitas, pídele que lo mande como PDF o como imagen."
+        },
+        "reply": {
+            "placeholder": "Escribe tu correo…",
+            "noAddress": "sin correo",
+            "all_one": "Responder a todos (1 más)",
+            "all_other": "Responder a todos ({{count}} más)",
+            "copyPlaceholder": "nombre@empresa.com",
+            "copyMax": "Van {{max}}, que es lo máximo",
+            "removeCopy": "Quitar a {{name}} de la copia",
+            "badCopy": "«{{typed}}» no parece un correo. Corrígelo o bórralo.",
+            "were": "También estaban:",
+            "copyTo": "copia a {{who}}",
+            "moreFiles_one": "{{count}} archivo más",
+            "moreFiles_other": "{{count}} archivos más",
+            "heavy": "Los archivos pesan más de 15 MB juntos: muchos correos no los reciben. Quita alguno o compártelo con un enlace.",
+            "fileType": "Por correo puedes mandar imágenes, PDF, Word, Excel, PowerPoint, texto, zip, audio y video MP4",
+            "trim_one": "Recorta {{count}} letra",
+            "trim_other": "Recorta {{count}} letras",
+            "tooLong": "Es muy largo para un solo correo"
+        },
+        "from": {
+            "none": "Todavía no hay con qué enviar correos: lo que escribas no puede salir.",
+            "other": "Le llegará desde {{from}}, no desde {{address}}. Si responde, te llega aquí igual.",
+            "usual": "Le llegará desde {{from}}. Si responde, te llega aquí igual.",
+            "fix": "Enviar con mi dirección",
+            "connect": "Conectar el correo",
+            "ask": "Pídele a {{who}} que lo arregle en Conexiones."
+        },
+        "format": {
+            "bold": "Negrita (Ctrl B)",
+            "italic": "Cursiva (Ctrl I)",
+            "list": "Lista",
+            "link": "Enlace"
+        },
+        "link": {
+            "title": "Agregar un enlace",
+            "help": "La persona lee las palabras y, al tocarlas, abre la página.",
+            "words": "Palabras que se leen",
+            "wordsPlaceholder": "Ver el catálogo",
+            "url": "Dirección",
+            "bad": "Revisa la dirección: por ejemplo, https://tutienda.com/catalogo",
+            "add": "Agregar"
+        },
+        "signature": {
+            "with": "Firma: {{signature}}",
+            "none": "Sale sin tu firma.",
+            "change": "Cambiar",
+            "add": "Poner mi firma"
+        },
+        "preview": {
+            "open": "Ver cómo llega",
+            "frame": "Cómo le llega: {{subject}}",
+            "help": "Todavía no se ha enviado. Abajo va tu firma y el último correo que te mandó."
+        },
+        "start": {
+            "open": "Escribir un correo",
+            "title": "Escribir un correo a {{name}}",
+            "help": "Se abre un chat nuevo con ese asunto, a {{email}}. Lo escribes ahí y lo ves antes de enviarlo.",
+            "subject": "Asunto",
+            "subjectPlaceholder": "Tu cotización",
+            "submit": "Empezar a escribir"
+        },
+        "service": {
+            "minutes": "Un correo no debe esperar más de",
+            "help": "Va aparte: por correo la gente espera un poco más."
+        },
+        "agent": {
+            "modeTitle": "Qué hace la IA con los correos",
+            "modeHelp": "Va aparte de los chats. Mientras no lo cambies, los contesta tu equipo.",
+            "recommended": "Recomendado",
+            "modes": {
+                "off": {
+                    "title": "No contesta",
+                    "help": "Los correos los contesta tu equipo."
+                },
+                "assist": {
+                    "title": "Que deje el borrador",
+                    "help": "Te deja la respuesta escrita en el chat. Sale cuando alguien la revisa y la envía."
+                },
+                "auto": {
+                    "title": "Que conteste",
+                    "help": "Responde sola. Si no sabe algo o el tema es delicado, lo pasa a tu equipo."
+                }
+            },
+            "noMailbox": "Todavía no recibes correos aquí. Puedes dejarlo listo desde ya.",
+            "connect": "Recibir correos",
+            "agentOff": "El agente está apagado: mientras no lo enciendas en el resumen, no lee los correos.",
+            "safe": "No contesta boletines ni avisos automáticos. Y si un correo no comprueba quién lo mandó, no da ni cambia datos de nadie: te lo pasa.",
+            "addresses": "En cada dirección",
+            "same": "Igual que arriba",
+            "sameAll": "todas igual",
+            "addressCount_one": "{{count}} dirección: {{mode}}",
+            "addressCount_other": "{{count}} direcciones: {{mode}}",
+            "voiceTitle": "Cómo escribe los correos",
+            "voiceHelp": "Saluda por el nombre, contesta en párrafos y se despide. Lo que sabe y lo que puede hacer es lo mismo que en los chats.",
+            "length": "Largo",
+            "lengths": {
+                "short": "Corto",
+                "normal": "Normal",
+                "detailed": "Detallado"
+            },
+            "emojis": "Emojis",
+            "emojiLevels": {
+                "none": "Ninguno",
+                "few": "Pocos",
+                "some": "Algunos"
+            },
+            "greeting": "Saludo",
+            "greetingExample": "Hola, [nombre]:",
+            "closing": "Despedida",
+            "closingExample": "Quedamos atentos.",
+            "tone": "Algo más sobre el tono",
+            "toneHelp": "Se suma a la personalidad del agente.",
+            "toneExample": "Trata de usted y agradece que nos hayan escrito",
+            "signature": "La firma se pone sola: la del negocio si contesta la IA, o la tuya si envías el borrador.",
+            "signatureGo": "Ver mi firma",
+            "examples": "Ejemplos de cómo respondes",
+            "examplesHelp": "Copia la forma de escribir, no los datos. Con dos o tres basta.",
+            "exampleMail": "Lo que escribió el cliente",
+            "exampleReply": "Lo que respondes tú",
+            "exampleHalf": "Completa las dos partes: a medias no se guarda.",
+            "exampleRemove": "Quitar el ejemplo {{n}}",
+            "exampleAdd": "Agregar un ejemplo",
+            "try": {
+                "title": "Pruébalo",
+                "help": "Escribe un correo y mira cómo lo contestaría con lo que ves aquí, sin guardar. No le llega a nadie.",
+                "mail": "Correo de prueba",
+                "placeholder": "Buenas tardes, quisiera saber…",
+                "samplesLabel": "Correos de ejemplo",
+                "samples": {
+                    "ask": {
+                        "name": "Una pregunta",
+                        "text": "Buenas tardes:\n\n¿Qué horario tienen y qué formas de pago reciben?\n\nGracias,\nCarolina"
+                    },
+                    "several": {
+                        "name": "Varias cosas",
+                        "text": "Hola:\n\nLos encontré en internet y quisiera saber qué ofrecen, cuánto cuesta y si atienden en otras ciudades. También necesito factura.\n\nQuedo atento,\nJulián"
+                    },
+                    "order": {
+                        "name": "Pide datos suyos",
+                        "text": "Buenos días:\n\n¿Me cuentan en qué va lo que pedí la semana pasada?\n\nGracias,\nMarcela"
+                    }
+                },
+                "run": "Ver qué responde",
+                "again": "Probar otra vez",
+                "noAi": "La IA no está disponible en este momento.",
+                "stale": "Cambiaste algo después de esta prueba.",
+                "letter": "Cómo quedaría",
+                "files": "Adjunta: {{names}}",
+                "handoff": "Se lo pasaría a tu equipo.",
+                "handoffWhy": "Se lo pasaría a tu equipo: {{reason}}.",
+                "nothing": "No contestaría este correo."
+            }
+        }
+    }
+}

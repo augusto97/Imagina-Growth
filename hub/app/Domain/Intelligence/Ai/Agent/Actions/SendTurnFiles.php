@@ -20,6 +20,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Email\Mailbox\MailDraft;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -82,6 +83,67 @@ final class SendTurnFiles
             $files[$i]['status'] = 'sent';
         }
         $turn->forceFill(['validation' => [...(array) $turn->validation, 'files' => $files]])->save();
+    }
+
+    /**
+     * Los mismos archivos dentro del correo que los nombra (0.96.0): uno por mensaje serían varios correos seguidos. Los que no caben van con su
+     * enlace al final del texto. No anota nada: eso lo hace `enclosed`, si el correo salió.
+     *
+     * @return array{text: string, files: list<array{path: string, name: string, mime: string}>, chosen: list<array{n: int, file: SendableFile, path: string|null}>, skipped: list<int>}
+     */
+    public function enclose(AgentTurn $turn, Conversation $conversation, string $text): array
+    {
+        $out = ['text' => $text, 'files' => [], 'chosen' => [], 'skipped' => []];
+        $arrived = SentFiles::since($conversation, $turn->created_at ?? now());
+        $bytes = 0;
+        foreach (self::of($turn) as $n => $chosen) {
+            if ($chosen['status'] !== 'pending') {
+                continue;
+            }
+            $file = SendableFiles::find($conversation->workspace_id, $chosen['source']);
+            if ($file === null || SentFiles::times($arrived, $file) > 0) {
+                $out['skipped'][] = $n;
+
+                continue;
+            }
+            $fits = count($out['files']) < MailDraft::MAX_FILES && $bytes + $file->size <= MailDraft::MAX_BYTES;
+            $path = $fits ? InboxMedia::fromLibrary($file) : null;
+            if ($path !== null) {
+                $bytes += $file->size;
+                $out['files'][] = ['path' => $path, 'name' => $file->name, 'mime' => $file->mime];
+            } else {
+                $out['text'] = rtrim($out['text'])."\n\n".SendableFiles::text($file);
+            }
+            $out['chosen'][] = ['n' => $n, 'file' => $file, 'path' => $path];
+        }
+
+        return $out;
+    }
+
+    /**
+     * El correo salió con ellos: quedan en su mensaje para abrirlos, y el turno sabe que ya van.
+     *
+     * @param  array{chosen: list<array{n: int, file: SendableFile, path: string|null}>, skipped: list<int>, ...}  $enclosed
+     */
+    public function enclosed(AgentTurn $turn, Conversation $conversation, string $messageId, array $enclosed): void
+    {
+        $files = self::of($turn);
+        foreach ($enclosed['skipped'] as $n) {
+            $files[$n]['status'] = 'skipped';
+        }
+        $known = MessageAttachment::query()->where('message_id', $messageId)->exists();
+        foreach ($enclosed['chosen'] as $one) {
+            $files[$one['n']]['status'] = 'sent';
+            if ($one['path'] !== null && ! $known) {
+                MessageAttachment::query()->create(['workspace_id' => $conversation->workspace_id, 'message_id' => $messageId, 'kind' => $one['file']->kind, 'mime' => $one['file']->mime,
+                    'size' => $one['file']->size, 'disk_path' => $one['path'], 'name' => $one['file']->name, 'created_at' => now()]);
+            }
+        }
+        $turn->forceFill(['validation' => [...(array) $turn->validation, 'files' => $files]])->save();
+        $marks = array_map(fn (array $one): array => SentFiles::mark($one['file']), $enclosed['chosen']);
+        $event = $marks !== [] ? ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'message')
+            ->where('message_id', PrefixedId::encode(Message::ID_PREFIX, $messageId))->first() : null;
+        $event?->forceFill(['data' => [...(array) $event->data, 'file' => $marks[0], 'files' => array_slice($marks, 1)]])->save();
     }
 
     /**

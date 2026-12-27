@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Email\Inbound\MailText;
 use App\Domain\Messaging\Email\Mailbox\Mailboxes;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -50,7 +51,7 @@ it('la respuesta sale del correo del negocio, a quien escribió, y cae en el mis
 
     expect($sent->from?->email)->toBe('ventas@tienda.co')->and($sent->to[0]->email)->toBe('luisa@cliente.example')->and($sent->subject)->toBe('Re: Pintura para la sala')
         ->and($sent->replyTo[0]->email)->toBe('ventas@tienda.co')->and($sent->references)->toBe(['m1@cliente.example'])->and($sent->headers->ids('in-reply-to'))->toBe(['m1@cliente.example'])
-        ->and(trim($sent->text))->toBe("Desde \$350.000.\n¿Cuántos metros son?")->and($sent->headers->has('list-unsubscribe'))->toBeFalse();
+        ->and(MailText::body($sent->text)->text)->toContain('Desde $350.000.')->not->toContain('¿Cuánto cuesta pintar una sala?')->and($sent->headers->has('list-unsubscribe'))->toBeFalse();
 
     $message = $this->mailMessages($this->chat->id)->last();
     // Queda con la cuenta que lo envió: así sus rebotes son los del correo del negocio.

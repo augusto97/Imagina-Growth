@@ -37,11 +37,14 @@ import {
     useLaterActions,
     whenBody,
 } from './later';
+import { mailPlan } from './mail/mailDraft';
+import { MailExtras } from './mail/MailParts';
+import { personName } from './mail/mailText';
 import { isGuest } from './mentions/guest';
 import { useNamesInMessage } from './mentions/useNamesInMessage';
 import { SendsIn, SendsInStatus } from './SendsIn';
 import { sendPlan } from './textParts';
-import type { ConversationDetail, InboxUpload } from './types';
+import type { ConversationDetail, InboxUpload, MailAddress } from './types';
 
 /**
  * «Recuérdame» y «Enviar más tarde» (0.32.0, C7). `LaterBar` va sobre el editor con lo programado en el chat (de todos)
@@ -81,6 +84,7 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                             <span className="igr:min-w-0 igr:flex-1 igr:truncate">
                                 <span className="igr:font-medium">{t(s.status === 'sending' ? 'inbox.later.sending' : 'inbox.later.scheduledAt', { when: when(s.at) })}</span>
                                 <span className="igr:text-muted-foreground"> · {t(what.key, what.values)}</span>
+                                <MailExtras inline files={s.more_files} cc={s.cc} />
                                 {s.waiting ? <span className="igr:text-muted-foreground"> · {s.waiting}</span> : null}
                                 {s.cancel_on_reply ? <span className="igr:text-muted-foreground"> · {t('inbox.later.onReplyBadgeSend')}</span> : null}
                                 {!s.mine && s.by.name ? <span className="igr:text-muted-foreground"> · {t('inbox.later.by', { name: s.by.name })}</span> : null}
@@ -200,7 +204,7 @@ export function LaterDialog({
 }: {
     c: ConversationDetail;
     mode: LaterMode;
-    draft?: { text: string; uploadId: string | null; fileName: string | null; fileKind: InboxUpload['kind'] | null; keepAi: boolean; after?: AfterSend | null };
+    draft?: { text: string; uploadId: string | null; fileName: string | null; fileKind: InboxUpload['kind'] | null; keepAi: boolean; after?: AfterSend | null; more?: string[]; cc?: MailAddress[] };
     editing?: LaterScheduled;
     onClose: () => void;
     onScheduled?: () => void;
@@ -229,7 +233,8 @@ export function LaterDialog({
     // En cuántos mensajes saldrá a esa hora, como en el editor (0.85.0).
     const written = draft ? draft.text : text;
     const file = draft ? draft.fileKind : (editing?.file?.kind ?? null);
-    const plan = useMemo(() => sendPlan(written, c.account, file ? [file] : []), [written, c.account, file]);
+    const isMail = c.channel === 'email';
+    const plan = useMemo(() => (isMail ? mailPlan(written, c.account) : sendPlan(written, c.account, file ? [file] : [])), [written, c.account, file, isMail]);
     // Un nombre del equipo no le llega al cliente (0.88.0): el del editor ya se preguntó; el de uno programado se quita aquí.
     const names = useNamesInMessage(mode === 'edit' ? text : '', setText);
     const ready = when !== null && (mode === 'remind' || (plan.over === 0 && !names.named && (body !== null || changes !== null)));
@@ -296,6 +301,7 @@ export function LaterDialog({
                                     {draft.text.trim()}
                                 </p>
                             </div>
+                            <MailExtras files={draft.more?.length} cc={draft.cc?.map(personName)} />
                             <SendsIn plan={plan} className="igr:block" />
                             <DoesLater does={doesText(draft.after?.does)} />
                         </div>
