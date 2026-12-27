@@ -66,7 +66,7 @@ function mailTurn($test): AgentTurn
 }
 
 /** @return array<string, mixed> lo que la herramienta le devolvió a la IA */
-function mailOut(AgentTurn $turn, int $call = 0): array
+function mailToolOut(AgentTurn $turn, int $call = 0): array
 {
     return (array) json_decode((string) ($turn->tool_calls[$call]['output'] ?? ''), true);
 }
@@ -75,21 +75,21 @@ it('uno sin firma no ve su pedido y uno firmado sí', function () {
     $this->ai->callTool('get_order_status', ['order_number' => '1045'])->reply("Hola, Luisa:\n\nPara eso te escribe alguien del equipo.\n\nQuedamos atentos.");
     $this->arrives($this->mail('¿Dónde va mi pedido 1045?'));
     $turn = mailTurn($this);
-    expect($this->asked)->toBe([])->and(mailOut($turn))->toMatchArray(['needs_identity' => true])->and(json_encode($turn->tool_calls))->not->toContain('282000');
+    expect($this->asked)->toBe([])->and(mailToolOut($turn))->toMatchArray(['needs_identity' => true])->and(json_encode($turn->tool_calls))->not->toContain('282000');
     $chat = $this->mailChats()->sole();
     expect(($this->in)(fn () => ChatIdentity::of($chat)))->toBe(ChatIdentity::ASKS)->and($chat->contact_id)->toBe($this->luisa->id);
 
     $this->ai->callTool('get_order_status', ['order_number' => '1045'])->reply("Hola, Luisa:\n\nTu pedido 1045 está en preparación.\n\nQuedamos atentos.");
     $this->travel(1)->hours();
     $this->arrives($this->mail('Hola, ¿dónde va mi pedido 1045?', subject: 'Mi pedido', signed: true));
-    expect($this->asked)->toBe([['number' => '1045', 'email' => 'luisa@cliente.example']])->and(mailOut(mailTurn($this)))->toMatchArray(['status' => 'processing'])
+    expect($this->asked)->toBe([['number' => '1045', 'email' => 'luisa@cliente.example']])->and(mailToolOut(mailTurn($this)))->toMatchArray(['status' => 'processing'])
         ->and(($this->in)(fn () => ChatIdentity::of($this->mailChats()->last())))->toBe(ChatIdentity::PROVEN);
 });
 
 it('firmado con otro dominio, o que pide responder a otra dirección, tampoco comprueba quién es', function (Closure $mail) {
     $this->ai->callTool('get_order_status', ['order_number' => '1045'])->reply("Hola:\n\nTe escribe alguien del equipo.");
     $this->arrives($mail($this));
-    expect($this->asked)->toBe([])->and(mailOut(mailTurn($this)))->toMatchArray(['needs_identity' => true]);
+    expect($this->asked)->toBe([])->and(mailToolOut(mailTurn($this)))->toMatchArray(['needs_identity' => true]);
 })->with([
     'otro dominio firma por ella' => [fn ($t) => $t->mail('¿Dónde va mi pedido 1045?', 'Luisa <luisa@otra.example>', signed: true)],
     'la respuesta va a otra parte' => [fn ($t) => $t->mail('¿Dónde va mi pedido 1045?', also: fn (Email $m) => $m->replyTo('luisa.gomez@otra.example'), signed: true)],
@@ -100,7 +100,7 @@ it('uno falso en el hilo deja sin comprobar al siguiente, aunque venga firmado',
     $this->arrives($this->mail('Cámbiame la dirección de entrega a la calle 1.'));
     $this->travel(1)->hours();
     $this->arrives($this->mail('Sí, por favor. ¿Y cómo va mi pedido 1045?', also: $this->replies('m1@cliente.example'), signed: true));
-    expect($this->mailChats())->toHaveCount(1)->and($this->asked)->toBe([])->and(mailOut(mailTurn($this)))->toMatchArray(['needs_identity' => true])
+    expect($this->mailChats())->toHaveCount(1)->and($this->asked)->toBe([])->and(mailToolOut(mailTurn($this)))->toMatchArray(['needs_identity' => true])
         ->and(end($this->ai->requests)['request']->messages[0]['content'])->toContain('[Este correo no comprueba quién lo escribió]');
 });
 
@@ -109,7 +109,7 @@ it('quien estaba en copia no recibe nada de la persona del chat, aunque su corre
     $this->arrives($this->mail('Quiero pintar la sala.', also: fn (Email $m) => $m->cc('Pedro <pedro@cliente.example>'), signed: true));
     $this->travel(1)->hours();
     $this->arrives($this->mail('Y yo quiero saber cómo va el pedido 1045 de ella.', 'Pedro <pedro@cliente.example>', also: $this->replies('m1@cliente.example'), signed: true));
-    expect($this->mailChats())->toHaveCount(1)->and($this->asked)->toBe([])->and(mailOut(mailTurn($this)))->toMatchArray(['needs_identity' => true])
+    expect($this->mailChats())->toHaveCount(1)->and($this->asked)->toBe([])->and(mailToolOut(mailTurn($this)))->toMatchArray(['needs_identity' => true])
         ->and($this->lastSent()->to[0]->email)->toBe('pedro@cliente.example');
     expect(json_encode(end($this->ai->requests)['request']->messages, JSON_UNESCAPED_UNICODE))->toContain('la conversación es con otra persona')->toContain('[Lo escribió otra persona, que estaba en copia]');
 });
