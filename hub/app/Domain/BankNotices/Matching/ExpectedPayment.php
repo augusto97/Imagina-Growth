@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\BankNotices\Matching;
 
+use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Commerce\Models\Order;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\SalesQuotes\Models\SalesQuote;
+use App\Domain\Services\Leads\Models\Lead;
+use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 
 /**
@@ -35,6 +42,8 @@ final readonly class ExpectedPayment
      * @param  string|null  $first  lo que toca pagar ahora, si es menos: el anticipo de una cotización
      * @param  CarbonImmutable|null  $since  desde cuándo lo espera
      * @param  bool  $paid  ya se pagó por otro lado
+     * @param  string|null  $number  el del pedido
+     * @param  bool  $agenda  paga una cita o un paquete: la agenda ya le escribe al cliente
      * @param  bool  $agreed  el cliente ya dijo que sí; una cotización sin aceptar, no
      */
     public function __construct(
@@ -50,7 +59,23 @@ final readonly class ExpectedPayment
         public ?string $first = null,
         public bool $paid = false,
         public bool $agreed = true,
+        public ?string $number = null,
+        public bool $agenda = false,
     ) {}
+
+    /** Con qué empieza su ID público. */
+    public static function prefix(string $kind): string
+    {
+        return match ($kind) {
+            self::ORDER => Order::ID_PREFIX, self::LINK => PaymentLink::ID_PREFIX, self::BALANCE => Appointment::ID_PREFIX, self::QUOTE => SalesQuote::ID_PREFIX,
+            self::LEAD => Lead::ID_PREFIX, default => Contact::ID_PREFIX,
+        };
+    }
+
+    public function publicId(): string
+    {
+        return PrefixedId::encode(self::prefix($this->kind), $this->id);
+    }
 
     public function key(): string
     {

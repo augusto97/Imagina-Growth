@@ -1,0 +1,14 @@
+{
+    "bankNotices": {
+        "timeline": {
+            "order": "{{name}} confirmó el pago del pedido #{{number}} con el aviso del banco",
+            "orderAuto": "El pago del pedido #{{number}} se confirmó solo con el aviso del banco",
+            "paid": "{{name}} confirmó que llegaron {{amount}} por {{concept}}",
+            "paidAuto": "Se confirmó solo con el aviso del banco: llegaron {{amount}} por {{concept}}",
+            "part": "{{name}} anotó {{amount}} que llegaron al banco como una parte de {{concept}}",
+            "already": "{{name}} dijo que los {{amount}} que avisó el banco son de {{concept}}, que ya estaba pagado",
+            "noted": "{{name}} dijo que los {{amount}} que avisó el banco son de esta persona",
+            "undone": "{{name}} dijo que el pago de {{amount}} que avisó el banco no era de aquí"
+        }
+    }
+}

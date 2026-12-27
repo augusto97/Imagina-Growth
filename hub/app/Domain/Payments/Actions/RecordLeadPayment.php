@@ -12,6 +12,7 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
 use App\Support\Tenancy\RedisKey;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -37,13 +38,15 @@ final class RecordLeadPayment
     /**
      * @param  string  $method  uno de `PaymentTexts::MANUAL_METHODS`
      * @param  string  $clientId  el del formulario: repetirlo (dos toques, la red que falla) no anota otro pago
+     * @param  string|null  $userId  null si lo confirmó sola la app (0.96.0)
      * @param  string|null  $value  de cuánto es el negocio completo, si se dijo: lo que falta es la diferencia
+     * @param  CarbonImmutable|null  $paidAt  cuándo pagó, si se sabe (0.96.0: lo dice el banco); si no, ahora
      *
      * @throws ValidationException
      */
-    public function handle(Workspace $ws, Lead $lead, string $amount, string $method, ?string $note, string $userId, string $clientId, ?string $value = null): PaymentLink
+    public function handle(Workspace $ws, Lead $lead, string $amount, string $method, ?string $note, ?string $userId, string $clientId, ?string $value = null, ?CarbonImmutable $paidAt = null): PaymentLink
     {
-        return Cache::lock(RedisKey::for($ws->id, 'lead:payment:'.$lead->id), 30)->block(10, function () use ($ws, $lead, $amount, $method, $note, $userId, $clientId, $value): PaymentLink {
+        return Cache::lock(RedisKey::for($ws->id, 'lead:payment:'.$lead->id), 30)->block(10, function () use ($ws, $lead, $amount, $method, $note, $userId, $clientId, $value, $paidAt): PaymentLink {
             $same = PaymentLink::query()->where('client_id', $clientId)->where('lead_id', $lead->id)->first();
             if ($same !== null) {
                 return $same;
@@ -58,9 +61,9 @@ final class RecordLeadPayment
             $value = $value !== null ? Decimal::of($value) : null;
             if ($value !== null && $value !== $lead->value_ws) {
                 $lead->forceFill(['value_ws' => $value])->save();
-                LeadActivity::log($lead, 'value', $userId, ['value' => $value]);
+                LeadActivity::log($lead, 'value', $userId ?? 'system', ['value' => $value]);
             }
-            $link = $this->register($ws, $lead, $amount, $method, $note, $userId, $clientId);
+            $link = $this->register($ws, $lead, $amount, $method, $note, $userId, $clientId, $paidAt);
             $this->audit->handle('payments.recorded', $link, [
                 'link' => $link->publicId(), 'lead' => $lead->publicId(), 'amount' => $amount, 'currency' => $link->currency, 'method' => $method,
             ], $ws->id, null, $userId);
@@ -92,7 +95,7 @@ final class RecordLeadPayment
         ], $link->workspace_id, null, $userId);
     }
 
-    private function register(Workspace $ws, Lead $lead, string $amount, string $method, ?string $note, string $userId, string $clientId): PaymentLink
+    private function register(Workspace $ws, Lead $lead, string $amount, string $method, ?string $note, ?string $userId, string $clientId, ?CarbonImmutable $paidAt): PaymentLink
     {
         $note = trim((string) $note);
         $service = trim((string) $lead->service);
@@ -105,7 +108,7 @@ final class RecordLeadPayment
             'expires_at' => now(),
         ]);
         try {
-            $this->settle->handle($link, new GatewayPayment('manual:'.$link->id, 'approved', $amount, $link->currency, $method, now()->toImmutable()));
+            $this->settle->handle($link, new GatewayPayment('manual:'.$link->id, 'approved', $amount, $link->currency, $method, $paidAt ?? now()->toImmutable()));
         } catch (Throwable $e) {
             if ($link->refresh()->status !== 'paid') {
                 $link->delete();

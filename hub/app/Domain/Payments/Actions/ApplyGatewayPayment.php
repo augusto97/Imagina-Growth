@@ -110,6 +110,16 @@ final class ApplyGatewayPayment
         if (! $back && ! $other) {
             return;
         }
+        if ($link->provider === PaymentLink::BANK) {
+            // Ya se había pagado por transferencia (0.96.0): lo de la pasarela es otro pago, y devolverlo no quita el del banco.
+            if ($payment->approved() && ! $payment->partlyRefunded()) {
+                $this->duplicate->forLink($link, $payment);
+            } elseif ($payment->reversed() && $link->review_reason === 'duplicate' && $link->counts_in !== null) {
+                $link->forceFill(['review_reason' => null])->save();
+            }
+
+            return;
+        }
         $left = $this->sum($account, $link, $payment->approved() ? $payment : null, $payment->reversed() ? $payment->id : null)[1];
         if ($back) {
             (float) $left > 0 ? $this->reverse->partly($link, $left, $payment) : $this->reverse->handle($link, $payment);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\BankNotices\Matching;
 
 use App\Domain\BankNotices\Models\BankPayment;
+use App\Domain\Bookings\Balance\BalanceBook;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Commerce\Models\Order;
@@ -60,7 +61,7 @@ final readonly class ExpectedPayments
         $items = [
             ...self::orders($workspaceId, $from, $amounts, $currencies),
             ...self::links($workspaceId, $from, $amounts, $currencies),
-            ...self::balances($workspaceId, $currencies),
+            ...self::balances($workspaceId, $from, $currencies),
             ...self::quotes($workspaceId, $currencies),
             ...self::senders($workspaceId, array_keys($receipts), $currencies),
         ];
@@ -82,14 +83,30 @@ final readonly class ExpectedPayments
             // Los que ya se pagaron por otro lado, con el mismo valor: explican de quién es el pago aunque no haya nada que confirmar.
             ->orWhere(fn (Builder $q) => $q->where('is_paid', true)->whereIn('total', $amounts)->where('paid_at', '>=', $from->subDays(self::RECEIPT_DAYS))))
             ->orderByDesc('created_at')->limit(self::LIMIT)->get();
+        $parts = self::parts($workspaceId, ExpectedPayment::ORDER, $rows->modelKeys());
 
-        return array_values($rows->map(fn (Order $o): ExpectedPayment => self::order($o))->all());
+        return array_values($rows->map(fn (Order $o): ExpectedPayment => self::order($o, $parts[$o->id] ?? '0.00'))->all());
     }
 
-    public static function order(Order $order): ExpectedPayment
+    /**
+     * Lo que ya llegó de un pedido o de un enlace que se paga en varias transferencias: se da por pagado cuando esté completo.
+     *
+     * @param  array<int, int|string>  $ids
+     * @return array<string, string>
+     */
+    public static function parts(string $workspaceId, string $kind, array $ids): array
     {
-        return new ExpectedPayment(ExpectedPayment::ORDER, $order->id, $order->contact_id, null, null, (string) __('Pedido #:number', ['number' => (string) ($order->getAttribute('number') ?? $order->external_id)]),
-            Decimal::of($order->total), strtoupper((string) $order->getAttribute('currency')), self::at($order->created_at), paid: (bool) $order->is_paid);
+        return BankPayment::query()->where('workspace_id', $workspaceId)->where('state', BankPayment::CONFIRMED)->where('outcome', BankPayment::PART)->where('target_kind', $kind)->whereIn('target_id', $ids)
+            ->groupBy('target_id')->selectRaw('target_id, SUM(amount) AS total')->toBase()->pluck('total', 'target_id')->map(fn ($total): string => Decimal::of((string) $total))->all();
+    }
+
+    /** @param string $received lo que ya llegó, si se paga en partes */
+    public static function order(Order $order, string $received = '0.00'): ExpectedPayment
+    {
+        $number = (string) ($order->getAttribute('number') ?? $order->external_id);
+
+        return new ExpectedPayment(ExpectedPayment::ORDER, $order->id, $order->contact_id, null, null, (string) __('Pedido #:number', ['number' => $number]),
+            $order->is_paid ? Decimal::of($order->total) : Decimal::sub(Decimal::of($order->total), $received), strtoupper((string) $order->getAttribute('currency')), self::at($order->created_at), paid: (bool) $order->is_paid, number: $number);
     }
 
     /**
@@ -107,23 +124,26 @@ final readonly class ExpectedPayments
                 ->orWhere(fn (Builder $q) => $q->where('status', 'paid')->whereIn('paid_amount', $amounts)->where('paid_at', '>=', $from->subDays(self::RECEIPT_DAYS))))
             ->orderByDesc('id')->limit(self::LIMIT)->get();
 
-        return array_values($rows->map(fn (PaymentLink $l): ExpectedPayment => self::link($l))->all());
+        $parts = self::parts($workspaceId, ExpectedPayment::LINK, $rows->modelKeys());
+
+        return array_values($rows->map(fn (PaymentLink $l): ExpectedPayment => self::link($l, $parts[$l->id] ?? '0.00'))->all());
     }
 
-    public static function link(PaymentLink $link): ExpectedPayment
+    /** @param string $received lo que ya llegó, si se paga en partes */
+    public static function link(PaymentLink $link, string $received = '0.00'): ExpectedPayment
     {
         return new ExpectedPayment(ExpectedPayment::LINK, $link->id, $link->contact_id, $link->conversation_id, $link->created_by, $link->concept,
-            Decimal::of($link->status === 'paid' ? $link->paid_amount : $link->amount), strtoupper($link->currency), self::at($link->created_at), paid: $link->status === 'paid');
+            $link->status === 'paid' ? Decimal::of($link->paid_amount) : Decimal::sub(Decimal::of($link->amount), $received), strtoupper($link->currency), self::at($link->created_at), paid: $link->status === 'paid', agenda: $link->booking_id !== null || $link->package_purchase_id !== null);
     }
 
     /**
      * @param  list<string>  $currencies
      * @return list<ExpectedPayment>
      */
-    private static function balances(string $workspaceId, array $currencies): array
+    private static function balances(string $workspaceId, CarbonImmutable $from, array $currencies): array
     {
         $rows = Appointment::query()->where('workspace_id', $workspaceId)->whereIn('currency', $currencies)->where('balance_due', '>', 0)->where('payment_status', 'paid')
-            ->whereIn('status', [...Appointment::ACTIVE, 'completed'])->orderByDesc('starts_at')->limit(self::LIMIT)->get();
+            ->whereIn('status', [...Appointment::ACTIVE, 'completed'])->where('ends_at', '>=', $from->subDays(BalanceBook::PAYABLE_DAYS))->orderByDesc('starts_at')->limit(self::LIMIT)->get();
         $services = BookingService::query()->where('workspace_id', $workspaceId)->whereIn('id', $rows->pluck('service_id')->unique()->all())->pluck('name', 'id')->all();
 
         return array_values($rows->map(fn (Appointment $a): ExpectedPayment => self::balance($a, $services[$a->service_id] ?? null))->all());

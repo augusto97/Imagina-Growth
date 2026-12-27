@@ -63,7 +63,7 @@ final class HoldPresenter
             'status' => $status, 'amount' => $link !== null ? ($link->paid_amount ?? $price) : $price, 'refunded' => $link?->refunded_amount, 'currency' => $link !== null ? $link->currency : $currency,
             'provider' => $link !== null ? PaymentTexts::provider($link->provider) : null,
             'method' => $link?->payment_method !== null ? PaymentTexts::method($link->payment_method) : null,
-            'paid_at' => $link?->paid_at?->toIso8601ZuluString(), 'payment_id' => $link?->provider !== PaymentLink::MANUAL ? $link?->provider_payment_id : null,
+            'paid_at' => $link?->paid_at?->toIso8601ZuluString(), 'payment_id' => $link?->gatewayPayment(),
         ];
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Queries;
 
 use App\Analytics\Ch;
+use App\Domain\BankNotices\Models\BankPayment;
 use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Cases\Queries\CaseList;
 use App\Domain\Commerce\Http\OrderActionController;
@@ -980,10 +981,11 @@ final class InboxQuery
         // Cómo terminó (0.88.0): va en `status` al cerrar; `outcome` es alguien corrigiéndolo en un chat ya cerrado.
         // Un correo (0.96.0): `other_mail {state, limit?}`, con `in` (lo trajeron de «Otros correos»), `out` («No es un chat») o `held` (mandó más de `limit`
         // en una hora y los demás quedaron allá).
+        // Un pago que avisó el banco (0.96.0): `bank_payment {status, amount, currency, concept?}`, con `paid`, `part`, `already`, `noted` o `undone`.
         // Un archivo que se borró (0.88.0): `file_erased {message, what, reason}`. No es una línea: quita el archivo de los mensajes
         // de más arriba que ya estaban en la pantalla.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'team_question_withdrawn', 'review_requested', 'order_check', 'outcome', 'identity_check', HandleInboundEmail::EVENT, EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'team_question_withdrawn', 'review_requested', 'order_check', 'outcome', 'identity_check', BankPayment::EVENT, HandleInboundEmail::EVENT, EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai'))
                 ->orWhere(fn ($q) => $q->where('kind', 'label')->where('actor', ChatActor::FLOW))
                 ->orWhere(fn ($q) => $q->where('kind', 'action')->whereIn('actor', ['ai', 'contact'])->where('data->status', '!=', 'rejected')
@@ -1062,6 +1064,8 @@ final class InboxQuery
                     'score' => $e->kind === 'visitor_rating' && is_int($data['score'] ?? null) ? $data['score'] : null,
                     // 0.32.0 (C4): `payment_confirmed {order, number}`, «Laura confirmó el pago del pedido #1042».
                     'number' => isset($data['number']) ? (string) $data['number'] : null,
+                    // 0.96.0 (`payment_confirmed`): con el aviso del banco.
+                    'bank' => $e->kind === 'payment_confirmed' && ($data['bank'] ?? false) === true ? 1 : null,
                     // 0.32.0, C12: la palabra que comentó y dónde (`facebook` | `instagram`).
                     'keyword' => $e->kind === 'comment_reply' && is_string($data['keyword'] ?? null) ? $data['keyword'] : null,
                     'network' => $e->kind === 'comment_reply' && is_string($data['network'] ?? null) ? $data['network'] : null,
@@ -1095,20 +1099,20 @@ final class InboxQuery
                     'stage' => $e->kind === 'lead_stage' && is_string($data['label'] ?? null) ? $data['label'] : null,
                     // 0.48.0 y 0.51.0: qué pedido o cobro y en qué quedó.
                     'kind' => $asked['kind'] ?? (in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task', 'action'], true) && is_string($data['kind'] ?? null) ? $data['kind'] : null),
-                    'status' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task', 'action'], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
+                    'status' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task', 'action', BankPayment::EVENT], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
                     // 0.52.0: el formulario (`chat_form {kind, status, outcome?, name}`): sent | deferred | answered y en qué quedó.
                     'outcome' => $e->kind === 'chat_form' && is_string($data['outcome'] ?? null) ? $data['outcome'] : null,
                     'name' => $proven[$e->id] ?? (in_array($e->kind, ['chat_form', 'chat_task', 'action'], true) && is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : null),
                     'error' => $e->kind === 'action' && is_string($data['error'] ?? null) ? $data['error'] : null,
                     'title' => $e->kind === 'review_requested' && is_string($data['title'] ?? null) ? $data['title'] : null,
-                    'amount' => $e->kind === 'payment_link' && is_string($data['amount'] ?? null) ? $data['amount'] : null,
+                    'amount' => in_array($e->kind, ['payment_link', BankPayment::EVENT], true) && is_string($data['amount'] ?? null) ? $data['amount'] : null,
                     // Lo que queda cobrado si devolvieron solo una parte (0.84.0): sin esto la línea decía que ya no cuenta como venta.
                     'left' => $e->kind === 'payment_link' && is_string($data['left'] ?? null) ? $data['left'] : null,
                     // Lo que costaba si pagó menos (`short`, 0.85.0): sin esto la línea decía «$100.000 de $0».
                     'expected' => $e->kind === 'payment_link' && is_string($data['expected'] ?? null) ? $data['expected'] : null,
-                    'currency' => $e->kind === 'payment_link' && is_string($data['currency'] ?? null) ? $data['currency'] : null,
+                    'currency' => in_array($e->kind, ['payment_link', BankPayment::EVENT], true) && is_string($data['currency'] ?? null) ? $data['currency'] : null,
                     'provider' => $e->kind === 'payment_link' && is_string($data['provider'] ?? null) ? $data['provider'] : null,
-                    'concept' => $e->kind === 'payment_link' && is_string($data['concept'] ?? null) ? $data['concept'] : null,
+                    'concept' => in_array($e->kind, ['payment_link', BankPayment::EVENT], true) && is_string($data['concept'] ?? null) ? $data['concept'] : null,
                     'method' => $e->kind === 'payment_link' && is_string($data['method'] ?? null) ? $data['method'] : null,
                     // 0.73.0: cuál de los seguimientos salió y por qué canal (`elsewhere`: por uno distinto al del chat).
                     'step' => $e->kind === FollowUpPlan::SENT && is_int($data['step'] ?? null) ? $data['step'] : null,

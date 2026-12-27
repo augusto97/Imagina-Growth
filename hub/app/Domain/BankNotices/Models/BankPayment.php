@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\BankNotices\Models;
 
+use App\Domain\Contacts\Models\Contact;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Un pago que avisó el banco (0.96.0, docs/diseno/correo-que-entra.md §5). Nunca es una venta por sí mismo: la venta cuenta donde siempre
@@ -33,7 +35,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $maybe_same_as
  * @property string|null $target_kind
  * @property string|null $target_id
+ * @property string|null $target_label
  * @property string|null $record_id
+ * @property string|null $outcome
  * @property string|null $contact_id
  * @property string|null $conversation_id
  * @property bool $was_clear
@@ -75,6 +79,21 @@ class BankPayment extends Model
 
     public const REPEATED = 'repeated';
 
+    /** Qué hizo confirmarlo: la venta quedó pagada (o con este pago anotado). */
+    public const PAID = 'paid';
+
+    /** Es una parte de un pedido o de un enlace, que siguen esperando el resto. */
+    public const PART = 'part';
+
+    /** Ya estaba pagado por otro lado: solo se anotó de dónde es, sin contar nada otra vez. */
+    public const ALREADY = 'already';
+
+    /** Quedó a nombre de una persona, sin una venta. */
+    public const NOTED = 'noted';
+
+    /** La línea en la historia del chat. */
+    public const EVENT = 'bank_payment';
+
     /** Un aviso sin dueño se borra al año; el correo, a los 30 días de resuelto. */
     public const KEEP_DAYS = 365;
 
@@ -95,6 +114,12 @@ class BankPayment extends Model
     public function isOpen(): bool
     {
         return $this->state === self::OPEN;
+    }
+
+    /** @return BelongsTo<Contact, $this> */
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class);
     }
 
     /** ¿Lo firmó el banco también en esa cabecera? */

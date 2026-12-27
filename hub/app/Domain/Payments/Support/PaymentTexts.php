@@ -53,6 +53,7 @@ final class PaymentTexts
             PaymentAccount::MERCADO_PAGO => 'Mercado Pago',
             PaymentAccount::WOMPI => 'Wompi',
             PaymentLink::MANUAL => __('En el negocio'),
+            PaymentLink::BANK => __('Transferencia'),
             default => $provider,
         };
     }

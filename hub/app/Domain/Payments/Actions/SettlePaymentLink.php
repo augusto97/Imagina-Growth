@@ -22,6 +22,7 @@ use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Payments\Data\GatewayPayment;
 use App\Domain\Payments\Events\PaymentLinkSettled;
+use App\Domain\Payments\Jobs\CancelLinkAtGateway;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentLinkEvents;
 use App\Domain\Payments\Support\PaymentTexts;
@@ -43,6 +44,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use App\Support\Tenancy\RedisKey;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -88,8 +90,27 @@ final class SettlePaymentLink
         private readonly ReportDuplicatePayment $duplicate,
     ) {}
 
-    /** @return bool si lo marcó pagado ahora (false: ya estaba pagado o cancelado, o el pago no está aprobado) */
-    public function handle(PaymentLink $link, GatewayPayment $payment, ?string $total = null): bool
+    /**
+     * El enlace se pagó por transferencia y el banco lo avisó (0.96.0, `ConfirmBankPayment`): es la misma venta que por la pasarela. Al equipo no
+     * se le avisa y al cliente solo le escribe quien lo confirma, si quiere; el enlace se cierra en la pasarela para que no se pague otra vez.
+     *
+     * @param  string|null  $userId  quién lo confirmó; null si se confirmó solo
+     */
+    public function byBank(PaymentLink $link, string $paymentId, string $amount, CarbonImmutable $paidAt, ?string $userId): bool
+    {
+        $done = $this->handle($link, new GatewayPayment($paymentId, 'approved', $amount, $link->currency, null, $paidAt), null, PaymentLink::BANK, $userId);
+        if ($done) {
+            CancelLinkAtGateway::for($link->workspace_id, $link->id);
+        }
+
+        return $done;
+    }
+
+    /**
+     * @param  string|null  $provider  si no entró por la pasarela del enlace
+     * @return bool si lo marcó pagado ahora (false: ya estaba pagado o cancelado, o el pago no está aprobado)
+     */
+    public function handle(PaymentLink $link, GatewayPayment $payment, ?string $total = null, ?string $provider = null, ?string $userId = null): bool
     {
         if (! $payment->approved()) {
             return false;
@@ -99,15 +120,15 @@ final class SettlePaymentLink
             return false;
         }
 
-        $settled = Cache::lock(RedisKey::for($link->workspace_id, 'paylink:'.$link->id), 30)->block(10, function () use ($link, $payment, $workspace, $total): bool {
+        $settled = Cache::lock(RedisKey::for($link->workspace_id, 'paylink:'.$link->id), 30)->block(10, function () use ($link, $payment, $workspace, $total, $provider): bool {
             $link->refresh();
             if ($link->status === 'paid') {
                 return false;
             }
 
-            return DB::transaction(function () use ($link, $payment, $workspace, $total): bool {
+            return DB::transaction(function () use ($link, $payment, $workspace, $total, $provider): bool {
                 $link->forceFill([
-                    'status' => 'paid',
+                    'status' => 'paid', 'provider' => $provider ?? $link->provider,
                     // En UTC (0.76.0): la pasarela la da con su propia zona y se guardaba con esas horas de menos.
                     'paid_at' => ($payment->paidAt ?? now()->toImmutable())->utc(),
                     'paid_amount' => Decimal::of($total ?? $payment->amount),
@@ -149,7 +170,7 @@ final class SettlePaymentLink
             $this->audit->handle('payments.link_paid', $link, [
                 'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
                 'currency' => $link->currency, 'counts_in' => $link->counts_in,
-            ], $link->workspace_id, null, null);
+            ], $link->workspace_id, null, $userId);
         }
         if ($link->registeredLate()) {
             return true;
@@ -231,7 +252,8 @@ final class SettlePaymentLink
     {
         $amount = OrderActions::money((string) $link->paid_amount, $link->currency);
         $conversation = $link->conversation_id !== null ? Conversation::query()->find($link->conversation_id) : null;
-        $provider = PaymentTexts::provider($link->provider);
+        $bank = $link->provider === PaymentLink::BANK;
+        $provider = $bank ? (string) __('una transferencia') : PaymentTexts::provider($link->provider);
         if ($conversation !== null) {
             // La línea en el chat (InboxQuery): «El cliente pagó $150.000 por Diseño del logo con Mercado Pago (PSE)».
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'payment_link', 'contact', array_filter([
@@ -240,7 +262,7 @@ final class SettlePaymentLink
                 'method' => $link->payment_method !== null ? PaymentTexts::method($link->payment_method) : null,
             ], fn ($v) => $v !== null && $v !== ''));
         }
-        if ($link->booking_id !== null) {
+        if ($link->booking_id !== null || $bank) {
             if ($conversation !== null) {
                 event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
             }

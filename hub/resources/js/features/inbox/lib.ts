@@ -351,6 +351,14 @@ export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; valu
     return { key, values: { amount, concept, provider: e.data.provider ?? '', method: e.data.method ?? '' } };
 }
 
+/** Un pago que avisó el banco (0.96.0): quién dijo de qué es, si se confirmó solo o si lo soltaron. */
+export function bankPaymentLine(e: Pick<ChatEvent, 'data'>, who: string): { key: string; values: Record<string, string> } | null {
+    const status = e.data.status ?? '';
+    if (!['paid', 'part', 'already', 'noted', 'undone'].includes(status) || !e.data.amount) return null;
+    const values = { name: who, amount: formatMoney(e.data.amount, e.data.currency ?? 'COP'), concept: e.data.concept ?? '' };
+    return { key: `bankNotices.timeline.${status === 'paid' && who === '' ? 'paidAuto' : status}`, values };
+}
+
 const TASK_TEAM_ENDS = ['team_stopped', 'team_wrote', 'taken'];
 const TASK_ENDS = ['booked', 'held', 'answered', 'asked_person', 'upset', 'not_now', 'other_topic', 'not_understood', 'chat_closed', 'opt_out', 'merged', 'no_answer', 'too_long', 'send_failed', 'channel_down', 'other_assistant'];
 
@@ -517,7 +525,12 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return { key: 'inbox.timeline.followUpOn', values: { name: who } };
         // Confirmar pago (0.32.0, C4): quién lo dio por pagado y de qué pedido.
         case 'payment_confirmed':
-            return e.data.number ? { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } } : null;
+            if (!e.data.number) return null;
+            if (e.data.bank) return { key: `bankNotices.timeline.order${who === '' ? 'Auto' : ''}`, values: { name: who, number: e.data.number } };
+            return { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } };
+        // Un pago que avisó el banco (0.96.0): de qué es, o que se soltó.
+        case 'bank_payment':
+            return bankPaymentLine(e, who);
         // «Enviar más tarde» (0.32.0, C7): quién lo programó y para cuándo (`EventLine` pone la fecha en la hora del negocio).
         case 'scheduled':
             return e.data.send_at ? { key: 'inbox.timeline.scheduled', values: { name: who, when: e.data.send_at } } : null;

@@ -9,6 +9,7 @@ use App\Domain\BankNotices\Matching\PaymentMatcher;
 use App\Domain\BankNotices\Models\BankPayment;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Email\Mailbox\Mailboxes;
 use App\Domain\Messaging\Email\Mailbox\ReceiveEmail;
@@ -19,6 +20,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\DnsResolver;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Sites\Models\Site;
+use App\Support\Pii\BlindIndex;
 use Illuminate\Support\Collection;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
@@ -38,6 +40,8 @@ trait BankNoticeFixtures
     public const BANK = 'Banco de Ejemplo <avisos@banco.example>';
 
     private int $notices = 0;
+
+    private int $people = 0;
 
     public ?Site $shop = null;
 
@@ -110,15 +114,19 @@ trait BankNoticeFixtures
     /** El banco ya se conoce: los siguientes se leen solos. */
     public function knownBank(): void
     {
-        $at = now('America/Bogota')->subDays(40)->format('d/m/Y H:i');
+        [$now, $at] = [now(), now('America/Bogota')->subDays(40)->format('d/m/Y H:i')];
         $first = $this->travelTo(now()->subDays(40), fn () => $this->bank($this->notice(self::noticeText('PRIMER AVISO', '$1.000,00', 'M0000001', at: $at)))) ?? throw new RuntimeException('No quedó el primero.');
         $this->teach($first, ['amount' => '1.000,00', 'payer' => 'PRIMER AVISO', 'time' => $at, 'reference' => 'M0000001'])->assertOk();
         ($this->in)(fn () => BankPayment::query()->whereKey($first->id)->delete());
+        $this->travelTo($now); // con una función, `travelTo` vuelve a la hora de verdad
     }
 
     public function person(string $first, ?string $last = null): Contact
     {
-        return ($this->in)(fn () => Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => $first, 'last_name' => $last, 'country' => 'CO']));
+        $phone = '+57300'.str_pad((string) (++$this->people), 7, '0', STR_PAD_LEFT);
+
+        return ($this->in)(fn () => Contact::query()->create(['phone' => $phone, 'phone_bidx' => BlindIndex::phone($this->ws->id, $phone), 'workspace_id' => $this->ws->id, 'first_name' => $first, 'last_name' => $last, 'country' => 'CO',
+            'name_prefix_bidx' => IdentityResolver::namePrefixes($this->ws->id, trim($first.' '.$last))]));
     }
 
     /** @param array<string, mixed> $more */
