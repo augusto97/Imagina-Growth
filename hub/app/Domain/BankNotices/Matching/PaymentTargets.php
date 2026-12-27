@@ -51,13 +51,14 @@ final class PaymentTargets
 
     /**
      * Lo que se encuentra al buscar: por la persona o por el número de un pedido o de una cotización. De cada persona, lo que espera pago, lo que
-     * acaba de pagar, su venta y ella misma.
+     * acaba de pagar por ese mismo valor, su venta y ella misma.
      *
+     * @param  string  $amount  lo que llegó
      * @param  Closure(Builder<Contact>): mixed  $visible  las personas que quien busca puede ver
      * @param  bool  $seesAll  también lo que no tiene persona
      * @return list<ExpectedPayment>
      */
-    public static function search(Workspace $workspace, string $q, string $currency, Closure $visible, bool $seesAll): array
+    public static function search(Workspace $workspace, string $q, string $amount, string $currency, Closure $visible, bool $seesAll): array
     {
         $q = trim($q);
         if ($q === '') {
@@ -72,10 +73,10 @@ final class PaymentTargets
 
         $orders = Order::query()->where('workspace_id', $workspace->id)->where('currency', $currency)
             ->where(fn (Builder $w) => $w->whereIn('contact_id', $ids)->when($number !== null, fn (Builder $x) => $x->orWhere('number', $number)))
-            ->where(fn (Builder $w) => $w->where(fn (Builder $x) => $x->where('is_paid', false)->where('is_cod', false)->whereIn('status', ChatPayments::STATUSES))->orWhere(fn (Builder $x) => $x->where('is_paid', true)->where('paid_at', '>=', $recent)))
+            ->where(fn (Builder $w) => $w->where(fn (Builder $x) => $x->where('is_paid', false)->where('is_cod', false)->whereIn('status', ChatPayments::STATUSES))->orWhere(fn (Builder $x) => $x->where('is_paid', true)->where('paid_at', '>=', $recent)->where(fn (Builder $y) => $y->where('total', $amount)->when($number !== null, fn (Builder $z) => $z->orWhere('number', $number)))))
             ->orderBy('is_paid')->orderByDesc('created_at')->limit(self::ROWS)->get();
         $links = PaymentLink::query()->where('workspace_id', $workspace->id)->where('currency', $currency)->whereIn('contact_id', $ids)->whereNull('sales_quote_id')->whereNull('balance_for')
-            ->where(fn (Builder $w) => $w->where(fn (Builder $x) => PaymentLink::live($x))->orWhere(fn (Builder $x) => $x->where('status', 'paid')->where('provider', '!=', PaymentLink::MANUAL)->where('paid_at', '>=', $recent)))
+            ->where(fn (Builder $w) => $w->where(fn (Builder $x) => PaymentLink::live($x))->orWhere(fn (Builder $x) => $x->where('status', 'paid')->where('provider', '!=', PaymentLink::MANUAL)->where('amount', $amount)->where('paid_at', '>=', $recent)))
             ->orderByDesc('id')->limit(self::ROWS)->get();
         $balances = Appointment::query()->where('workspace_id', $workspace->id)->where('currency', $currency)->whereIn('contact_id', $ids)->where('balance_due', '>', 0)->where('payment_status', 'paid')
             ->whereIn('status', [...Appointment::ACTIVE, 'completed'])->orderByDesc('starts_at')->limit(self::ROWS)->get();
@@ -97,8 +98,10 @@ final class PaymentTargets
             ...$leads->map(fn (Lead $l): ExpectedPayment => ExpectedPayments::lead($l, $currency)),
             ...array_map(fn (string $id): ExpectedPayment => ExpectedPayments::person($id, $currency), $ids),
         ];
+        // Lo que espera pago primero; lo que ya se pagó, de último.
+        $found = [...array_values(array_filter($found, fn (ExpectedPayment $e): bool => ! $e->paid)), ...array_values(array_filter($found, fn (ExpectedPayment $e): bool => $e->paid))];
         if ($seesAll) {
-            return array_values($found);
+            return $found;
         }
         // Un número de pedido no puede decirle nada de alguien que no ve.
         $others = Contact::query()->where('workspace_id', $workspace->id)->whereIn('id', array_values(array_filter(array_map(fn (ExpectedPayment $e): ?string => $e->contactId, $found))))->select('id');

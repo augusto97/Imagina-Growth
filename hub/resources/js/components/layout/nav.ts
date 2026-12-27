@@ -237,9 +237,15 @@ export const SECTIONS: NavSection[] = [
                 requires: ['channel'],
             },
             {
-                // Todos los enlaces de pago (0.81.0), también los de citas y los del agente: solo si el negocio usa cobros.
+                // Todos los enlaces de pago (0.81.0), también los de citas y los del agente: solo si el negocio usa cobros. Al lado, los
+                // pagos que avisa el banco por correo (0.96.0).
                 key: 'charges',
                 to: 'cobros',
+                also: ['cobros/banco'],
+                children: [
+                    { key: 'allCharges', to: 'cobros' },
+                    { key: 'bankNotices', to: 'cobros/banco' },
+                ],
                 icon: CreditCard,
                 tone: 'emerald',
                 ability: 'useInbox',

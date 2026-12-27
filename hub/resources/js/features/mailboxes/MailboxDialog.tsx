@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FieldError } from '@/components/ui/misc';
+import { Switch } from '@/components/ui/switch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { type Mailbox, useUpdateMailbox } from './api';
@@ -18,6 +19,7 @@ export default function MailboxDialog({ box, autoAssign, onClose }: { box: Mailb
     const save = useUpdateMailbox(workspace.id);
     const email = box.public_address ?? '';
     const [draft, setDraft] = useState<MailboxDraft>({ email, name: box.name, provider: null, to: targetValue(box.to) });
+    const [bank, setBank] = useState(box.bank_notices);
     const place = useMailPlace(draft, { email, provider: box.provider });
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -29,6 +31,7 @@ export default function MailboxDialog({ box, autoAssign, onClose }: { box: Mailb
                 provider: place.provider,
                 ...(moved ? { public_address: draft.email.trim() } : {}),
                 ...(draft.to !== targetValue(box.to) ? { to: parseTarget(draft.to) } : {}),
+                ...(bank !== box.bank_notices ? { bank_notices: bank } : {}),
             },
             {
                 onSuccess: () => {
@@ -40,13 +43,13 @@ export default function MailboxDialog({ box, autoAssign, onClose }: { box: Mailb
     };
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent aria-describedby={undefined}>
+            <DialogContent aria-describedby={undefined} dirty={bank !== box.bank_notices || undefined}>
                 <DialogHeader>
                     <DialogTitle>{t('emailIn.edit.title', { name: box.name })}</DialogTitle>
                 </DialogHeader>
                 <form id={form} onSubmit={submit} className="igr:space-y-4">
                     <MailboxFields draft={draft} onChange={(change) => setDraft((d) => ({ ...d, ...change }))} place={place} autoAssign={autoAssign} error={save.error} />
-                    {/* Aquí va «Aquí llegan los avisos del banco» (`bank_notices`, docs/diseno/correo-que-entra.md §5). */}
+                    <Switch checked={bank} onCheckedChange={setBank} label={t('bankNotices.mailbox.label')} description={t('bankNotices.mailbox.hint')} />
                     <FieldError message={generalError(save.error, ['public_address', 'name', 'to'])} />
                 </form>
                 <DialogFooter>

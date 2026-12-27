@@ -125,7 +125,7 @@ final class BankPaymentPresenter
     /**
      * @param  array<int, string|null>  $contactIds
      * @param  array<int, ExpectedPayment>  $items
-     * @return array{people: array<string, array{id: string, name: string|null, can_open: bool, conversation_id: string|null}>, blocked: array<string, string>}
+     * @return array{people: array<string, array{id: string, name: string|null, can_open: bool, phone_end: string|null, conversation_id: string|null}>, blocked: array<string, string>}
      */
     private function detail(Workspace $workspace, array $contactIds, array $items, string $userId, bool $seesAll): array
     {
@@ -136,7 +136,8 @@ final class BankPaymentPresenter
         $seen = array_flip($visible->pluck('id')->all());
         $chats = $this->chats->peek(array_map(strval(...), $ids), $userId, $seesAll, 1);
         $people = $contacts->mapWithKeys(fn (Contact $c): array => [$c->id => ['id' => $c->publicId(), 'name' => $c->displayName() !== '' ? $c->displayName() : null, 'can_open' => isset($seen[$c->id]),
-            'conversation_id' => $chats[$c->id]['conversation_id'] ?? null]])->all();
+            // Dos personas con el mismo nombre se distinguen por cómo termina su teléfono.
+            'phone_end' => isset($seen[$c->id]) && $c->phone !== null ? mb_substr($c->phone, -4) : null, 'conversation_id' => $chats[$c->id]['conversation_id'] ?? null]])->all();
 
         // Un pedido se da por pagado en su tienda: si no está conectada o su plugin es viejo, no se puede desde aquí.
         $blocked = [];
@@ -153,14 +154,14 @@ final class BankPaymentPresenter
         return ['people' => $people, 'blocked' => $blocked];
     }
 
-    /** @param array{people: array<string, array{id: string, name: string|null, can_open: bool, conversation_id: string|null}>, blocked: array<string, string>} $detail */
+    /** @param array{people: array<string, array{id: string, name: string|null, can_open: bool, phone_end: string|null, conversation_id: string|null}>, blocked: array<string, string>} $detail */
     private function sees(ExpectedPayment $of, array $detail, string $userId, bool $seesAll): bool
     {
         return $seesAll || $of->ownerId === $userId || ($of->contactId !== null && ($detail['people'][$of->contactId]['can_open'] ?? false));
     }
 
     /**
-     * @param  array{people: array<string, array{id: string, name: string|null, can_open: bool, conversation_id: string|null}>, blocked: array<string, string>}  $detail
+     * @param  array{people: array<string, array{id: string, name: string|null, can_open: bool, phone_end: string|null, conversation_id: string|null}>, blocked: array<string, string>}  $detail
      * @return array<string, mixed>
      */
     private function candidate(BankPayment $payment, Candidate $c, array $detail, bool $seesAll): array

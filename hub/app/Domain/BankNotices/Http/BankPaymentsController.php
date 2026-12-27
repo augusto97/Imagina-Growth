@@ -81,7 +81,7 @@ final class BankPaymentsController
         $model = $this->find($request, $payment);
         $q = (string) $request->validate(['q' => ['required', 'string', 'max:80']])['q'];
         [$ws, $userId, $seesAll] = [$this->current->get(), InboxAccess::userId($request), InboxAccess::seesAll()];
-        $found = PaymentTargets::search($ws, $q, (string) $model->currency, fn ($people) => ContactAccess::scopeFor($people, $seesAll, $userId), $seesAll);
+        $found = PaymentTargets::search($ws, $q, (string) $model->amount, (string) $model->currency, fn ($people) => ContactAccess::scopeFor($people, $seesAll, $userId), $seesAll);
 
         return response()->json(['data' => $this->present->targets($ws, $model, $found, $userId, $seesAll)]);
     }

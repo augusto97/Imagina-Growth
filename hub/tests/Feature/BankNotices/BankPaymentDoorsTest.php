@@ -77,7 +77,7 @@ it('una cotización: el anticipo la acepta y el resto la termina de pagar', func
     expect(bankSays($this, $rest)[0])->toBe('one');
     bankConfirm($this, $rest, 'quote', $quote->id);
     expect(fn () => bankConfirm($this, bankPaid($this, '600000.00'), 'quote', $quote->id))->toThrow('Ya está pagado');
-    expect(bookingIn($this->ws, fn () => PaymentLink::query()->where('sales_quote_id', $quote->id)->where('status', 'paid')->pluck('kind')->all()))->toBe(['deposit', 'payment']);
+    expect(bookingIn($this->ws, fn () => PaymentLink::query()->where('sales_quote_id', $quote->id)->where('status', 'paid')->pluck('kind')->sort()->values()->all()))->toBe(['deposit', 'payment']);
 });
 
 it('pagó por transferencia y además por el enlace: la venta cuenta una vez, y devolver el de la pasarela no quita el del banco', function () {

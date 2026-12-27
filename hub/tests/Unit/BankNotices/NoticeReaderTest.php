@@ -120,6 +120,8 @@ it('sabe si vale la pena preguntar por uno que no conoce', function () use ($col
     expect(NoticeText::of('Aviso', $colombia('ANA', '10.000'))->soundsLikeIncome())->toBeTrue()
         ->and(NoticeText::of('Tu extracto', "Ya puedes ver tu extracto de diciembre de 2026.\nLínea 018000 123456")->soundsLikeIncome())->toBeFalse()
         ->and(NoticeText::of('Alerta', 'Realizaste una compra por $35.000 en TIENDA UNO.')->soundsLikeIncome())->toBeFalse()
+        ->and(NoticeText::of('Pago con QR', 'Te hicieron un pago con QR por $ 45.000')->soundsLikeIncome())->toBeTrue()
+        ->and(NoticeText::of('Pago con QR', 'Hiciste un pago con QR por $ 45.000')->soundsLikeIncome())->toBeFalse()
         ->and(NoticeText::of('Aviso', $colombia('ANA', '10.000'))->soundsLikeBank())->toBeTrue()
         ->and(NoticeText::of('Hola', 'Ya les transferí los $120.000 del pedido, ¿me confirman?')->soundsLikeBank())->toBeFalse();
 });

@@ -1136,6 +1136,8 @@ export interface ContactPanelData {
     form_answers?: FormAnswer[];
     /** Los cobros por enlace del contacto (0.51.0); null sin permiso de la bandeja para cobrar. */
     charges?: Charges | null;
+    /** Hay pagos del banco por confirmar (0.96.0): se piden los que parecen ser de esta persona. */
+    bank_payments?: boolean;
     /** Todas sus cotizaciones (0.92.0), también las que ya no se mueven; vacío sin permiso del embudo. */
     sales_quotes?: QuoteRow[];
     /** «Sumar compra en el local» (0.56.0): con el programa de puntos activo y la opción encendida; null si no. */

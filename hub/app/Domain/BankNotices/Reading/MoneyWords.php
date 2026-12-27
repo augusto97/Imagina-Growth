@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
  */
 final class MoneyWords
 {
-    private const IN = ['recib', 'abon', 'ingres', 'deposit', 'consign', 'acredit', 'transfer', 'transfir', 'te envi', 'a tu favor', 'te pag', 'credito'];
+    private const IN = ['recib', 'abon', 'ingres', 'deposit', 'consign', 'acredit', 'transfer', 'transfir', 'te envi', 'a tu favor', 'te pag', 'credito', 'te hi(?:cieron|zo) un pago', 'te (?:ha )?realiz(?:o|aron|ado) un', 'te llego', 'nuevo pago'];
 
     /** Lo que sale y lo que se cobra. */
     private const OUT = ['compra(?!\w*nte)', 'compro\b', 'retir', 'pagaste', 'pago', 'transferiste', 'enviaste', 'debit', 'cargo', 'cobr', 'avance', 'giraste', 'sali[od]', 'vence', 'solicit'];

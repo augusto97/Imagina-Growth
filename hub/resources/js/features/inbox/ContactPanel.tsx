@@ -21,6 +21,7 @@ import { toast } from '@/stores/toast';
 import { HighlightsCard } from '@/features/contacts/HighlightsCard';
 import { type HighlightKey, shownHighlightKeys } from '@/features/contacts/highlights';
 import { useHighlights } from '@/features/contacts/highlightsApi';
+import { ChatBankCard } from '@/features/bank-notices/ChatBankCard';
 import { ChargesCard } from '@/features/payments/ChargesCard';
 import { ContactCases } from '@/features/cases/ContactCases';
 import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
@@ -151,6 +152,8 @@ function FullPanel({ id, d }: { id: string; d: ContactPanelData }) {
             </div>
             {/* 0.80.0: la etapa y los tableros juntos, arriba y siempre a la vista. */}
             <ProgressCard conversationId={id} lead={d.lead ?? null} offer={d.lead_offer === true} person={{ id: c.id, name: c.name }} />
+            {/* 0.96.0: un pago que avisó el banco y parece ser de esta persona. */}
+            {d.bank_payments ? <ChatBankCard conversationId={id} /> : null}
             {conversation.data?.channel === 'web' ? <WebVisitorSection visitor={conversation.data.visitor ?? null} phone={c.phone} /> : null}
             {/* 0.19.0: lo que la persona contó en el chat para guardar en su ficha, y los destacados del perfil. */}
             <ContactSuggestions conversationId={id} />
