@@ -24,6 +24,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
+use Symfony\Component\Mime\Address;
 
 /**
  * Correo por Mailgun con la cuenta del cliente (0.58.0, modulos.md M07). Documentación consultada el 15 dic 2026:
@@ -67,7 +68,8 @@ final class MailgunDriver extends ApiEmailDriverBase
     public function sendEmail(ChannelAccount $account, OutgoingMessage $message, ApiEmail $email): SendResult
     {
         $fields = [
-            'to' => $email->to,
+            // El correo va ya armado: aquí se dice a quién se le entrega, también a los que van en copia (0.96.0).
+            'to' => implode(',', [$email->to, ...array_map(fn (Address $a): string => $a->getAddress(), $email->cc)]),
             'o:tracking-clicks' => 'no',
             'o:tracking-opens' => self::trackOpens() ? 'yes' : 'no',
             'v:igr-message' => (string) $email->igrMessageId,

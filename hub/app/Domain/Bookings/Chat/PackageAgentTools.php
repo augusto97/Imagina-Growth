@@ -22,7 +22,6 @@ use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Agent\Tools\ActionTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\ChargeTools;
 use App\Domain\Intelligence\Ai\Data\AiTool;
-use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Support\Ids\PrefixedId;
@@ -207,7 +206,7 @@ final class PackageAgentTools
             return null;
         }
         if (! $run->isTest && $run->contact !== null && $run->conversation !== null) {
-            if (($run->channel() === Channel::Web ? self::bornHere($package, $run->contact, $run->conversation) : SellPackage::reusable($package, $run->contact)) !== null) {
+            if ((! $run->knowsWho() ? self::bornHere($package, $run->contact, $run->conversation) : SellPackage::reusable($package, $run->contact)) !== null) {
                 return null;
             }
             // Los topes son de lo que la IA cobra sin que una persona lo autorice.

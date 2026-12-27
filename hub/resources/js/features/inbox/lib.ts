@@ -29,8 +29,14 @@ import type {
 
 /* Lógica pura de la bandeja (probada con Vitest). */
 
-/** Los canales de la bandeja en el orden de los filtros (el chat de la web desde la 0.21.0). */
-export const INBOX_CHANNELS: readonly InboxChannel[] = ['whatsapp', 'messenger', 'instagram', 'web'];
+/** El nombre de un canal dentro de una frase: «por correo», pero «por WhatsApp» (0.96.0). */
+export function channelWord(t: TFunction, channel: string): string {
+    const name = t(`inbox.channel.${channel}`, { defaultValue: channel });
+    return channel === 'email' ? name.toLocaleLowerCase('es') : name;
+}
+
+/** Los canales de la bandeja en el orden de los filtros (el chat de la web desde la 0.21.0; el correo desde la 0.96.0). */
+export const INBOX_CHANNELS: readonly InboxChannel[] = ['whatsapp', 'messenger', 'instagram', 'web', 'email'];
 
 /** Tiempo que le queda a la ventana de 24 h, en milisegundos (0 si está cerrada). */
 export function windowLeft(expiresAt: string | null, now: Date = new Date()): number {
@@ -47,13 +53,13 @@ export function windowLeft(expiresAt: string | null, now: Date = new Date()): nu
  * - `none`: Messenger o Instagram pasados 7 días: nada hasta que el cliente vuelva a escribir.
  *
  * Un WhatsApp no oficial (Imagina Whats, Zender) no tiene ventana: siempre `free` (0.9.0). El chat de la web tampoco
- * (0.21.0): texto libre siempre, sin plantillas.
+ * (0.21.0), ni un correo (0.96.0): texto libre siempre, sin plantillas.
  */
 export function composerMode(
     c: Pick<ConversationSummary, 'channel' | 'window_state' | 'window_expires_at'> & { no_window?: boolean },
     now: Date = new Date(),
 ): 'free' | 'human' | 'template' | 'none' {
-    if (c.no_window || c.channel === 'web') return 'free';
+    if (c.no_window || c.channel === 'web' || c.channel === 'email') return 'free';
     const state = c.window_state === 'open' && windowLeft(c.window_expires_at, now) <= 0 ? (c.channel === 'messenger' || c.channel === 'instagram' ? 'human_agent' : 'closed') : c.window_state;
     if (state === 'open') return 'free';
     if (state === 'human_agent') return 'human';
@@ -284,6 +290,8 @@ const HANDOFF_REASONS = [
     'ai_failed',
     'window_closed',
     'rate_limit',
+    // 0.96.0: en el correo, del otro lado parece contestar un programa.
+    'mail_loop',
     'qualified_owner',
     'qualified_seller',
     'intent:complaint',
@@ -349,6 +357,14 @@ export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; valu
     const kind = e.data.kind === 'deposit' || e.data.kind === 'balance' ? e.data.kind : 'paid';
     const key = `inbox.timeline.charge.${kind}${e.data.method ? 'With' : ''}`;
     return { key, values: { amount, concept, provider: e.data.provider ?? '', method: e.data.method ?? '' } };
+}
+
+/** Un pago que avisó el banco (0.96.0): quién dijo de qué es, si se confirmó solo o si lo soltaron. */
+export function bankPaymentLine(e: Pick<ChatEvent, 'data'>, who: string): { key: string; values: Record<string, string> } | null {
+    const status = e.data.status ?? '';
+    if (!['paid', 'part', 'already', 'noted', 'undone'].includes(status) || !e.data.amount) return null;
+    const values = { name: who, amount: formatMoney(e.data.amount, e.data.currency ?? 'COP'), concept: e.data.concept ?? '' };
+    return { key: `bankNotices.timeline.${status === 'paid' && who === '' ? 'paidAuto' : status}`, values };
 }
 
 const TASK_TEAM_ENDS = ['team_stopped', 'team_wrote', 'taken'];
@@ -436,6 +452,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             if (e.data.to === 'closed' && e.data.reason === 'idle') return { key: 'inbox.timeline.closedIdle', values: {} };
             // 0.80.0: bloquear también cierra el chat; la línea de «bloqueó» ya lo dice.
             if (e.data.to === 'closed' && e.data.reason === 'blocked') return null;
+            // Lo mismo con «No es un chat» (0.96.0).
+            if (e.data.to === 'closed' && e.data.reason === 'not_chat') return null;
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
             // Pospuesto (0.88.0): con la hora a la que vuelve.
             if (e.data.to === 'pending' && e.data.until) return { key: 'inboxBulk.event.snoozed', values: { name: who, when: e.data.until } };
@@ -471,9 +489,11 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         }
         // Atención medible (0.47.0): la espera pasó el tiempo máximo (y a quién estaba asignado) y salió la encuesta.
         case 'response_late': {
-            const minutes = String(e.data.minutes ?? '');
-            if (minutes === '') return null;
-            return e.data.user ? { key: 'inbox.timeline.responseLateFor', values: { minutes, name: e.data.user } } : { key: 'inbox.timeline.responseLate', values: { minutes } };
+            const minutes = Number(e.data.minutes ?? 0);
+            if (minutes <= 0) return null;
+            // El de un correo son horas (0.96.0).
+            const time = minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
+            return e.data.user ? { key: 'inbox.timeline.responseLateFor', values: { time, name: e.data.user } } : { key: 'inbox.timeline.responseLate', values: { time } };
         }
         case 'rating_asked':
             return { key: 'inbox.timeline.ratingAsked', values: {} };
@@ -499,6 +519,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Comprobar quién es en el chat de la web (0.90.0).
         case 'identity_check':
             return identityEventLine(e);
+        // Lo de «Otros correos» (0.96.0): quién lo trajo, quién dijo que no es un chat o que llegaron demasiados.
+        case 'other_mail':
+            return e.data.state === 'in' || e.data.state === 'out' || e.data.state === 'held' ? { key: `otherMail.event.${e.data.state}`, values: { name: who, limit: String(e.data.limit ?? '') } } : null;
         // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
         case 'follow_up':
             return {
@@ -512,7 +535,12 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return { key: 'inbox.timeline.followUpOn', values: { name: who } };
         // Confirmar pago (0.32.0, C4): quién lo dio por pagado y de qué pedido.
         case 'payment_confirmed':
-            return e.data.number ? { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } } : null;
+            if (!e.data.number) return null;
+            if (e.data.bank) return { key: `bankNotices.timeline.order${who === '' ? 'Auto' : ''}`, values: { name: who, number: e.data.number } };
+            return { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } };
+        // Un pago que avisó el banco (0.96.0): de qué es, o que se soltó.
+        case 'bank_payment':
+            return bankPaymentLine(e, who);
         // «Enviar más tarde» (0.32.0, C7): quién lo programó y para cuándo (`EventLine` pone la fecha en la hora del negocio).
         case 'scheduled':
             return e.data.send_at ? { key: 'inbox.timeline.scheduled', values: { name: who, when: e.data.send_at } } : null;
@@ -741,18 +769,22 @@ export const SENDABLE_MIME: Record<InboxUpload['kind'], readonly string[]> = {
     audio: ['audio/mpeg', 'audio/ogg', 'audio/aac', 'audio/mp4'],
 };
 
+/** Lo que además se manda por correo, por su extensión (`InboxMedia::BY_MAIL`, 0.96.0): el navegador no siempre sabe qué tipo es. */
+const MAIL_FILES = /\.(?:docx?|xlsx?|pptx?|odt|ods|csv|txt|zip)$/iu;
+const MAIL_ACCEPT = '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.csv,.txt,.zip';
+
 /** El `accept` del selector de archivos según lo que manda el número. */
-export function acceptFor(types: readonly InboxUpload['kind'][] | undefined): string {
-    return (types ?? []).flatMap((t) => SENDABLE_MIME[t]).join(',');
+export function acceptFor(types: readonly InboxUpload['kind'][] | undefined, mail = false): string {
+    return [...(types ?? []).flatMap((t) => SENDABLE_MIME[t]), ...(mail ? [MAIL_ACCEPT] : [])].join(',');
 }
 
 /** El tipo de mensaje de un archivo que se quiere enviar (null si el número no lo manda o no se puede enviar). */
-export function uploadKind(mime: string, types: readonly InboxUpload['kind'][] | undefined): InboxUpload['kind'] | null {
+export function uploadKind(mime: string, types: readonly InboxUpload['kind'][] | undefined, mailName: string | null = null): InboxUpload['kind'] | null {
     const bare = mime.split(';')[0]?.trim().toLowerCase() ?? '';
     for (const kind of types ?? []) {
         if (SENDABLE_MIME[kind].includes(bare)) return kind;
     }
-    return null;
+    return mailName !== null && MAIL_FILES.test(mailName) ? 'document' : null;
 }
 
 /** Tope de un archivo (16 MB, como el hub). */

@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Models;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRules;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentCharges;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentMail;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Knowledge\Support\KnowledgeText;
@@ -47,6 +48,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $review revisor en temas delicados (0.22.0, `reviewRules()`): entra en el borrador que se publica
  * @property list<array<string, mixed>>|null $routing a quién va cada chat (0.23.0, `AgentRouting::normalize`): entra en el borrador que se publica
  * @property array<string, mixed>|null $organize lo que ordena en el chat (0.24.0, `organizeRules()`): etiquetas, campos, notas, cerrar y la etapa del lead (0.46.0); entra en el borrador
+ * @property array<string, mixed>|null $mail cómo atiende los correos (0.96.0, `mailRules()`): apagado de fábrica; entra en el borrador
  * @property array<string, mixed>|null $charges lo que puede cobrar (0.80.0, `chargeRules()`): una lista del negocio, apagada de fábrica; entra en el borrador
  * @property array<string, mixed>|null $permissions qué hace falta para dar un cupón, mandar un cobro, cancelar una cita o moverla (0.90.0, `OwnThings`); null: como siempre. Al instante, fuera del borrador
  * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
@@ -150,7 +152,7 @@ class AgentSettings extends Model
     protected $keyType = 'string';
 
     protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'instruction_sections', 'skills', 'policies', 'profile',
-        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'routing', 'organize', 'charges', 'permissions', 'updated_by'];
+        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'routing', 'organize', 'charges', 'mail', 'permissions', 'updated_by'];
 
     protected function casts(): array
     {
@@ -170,6 +172,7 @@ class AgentSettings extends Model
             'routing' => 'array',
             'organize' => 'array',
             'charges' => 'array',
+            'mail' => 'array',
             'permissions' => 'array',
             'draft' => 'array',
             'discount_rules' => 'array',
@@ -399,6 +402,16 @@ class AgentSettings extends Model
     public function chargeRules(): array
     {
         return AgentCharges::normalize($this->getAttribute('charges'));
+    }
+
+    /**
+     * Cómo atiende los correos (0.96.0, docs/diseno/correo-que-entra.md §4.3), con los valores por defecto: no contesta.
+     *
+     * @return array{mode: string, addresses: array<string, string>, tone: string|null, length: string, emojis: string, greeting: string|null, closing: string|null, examples: list<array{id: string, mail: string, reply: string}>}
+     */
+    public function mailRules(): array
+    {
+        return AgentMail::normalize($this->getAttribute('mail'));
     }
 
     /** @return array<string, mixed> las reglas de traspaso con los valores por defecto */

@@ -18,13 +18,17 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentCharges;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentDraftPatch;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentMail;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Support\DraftConflict;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
+use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Mailbox\MailSignatures;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\InboundMailbox;
 use App\Domain\Payments\Actions\CreatePaymentLink;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
@@ -72,6 +76,8 @@ final class AgentSettingsController
             'channels' => array_values(array_map('strval', ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)
                 ->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value, Channel::Web->value])
                 ->distinct()->orderBy('channel')->pluck('channel')->map(fn ($c) => $c instanceof Channel ? $c->value : (string) $c)->all())),
+            // Las direcciones que reciben correos (0.96.0): con más de una, cada una puede tener su modo.
+            'mailboxes' => self::mailboxes(),
             'business_hours' => BusinessHours::of($ws),
             // Los topes de las instrucciones por secciones (0.17.0): el medidor de cada sección y el del total.
             'instruction_limits' => ['total' => AgentSettings::INSTRUCTIONS_MAX, 'section' => AgentSettings::SECTION_MAX,
@@ -91,6 +97,40 @@ final class AgentSettingsController
             // «Claude y ChatGPT» (0.90.0): la dirección del conector y si el plan lo incluye.
             'mcp' => ['url' => rtrim((string) config('app.url'), '/').'/api/mcp', 'in_plan' => $entitlements->allows($ws, 'mcp')],
         ]);
+    }
+
+    /** @return list<array{id: string, name: string, address: string}> */
+    private static function mailboxes(): array
+    {
+        $out = [];
+        foreach (InboundMailbox::query()->orderBy('created_at')->orderBy('id')->get() as $box) {
+            if (($account = Mailboxes::account($box)) === null) {
+                continue;
+            }
+            $out[] = ['id' => $account->publicId(), 'name' => (string) $account->display_name, 'address' => (string) ($box->public_address ?? Mailboxes::address($box))];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Cómo escribe los correos (0.96.0, `AgentMail::VOICE`): se guarda con los ajustes y también se prueba sin guardarlo.
+     *
+     * @return array<string, list<mixed>>
+     */
+    private static function mailVoice(string $prefix): array
+    {
+        return [
+            $prefix.'tone' => ['sometimes', 'nullable', 'string', 'max:'.AgentMail::TONE_MAX],
+            $prefix.'length' => ['sometimes', Rule::in(array_keys(AgentMail::LENGTHS))],
+            $prefix.'emojis' => ['sometimes', Rule::in(AgentMail::EMOJIS)],
+            $prefix.'greeting' => ['sometimes', 'nullable', 'string', 'max:'.AgentMail::LINE_MAX],
+            $prefix.'closing' => ['sometimes', 'nullable', 'string', 'max:'.AgentMail::LINE_MAX],
+            $prefix.'examples' => ['sometimes', 'array', 'max:'.AgentMail::EXAMPLES_MAX],
+            $prefix.'examples.*.id' => ['sometimes', 'nullable', 'string', 'max:16'],
+            $prefix.'examples.*.mail' => ['required', 'string', 'max:'.AgentMail::EXAMPLE_MAIL_MAX],
+            $prefix.'examples.*.reply' => ['required', 'string', 'max:'.AgentMail::EXAMPLE_REPLY_MAX],
+        ];
     }
 
     /** @return list<string> los paquetes de sesiones que se venden por el chat (0.83.0) */
@@ -238,6 +278,12 @@ final class AgentSettingsController
             'charges.items.*.amount' => ['required', 'numeric', 'gt:0', 'max:'.CreatePaymentLink::MAX_AMOUNT],
             'charges.items.*.kind' => ['sometimes', Rule::in(PaymentLink::KINDS)],
             'charges.items.*.when' => ['sometimes', 'nullable', 'string', 'max:'.AgentCharges::WHEN_MAX],
+            // Cómo atiende los correos (0.96.0): nace sin contestar.
+            'mail' => ['sometimes', 'array'],
+            'mail.mode' => ['sometimes', Rule::in(AgentMail::MODES)],
+            'mail.addresses' => ['sometimes', 'array', 'max:50'],
+            'mail.addresses.*' => [Rule::in(AgentMail::MODES)],
+            ...self::mailVoice('mail.'),
         ], [
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
@@ -258,6 +304,8 @@ final class AgentSettingsController
             'organize.notes.when' => __('cuándo dejar una nota'), 'organize.close.when' => __('cuándo cerrar el chat'),
             'charges.items.*.concept' => __('qué se cobra'), 'charges.items.*.amount' => __('el valor'), 'charges.items.*.when' => __('cuándo cobrarlo'),
             'charges.per_person' => __('los cobros por persona'), 'charges.per_day' => __('los cobros al día'),
+            'mail.tone' => __('las notas de cómo escribe'), 'mail.greeting' => __('el saludo'), 'mail.closing' => __('la despedida'),
+            'mail.examples.*.mail' => __('lo que escribió el cliente'), 'mail.examples.*.reply' => __('lo que respondes tú'),
         ]);
         $sections = null;
         if (is_array($data['instruction_sections'] ?? null)) {
@@ -379,6 +427,9 @@ final class AgentSettingsController
             }
             $settings->setAttribute('charges', $charges);
         }
+        if (array_key_exists('mail', $data)) {
+            $settings->setAttribute('mail', AgentMail::normalize(array_replace($settings->mailRules(), (array) $data['mail'])));
+        }
         if ($draft) {
             $published->fill(['workspace_id' => $workspaceId, 'enabled' => $settings->enabled, 'default_mode' => $settings->default_mode,
                 'learning' => $settings->learning, 'updated_by' => $user]);
@@ -396,10 +447,14 @@ final class AgentSettingsController
     public function sandbox(Request $request, SalesAgent $agent): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
+        $byMail = $request->input('situation.channel') === Channel::Email->value;
         $data = $request->validate([
             'messages' => ['required', 'array', 'min:1', 'max:20'],
             'messages.*.role' => ['required', Rule::in(['user', 'assistant'])],
-            'messages.*.content' => ['required', 'string', 'max:1000'],
+            'messages.*.content' => ['required', 'string', 'max:'.($byMail ? AgentMail::EXAMPLE_REPLY_MAX * 4 : 1000)],
+            // «Pruébalo» del correo (0.96.0): cómo escribe con lo que está en pantalla y todavía no se guardó.
+            'mail' => ['sometimes', 'nullable', 'array'],
+            ...self::mailVoice('mail.'),
             // «Probar este procedimiento» (0.17.0): uno guardado (aunque esté apagado) y la situación que se quiere probar.
             'procedure' => ['sometimes', 'nullable', 'string', 'max:40'],
             'situation' => ['sometimes', 'nullable', 'array'],
@@ -427,7 +482,7 @@ final class AgentSettingsController
         }
         $situation = is_array($data['situation'] ?? null) ? array_filter($data['situation'], fn ($v) => is_string($v) && $v !== '') : null;
         $turn = $agent->sandbox($ws, array_values($data['messages']), $procedure, $situation ?: null, (string) ($data['config'] ?? 'draft'),
-            is_string($data['agent'] ?? null) ? $data['agent'] : null);
+            is_string($data['agent'] ?? null) ? $data['agent'] : null, mail: $byMail && is_array($data['mail'] ?? null) ? $data['mail'] : null);
         $validation = (array) ($turn->validation ?? []);
         $admin = (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false);
         // Por qué no respondió, en palabras (lote 0.5.1): el administrador de la plataforma ve lo que contestó Anthropic.
@@ -464,7 +519,7 @@ final class AgentSettingsController
             'transfers' => array_values((array) ($validation['transfers'] ?? [])),
             // Lo que habría ordenado en el chat (0.24.0): etiquetas, campos, nota y cierre; en la prueba no se aplica.
             'organize' => array_values((array) ($validation['organize'] ?? [])),
-        ]);
+        ] + ($byMail ? ['signature' => MailSignatures::business($ws)] : []));
     }
 
     /**
@@ -540,6 +595,7 @@ final class AgentSettingsController
             'review' => ['hold_text' => ReviewTopics::holdText($s)] + $s->reviewRules(),
             'organize' => $s->organizeRules(),
             'charges' => $s->chargeRules(),
+            'mail' => $s->mailRules(),
             'policies' => $policies, 'handoff_rules' => $handoff, 'attention' => $s->attentionRules(), 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
             'updated_at' => $s->updated_at?->toIso8601String(),
         ];

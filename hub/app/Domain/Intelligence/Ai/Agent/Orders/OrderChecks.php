@@ -79,8 +79,8 @@ final class OrderChecks
     public static function prepare(AgentRun $run, string $mode, bool $followUp): void
     {
         $c = $run->conversation;
-        // El chat de la web no: quien deja la página ya no lo lee. Tampoco una sugerencia: la manda una persona, que promete por su cuenta.
-        if ($c === null || $run->isTest || $followUp || $run->channel() === Channel::Web) {
+        // El chat de la web no: quien deja la página ya no lo lee. Tampoco un correo que no comprueba de quién es (0.96.0). Tampoco una sugerencia: la manda una persona, que promete por su cuenta.
+        if ($c === null || $run->isTest || $followUp || $run->channel() === Channel::Web || ! $run->knowsWho()) {
             return;
         }
         $run->checksOrders = $mode === 'auto' && $run->site?->can(SiteCapabilities::ORDERS) === true && (string) $run->contact?->phone !== '';

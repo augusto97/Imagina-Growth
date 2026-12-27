@@ -21,6 +21,9 @@ use App\Domain\Inbox\Support\TeamStepsIn;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\UsesOwnMessageId;
+use App\Domain\Messaging\Email\Mailbox\MailCopies;
+use App\Domain\Messaging\Email\Mailbox\MailFiles;
+use App\Domain\Messaging\Email\Mailbox\MailLetter;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -240,6 +243,12 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
+        if (MailFiles::gone($payload['files'] ?? null)) {
+            $this->fail($message, $policy, $request, $events, __('Un archivo de este correo ya no está: vuelve a adjuntarlo.'), 'file_gone');
+
+            return;
+        }
+
         // El de antes de este chat todavía no sale: se le espera, para que no lleguen en otro orden (0.84.0).
         if (ChatOrder::waits($message)) {
             $this->release(1);
@@ -290,6 +299,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $payload = $message->payload ?? [];
         $body = ['html' => $payload['html'] ?? null, 'text' => $payload['text'] ?? null, 'wa' => (array) ($payload['wa']['components'] ?? [])];
         $body = $secret === null ? $body : SecretText::reveal($body, $secret);
+        // La respuesta a un correo (0.96.0) sale con la firma y, debajo, el mensaje al que responde.
+        $body = isset($payload['mail']) ? [...$body, ...MailLetter::whole($workspace, $payload, $body['html'], $body['text'])] : $body;
         try {
             $result = $driver->send($account, new OutgoingMessage(
                 $message->publicId(),
@@ -310,6 +321,9 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 is_array($payload['push'] ?? null) ? self::push($payload['push']) : null,
                 (int) ($payload['round'] ?? 0),
                 NumberedOptions::fromPayload($payload),
+                (array) ($payload['mail'] ?? []),
+                MailCopies::still($workspace, $payload['cc'] ?? null), // alguien pudo darse de baja mientras esperaba
+                array_values((array) ($payload['files'] ?? [])),
             ));
         } catch (Throwable $e) {
             // Una excepción del driver dejaba el mensaje en `sending` para siempre (F9): queda fallido con el motivo.

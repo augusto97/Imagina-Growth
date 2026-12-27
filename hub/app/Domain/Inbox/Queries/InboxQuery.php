@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Queries;
 
 use App\Analytics\Ch;
+use App\Domain\BankNotices\Models\BankPayment;
 use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Cases\Queries\CaseList;
 use App\Domain\Commerce\Http\OrderActionController;
@@ -61,6 +62,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentMail;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamQuestionCards;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
@@ -69,6 +71,12 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\ReplyToComment;
+use App\Domain\Messaging\Email\Mailbox\HandleInboundEmail;
+use App\Domain\Messaging\Email\Mailbox\MailFiles;
+use App\Domain\Messaging\Email\Mailbox\MailReply;
+use App\Domain\Messaging\Email\Mailbox\MailRow;
+use App\Domain\Messaging\Email\Mailbox\MailSignatures;
+use App\Domain\Messaging\Email\Mailbox\MailSubjects;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -225,7 +233,8 @@ final class InboxQuery
         IncidentChats::filter($query, $f['incident'] ?? null);
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
-            $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
+            $about = MailSubjects::matching($workspace->id, $q);
+            $query->where(fn (Builder $w) => $w->whereIn('contact_id', $this->searchContacts($workspace, $q))->when($about !== [], fn (Builder $w) => $w->orWhereIn('id', $about)));
         }
         // El orden (C8, 0.27.0): lo más reciente primero (el de siempre) o «Quién lleva más esperando» (`awaiting_since`
         // ascendente, los que no esperan al final). La página siguiente (E1, 0.26.1) sigue ese orden: fecha + id de
@@ -334,7 +343,7 @@ final class InboxQuery
         }
         $waited = (int) ($f['waited'] ?? 0);
         if ($waited > 0) {
-            WaitingChats::longerThan(WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])), CarbonImmutable::now()->subMinutes($waited));
+            WaitingChats::longerThan(WaitingChats::unattended($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])), $workspace, $waited);
         }
         if (filter_var($f['ai_alone'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             WaitingChats::aiAlone($query, WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id]));
@@ -382,7 +391,7 @@ final class InboxQuery
     }
 
     /**
-     * Las cuentas que conversan en la bandeja (WhatsApp, Messenger, Instagram y el chat de la web) con su estado, para que la bandeja diga
+     * Las cuentas que conversan en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web y las direcciones de correo) con su estado, para que la bandeja diga
      * en palabras si alguna está desconectada o con error y hay que reconectarla para responder. Sin las que quitó una persona
      * en Conexiones (0.71.1, `ChannelAccount::scopeNotRemoved`): esas no se avisan.
      *
@@ -390,7 +399,7 @@ final class InboxQuery
      */
     private function accounts(): array
     {
-        return array_values(ChannelAccount::query()->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value, Channel::Web->value])
+        return array_values(ChannelAccount::query()->holdsChats()
             ->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error', 'disconnected'])->notRemoved()->orderBy('created_at')->limit(20)->get()
             ->map(fn (ChannelAccount $a): array => [
                 'id' => $a->publicId(), 'channel' => $a->channel->value, 'name' => (string) $a->display_name,
@@ -439,7 +448,7 @@ final class InboxQuery
                 'calls' => CallingAccount::receives($account),
                 // 0.87.0: los chats del número le están llegando a otro asistente.
                 'other_assistant' => OtherAssistant::present($account),
-            ],
+            ] + ($account->isMailbox() ? ['mail' => $this->mailReply($c, $account)] : []),
             // El anuncio del que llegó (0.80.0): qué decía y qué mostraba, para responderle con el mismo producto en mente.
             'ad' => AdChatOrigin::shown($c->workspace_id, $c->id),
             'messages' => $this->messageRows($c, $page['messages']),
@@ -509,6 +518,21 @@ final class InboxQuery
     }
 
     /**
+     * Cómo sale lo que se responda en un chat de correo (0.96.0): a quién, desde qué dirección, a quiénes se les puede copiar y con qué firma. `ai`:
+     * qué hace la IA con los de esta dirección (`AgentMail`).
+     *
+     * @return array<string, mixed>
+     */
+    private function mailReply(Conversation $c, ChannelAccount $account): array
+    {
+        $workspace = $this->workspaceOf($c);
+        $me = User::query()->find((string) Auth::id());
+
+        return MailReply::preview($workspace, $account, $c) + ['signature' => $me !== null ? MailSignatures::person($me, $workspace) : null,
+            'ai' => AgentMail::modeFor(AgentSettings::current($c->workspace_id), $c)];
+    }
+
+    /**
      * Mensajes anteriores de un chat (E2, 0.26.1): la página antes de `before` (el `next_before` de `detail` o de la página
      * anterior) con las notas y los eventos de ese tramo. Sin más páginas, también todo lo que quedaba antes.
      *
@@ -565,7 +589,8 @@ final class InboxQuery
         // Y quién borró un archivo del cliente (0.88.0, `ErasedFile`).
         $erased = array_filter($messages->mapWithKeys(fn (Message $m): array => [$m->id => ErasedFile::of((array) $m->payload)])->all());
         $names = $this->userNames(array_values(array_filter(array_unique([...array_values($authors), ...array_column($erased, 'by')]), fn ($a) => ! in_array($a, ['ai', 'system', 'flow', BusinessAppMessages::ACTOR, OtherAssistant::ACTOR], true))));
-        $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
+        // Sin las imágenes que van dentro de un correo (0.96.0): el logo de la firma no es algo que mandó la persona.
+        $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->where('inline', false)->orderBy('id')->get()->groupBy('message_id');
         // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
         $sells = SellStatus::forMessages($messages);
         // Lo que ve el cliente (0.27.0): tarjetas de producto, carrito o pago (las mismas del chat de la web) y la cita.
@@ -577,8 +602,11 @@ final class InboxQuery
         $account = $messages->contains(fn (Message $m): bool => $m->direction === 'out' && in_array($m->status, Undelivered::STATUSES, true))
             ? ChannelAccount::query()->find($c->channel_account_id) : null;
         $window = $account !== null ? ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, null, $account->isUnofficial()) : null;
+        // Un correo sale por otra cuenta, la que envía (0.96.0, `MailReply`): lo que falló es de ella.
+        $mails = $c->isMail() ? MailRow::many($messages->toBase()) : [];
+        $senders = $account?->isMailbox() === true ? ChannelAccount::query()->whereIn('id', $messages->pluck('channel_account_id')->filter()->unique()->values()->all())->get()->keyBy('id') : null;
 
-        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $window, $erased): array {
+        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns, $account, $senders, $window, $erased, $mails): array {
             $payload = (array) $m->payload;
             $author = $authors[$m->publicId()] ?? null;
             // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
@@ -594,6 +622,8 @@ final class InboxQuery
                 'source' => $m->source_type,
                 'type' => isset($erased[$m->id]) ? 'erased' : (! empty($payload['revoked']) ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text'))),
                 'text' => isset($payload['text']) && is_string($payload['text']) ? $payload['text'] : null,
+                // Lo que tiene de correo (0.96.0, `MailRow`): quién lo escribió, a quién más le llegó, la firma, lo citado y si se ve como venía.
+                'mail' => $mails[$m->id] ?? null,
                 // Qué era, por qué y quién lo borró (0.88.0): «Laura borró una foto: documento de identidad».
                 'erased' => isset($erased[$m->id]) ? ['by' => $names[$erased[$m->id]['by']] ?? null] + $erased[$m->id] : null,
                 'edited' => ! empty($payload['edited']),
@@ -634,16 +664,18 @@ final class InboxQuery
                 'attachments' => ! empty($payload['revoked']) ? [] : ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                     'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
                     // Cómo se llama (0.87.0): «Lista de precios 2027.pdf» dice más que «PDF».
-                    'name' => self::fileName($payload),
+                    'name' => $a->name ?? self::fileName($payload),
                     'size' => $a->getAttribute('size') !== null ? (int) $a->getAttribute('size') : null, 'ready' => $a->getAttribute('disk_path') !== null,
                     // Por qué no se pudo bajar (0.23.4, `InboxMedia::recordProblem`): la burbuja lo dice y deja reintentar.
+                    // El de un correo (0.96.0) no se baja de ninguna parte: pesaba mucho o puede dañar un equipo.
                     'problem' => $a->getAttribute('disk_path') === null && is_array($payload['media_problem'] ?? null)
-                        ? array_intersect_key($payload['media_problem'], array_flip(['code', 'status', 'host', 'at'])) : null,
+                        ? array_intersect_key($payload['media_problem'], array_flip(['code', 'status', 'host', 'at']))
+                        : (($missing = MailFiles::missing($a)) !== null ? ['code' => $missing] : null),
                 ])->values()->all(),
                 'failed_reason' => $m->getAttribute('failed_reason'),
                 // No salió (0.84.0, `DeliveryProblem`): por qué en palabras, lo que dijo el proveedor, si sirve volver a enviarlo
                 // (`POST …/messages/{id}/retry`) y, si no, cuál es la salida.
-                'problem' => $m->direction === 'out' && in_array($m->status, Undelivered::STATUSES, true) ? DeliveryProblem::of($m, $account, $window) : null,
+                'problem' => $m->direction === 'out' && in_array($m->status, Undelivered::STATUSES, true) ? DeliveryProblem::of($m, $senders !== null ? $senders->get($m->channel_account_id) : $account, $window) : null,
                 // Aplazado (0.10.3): a qué hora sale y por qué (el tope del número, el del proveedor, el horario).
                 'deferred_until' => $m->status === 'deferred' ? $m->getAttribute('deferred_until')?->toIso8601String() : null,
                 'deferred_reason' => $m->status === 'deferred' ? $m->getAttribute('policy_reason') : null,
@@ -971,10 +1003,13 @@ final class InboxQuery
         // Otro asistente en el número (0.87.0): `other_assistant {state, role?}`, con `taken`, `returned` o `passed`.
         // Comprobar quién es en el chat de la web (0.90.0): `identity_check {state, channel?, to?, reason?}`; `to`, tapado.
         // Cómo terminó (0.88.0): va en `status` al cerrar; `outcome` es alguien corrigiéndolo en un chat ya cerrado.
+        // Un correo (0.96.0): `other_mail {state, limit?}`, con `in` (lo trajeron de «Otros correos»), `out` («No es un chat») o `held` (mandó más de `limit`
+        // en una hora y los demás quedaron allá).
+        // Un pago que avisó el banco (0.96.0): `bank_payment {status, amount, currency, concept?}`, con `paid`, `part`, `already`, `noted` o `undone`.
         // Un archivo que se borró (0.88.0): `file_erased {message, what, reason}`. No es una línea: quita el archivo de los mensajes
         // de más arriba que ya estaban en la pantalla.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'team_question_withdrawn', 'review_requested', 'order_check', 'outcome', 'identity_check', EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'scheduled_cancelled', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', 'team_question', 'team_answered', 'team_question_expired', 'team_question_withdrawn', 'review_requested', 'order_check', 'outcome', 'identity_check', BankPayment::EVENT, HandleInboundEmail::EVENT, EraseClientFile::EVENT, OtherAssistant::EVENT, FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai'))
                 ->orWhere(fn ($q) => $q->where('kind', 'label')->where('actor', ChatActor::FLOW))
                 ->orWhere(fn ($q) => $q->where('kind', 'action')->whereIn('actor', ['ai', 'contact'])->where('data->status', '!=', 'rejected')
@@ -1053,6 +1088,8 @@ final class InboxQuery
                     'score' => $e->kind === 'visitor_rating' && is_int($data['score'] ?? null) ? $data['score'] : null,
                     // 0.32.0 (C4): `payment_confirmed {order, number}`, «Laura confirmó el pago del pedido #1042».
                     'number' => isset($data['number']) ? (string) $data['number'] : null,
+                    // 0.96.0 (`payment_confirmed`): con el aviso del banco.
+                    'bank' => $e->kind === 'payment_confirmed' && ($data['bank'] ?? false) === true ? 1 : null,
                     // 0.32.0, C12: la palabra que comentó y dónde (`facebook` | `instagram`).
                     'keyword' => $e->kind === 'comment_reply' && is_string($data['keyword'] ?? null) ? $data['keyword'] : null,
                     'network' => $e->kind === 'comment_reply' && is_string($data['network'] ?? null) ? $data['network'] : null,
@@ -1063,7 +1100,8 @@ final class InboxQuery
                     // 0.36.0: `call_permission {state, kind?, via?, expires_at?}` (pedido, dado, negado o quitado).
                     // Y 0.87.0: `other_assistant {state, role?}` (otro lo tomó, volvió a llegar aquí o nos lo pasaron).
                     // Y 0.90.0: `identity_check {state, channel?, to?, reason?}`, con el nombre de quién es.
-                    'state' => in_array($e->kind, ['call_permission', OtherAssistant::EVENT, 'identity_check'], true) && is_string($data['state'] ?? null) ? $data['state'] : null,
+                    'state' => in_array($e->kind, ['call_permission', OtherAssistant::EVENT, HandleInboundEmail::EVENT, 'identity_check'], true) && is_string($data['state'] ?? null) ? $data['state'] : null,
+                    'limit' => $e->kind === HandleInboundEmail::EVENT && is_int($data['limit'] ?? null) ? $data['limit'] : null,
                     'role' => $e->kind === OtherAssistant::EVENT && is_string($data['role'] ?? null) ? $data['role'] : null,
                     'permission' => $e->kind === 'call_permission' && is_string($data['kind'] ?? null) ? $data['kind'] : null,
                     // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy | late (nadie respondió a tiempo, 0.81.0).
@@ -1085,20 +1123,20 @@ final class InboxQuery
                     'stage' => $e->kind === 'lead_stage' && is_string($data['label'] ?? null) ? $data['label'] : null,
                     // 0.48.0 y 0.51.0: qué pedido o cobro y en qué quedó.
                     'kind' => $asked['kind'] ?? (in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task', 'action'], true) && is_string($data['kind'] ?? null) ? $data['kind'] : null),
-                    'status' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task', 'action'], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
+                    'status' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task', 'action', BankPayment::EVENT], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
                     // 0.52.0: el formulario (`chat_form {kind, status, outcome?, name}`): sent | deferred | answered y en qué quedó.
                     'outcome' => $e->kind === 'chat_form' && is_string($data['outcome'] ?? null) ? $data['outcome'] : null,
                     'name' => $proven[$e->id] ?? (in_array($e->kind, ['chat_form', 'chat_task', 'action'], true) && is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : null),
                     'error' => $e->kind === 'action' && is_string($data['error'] ?? null) ? $data['error'] : null,
                     'title' => $e->kind === 'review_requested' && is_string($data['title'] ?? null) ? $data['title'] : null,
-                    'amount' => $e->kind === 'payment_link' && is_string($data['amount'] ?? null) ? $data['amount'] : null,
+                    'amount' => in_array($e->kind, ['payment_link', BankPayment::EVENT], true) && is_string($data['amount'] ?? null) ? $data['amount'] : null,
                     // Lo que queda cobrado si devolvieron solo una parte (0.84.0): sin esto la línea decía que ya no cuenta como venta.
                     'left' => $e->kind === 'payment_link' && is_string($data['left'] ?? null) ? $data['left'] : null,
                     // Lo que costaba si pagó menos (`short`, 0.85.0): sin esto la línea decía «$100.000 de $0».
                     'expected' => $e->kind === 'payment_link' && is_string($data['expected'] ?? null) ? $data['expected'] : null,
-                    'currency' => $e->kind === 'payment_link' && is_string($data['currency'] ?? null) ? $data['currency'] : null,
+                    'currency' => in_array($e->kind, ['payment_link', BankPayment::EVENT], true) && is_string($data['currency'] ?? null) ? $data['currency'] : null,
                     'provider' => $e->kind === 'payment_link' && is_string($data['provider'] ?? null) ? $data['provider'] : null,
-                    'concept' => $e->kind === 'payment_link' && is_string($data['concept'] ?? null) ? $data['concept'] : null,
+                    'concept' => in_array($e->kind, ['payment_link', BankPayment::EVENT], true) && is_string($data['concept'] ?? null) ? $data['concept'] : null,
                     'method' => $e->kind === 'payment_link' && is_string($data['method'] ?? null) ? $data['method'] : null,
                     // 0.73.0: cuál de los seguimientos salió y por qué canal (`elsewhere`: por uno distinto al del chat).
                     'step' => $e->kind === FollowUpPlan::SENT && is_int($data['step'] ?? null) ? $data['step'] : null,
@@ -1369,6 +1407,8 @@ final class InboxQuery
             'id' => $c->publicId(),
             'contact' => $contact === null ? null : ['id' => $contact->publicId(), 'name' => self::name($contact, $channel), 'relationship' => $contact->getAttribute('relationship')],
             'channel' => $channel->value,
+            // De qué es el hilo, si es un correo (0.96.0).
+            'subject' => $c->isMail() ? $c->subject : null,
             'window_state' => $state,
             'human_agent_until' => $state === ConversationWindow::HUMAN_AGENT ? $c->last_inbound_at?->copy()->addDays(ConversationWindow::HUMAN_AGENT_DAYS)->toIso8601String() : null,
             'status' => $c->status,
@@ -1694,6 +1734,9 @@ final class InboxQuery
         }
         if ($name === '' && ! is_string($contact->phone) && $channel === Channel::Web) {
             return self::webVisitorName($contact);
+        }
+        if ($name === '' && $channel === Channel::Email && is_string($contact->email)) {
+            return Pii::maskEmail($contact->email);
         }
 
         return $name !== '' ? $name : (is_string($contact->phone) ? Pii::maskPhone($contact->phone) : __('Sin nombre'));

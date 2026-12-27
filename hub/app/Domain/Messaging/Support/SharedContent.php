@@ -207,6 +207,11 @@ final class SharedContent
             return ltrim($text."\n".$erased);
         }
         $understood = self::understood($payload);
+        $files = array_filter((array) ($payload['mail']['files'] ?? []), is_string(...));
+        if ($files !== []) {
+            // Un correo trae varios (0.96.0) y se mira uno: del resto se sabe cómo se llaman.
+            return trim(implode("\n", array_filter([$text, $understood, '[Archivos de su correo: '.implode(', ', $files).']'], fn (?string $l): bool => $l !== null && $l !== '')));
+        }
         if ($text !== '') {
             $heard = self::heard($payload);
 
@@ -268,6 +273,9 @@ final class SharedContent
             if (is_array($payload[$part] ?? null)) {
                 $payload[$part] = UntrustedText::data($payload[$part]);
             }
+        }
+        if (is_array($payload['mail']['files'] ?? null)) {
+            $payload['mail']['files'] = UntrustedText::data($payload['mail']['files']);
         }
         if (is_string($payload['vision']['description'] ?? null) && trim($payload['vision']['description']) !== '') {
             $payload['vision']['description'] = trim(UntrustedText::safe($payload['vision']['description'])) ?: 'no se alcanza a leer bien';

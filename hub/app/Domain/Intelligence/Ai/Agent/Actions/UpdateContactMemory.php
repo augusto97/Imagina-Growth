@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Support\KnowledgeText;
+use App\Domain\Messaging\Email\Mailbox\MailIdentity;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistantWords;
@@ -52,7 +53,8 @@ final class UpdateContactMemory
         }
         $owner = (string) AgentMemory::ownerId($conversation->contact_id);
         $memory = ContactMemory::query()->where('contact_id', $owner)->first();
-        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse()->values();
+        $rows = MailIdentity::theirs($conversation, Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->orderByDesc('created_at')->orderByDesc('id')
+            ->limit(self::HISTORY)->get()->reverse()->values());
         $lastIn = $rows->filter(fn (Message $m) => $m->direction === 'in')->last();
         // Nada nuevo de la persona desde la última vez que la leyó.
         if ($lastIn === null || ($memory !== null && $memory->last_message_id !== null && $memory->conversation_id === $conversation->id && strcmp((string) $lastIn->id, (string) $memory->last_message_id) <= 0)) {

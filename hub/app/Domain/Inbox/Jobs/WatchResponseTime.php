@@ -69,7 +69,7 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
     public static function schedule(Workspace $workspace, Conversation $conversation, AgentSettings $settings, ?CarbonInterface $from = null): void
     {
         $since = WaitingChats::clock($conversation);
-        $response = ServiceLevel::of($workspace)['response'];
+        $response = ServiceLevel::responseFor($workspace, $conversation);
         if (! $response['enabled'] || $since === null) {
             return;
         }
@@ -109,7 +109,7 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
         if (ChatReminders::snoozed($conversation)) {
             return;
         }
-        $response = ServiceLevel::of($workspace)['response'];
+        $response = ServiceLevel::responseFor($workspace, $conversation);
         if (! $response['enabled'] || ServiceLevel::isLate($since, $conversation->getAttribute('response_late_at'))) {
             return;
         }
@@ -139,11 +139,13 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
         $moved = $response['reassign'] ? $assign->reassignLate($conversation) : null;
         $targets = array_values(array_unique(array_filter([...InboxAlerts::targets($workspace, $before, $conversation->team_id), $moved])));
         if ($targets !== []) {
+            $minutes = $response['minutes'];
+            $time = $minutes >= 60 && $minutes % 60 === 0 ? trans_choice('{1} 1 hora|[2,*] :count horas', intdiv($minutes, 60)) : __(':count min', ['count' => $minutes]);
             DeliverTeamNotice::for($workspace, new TeamNotice(
                 kind: 'conversation.response_late', group: 'conversations', title: __(':name lleva mucho esperando', ['name' => ChatPreview::name($conversation)]),
                 body: $moved !== null
-                    ? __('Pasó el tiempo máximo de respuesta (:minutes min) y el chat se pasó a otra persona.', ['minutes' => $response['minutes']])
-                    : __('Pasó el tiempo máximo de respuesta (:minutes min). Respóndele ya.', ['minutes' => $response['minutes']]),
+                    ? __('Pasó el tiempo máximo de respuesta (:time) y el chat se pasó a otra persona.', ['time' => $time])
+                    : __('Pasó el tiempo máximo de respuesta (:time). Respóndele ya.', ['time' => $time]),
                 path: 'bandeja/'.$conversation->publicId(),
                 dedupe: 'conversation:'.$conversation->id.':late:'.$this->since, subjectType: 'conversation', subjectId: $conversation->id,
                 userIds: $targets, contactId: $conversation->contact_id, quoteChat: $conversation->id,

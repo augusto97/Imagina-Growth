@@ -16,6 +16,7 @@ use App\Domain\Notices\Mail\PlatformTransactionalMail;
 use App\Domain\Notices\Support\PlatformMail;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\SentMessage;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
@@ -39,11 +40,14 @@ final class PlatformMailDriver implements ChannelDriver
             htmlBody: $message->html,
             textBody: $message->text,
             fromName: PlatformMail::fromName($workspace),
-            replyToAddress: PlatformMail::replyTo($workspace),
+            // La respuesta a un correo vuelve a la dirección que los recibe (0.96.0, `MailReply`), no al correo de contacto.
+            replyToAddress: $message->mail['reply_to'] ?? PlatformMail::replyTo($workspace),
             reference: $message->messageId,
+            extraHeaders: $message->threadHeaders(),
+            files: $message->files,
         );
         try {
-            $sent = Mail::to($message->to)->send($mail);
+            $sent = Mail::to($message->to)->cc(array_map(fn (array $one): Address => new Address($one['email'], $one['name'] ?? null), $message->cc))->send($mail);
         } catch (TransportExceptionInterface $e) {
             if (LostAnswer::smtp($e)) {
                 return SendResult::unconfirmed(LostAnswer::message((string) __('el servidor de correo')));
@@ -70,7 +74,7 @@ final class PlatformMailDriver implements ChannelDriver
         return null;
     }
 
-    /** Solo transaccional y de utilidad (nunca marketing), sin adjuntos. */
+    /** Solo transaccional y de utilidad (nunca marketing). Archivos, solo en la respuesta a un correo (0.96.0). */
     public function capabilities(): ChannelCapabilities
     {
         return ChannelCapabilities::basic(false, 5, 100000);

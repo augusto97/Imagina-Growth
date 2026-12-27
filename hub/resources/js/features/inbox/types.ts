@@ -36,8 +36,8 @@ export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 
 export type AiHold = 'person' | 'team' | 'handoff' | 'review' | 'task' | null;
 /** `personal`: charla de familia o amigos (no crea leads ni la atiende la IA). */
 export type Intent = 'purchase' | 'support' | 'complaint' | 'optout' | 'personal' | 'other';
-/** Canal de la conversación (Messenger e Instagram desde la Fase 5; el chat de la web, `web`, desde la 0.21.0). */
-export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'web';
+/** Canal de la conversación (Messenger e Instagram desde la Fase 5; el chat de la web, `web`, desde la 0.21.0; el correo, desde la 0.96.0). */
+export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'web' | 'email';
 
 /**
  * El visitante de un chat de la web (0.21.0, docs/diseno/chat-web.md §3.6): `online` si consultó hace menos de 30 s,
@@ -91,6 +91,8 @@ export interface ConversationSummary {
     quality_score?: number | null;
     /** Solo en el chat de la web (0.21.0): si el visitante sigue en el sitio y qué página mira. */
     visitor?: WebVisitor | null;
+    /** De qué es el correo (0.96.0): el asunto con el que empezó el chat. */
+    subject?: string | null;
     preview?: {
         direction: 'in' | 'out';
         text: string | null;
@@ -503,11 +505,62 @@ export interface ChatMessage {
     ai_fix?: 'applied' | 'sent' | null;
     /** El archivo que alguien del equipo borró (0.88.0, `EraseFile.tsx`): `type` es `erased` y `text`, lo que el cliente escribió junto a él. */
     erased?: ErasedFile | null;
+    /** Si es un correo (0.96.0): asunto, quién más estaba, firma y lo citado. */
+    mail?: MailInfo;
     /** Solo en pantalla (0.88.0, `held.ts`): la última burbuja de un envío que se puede deshacer o que no salió. */
     held?: HeldMark;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
+}
+
+/** Una dirección de un correo, con su nombre si lo trae. */
+export interface MailAddress {
+    email: string;
+    name?: string;
+}
+
+/** Lo que un correo tiene además de su texto (`MailRow` del hub, 0.96.0). */
+export interface MailInfo {
+    subject: string;
+    from: MailAddress | null;
+    /** Lo escribió alguien que estaba copiado, no la persona del chat. */
+    guest: boolean;
+    /** Se comprobó que lo mandó esa dirección. */
+    proven: boolean;
+    to: MailAddress[];
+    cc: MailAddress[];
+    /** Quiénes más estaban: sin el negocio y sin quien escribió («Responder a todos»). */
+    others: MailAddress[];
+    signature: string | null;
+    /** Los correos anteriores que traía abajo. */
+    previous: string | null;
+    /** No trae nada escrito: es solo una imagen o vino vacío. */
+    only: 'image' | 'empty' | null;
+    /** Se puede ver como lo mandó, y bajar. */
+    original: boolean;
+    download: boolean;
+    /** De los que iban en copia, a quién no le llegó. */
+    missed?: string[];
+}
+
+/** Cómo sale lo que se responda en un chat de correo (0.96.0, `MailReply::preview` del hub). */
+export interface MailReplyInfo {
+    to: string | null;
+    subject: string;
+    /** Hay con qué enviar. */
+    ready: boolean;
+    /** Desde qué dirección le llega, y si es la del negocio. */
+    from: string | null;
+    own: boolean;
+    /** La dirección del negocio a la que escriben. */
+    public: string | null;
+    /** Quiénes más estaban en el último correo: «Responder a todos». */
+    others: MailAddress[];
+    /** La firma de quien lo abre; null si la quitó. */
+    signature: string | null;
+    /** Qué hace la IA con los correos de esta dirección; un hub de antes no lo manda. */
+    ai?: AiMode;
 }
 
 /** Qué era el archivo que se borró; `file`, lo que se compartió de otra app. */
@@ -794,6 +847,8 @@ export interface ChatEvent {
         | 'order_action'
         // Cobros (0.51.0): el cliente pagó un enlace de Mercado Pago o Wompi (`amount`, `currency`, `concept`, `provider`, `method`).
         | 'payment_link'
+        // Un pago que avisó el banco (0.96.0): qué se hizo con él (`status` paid|part|already|noted|undone, `amount`, `currency`, `concept`).
+        | 'bank_payment'
         // Formularios de WhatsApp (0.52.0): se mandó uno (`status` sent|deferred) o el cliente lo llenó (`answered`, con `outcome`).
         | 'chat_form'
         // Acciones dentro del chat (0.79.0): empezó o terminó una (`kind` booking|questions, `status`, `reason` y `name`).
@@ -814,7 +869,9 @@ export interface ChatEvent {
         // Un archivo del cliente que se borró (0.88.0): no es una línea, lo usa `withoutErased` con `message`, `what` y `reason`.
         | 'file_erased'
         // Comprobar quién es en el chat de la web (0.90.0): `state` asked, verified, moved, shared, unsent, declined, left o account.
-        | 'identity_check';
+        | 'identity_check'
+        // Un correo (0.96.0): `state` in (lo trajeron de «Otros correos»), out («No es un chat») o held (mandó más de `limit` en una hora).
+        | 'other_mail';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null; /** La automatización que lo hizo (0.93.0), para abrirla; `name` ya la dice. */ flow?: string };
@@ -876,6 +933,8 @@ export interface ChatEvent {
         role?: string | null;
         /** 0.32.0 (`payment_confirmed`): el número del pedido. */
         number?: string | null;
+        /** 0.96.0 (`payment_confirmed`): 1 si fue con el aviso del banco. */
+        bank?: number | null;
         /** 0.32.0 (`scheduled`): cuándo sale el mensaje programado (ISO). */
         send_at?: string | null;
         /** 0.32.0 (`comment_reply`): la palabra de la regla que comentó y la red (`facebook` | `instagram`). */
@@ -892,6 +951,8 @@ export interface ChatEvent {
         state?: string | null;
         permission?: string | null;
         via?: string | null;
+        /** 0.96.0 (`other_mail` con `held`): cuántos correos de una persona entran a su chat en una hora. */
+        limit?: number | null;
         /** `assigned` y `team` (0.93.0): la idea de «Si el cliente dice…» que lo mandó ahí. */
         says?: string;
         /** También 0.88.0 (`status` a `pending`): hasta cuándo lo pospusieron. */
@@ -949,6 +1010,8 @@ export interface ConversationAccount {
     /** 0.52.0: manda formularios de WhatsApp (agendar, cotizar, calificar) y carrusel de productos (WhatsApp oficial). */
     forms?: boolean;
     carousel?: boolean;
+    /** Solo en un chat de correo (0.96.0). */
+    mail?: MailReplyInfo;
 }
 
 /**
@@ -1128,6 +1191,8 @@ export interface ContactPanelData {
     form_answers?: FormAnswer[];
     /** Los cobros por enlace del contacto (0.51.0); null sin permiso de la bandeja para cobrar. */
     charges?: Charges | null;
+    /** Hay pagos del banco por confirmar (0.96.0): se piden los que parecen ser de esta persona. */
+    bank_payments?: boolean;
     /** Todas sus cotizaciones (0.92.0), también las que ya no se mueven; vacío sin permiso del embudo. */
     sales_quotes?: QuoteRow[];
     /** «Sumar compra en el local» (0.56.0): con el programa de puntos activo y la opción encendida; null si no. */
@@ -1238,6 +1303,11 @@ export interface SendBody {
     location?: QuickReplyPlace;
     /** La respuesta rápida que se usó (0.88.0): si el mensaje sale, el hub hace lo que dice su «Y además». */
     quick_reply_id?: string;
+    /** Solo en un correo (0.96.0): los demás archivos (el primero va en `upload_id`) y a quién va en copia. */
+    files?: string[];
+    cc?: MailAddress[];
+    /** El borrador de la IA que se manda tal cual en un correo (0.96.0): si dos personas lo envían, sale una sola vez. */
+    draft_id?: string;
 }
 
 export interface SendResult {
@@ -1470,8 +1540,8 @@ export interface RatingStats {
 
 /** Atención medible (0.47.0, `ServiceLevel` en el hub): tiempo máximo de respuesta, encuesta y cierre por inactividad. */
 export interface ServiceSettings {
-    /** `away` (0.88.0): «Ausente» a quien deja de responder. */
-    response: { enabled: boolean; minutes: number; hours_only: boolean; reassign: boolean; away: boolean };
+    /** `away` (0.88.0): «Ausente» a quien deja de responder. `mail_minutes` (0.96.0): lo que puede esperar un correo; un hub de antes no lo manda. */
+    response: { enabled: boolean; minutes: number; mail_minutes?: number; hours_only: boolean; reassign: boolean; away: boolean };
     rating: { enabled: boolean };
     idle: { enabled: boolean; remind: boolean; remind_hours: number; close_hours: number; text: string | null };
 }
@@ -1491,6 +1561,11 @@ export interface HeldItem {
     reply_to: string | null;
     location: QuickReplyPlace | null;
     upload: (InboxUpload & { library?: string }) | null;
+    /** Solo en un correo (0.96.0): los demás archivos y a quién va en copia. */
+    uploads?: (InboxUpload & { library?: string })[];
+    cc?: MailAddress[];
+    /** El borrador de la IA que se manda tal cual en un correo. */
+    draft_id?: string;
 }
 
 /** Cómo va un envío en el hub. `items`: lo que falta por salir (vacío si ya salió). */

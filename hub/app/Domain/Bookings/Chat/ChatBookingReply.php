@@ -39,7 +39,6 @@ use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
 use App\Domain\Intelligence\Ai\Agent\Support\TeamApproval;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
-use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -174,14 +173,14 @@ final class ChatBookingReply implements ShouldQueue
 
     /**
      * De dónde sabemos quién es (0.79.0, `BookingRules`): escribe desde su propio número o cuenta; en el chat de la web pudo
-     * escribir el correo de otra persona (`typed`), salvo que lo haya comprobado con un código (0.90.0); y en una acción que inició
+     * escribir el correo de otra persona (`typed`), salvo que lo haya comprobado con un código (0.90.0), y en un correo (0.96.0), poner otro remitente; y en una acción que inició
      * un asesor, responde el equipo.
      *
      * @return 'chat'|'team'|'typed'
      */
     private static function identity(Message $message, ?ChatTask $task, ?Conversation $conversation): string
     {
-        return $task !== null ? 'team' : ($message->channel === Channel::Web && ChatIdentity::of($conversation) !== ChatIdentity::PROVEN ? 'typed' : 'chat');
+        return $task !== null ? 'team' : (in_array($message->channel, ChatIdentity::UNSURE, true) && ChatIdentity::of($conversation) !== ChatIdentity::PROVEN ? 'typed' : 'chat');
     }
 
     /** @return Reply */

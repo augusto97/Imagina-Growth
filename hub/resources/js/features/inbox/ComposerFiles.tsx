@@ -38,10 +38,13 @@ export interface ComposerFile {
 export function useComposerFiles({
     mediaTypes,
     canAttach,
+    mail = false,
     upload,
 }: {
     mediaTypes: readonly InboxUpload['kind'][];
     canAttach: boolean;
+    /** Un correo (0.96.0) lleva además los archivos de una oficina. */
+    mail?: boolean;
     upload: (v: { file: File; voice: boolean }) => Promise<InboxUpload>;
 }) {
     const { t } = useTranslation();
@@ -107,7 +110,7 @@ export function useComposerFiles({
         const next: ComposerFile[] = [];
         const skipped = new Map<'fileType' | 'fileTooBig', string[]>();
         for (const file of chosen) {
-            const kind = uploadKind(file.type, mediaTypes);
+            const kind = uploadKind(file.type, mediaTypes, mail ? file.name : null);
             if (kind === null || file.size > MAX_UPLOAD_BYTES) {
                 const why = kind === null ? 'fileType' : 'fileTooBig';
                 skipped.set(why, [...(skipped.get(why) ?? []), file.name]);
@@ -117,7 +120,7 @@ export function useComposerFiles({
             const preview = kind === 'image' || kind === 'audio' ? URL.createObjectURL(file) : null;
             next.push({ key: newClientId(), kind, name: file.name, size: file.size, voice, preview, file, upload: null, status: 'waiting' });
         }
-        skipped.forEach((names, why) => toast.error(t(`inbox.composer.${why}`), chosen.length > 1 ? t('inbox.composer.filesSkipped', { names: names.join(', ') }) : undefined));
+        skipped.forEach((names, why) => toast.error(t(mail && why === 'fileType' ? 'inboxEmail.reply.fileType' : `inbox.composer.${why}`), chosen.length > 1 ? t('inbox.composer.filesSkipped', { names: names.join(', ') }) : undefined));
         const room = MAX_FILES - latest.current.length;
         if (next.length > room) {
             next.splice(Math.max(0, room)).forEach((f) => (f.preview ? URL.revokeObjectURL(f.preview) : undefined));
@@ -180,7 +183,7 @@ export function useComposerFiles({
 }
 
 /** Lo que se va a enviar: uno solo, con su nombre y su peso; varios, en una fila que se desliza, cada uno con su estado. */
-export function PendingFiles({ files, onRemove }: { files: ComposerFile[]; onRemove: (key: string) => void }) {
+export function PendingFiles({ files, onRemove, together = false }: { files: ComposerFile[]; onRemove: (key: string) => void; /** Salen todos en el mismo mensaje: un correo. */ together?: boolean }) {
     const { t } = useTranslation();
     const only = files.length === 1 ? files[0] : undefined;
     if (files.length === 0) return null;
@@ -211,7 +214,7 @@ export function PendingFiles({ files, onRemove }: { files: ComposerFile[]; onRem
                     </li>
                 ))}
             </ul>
-            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('inbox.composer.filesOrder')}</p>
+            {together ? null : <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('inbox.composer.filesOrder')}</p>}
         </div>
     );
 }

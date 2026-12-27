@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Email;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\EmailBuilder;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Part\DataPart;
 
@@ -27,6 +28,7 @@ final class ApiEmail
 
     /**
      * @param  array<string, string>  $headers  cabeceras propias (nombre → valor)
+     * @param  list<Address>  $cc  las personas en copia (0.96.0)
      * @param  list<array{filename: string, content_type: string, content: string}>  $attachments  `content` en base64
      */
     public function __construct(
@@ -41,6 +43,7 @@ final class ApiEmail
         public readonly array $attachments,
         public readonly string $mime,
         public readonly ?string $igrMessageId,
+        public readonly array $cc = [],
     ) {}
 
     public static function from(ChannelAccount $account, OutgoingMessage $message): self
@@ -68,19 +71,35 @@ final class ApiEmail
         return new self(
             $from?->getAddress() ?? '', $from?->getName() ?? '', $to?->getAddress() ?? '', (string) $email->getSubject(),
             $html, $text, ($email->getReplyTo()[0] ?? null)?->getAddress(), $headers, $attachments, $email->toString(),
-            $headers['X-IGR-Message'] ?? null,
+            $headers['X-IGR-Message'] ?? null, array_values($email->getCc()),
         );
     }
 
     /** «Nombre <correo>» para las API que lo piden en un texto (Postmark, Resend); el nombre entre comillas si hace falta. */
     public function fromHeader(): string
     {
-        if ($this->fromName === '') {
-            return $this->fromEmail;
-        }
-        $name = preg_match('/[",<>@;:()\[\]\\\\]/', $this->fromName) === 1 ? '"'.addcslashes($this->fromName, '"\\').'"' : $this->fromName;
+        return self::named($this->fromName, $this->fromEmail);
+    }
 
-        return $name.' <'.$this->fromEmail.'>';
+    /** @return list<string> las personas en copia, cada una como «Nombre <correo>» */
+    public function ccHeaders(): array
+    {
+        return array_map(fn (Address $a): string => self::named($a->getName(), $a->getAddress()), $this->cc);
+    }
+
+    /** @return list<array{email: string, name?: string}> las personas en copia, para las API que las piden por partes */
+    public function ccList(): array
+    {
+        return array_map(fn (Address $a): array => ['email' => $a->getAddress()] + ($a->getName() !== '' ? ['name' => $a->getName()] : []), $this->cc);
+    }
+
+    private static function named(string $name, string $email): string
+    {
+        if ($name === '') {
+            return $email;
+        }
+
+        return (preg_match('/[",<>@;:()\[\]\\\\]/', $name) === 1 ? '"'.addcslashes($name, '"\\').'"' : $name).' <'.$email.'>';
     }
 
     /** El dominio del remitente (Mailgun lo pone en la ruta; los demás lo revisan en su panel). */

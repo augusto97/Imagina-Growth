@@ -15,6 +15,7 @@ use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\PushInboundMessage;
 use App\Domain\Inbox\Jobs\SendAutoReply;
 use App\Domain\Inbox\Jobs\StoreInboundMedia;
+use App\Domain\Inbox\Jobs\UnderstandInboundMedia;
 use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
@@ -130,6 +131,11 @@ final class OnInboundMessage
                 MediaUnderstanding::expect($message, $attachment);
                 // El archivo se descarga aparte (0.9.0): las URL de los proveedores caducan.
                 StoreInboundMedia::dispatch($workspace->id, $attachment->id);
+            }
+
+            // Los archivos de un correo (0.96.0) ya están guardados: se escucha el primer audio y se mira la primera foto o PDF, con los mismos topes.
+            if (($payload['type'] ?? null) === 'email' && ! $noAi) {
+                UnderstandInboundMedia::forMail($message);
             }
 
             // Familia, amigos, equipo y proveedores (ContactRelationship) y los tipos propios sin esas opciones: sin

@@ -12,7 +12,7 @@ import { afterBody, type AfterSend, afterSendOf, useReplySteps, withWaits } from
 import type { ComposerQuote } from './chatBus';
 import { composerFree, returnToComposer } from './composerBack';
 import type { ComposerFile } from './ComposerFiles';
-import { dropHeld, freePreviews, type Held, heldFile, heldIn, heldOf, inOrder, patchHeld, putHeld, sameItems } from './held';
+import { dropHeld, freePreviews, type Held, heldFile, heldIn, heldOf, inOrder, patchHeld, putHeld, sameItems, uploadsOf } from './held';
 import { newClientId } from './lib';
 import { useChatPrefs } from './prefs';
 import { arrivedIds } from './sending';
@@ -158,13 +158,15 @@ async function save(id: string, trip: Trip): Promise<boolean> {
         if (trips.get(id) !== trip || !h || (h.state !== 'waiting' && h.state !== 'going')) return false;
         trip.asked = true;
         try {
-            const items = h.items.map(({ upload, ...item }) => ({
+            const items = h.items.map(({ upload, uploads = [], cc = [], ...item }) => ({
                 type: item.type,
                 client_id: item.client_id,
                 ...(item.text ? { text: item.text } : {}),
                 ...(item.reply_to ? { reply_to: item.reply_to } : {}),
                 ...(item.location ? { location: item.location } : {}),
                 ...(upload ? { upload_id: upload.id } : {}),
+                ...(uploads.length > 0 ? { files: uploads.map((u) => u.id) } : {}),
+                ...(cc.length > 0 ? { cc } : {}),
             }));
             const data = await ask(trip, '', { client_id: id, seconds: trip.seconds, items, ...(h.keepAi ? { keep_ai: true } : {}), ...afterBody(h.after) }, trip.stop.signal);
             if (data.status === 'undone' && trip.again) {
@@ -240,13 +242,14 @@ async function askBack(id: string, trip: Trip): Promise<HeldData | null> {
 /** Lo que vuelve: al editor o, si ahora no lo puede recibir (hay una nota a medias), se queda en el chat sin salir. */
 function giveBack(trip: Trip, h: Held): void {
     const { hub } = trip;
-    const files = h.items.flatMap((i) => (i.upload ? [heldFile(i.upload, h.files)] : []));
+    const files = h.items.flatMap((i) => uploadsOf(i).map((u) => heldFile(u, h.files)));
     const after = h.after?.does.length === 0 ? afterOf(hub, h.after.id) : h.after;
     const placed = returnToComposer(hub.chat, {
         text: h.items.flatMap((i) => i.text || []).join('\n'),
         files,
         place: h.items.find((i) => i.location !== null)?.location ?? null,
         quote: h.items.some((i) => i.reply_to !== null) ? h.quote : null,
+        cc: h.items.flatMap((i) => i.cc ?? []),
         after: after?.does.length === 0 ? null : after, // no se puede decir qué haría: mejor que la vuelva a elegir
     });
     dropHeld(hub.chat, h.clientId, false);
@@ -394,7 +397,7 @@ export function useHeldSends(c: ConversationDetail, name: string): HeldSends {
                     const own = items.slice(from, from + MAX_ITEMS);
                     // Lo mismo que no se supo si llegó: es el mismo envío.
                     const again = heldIn(chat).find((h) => unknown(h) && sameItems(h.items, own));
-                    const mine = files.filter((f) => own.some((i) => i.upload !== null && i.upload.id === f.upload?.id));
+                    const mine = files.filter((f) => own.some((i) => uploadsOf(i).some((u) => u.id === f.upload?.id)));
                     if (again) freePreviews(mine);
                     const fresh: Held = { clientId: own[0]?.client_id ?? newClientId(), items: own, files: mine, quote: from === 0 ? quote : null, keepAi, after: from + MAX_ITEMS < items.length ? null : after, at: '', state: 'waiting', reason: null, kept: null, seen: null };
                     start(hub.current, again ?? fresh, seconds, again !== undefined);

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
 import { Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
@@ -15,7 +16,7 @@ import { useInboxSettings, useSaveService } from './api';
 import { waitWords } from './autoReply';
 import { useMyStatus } from './myStatus';
 import { SettingsFooter } from './SettingsFooter';
-import { CLOSE_HOURS, REMIND_HOURS, RESPONSE_MINUTES, serviceBody, serviceChanged, serviceDraft, withValue } from './serviceLevel';
+import { CLOSE_HOURS, MAIL_MINUTES, REMIND_HOURS, RESPONSE_MINUTES, serviceBody, serviceChanged, serviceDraft, withValue } from './serviceLevel';
 import type { ServiceLevelData, ServiceSettings } from './types';
 
 /**
@@ -67,6 +68,19 @@ function ServiceLevelForm({ saved }: { saved: ServiceLevelData }) {
                                     ))}
                                 </Select>
                             </div>
+                            {draft.response.mail_minutes !== undefined && workspace.connections?.channels.includes('mailbox') ? (
+                                <Field label={t('inboxEmail.service.minutes')} hint={t('inboxEmail.service.help')}>
+                                    {(field) => (
+                                        <Select {...field} value={String(draft.response.mail_minutes)} onChange={(e) => setResponse({ mail_minutes: Number(e.target.value) })}>
+                                            {withValue(MAIL_MINUTES, draft.response.mail_minutes ?? 240).map((m) => (
+                                                <option key={m} value={m}>
+                                                    {hours(Math.round(m / 60))}
+                                                </option>
+                                            ))}
+                                        </Select>
+                                    )}
+                                </Field>
+                            ) : null}
                             <Switch checked={draft.response.hours_only} onCheckedChange={(v) => setResponse({ hours_only: v })} label={t('inbox.service.response.hoursOnly')} description={t('inbox.service.response.hoursOnlyHelp')} />
                             <Switch checked={draft.response.reassign} onCheckedChange={(v) => setResponse({ reassign: v })} label={t('inbox.service.response.reassign')} description={t('inbox.service.response.reassignHelp')} />
                             {/* 0.88.0: apagado de fábrica, y solo si atienden dos o más (a una persona sola no hay a quién más pasarle los chats). */}

@@ -453,7 +453,8 @@ final class AgentToolbox
      */
     private function productPhotos(AgentRun $run): array
     {
-        if ($run->site === null || ! $run->organizing) {
+        // Por correo no (0.96.0): cada foto sería un correo más. Ahí va el producto con su enlace.
+        if ($run->site === null || ! $run->organizing || $run->channel() === Channel::Email) {
             return [];
         }
         if ($run->conversation !== null) {
@@ -536,8 +537,8 @@ final class AgentToolbox
 
     private function getOrderStatus(AgentRun $run): AiTool
     {
-        // Con «Comprobar quién es» (0.90.0), los pedidos de quien lo comprobó: ni el número ni el correo bastan.
-        if ($run->channel() === Channel::Web && $run->identity() !== null) {
+        // Con «Comprobar quién es» (0.90.0), los pedidos de quien lo comprobó: ni el número ni el correo bastan. Por correo (0.96.0), igual.
+        if ($run->channel() === Channel::Email || ($run->channel() === Channel::Web && $run->identity() !== null)) {
             return $this->ownOrders->tool($run, self::SHIPMENT_HINT);
         }
         // Chat de la web (0.21.0): el visitante no tiene un número verificado; el pedido se busca con el número del pedido

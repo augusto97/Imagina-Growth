@@ -18,9 +18,9 @@ use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Payments\Actions\ReversePaymentLink;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Support\Money\Decimal;
@@ -138,13 +138,13 @@ final class BookingHoldController
     }
 
     /**
-     * El chat donde la persona escribió en las últimas 24 horas: ahí se le puede mandar el enlace. El de la web no: quien
-     * escribe ahí pudo poner el correo de otra persona.
+     * El chat donde la persona escribió en las últimas 24 horas: ahí se le puede mandar el enlace. El de la web y los de correo no: quien
+     * escribe ahí pudo poner el correo de otra persona, y al correo de su ficha le llega aparte.
      */
     public static function openChat(string $contactId): ?Conversation
     {
         return Conversation::query()->where('contact_id', $contactId)->where('last_inbound_at', '>=', now()->subDay())
-            ->whereNotIn('channel_account_id', ChannelAccount::query()->select('id')->where('channel', Channel::Web->value))->orderByDesc('last_inbound_at')->first();
+            ->whereNotIn('channel_account_id', ChannelAccount::query()->select('id')->whereIn('channel', array_column(ChatIdentity::UNSURE, 'value')))->orderByDesc('last_inbound_at')->first();
     }
 
     /** El pago de una hora que se quedó sin cita deja de contar como venta y la agenda queda al día en la misma respuesta. */

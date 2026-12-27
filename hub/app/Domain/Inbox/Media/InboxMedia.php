@@ -51,6 +51,16 @@ final class InboxMedia
         'audio/mpeg' => 'audio', 'audio/ogg' => 'audio', 'audio/aac' => 'audio', 'audio/mp4' => 'audio',
     ];
 
+    /** Lo que además se manda por correo (0.96.0), por su extensión: un documento de Office es un zip por dentro, y una tabla, texto. */
+    private const BY_MAIL = [
+        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'doc' => 'application/msword', 'xls' => 'application/vnd.ms-excel', 'ppt' => 'application/vnd.ms-powerpoint',
+        'csv' => 'text/csv', 'txt' => 'text/plain', 'zip' => 'application/zip',
+    ];
+
+    /** Lo que se ve por dentro en cada uno, para que un programa no pase por un documento. */
+    private const INSIDE = ['application/zip', 'text/plain', 'text/csv', 'application/x-ole-storage', 'application/cdfv2', 'application/csv'];
+
     /** El tipo MIME sin parámetros (`audio/ogg; codecs=opus` → `audio/ogg`). */
     public static function bare(?string $mime): string
     {
@@ -151,18 +161,24 @@ final class InboxMedia
      * Una nota de voz grabada en la bandeja (0.37.0) llega con `$voice`: solo queda marcada (`voice`) si de verdad es
      * un Ogg con Opus (`isOggOpus`), que es lo único que WhatsApp muestra como nota de voz; si no, sale como un audio.
      *
+     * @param  bool  $own  con el nombre que le puso la persona, para un correo (0.96.0): en los demás canales va en la dirección del archivo, sin tildes ni espacios
      * @return array{id: string, name: string, kind: string, mime: string, size: int, voice: bool}
      */
-    public static function upload(string $workspaceId, string $conversationId, UploadedFile $file, bool $voice = false): array
+    public static function upload(string $workspaceId, string $conversationId, UploadedFile $file, bool $voice = false, bool $own = false): array
     {
         $mime = strtolower((string) $file->getMimeType());
-        $kind = self::SENDABLE[$mime] ?? throw new \InvalidArgumentException(__('Ese tipo de archivo no se puede enviar. Usa una imagen (JPG, PNG o WebP), un PDF, un video MP4 o un audio.'));
+        $office = $own ? self::BY_MAIL[strtolower($file->getClientOriginalExtension())] ?? null : null;
+        if ($office !== null && ($mime === $office || in_array($mime, self::INSIDE, true))) {
+            [$mime, $kind] = [$office, 'document'];
+        }
+        $kind ??= self::SENDABLE[$mime] ?? throw new \InvalidArgumentException($own ? __('Ese tipo de archivo no se puede enviar. Usa una imagen, un PDF, un documento de Word, Excel o PowerPoint, un video MP4 o un audio.')
+            : __('Ese tipo de archivo no se puede enviar. Usa una imagen (JPG, PNG o WebP), un PDF, un video MP4 o un audio.'));
         if ((int) $file->getSize() > self::MAX_BYTES) {
             throw new \InvalidArgumentException(__('El archivo pesa más de 16 MB.'));
         }
         $voice = $voice && $mime === 'audio/ogg' && self::isOggOpus((string) @file_get_contents($file->getPathname(), false, null, 0, 64));
         $id = strtolower((string) Str::ulid());
-        $name = self::safeName($file->getClientOriginalName(), $mime);
+        $name = $own ? self::ownName($file->getClientOriginalName(), $mime) : self::safeName($file->getClientOriginalName(), $mime);
         $path = 'inbox/'.$workspaceId.'/out/'.now()->format('Y/m').'/'.$id.self::extension($mime);
         Storage::disk(self::DISK)->putFileAs(dirname($path), $file, basename($path));
         $upload = ['id' => $id, 'name' => $name, 'kind' => $kind, 'mime' => $mime, 'size' => (int) $file->getSize(), 'voice' => $voice];
@@ -383,6 +399,7 @@ final class InboxMedia
             'audio/opus' => '.opus', 'audio/x-m4a' => '.m4a', 'audio/webm' => '.weba', 'video/quicktime' => '.mov', 'video/webm' => '.webm',
             'application/msword' => '.doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => '.docx',
             'application/vnd.ms-excel' => '.xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => '.xlsx', 'text/plain' => '.txt',
+            'application/vnd.ms-powerpoint' => '.ppt', 'application/vnd.openxmlformats-officedocument.presentationml.presentation' => '.pptx', 'text/csv' => '.csv', 'application/zip' => '.zip',
             default => '.bin',
         };
     }
@@ -393,6 +410,15 @@ final class InboxMedia
         $base = Str::slug(pathinfo($original, PATHINFO_FILENAME)) ?: 'archivo';
 
         return mb_substr($base, 0, 60).self::extension($mime);
+    }
+
+    /** El de la persona, sin lo que no cabe en un nombre de archivo y con la extensión de lo que de verdad es. */
+    private static function ownName(string $original, string $mime): string
+    {
+        $base = (string) preg_replace('/\.[a-z0-9]{1,8}$/i', '', basename(str_replace('\\', '/', $original)));
+        $base = trim((string) preg_replace(['~[\p{C}\\\\/:*?"<>|]+~u', '/\s+/u'], ' ', $base), ' .');
+
+        return ($base !== '' ? mb_substr($base, 0, 100) : 'archivo').self::extension($mime);
     }
 
     private static function uploadKey(string $workspaceId, string $conversationId, string $id): string

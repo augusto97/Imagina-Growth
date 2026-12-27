@@ -17,8 +17,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Runners\Own\OwnRunner;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentPaymentLink;
 use App\Domain\Intelligence\Ai\Agent\Support\OwnThings;
-use App\Domain\Messaging\Enums\Channel;
-use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Support\Money\Decimal;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 
@@ -81,8 +80,8 @@ final class PackageLinkRunner extends OwnRunner
             return ActionOutcome::failed('refused', $ms(), why: $why);
         }
         $by = $call->runId !== null ? AgentActionRun::query()->whereKey($call->runId)->first()?->decided_by : null;
-        // En el chat de la web pudo escribir los datos de otra persona: no se le da el enlace que ella ya tenía.
-        $web = ChannelAccount::query()->find($chat->channel_account_id)?->channel === Channel::Web;
+        // En el chat de la web o por correo pudo escribir como otra persona: no se le da el enlace que ella ya tenía.
+        $web = ! ChatIdentity::known($chat);
         $rules = OwnThings::settingsOf(self::workspace()->id, $chat)->chargeRules();
         try {
             $link = AgentPaymentLink::locked($contact->workspace_id, fn () => $by === null && AgentPaymentLink::limited($contact, $rules) ? null

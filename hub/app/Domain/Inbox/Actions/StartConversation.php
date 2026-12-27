@@ -11,12 +11,16 @@ use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatAccess;
 use App\Domain\Inbox\Support\ChatTaken;
+use App\Domain\Messaging\Email\Mailbox\Mailboxes;
+use App\Domain\Messaging\Email\Mailbox\MailCopies;
+use App\Domain\Messaging\Email\Mailbox\MailReply;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
@@ -35,6 +39,9 @@ use InvalidArgumentException;
  */
 final class StartConversation
 {
+    /** Con esto empieza la clave del hilo de un correo que empezó el equipo. */
+    private const STARTED = 'started:';
+
     public function __construct(private readonly InboxQuery $query, private readonly RecordAuditLog $audit) {}
 
     /**
@@ -72,7 +79,7 @@ final class StartConversation
             $existing = null;
             $chosen = $account !== null;
             if ($account !== null) {
-                $existing = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first();
+                $existing = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->orderByDesc('last_message_at')->first();
                 if ($existing === null && $account->channel !== Channel::WhatsApp) {
                     throw new InvalidArgumentException(__('Por ese canal solo puedes responder cuando la persona te escribe primero.'));
                 }
@@ -117,6 +124,53 @@ final class StartConversation
             }
 
             return ['conversation' => $conversation, 'created' => $created, 'contact_created' => $contactCreated];
+        });
+    }
+
+    /**
+     * Empieza un correo (0.96.0, docs/diseno/correo-que-entra.md §4): un chat nuevo con su asunto, por la dirección del negocio que se elija o la
+     * primera. Todavía no manda nada. Uno que quedó vacío se usa otra vez. A quien pidió no recibir correos solo se le responde si vuelve a
+     * escribir.
+     *
+     * @throws InvalidArgumentException con el motivo en palabras
+     * @throws ChatTaken
+     */
+    public function mail(Workspace $workspace, Contact $contact, string $subject, ?ChannelAccount $account, string $userId, bool $seesAll): Conversation
+    {
+        if (! $seesAll && ! $this->mayReach($contact, $userId)) {
+            throw new ChatTaken;
+        }
+        $email = trim((string) $contact->email);
+        if ($email === '') {
+            throw new InvalidArgumentException(__('Esta persona no tiene un correo guardado. Agrégalo en su perfil para escribirle.'));
+        }
+        $account ??= ChannelAccount::query()->where('channel', Channel::Email->value)->where('provider', ChannelAccount::MAILBOX)->whereIn('status', ChannelAccount::CONNECTED)->orderBy('created_at')->first();
+        $box = $account?->isMailbox() === true ? Mailboxes::of($account) : null;
+        if ($account === null || $box === null || ! $account->isConnected()) {
+            throw new InvalidArgumentException(__('Conecta la dirección de correo de tu negocio en Configuración → Conexiones para escribir correos desde aquí.'));
+        }
+        if (MailReply::sender($workspace, $box) === null) {
+            throw new InvalidArgumentException(__('Para enviar correos, conecta el correo de tu negocio en Conexiones → Correo.'));
+        }
+        if (MailCopies::refused($workspace, $email) !== null) {
+            throw new InvalidArgumentException(__('A :email no se le puede escribir: pidió no recibir correos o el último volvió. Si te escribe, sí le puedes responder.', ['email' => $email]));
+        }
+        $subject = mb_substr(trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $subject)), 0, 200);
+
+        return DB::transaction(function () use ($workspace, $contact, $subject, $account, $userId): Conversation {
+            $empty = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->where('thread_key', 'like', self::STARTED.'%')
+                ->where('assignee_id', $userId)->whereNull('last_message_at')->lockForUpdate()->first();
+            if ($empty !== null) {
+                $empty->forceFill(['subject' => $subject, 'status' => 'open'])->save();
+
+                return $empty;
+            }
+            $conversation = Conversation::query()->create(['workspace_id' => $workspace->id, 'channel_account_id' => $account->id, 'contact_id' => $contact->id,
+                'thread_key' => self::STARTED.strtolower((string) Str::ulid()), 'subject' => $subject, 'status' => 'open', 'assignee_id' => $userId]);
+            $this->audit->handle('conversation.started', $conversation, ['contact_created' => false, 'via' => 'inbox'], $workspace->id, null, $userId);
+            event(new InboxUpdated($workspace->id, $conversation->publicId(), 'started', $userId));
+
+            return $conversation;
         });
     }
 

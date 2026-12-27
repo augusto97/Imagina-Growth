@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { followUpLine, useNextFollowUp, useSetFollowUp } from './followUp';
+import { channelWord } from './lib';
 import type { ConversationDetail } from './types';
 
 /**
@@ -24,7 +25,7 @@ export function FollowUpBar({ c }: { c: ConversationDetail }) {
     const text = t(line.key, {
         ...line.values,
         when: line.when ? formatDateTime(line.when, workspace.locale, workspace.timezone) : '',
-        channel: line.channel ? t(`inbox.channel.${line.channel}`, { defaultValue: line.channel }) : '',
+        channel: line.channel ? channelWord(t, line.channel) : '',
         reason: line.reason ? t(line.reason) : '',
     });
     const stop = next.state !== 'stopped';

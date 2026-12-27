@@ -186,6 +186,7 @@
                 "ai_unavailable": "la IA no estaba disponible",
                 "ai_failed": "la IA no pudo terminar su respuesta",
                 "rate_limit": "la conversación tuvo demasiados mensajes seguidos",
+                "mail_loop": "parece que del otro lado contesta un programa",
                 "qualified_owner": "el cliente ya está calificado",
                 "qualified_seller": "el cliente ya está calificado",
                 "review_timeout": "nadie aprobó a tiempo una respuesta en un tema delicado",
@@ -279,6 +280,8 @@
             "noWindowHelp": "Este número es de WhatsApp no oficial: no tiene la ventana de 24 horas de Meta, así que puedes escribirle al cliente cuando quieras. Respeta su consentimiento y los horarios legales.",
             "noWindowHelp_web": "El chat de la web no tiene la ventana de 24 horas: respondes con texto libre cuando quieras, sin plantillas. El visitante ve tu respuesta en el sitio, también si vuelve otro día desde el mismo navegador.",
             "explainLabel_web": "Cómo funciona el chat de la web",
+            "noWindowHelp_email": "Un correo no tiene ventana de 24 horas: respondes con texto libre cuando quieras. Le llega como respuesta en la misma conversación de su correo.",
+            "explainLabel_email": "Cómo funciona el correo en la bandeja",
             "openShort": "Ventana abierta · {{hours}} h {{minutes}} min",
             "openMinutesShort": "Ventana abierta · {{minutes}} min",
             "closedShort": "Pasaron 24 h: solo puedes escribirle con una plantilla aprobada",
@@ -851,7 +854,7 @@
             "messenger": "Messenger",
             "instagram": "Instagram",
             "web": "Chat de la web",
-            "email": "correo",
+            "email": "Correo",
             "sms": "SMS"
         },
         "agentState": {
@@ -1126,8 +1129,8 @@
             "closedIdle": "Se cerró por inactividad: el cliente no respondió",
             "reopenedReminder": "Volvió a «Abiertas» por un recordatorio",
             "visitorRatingFor": "Calificó la atención de {{name}}: {{face}} {{score}} de 5",
-            "responseLate": "Pasó el tiempo máximo de respuesta ({{minutes}} min)",
-            "responseLateFor": "Pasó el tiempo máximo de respuesta ({{minutes}} min) mientras lo tenía {{name}}",
+            "responseLate": "Pasó el tiempo máximo de respuesta ({{time}})",
+            "responseLateFor": "Pasó el tiempo máximo de respuesta ({{time}}) mientras lo tenía {{name}}",
             "ratingAsked": "Se le pidió calificar la atención",
             "order": {
                 "cancel": {
@@ -2192,7 +2195,8 @@
                 "whatsapp": "WhatsApp",
                 "messenger": "Messenger",
                 "instagram": "Instagram",
-                "web": "El chat de la web"
+                "web": "El chat de la web",
+                "email": "El correo"
             },
             "labelPlaceholder": "mayorista",
             "hours": {

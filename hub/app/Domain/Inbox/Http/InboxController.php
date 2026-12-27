@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Http;
 
+use App\Domain\BankNotices\Models\BankPayment;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Consent\Policy\PolicyDecision;
@@ -53,6 +54,7 @@ use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Support\InStore;
+use App\Domain\Messaging\Email\Mailbox\SuggestedReply;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -109,7 +111,7 @@ final class InboxController
             'q' => ['nullable', 'string', 'max:120'],
             // La página siguiente (0.26.1): `{fecha}|{id}` de `next_before` (o una fecha sola, como hasta la 0.26.0).
             'before' => ['nullable', 'string', 'max:'.InboxCursor::MAX_LENGTH],
-            'channel' => ['nullable', Rule::in(['whatsapp', 'messenger', 'instagram', 'web'])],
+            'channel' => ['nullable', Rule::in(['whatsapp', 'messenger', 'instagram', 'web', 'email'])],
             // La calidad (0.18.0): «Nota baja» y los chats de un tema.
             'quality' => ['nullable', Rule::in(['low'])],
             'topic' => ['nullable', 'string', 'max:40'],
@@ -172,6 +174,8 @@ final class InboxController
             'phone' => ['required_without:contact_id', 'nullable', 'string', 'max:40'],
             'name' => ['nullable', 'string', 'max:120'],
             'channel_account_id' => ['nullable', 'string', 'max:40'],
+            // Un correo (0.96.0): con asunto empieza un hilo nuevo.
+            'subject' => ['sometimes', 'required', 'string', 'max:200'],
         ]);
         $workspace = $this->current->get();
         $contact = is_string($data['contact_id'] ?? null) ? ContactAccess::find($data['contact_id']) : null;
@@ -191,6 +195,12 @@ final class InboxController
             abort_if($account === null, 404);
         }
         try {
+            if (isset($data['subject'])) {
+                abort_if($contact === null, 422);
+                $chat = $start->mail($workspace, $contact, $data['subject'], $account, $this->userId($request), $this->seesAll());
+
+                return response()->json(['conversation_id' => $chat->publicId(), 'created' => $chat->wasRecentlyCreated, 'contact_created' => false], $chat->wasRecentlyCreated ? 201 : 200);
+            }
             $result = $start->handle($workspace, $contact, $e164, $data['name'] ?? null, $account, $this->userId($request), $this->seesAll());
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
@@ -270,6 +280,8 @@ final class InboxController
             // Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los últimos enlaces de la persona.
             $contact = Contact::query()->find($c->contact_id);
             $data['charges'] = $contact !== null ? PaymentLinks::panel($contact) : null;
+            // Avisos del banco (0.96.0): si hay alguno por confirmar, el perfil pide los que parecen ser de esta persona.
+            $data['bank_payments'] = $contact !== null && BankPayment::query()->where('state', BankPayment::OPEN)->exists();
             // Todas sus cotizaciones (0.92.0): la franja de arriba lleva solo las que piden algo.
             $data['sales_quotes'] = app(QuoteStrip::class)->all($contact?->id);
             // «Sumar compra en el local» (0.56.0): con el programa activo y la opción encendida; null si no.
@@ -347,6 +359,13 @@ final class InboxController
             'amount' => ['nullable', 'numeric', 'min:0'],
             'days' => ['nullable', 'integer', 'min:1', 'max:30'],
             'upload_id' => ['required_if:type,media', 'nullable', 'string', 'max:40'],
+            // Un correo (0.96.0): más archivos y a quién va en copia. Lo revisa `MailDraft`, que dice cuál corregir.
+            'files' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'files.*' => ['string', 'max:40'],
+            'cc' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'cc.*' => ['array:email,name'],
+            'cc.*.email' => ['required', 'string', 'max:254'],
+            'cc.*.name' => ['nullable', 'string', 'max:200'],
             // El enlace para pagar un pedido pendiente (0.16.0) y «Responder yo» sin apagar la IA.
             'order_id' => ['required_if:type,pending_payment', 'nullable', 'string', 'max:40'],
             'keep_ai' => ['sometimes', 'boolean'],
@@ -360,11 +379,21 @@ final class InboxController
             'location.address' => ['nullable', 'string', 'max:200'],
             // La respuesta rápida que se usó (0.88.0, docs/diseno/equipo-en-orden.md §2.3): lo que hace con el chat, si el mensaje sale.
             'quick_reply_id' => ['sometimes', 'nullable', 'string', 'max:40'],
+            // El borrador de la IA que se manda tal cual en un correo (0.96.0): sale una sola vez.
+            'draft_id' => ['sometimes', 'nullable', 'string', 'max:40'],
         ]);
+        $draft = $data['draft_id'] ?? null;
+        try {
+            SuggestedReply::claim($c, $draft, (string) $data['client_id']);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
         try {
             $result = $send->handle($c, $data, $this->userId($request));
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        } finally {
+            SuggestedReply::settled($c, $draft);
         }
 
         return $this->sent($c, $result + $this->replySteps($request, $c, $data, $result['status']));
@@ -904,6 +933,17 @@ final class InboxController
                 'web_chat_service_only' => __('Por el chat de la web solo se responde a quien escribió: no salen campañas, automatizaciones ni avisos.'),
                 'channel_unavailable' => __('El chat de la web de este sitio está en pausa: recibes los mensajes, pero no se envía nada.'),
                 'no_address' => __('Este visitante no ha escrito por el chat de la web.'),
+                default => self::denied($reason),
+            };
+        }
+        if ($channel === Channel::Email) {
+            return match ($reason) {
+                PolicyDecision::EMAIL_NO_SENDER => __('Para responder correos, conecta el correo de tu negocio en Conexiones → Correo.'),
+                PolicyDecision::EMAIL_CHAT_SERVICE_ONLY => __('Por aquí solo se le responde a quien ya te escribió un correo: no salen campañas ni promociones.'),
+                PolicyDecision::CHANNEL_UNAVAILABLE => __('El correo de tu negocio está en pausa o desconectado, y por eso no sale nada. Revísalo en Conexiones.'),
+                PolicyDecision::NO_ADDRESS => __('Este contacto no tiene un correo para escribirle.'),
+                PolicyDecision::SUPPRESSED => __('A ese correo no se le puede escribir: un mensaje anterior volvió o la persona lo marcó como spam.'),
+                PolicyDecision::UNSUBSCRIBED, PolicyDecision::EXCLUDED_REGISTRY => __('Este contacto pidió no recibir más mensajes.'),
                 default => self::denied($reason),
             };
         }

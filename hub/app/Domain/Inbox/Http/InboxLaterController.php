@@ -84,6 +84,8 @@ final class InboxLaterController
                     'waiting' => $s->reason !== null ? rtrim(NotYet::why($s->reason), '.') : null, // en palabras (0.84.0, C22)
                     'text' => (string) ($payload['text'] ?? ''), // completo: «Editar» parte de aquí (0.78.0)
                     'file' => $upload !== null ? ['name' => (string) ($upload['name'] ?? ''), 'kind' => (string) ($upload['kind'] ?? 'document')] : null,
+                    // Un correo (0.96.0): cuántos archivos más lleva y a quién va en copia.
+                    'more_files' => max(0, count(ScheduledMessages::uploads($payload)) - 1), 'cc' => array_column((array) ($payload['cc'] ?? []), 'email'),
                     'template' => $templateId !== null ? (string) ($templates[$templateId] ?? '') : null,
                     'keep_ai' => $s->keep_ai,
                     'cancel_on_reply' => $s->cancel_on_reply,
@@ -143,6 +145,13 @@ final class InboxLaterController
             'type' => ['required', Rule::in(['text', 'media', 'template'])],
             'text' => ['nullable', 'string'], // cuánto cabe lo dice `ScheduledMessages` (0.85.0)
             'upload_id' => ['required_if:type,media', 'nullable', 'string', 'max:40'],
+            // Un correo (0.96.0): más archivos y a quién va en copia. Lo revisa `MailDraft`, que dice cuál corregir.
+            'files' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'files.*' => ['string', 'max:40'],
+            'cc' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'cc.*' => ['array:email,name'],
+            'cc.*.email' => ['required', 'string', 'max:254'],
+            'cc.*.name' => ['nullable', 'string', 'max:200'],
             'template_id' => ['required_if:type,template', 'nullable', 'string', 'max:40'],
             'variables' => ['nullable', 'array', 'max:20'],
             'keep_ai' => ['sometimes', 'boolean'],

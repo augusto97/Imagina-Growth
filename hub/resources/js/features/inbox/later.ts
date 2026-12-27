@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api, isApiError } from '@/lib/api';
 import { inboxKeys } from './api';
-import type { InboxUpload, SendBody, SendResult } from './types';
+import type { InboxUpload, MailAddress, SendBody, SendResult } from './types';
 
 /**
  * «Recuérdame» y «Enviar más tarde» (0.32.0, revisión de módulos C7): tipos, consultas y la lógica pura. El hub decide
@@ -48,6 +48,9 @@ export interface LaterScheduled {
     waiting: string | null;
     text: string;
     file: { name: string; kind: InboxUpload['kind'] } | null;
+    /** Un correo (0.96.0): cuántos archivos más lleva y a quién va en copia. */
+    more_files?: number;
+    cc?: string[];
     template: string | null;
     keep_ai: boolean;
     /** No sale si el cliente escribe antes (0.84.0). */
@@ -81,6 +84,8 @@ export type ScheduleBody = LaterWhen &
     ({ type: 'text'; text: string } | { type: 'media'; upload_id: string; text?: string } | { type: 'template'; template_id: string; variables: Record<string, string> }) & {
         keep_ai?: boolean;
         quick_reply_id?: string;
+        files?: string[];
+        cc?: MailAddress[];
     };
 
 const LOCAL_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
@@ -96,9 +101,12 @@ export function whenBody(choice: LaterPresetKey | 'custom', custom: string): Lat
 }
 
 /** Lo que sale del editor: el archivo adjunto (con el texto como pie) o el texto. null si no hay nada. */
-export function scheduleBody(draft: { text: string; uploadId: string | null; keepAi: boolean; after?: { id: string } | null }, when: LaterWhen): ScheduleBody | null {
+export function scheduleBody(
+    draft: { text: string; uploadId: string | null; keepAi: boolean; after?: { id: string } | null; /** Un correo (0.96.0): los demás archivos y su copia. */ more?: string[]; cc?: MailAddress[] },
+    when: LaterWhen,
+): ScheduleBody | null {
     const text = draft.text.trim();
-    const keep = { ...(draft.keepAi ? { keep_ai: true } : {}), ...(draft.after ? { quick_reply_id: draft.after.id } : {}) };
+    const keep = { ...(draft.keepAi ? { keep_ai: true } : {}), ...(draft.after ? { quick_reply_id: draft.after.id } : {}), ...(draft.more?.length ? { files: draft.more } : {}), ...(draft.cc?.length ? { cc: draft.cc } : {}) };
     if (draft.uploadId) return { ...when, type: 'media', upload_id: draft.uploadId, ...(text !== '' ? { text } : {}), ...keep };
     if (text === '') return null;
     return { ...when, type: 'text', text, ...keep };

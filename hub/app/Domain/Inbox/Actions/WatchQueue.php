@@ -72,7 +72,7 @@ final class WatchQueue
     {
         $row = WaitingChats::longerThan(
             WaitingChats::waiting(DB::table('conversations')->where('conversations.workspace_id', $workspace->id), WaitingChats::inboxCutoff($workspace->id), WaitingChats::asking([$workspace->id])),
-            $now->subMinutes($minutes),
+            $workspace, $minutes,
         )->selectRaw('COUNT(*) AS n, MIN('.WaitingChats::sinceSql().') AS since')->first();
 
         return [(int) ($row->n ?? 0), isset($row->since) ? (int) CarbonImmutable::parse((string) $row->since, 'UTC')->diffInMinutes($now, true) : 0];

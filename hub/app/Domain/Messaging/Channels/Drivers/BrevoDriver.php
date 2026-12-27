@@ -65,6 +65,7 @@ final class BrevoDriver extends ApiEmailDriverBase
         $body = array_filter([
             'sender' => array_filter(['email' => $email->fromEmail, 'name' => mb_substr($email->fromName, 0, 70)]),
             'to' => [['email' => $email->to]],
+            'cc' => $email->cc !== [] ? $email->ccList() : null,
             'subject' => $email->subject,
             'htmlContent' => $email->html,
             'textContent' => $email->text !== '' ? $email->text : null,

@@ -1,4 +1,4 @@
-import { CalendarPlus, FileDown, FileText, GitMerge, LifeBuoy, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserX, UsersRound, Workflow } from 'lucide-react';
+import { CalendarPlus, FileDown, FileText, GitMerge, LifeBuoy, Mail, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserX, UsersRound, Workflow } from 'lucide-react';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -66,6 +66,7 @@ type Tab = (typeof ALL_TABS)[number];
  */
 
 const EnrollFlowDialog = lazy(() => import('../EnrollFlowDialog'));
+const MailStartDialog = lazy(() => import('@/features/inbox/mail/MailStartDialog'));
 export function profileTabs(opts: { store: boolean; services: boolean; loyalty: boolean; aside: boolean }): Tab[] {
     return ALL_TABS.filter((tab) => {
         switch (tab) {
@@ -106,7 +107,7 @@ export function ProfilePage() {
     const quotes = useQuoteSheet();
     const services = useContactServices(workspace.id, contactId, leadsOn || (business.services && canLeads));
     const segments = useQuery({ ...segmentsQuery(workspace.id), enabled: canMarket && canSeeAll });
-    const [dialog, setDialog] = useState<'merge' | 'export' | 'delete' | 'group' | 'enroll' | 'optin' | 'case' | null>(null);
+    const [dialog, setDialog] = useState<'merge' | 'export' | 'delete' | 'group' | 'enroll' | 'optin' | 'case' | 'mail' | null>(null);
     const [, lookCase] = useCaseDoor();
     const remove = useRunDataRequest(workspace.id, contactId);
     const modules = workspace.modules ?? null;
@@ -167,8 +168,16 @@ export function ProfilePage() {
         : p.phone && canInbox
           ? { to: chatWithContactPath(workspace.id, p.id), label: t('contacts.actions.writeWhatsapp') }
           : null;
+    // Un correo con asunto (0.96.0): se escribe en la bandeja, si el negocio conectó su dirección.
+    const mailTo = canInbox && p.email && workspace.connections?.channels.includes('mailbox') ? { id: p.id, name: p.name ?? p.email, email: p.email } : null;
     const actions = (
         <>
+            {!writeTo && mailTo ? (
+                <Button onClick={() => setDialog('mail')}>
+                    <Mail />
+                    {t('inboxEmail.start.open')}
+                </Button>
+            ) : null}
             {writeTo ? (
                 <Button asChild>
                     {/* En el celular el canal no cabe al lado de lo demás: queda en el nombre para el lector. */}
@@ -206,6 +215,12 @@ export function ProfilePage() {
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                        {writeTo && mailTo ? (
+                            <DropdownMenuItem onSelect={() => setDialog('mail')}>
+                                <Mail />
+                                {t('inboxEmail.start.open')}
+                            </DropdownMenuItem>
+                        ) : null}
                         {leadsOn && phone ? (
                             <DropdownMenuItem onSelect={() => quotes.start({ contact: p.id })}>
                                 <FileText />
@@ -405,6 +420,11 @@ export function ProfilePage() {
             {dialog === 'enroll' ? (
                 <Suspense fallback={null}>
                     <EnrollFlowDialog open onOpenChange={(open) => setDialog(open ? 'enroll' : null)} contactIds={[p.id]} />
+                </Suspense>
+            ) : null}
+            {dialog === 'mail' && mailTo ? (
+                <Suspense fallback={null}>
+                    <MailStartDialog contact={mailTo} onClose={() => setDialog(null)} />
                 </Suspense>
             ) : null}
             {dialog === 'optin' ? (

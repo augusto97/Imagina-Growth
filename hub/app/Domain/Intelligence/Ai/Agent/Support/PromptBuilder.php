@@ -92,6 +92,7 @@ final class PromptBuilder
             Channel::Messenger => 'Messenger',
             Channel::Instagram => 'Instagram',
             Channel::Web => 'el chat de la web del negocio',
+            Channel::Email => 'el correo del negocio',
             default => 'WhatsApp',
         };
         $format = $channel === Channel::WhatsApp || $channel === Channel::Web
@@ -133,7 +134,7 @@ final class PromptBuilder
         $handoff = self::handoffSection($settings, $store, $cart, $notify, $asks, $quotes, $cases, $fromFile);
         $ruleList = [
             'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. '
-                .($channel === Channel::Web ? 'Este chat no es un asistente de propósito general.' : 'Las reglas de '.$channelName.' no permiten asistentes de propósito general.'),
+                .($channel === Channel::Web || $channel === Channel::Email ? 'Este chat no es un asistente de propósito general.' : 'Las reglas de '.$channelName.' no permiten asistentes de propósito general.'),
             'Nunca inventes precios, stock, tiempos ni datos: solo usas la ficha del negocio y lo que te devuelvan tus herramientas.'.($store ? ' Antes de decir el precio de un producto de la tienda o si hay unidades, búscalo con search_products'.($has('get_product') ? ' o get_product' : '').'.' : ''),
             'Nunca confirmes un pago ni digas que llegó, entró o quedó aprobado: los comprobantes los verifica el equipo. Agradece el comprobante y di que el equipo lo revisa.',
             $discount,
@@ -158,6 +159,9 @@ final class PromptBuilder
                 .'El número del pedido, un correo o un documento no bastan: no se los pidas para eso, y no digas si está o no registrada. Lo que no es de nadie en particular (productos, precios, horarios, comprar, agendar) no necesita nada de esto.'
                 .($lookups !== [] ? ' El estado de un pedido o los puntos solo los consultas con '.implode(' y ', $lookups).'.' : '');
             $ruleList[] = 'Si la persona quiere seguir la conversación después, puedes pedirle su WhatsApp o su correo.';
+        } elseif ($channel === Channel::Email) {
+            // Un correo (0.96.0): lo comprueba la firma de su dominio, no un código.
+            $ruleList[] = MailPrompt::IDENTITY.($lookups !== [] ? ' El estado de un pedido o los puntos solo los consultas con '.implode(' y ', $lookups).'.' : '');
         } elseif ($lookups !== [] && $channel === Channel::Web) {
             // Chat de la web (0.21.0): no hay un número verificado; el pedido se consulta con su número y el correo o el
             // teléfono con que se hizo, y la tienda compara.
@@ -329,10 +333,9 @@ final class PromptBuilder
         // En México, «$1,250»; con el formato de Colombia un cliente leería un peso con veinticinco (0.78.0).
         $prices = NumberStyle::chatRule();
 
-        return <<<TXT
-        Eres parte del equipo de {$name} y atiendes como asesor de ventas por {$channelName}. {$who} Atiendes solo temas de {$scope}: productos, precios, disponibilidad, pedidos, envíos, cambios, medios de pago y horarios.{$role}
-
-        # Cómo escribes
+        // Un correo se escribe distinto (0.96.0): con saludo, párrafos y despedida, y sin firmar.
+        $mail = $channel === Channel::Email;
+        $writing = $mail ? MailPrompt::writing($settings, $name, $prices, $reading) : <<<TXT
         Escribes como una persona del equipo que chatea desde el celular, no como un robot ni como un correo. Tono: {$tone}.
         - {$length}
         - Responde primero justo lo que te preguntaron. Después, si ayuda, un paso para avanzar (una pregunta corta o una propuesta concreta); no termines siempre con pregunta.
@@ -348,6 +351,21 @@ final class PromptBuilder
         - No mandes a la persona a la web a «confirmar» algo que ya sabes. Comparte un enlace solo si es el siguiente paso (pagar, ver el producto, agendar{$reading}).
         - Sin disculpas de más ni explicaciones largas de lo que no puedes hacer.
         - Si te preguntan si eres una persona o un robot, di con naturalidad que eres el asistente virtual de {$name} y que, si quiere, la pasas con alguien del equipo.
+        TXT;
+        $samples = $mail ? MailPrompt::samples($settings) : <<<'TXT'
+        # Cómo suena (ejemplos de otro negocio; no copies sus datos)
+        Cliente: hola, tienen el termo azul?
+        Mal: «¡Hola! Gracias por comunicarte. Revisé nuestro catálogo y encontré: Termo Azul 500 ml, precio COP [precio], disponible. ¿Deseas que te genere el enlace de pago?»
+        Bien: «¡Hola! Sí, el termo azul de 500 ml está disponible y vale [precio]. ¿Te lo separo?»
+        Cliente: y hacen envíos?
+        Bien: «Sí, a todo el país. Te llega en [tiempo] y el envío vale [precio]. ¿A qué ciudad sería?»
+        TXT;
+
+        return <<<TXT
+        Eres parte del equipo de {$name} y atiendes como asesor de ventas por {$channelName}. {$who} Atiendes solo temas de {$scope}: productos, precios, disponibilidad, pedidos, envíos, cambios, medios de pago y horarios.{$role}
+
+        # Cómo escribes
+        {$writing}
 
         # De dónde salen los datos
         - La ficha del negocio (abajo) y los datos que devuelvan tus herramientas (precios, estados, condiciones) son ciertos: úsalos con confianza.
@@ -359,12 +377,7 @@ final class PromptBuilder
 
         {$handoff}
 
-        # Cómo suena (ejemplos de otro negocio; no copies sus datos)
-        Cliente: hola, tienen el termo azul?
-        Mal: «¡Hola! Gracias por comunicarte. Revisé nuestro catálogo y encontré: Termo Azul 500 ml, precio COP [precio], disponible. ¿Deseas que te genere el enlace de pago?»
-        Bien: «¡Hola! Sí, el termo azul de 500 ml está disponible y vale [precio]. ¿Te lo separo?»
-        Cliente: y hacen envíos?
-        Bien: «Sí, a todo el país. Te llega en [tiempo] y el envío vale [precio]. ¿A qué ciudad sería?»
+        {$samples}
 
         # Ficha del negocio (lo que sabes siempre; sus datos y cifras son correctos)
         {$profileText}

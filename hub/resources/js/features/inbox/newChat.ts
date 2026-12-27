@@ -36,6 +36,8 @@ export interface StartChatBody {
     phone?: string;
     name?: string;
     channel_account_id?: string;
+    /** Con asunto empieza un correo (0.96.0, `mail/MailStartDialog.tsx`). */
+    subject?: string;
 }
 
 /** El cuerpo de POST inbox/conversations: la persona elegida o el número con el nombre, y la cuenta si hay varias. */
