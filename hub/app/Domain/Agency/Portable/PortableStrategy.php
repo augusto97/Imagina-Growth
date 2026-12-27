@@ -100,7 +100,7 @@ final class PortableStrategy
      * @param  array<string, mixed>  $package
      * @return array{key: string, name: string, items: list<array{kind: string, id: string, name: string}>, warnings: list<string>}
      */
-    public function import(Workspace $target, array $package, User $user, string $from = ''): array
+    public function import(Workspace $target, array $package, User $user): array
     {
         $key = (string) ($package['key'] ?? '');
         $definition = StrategyRegistry::find($key);
@@ -141,7 +141,8 @@ final class PortableStrategy
         });
         StrategyCache::bump($target->id);
         $warnings[] = __('Quedó en borrador: prende «:name» desde Estrategias del cliente cuando la revises.', ['name' => $name]);
-        $this->audit->handle('agency.strategy_received', null, ['strategy' => $definition->key, 'from' => mb_substr($from, 0, 120), 'pieces' => count($items)],
+        // Sin decir de quién: un cliente nunca sabe de otro (0.94.0).
+        $this->audit->handle('agency.strategy_received', null, ['strategy' => $definition->key, 'pieces' => count($items)],
             $target->id, (string) $target->account_id, $user->id);
 
         return ['key' => $definition->key, 'name' => $name, 'items' => $items, 'warnings' => array_values(array_unique($warnings))];

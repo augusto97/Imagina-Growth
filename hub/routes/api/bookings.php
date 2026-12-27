@@ -3,6 +3,7 @@
 use App\Domain\Billing\Http\RequirePlanModule;
 use App\Domain\Bookings\Http\BookingController;
 use App\Domain\Bookings\Http\CalendarChangeController;
+use App\Domain\Bookings\Http\UnmarkedVisitsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -31,6 +32,10 @@ Route::get('bookings/appointments', [BookingController::class, 'appointments']);
 // Cuántas hay cada día (0.84.0): el mes y los puntos del calendario chico.
 Route::get('bookings/appointment-days', [BookingController::class, 'days']);
 Route::get('bookings/appointments/{appointment}', [BookingController::class, 'showAppointment'])->where('appointment', 'ap_[0-9A-Z]{26}');
+// Las que ya pasaron y nadie dijo si la persona llegó (0.94.0): se marcan varias a la vez y se puede deshacer.
+Route::get('bookings/unmarked', [UnmarkedVisitsController::class, 'index']);
+Route::post('bookings/unmarked', [UnmarkedVisitsController::class, 'mark'])->middleware('throttle:60,1');
+Route::post('bookings/unmarked/undo', [UnmarkedVisitsController::class, 'undo'])->middleware('throttle:60,1');
 // Las que alguien movió o borró en su Google Calendar u Outlook (0.80.0).
 Route::get('bookings/calendar-changes', [CalendarChangeController::class, 'index']);
 Route::post('bookings/appointments/{appointment}/calendar-keep', [CalendarChangeController::class, 'keep'])->where('appointment', 'ap_[0-9A-Z]{26}');

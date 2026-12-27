@@ -110,7 +110,9 @@ export function ProfilePage() {
     const [, lookCase] = useCaseDoor();
     const remove = useRunDataRequest(workspace.id, contactId);
     const modules = workspace.modules ?? null;
-    const tabs = profileTabs({ store: business.store, services: business.services && canLeads, loyalty: modules === null || modules.includes('loyalty'), aside: desktop });
+    // Una tienda que vende en el chat (0.95.0) no agenda citas: la pestaña y el botón salen si esta persona ya tiene alguna, o una cotización.
+    const usesServices = business.services && canLeads && (!business.byChat || (services.data?.appointments.length ?? 0) + (services.data?.quotes.length ?? 0) > 0);
+    const tabs = profileTabs({ store: business.store, services: usesServices, loyalty: modules === null || modules.includes('loyalty'), aside: desktop });
     const tabParam = params.get('tab');
     const tab: Tab = tabs.find((x) => x === tabParam) ?? 'resumen';
     // Un contacto fusionado en otro: se abre el que quedó (el enlace viejo sigue sirviendo).
@@ -148,7 +150,7 @@ export function ProfilePage() {
     const p = profile.data;
     const lead = currentLead(services.data);
     const hasOpenLead = lead !== null && lead.stage_kind === 'open';
-    const bookings = business.services && canLeads && (modules === null || modules.includes('bookings'));
+    const bookings = usesServices && (modules === null || modules.includes('bookings'));
     const canGroup = canMarket && canSeeAll;
     // A la vista: escribirle, agendar y cotizar (0.92.0) o, si no hay nada de eso, agregar a un grupo; en el celular, dos. Lo demás va en «…» (0.84.0).
     // «Crear lead» está en «Su proceso».

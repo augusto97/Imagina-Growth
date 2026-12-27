@@ -127,8 +127,8 @@ export interface EmailCanvasHandle {
 interface Props {
     mjml: string | null;
     readOnly?: boolean;
-    /** Qué bloques se ofrecen: sin tienda no hay carrito, cupón ni puntos; sin servicios, ni citas ni cotizaciones. */
-    business?: { store: boolean; services: boolean };
+    /** Qué bloques se ofrecen: sin tienda no hay carrito, cupón ni puntos; sin servicios, ni citas ni cotizaciones. `products`: vende productos, aunque sus pedidos no lleguen. */
+    business?: { store: boolean; services: boolean; products?: boolean | undefined };
     /** Color de la marca (#RRGGBB) para los botones de los bloques y la paleta. */
     brand?: string | null;
     /** La categoría de la plantilla: el correo de «Crear con IA» de una de utilidad solo informa. */

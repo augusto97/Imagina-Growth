@@ -34,32 +34,7 @@ final class WaTemplateText
      */
     public static function degrade(WaTemplate $template, array $components): array
     {
-        $params = [];
-        $buttons = [];
-        $media = null;
-        foreach ($components as $component) {
-            $type = strtolower((string) ($component['type'] ?? ''));
-            if ($type === 'button') {
-                $param = ((array) ($component['parameters'] ?? []))[0] ?? [];
-                $param = is_array($param) ? $param : [];
-                $buttons[(int) ($component['index'] ?? 0)] = (string) ($param['text'] ?? $param['payload'] ?? $param['coupon_code'] ?? '');
-
-                continue;
-            }
-            foreach (array_values((array) ($component['parameters'] ?? [])) as $i => $param) {
-                if (! is_array($param)) {
-                    continue;
-                }
-                $kind = (string) ($param['type'] ?? 'text');
-                if ($type === 'header' && in_array($kind, ['image', 'video', 'document'], true)) {
-                    $link = $param[$kind]['link'] ?? null;
-                    $media = is_string($link) && $link !== '' ? ['type' => $kind, 'url' => $link] : $media;
-
-                    continue;
-                }
-                $params[$type][$i + 1] = (string) ($param['text'] ?? '');
-            }
-        }
+        ['params' => $params, 'buttons' => $buttons, 'media' => $media] = self::values($components);
 
         $parts = [];
         $lines = [];
@@ -68,7 +43,7 @@ final class WaTemplateText
         foreach ($template->components as $component) {
             $type = strtolower((string) ($component['type'] ?? ''));
             if (in_array($type, ['header', 'body', 'footer'], true) && is_string($component['text'] ?? null)) {
-                $parts[] = (string) preg_replace_callback('/\{\{\s*(\d+)\s*\}\}/', fn (array $m) => $params[$type][(int) $m[1]] ?? '', $component['text']);
+                $parts[] = self::fill($component['text'], $params[$type] ?? []);
 
                 continue;
             }
@@ -88,7 +63,7 @@ final class WaTemplateText
                 $value = $buttons[$i] ?? '';
                 switch (strtoupper((string) ($button['type'] ?? ''))) {
                     case 'URL':
-                        $url = (string) preg_replace('/\{\{\s*\d+\s*\}\}/', $value, (string) ($button['url'] ?? ''));
+                        $url = self::url($button, $value);
                         $url !== '' ? $lines[] = ($label !== '' ? $label.': ' : '').$url : $dropped[] = 'button';
                         break;
                     case 'PHONE_NUMBER':
@@ -121,5 +96,60 @@ final class WaTemplateText
         }
 
         return ['text' => $text, 'options' => $options, 'media' => $media, 'dropped' => array_values(array_unique($dropped))];
+    }
+
+    /**
+     * Los datos que lleva cada parte de la plantilla (también los lee `WaTemplateChat`).
+     *
+     * @param  list<array<string, mixed>>  $components  parámetros en el formato de la Cloud API
+     * @return array{params: array<string, array<int|string, string>>, buttons: array<int, string>, media: array{type: string, url: string}|null}
+     */
+    public static function values(array $components): array
+    {
+        $params = [];
+        $buttons = [];
+        $media = null;
+        foreach ($components as $component) {
+            $type = strtolower((string) ($component['type'] ?? ''));
+            if ($type === 'button') {
+                $param = ((array) ($component['parameters'] ?? []))[0] ?? [];
+                $param = is_array($param) ? $param : [];
+                $buttons[(int) ($component['index'] ?? 0)] = (string) ($param['text'] ?? $param['payload'] ?? $param['coupon_code'] ?? '');
+
+                continue;
+            }
+            foreach (array_values((array) ($component['parameters'] ?? [])) as $i => $param) {
+                if (! is_array($param)) {
+                    continue;
+                }
+                $kind = (string) ($param['type'] ?? 'text');
+                if ($type === 'header' && in_array($kind, ['image', 'video', 'document'], true)) {
+                    $link = $param[$kind]['link'] ?? null;
+                    $media = is_string($link) && $link !== '' ? ['type' => $kind, 'url' => $link] : $media;
+
+                    continue;
+                }
+                // Las variables de una plantilla llevan número o nombre (`{{nombre}}`).
+                $params[$type][is_string($param['parameter_name'] ?? null) ? $param['parameter_name'] : $i + 1] = (string) ($param['text'] ?? '');
+            }
+        }
+
+        return ['params' => $params, 'buttons' => $buttons, 'media' => $media];
+    }
+
+    /** @param  array<int|string, string>  $params */
+    public static function fill(string $text, array $params): string
+    {
+        return (string) preg_replace_callback('/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/', fn (array $m): string => $params[$m[1]] ?? '', $text);
+    }
+
+    /**
+     * La dirección de un botón de enlace con su dato (lleva como mucho uno).
+     *
+     * @param  array<string, mixed>  $button
+     */
+    public static function url(array $button, string $value): string
+    {
+        return (string) preg_replace_callback('/\{\{\s*[A-Za-z0-9_]+\s*\}\}/', fn (): string => $value, (string) ($button['url'] ?? ''));
     }
 }

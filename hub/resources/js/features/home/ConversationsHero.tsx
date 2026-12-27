@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { HeroCard } from '@/components/ui/hero-card';
 import { Kbd } from '@/components/ui/kbd';
+import { useBusiness } from '@/features/contacts/business';
 import { lastMessageSummary } from '@/features/contacts/list/lastMessage';
 import { MailGlyph } from '@/features/inbox/ChannelIcon';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -244,6 +245,7 @@ function Stat({ children, label }: { children: ReactNode; label: string }) {
 function Today({ conversations: conv, base }: { conversations: HomeConversations; base: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const { byChat } = useBusiness();
     const num = (n: number) => formatNumber(n, workspace.locale);
     const stats = [
         conv.today.attended > 0 ? (
@@ -276,7 +278,7 @@ function Today({ conversations: conv, base }: { conversations: HomeConversations
         ) : null,
     ].filter((x) => x !== null);
     if (stats.length === 0) {
-        return conv.waiting.count > 0 ? null : <p className="igr:border-t igr:px-4 igr:py-3.5 igr:text-support igr:text-muted-foreground igr:sm:px-5">{t(conv.services ? 'home.conv.quietTodayServices' : 'home.conv.quietToday')}</p>;
+        return conv.waiting.count > 0 ? null : <p className="igr:border-t igr:px-4 igr:py-3.5 igr:text-support igr:text-muted-foreground igr:sm:px-5">{t(byChat ? 'home.conv.quietTodayByChat' : conv.services ? 'home.conv.quietTodayServices' : 'home.conv.quietToday')}</p>;
     }
     return (
         <div className={cn('igr:grid igr:gap-px igr:border-t igr:bg-border', stats.length === 1 ? '' : stats.length === 3 ? 'igr:grid-cols-3' : stats.length === 4 ? 'igr:grid-cols-2 igr:sm:grid-cols-4' : 'igr:grid-cols-2')}>

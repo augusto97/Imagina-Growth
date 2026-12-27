@@ -9,6 +9,8 @@ import type { Site, SiteHealthCause, SiteHealthState, SiteHealthStatus } from '@
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlineFold } from '@/components/ui/fold';
+import { lineState } from '@/features/any-web/logic';
+import type { WebLineState } from '@/features/any-web/types';
 import { api, isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
@@ -24,10 +26,22 @@ const TONE: Record<SiteHealthState, { variant: 'success' | 'warning' | 'destruct
     no_data: { variant: 'destructive', dot: 'destructive' },
 };
 
+/** Una web con la línea de código (0.95.0): lo suyo es si el código está y funciona. */
+const LINE_TONE: Record<WebLineState, 'success' | 'warning' | 'destructive'> = { ok: 'success', pending: 'warning', off: 'destructive', gone: 'destructive', blocked: 'destructive' };
+
 /** Sitios activos: el semáforo; pendientes o desconectados: su estado de conexión. */
-export function SiteHealthBadge({ site }: { site: Pick<Site, 'status' | 'health_status'> }) {
+export function SiteHealthBadge({ site }: { site: Pick<Site, 'status' | 'health_status' | 'install'> }) {
     const { t } = useTranslation();
     const health = site.health_status;
+    if (site.install === 'script') {
+        const state = lineState(site);
+        return (
+            <Badge variant={LINE_TONE[state]}>
+                <StatusDot tone={LINE_TONE[state]} />
+                {t(`sites.line.${state}`)}
+            </Badge>
+        );
+    }
     if (!health || site.status === 'pending' || site.status === 'disconnected') {
         return <SiteStatusBadge status={site.status} />;
     }

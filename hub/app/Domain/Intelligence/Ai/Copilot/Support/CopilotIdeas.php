@@ -9,6 +9,7 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use Carbon\CarbonImmutable;
 
 /**
@@ -51,6 +52,9 @@ final class CopilotIdeas
         'hot_leads' => ['kind' => 'flow', 'segments' => ['leads_hot']],
     ];
 
+    /** Las de quien agenda. */
+    private const APPOINTMENTS = ['no_show', 'attended'];
+
     /**
      * @return list<array{kind: 'campaign'|'flow', key: string, facts: array<string, int|string>}>
      */
@@ -58,8 +62,10 @@ final class CopilotIdeas
     {
         $profile = VerticalCatalog::forWorkspace($workspace);
         $type = (string) $profile['business_type'];
-        $catalog = match ($type) {
-            'services' => self::SERVICES,
+        // Una tienda que no manda sus pedidos (0.95.0) no tiene grupos por compra ni carritos: las ideas son de quien le preguntó.
+        $orders = app(WorkspaceFeatures::class)->for($workspace)['capabilities']['orders'];
+        $catalog = match (WorkspaceFeatures::salesType($type, $orders)) {
+            'services' => $type === 'store' ? array_diff_key(self::SERVICES, array_flip(self::APPOINTMENTS)) : self::SERVICES,
             'both' => self::STORE + self::SERVICES,
             default => self::STORE,
         };

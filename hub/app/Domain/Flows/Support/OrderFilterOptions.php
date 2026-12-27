@@ -6,6 +6,7 @@ namespace App\Domain\Flows\Support;
 
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Queries\SiteOrderOptions;
+use App\Domain\Sites\Support\SiteCapabilities;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -28,7 +29,7 @@ final class OrderFilterOptions
         $methods = $statuses = [];
         $query = app(SiteOrderOptions::class);
         // Con varias tiendas, el nombre es el de una que lo informó; las demás solo completan.
-        $stores = Site::query()->where('workspace_id', $workspaceId)->where('platform', 'woocommerce')->get()->map(fn (Site $site) => $query->for($site))->sortByDesc('from_store');
+        $stores = Site::query()->where('workspace_id', $workspaceId)->whereCan(SiteCapabilities::ORDERS)->get()->map(fn (Site $site) => $query->for($site))->sortByDesc('from_store');
         foreach ($stores as $options) {
             foreach ($options['methods'] as $m) {
                 $methods[$m['id']] ??= $m;

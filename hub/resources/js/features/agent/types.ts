@@ -216,6 +216,8 @@ export type TurnStatus = 'replied' | 'suggested' | 'handoff' | 'transferred' | '
 export interface AgentPerformance {
     days: number;
     conversations: number;
+    /** 0.94.0: los que terminaron en un caso. Van aparte: ni en `resolved_alone` ni en contra, y `resolved_rate` es sobre los demás. */
+    ended_in_case?: number;
     resolved_alone: number;
     resolved_rate: number | null;
     handoffs: number;

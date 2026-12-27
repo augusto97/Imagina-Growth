@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Http;
 
 use App\Domain\Campaigns\Support\CampaignCoupon;
+use App\Domain\Commerce\Coupons\NeedRule;
 use App\Domain\Consent\Policy\ChatGuard;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
@@ -59,6 +60,7 @@ use App\Domain\Services\Leads\Close\LostReasons;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Verticals\VerticalCatalog;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Ingest\Schema\SchemaRegistry;
@@ -396,13 +398,14 @@ final class FlowController
         $created = LibraryCopies::ids();
         $profile = VerticalCatalog::forWorkspace($this->current->get());
         $vertical = $profile['vertical'];
+        $byChat = StrategyContext::for($this->current->get())->sellsByChat();
 
         $hasWhatsapp = LibraryAdapter::hasWhatsapp($workspaceId);
         $hasEmail = LibraryAdapter::hasEmail($workspaceId);
         $hasPush = LibraryAdapter::hasPush($workspaceId);
         $needs = app(LibraryNeeds::class);
 
-        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $hasEmail, $hasPush, $vertical, $needs) {
+        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $hasEmail, $hasPush, $vertical, $byChat, $needs) {
             $f = LibraryAdapter::forWorkspace($f, $workspaceId, $hasWhatsapp, $hasEmail, null, $hasPush);
             $graph = is_array($f['graph']) ? $f['graph'] : null;
             $keys = $graph !== null ? LibraryAdapter::templateKeys($graph) : [];
@@ -420,8 +423,9 @@ final class FlowController
                 'steps' => count((array) ($f['graph']['nodes'] ?? [])),
                 'goal' => LibraryCatalog::goal($f['key']),
                 'audience' => LibraryCatalog::audience($f['key']),
+                'needs_orders' => LibraryCatalog::needsOrders($f['key']),
                 'verticals' => LibraryCatalog::verticals($f['key']),
-                'rank' => LibraryCatalog::rank($f['key'], $vertical),
+                'rank' => LibraryCatalog::rank($f['key'], $vertical, $byChat),
                 'strategy' => LibraryCatalog::strategy($f['key']),
                 'channels' => LibraryCatalog::channels($graph),
                 'messages' => LibraryCatalog::messages($graph),
@@ -539,6 +543,8 @@ final class FlowController
             'threshold_metrics' => DateTriggersCommand::METRICS,
             // «Cuando algo no pasa» (0.93.0): lo que se puede esperar, con sus tiempos y si este negocio lo puede usar.
             'watches' => $this->watches(),
+            // «Dar un cupón» solo a quien lo necesita (0.94.0): la regla con la que empieza.
+            'coupon_need' => NeedRule::forWorkspace($workspaceId)->toArray(),
             // Para «Asignar a una persona», «Crear tarea» y «Mover etapa del lead».
             'team' => $this->current->get()->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name])->values(),
             // Lo que se le puede hacer al chat (0.93.0): a qué equipo pasarlo, con qué resultado cerrarlo, si la IA atiende y si una promoción espera

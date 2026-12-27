@@ -67,7 +67,7 @@ final class AgentProfileController
             'main_stats_30d' => $stats[AgentProfile::MAIN] ?? null,
             'routing' => AgentRouting::normalize($view->settings->getAttribute('routing')),
             'limits' => AgentLimits::summary($ws),
-            'templates' => AgentRoleTemplates::all(StrategyContext::for($ws)->businessType()),
+            'templates' => AgentRoleTemplates::all(($ctx = StrategyContext::for($ws))->businessType(), ! $ctx->sellsByChat()),
             'topics' => AgentRouting::topics(),
             'accounts' => self::accounts($ws->id),
         ]);

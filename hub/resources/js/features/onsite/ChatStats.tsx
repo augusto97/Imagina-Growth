@@ -27,7 +27,7 @@ import type { WidgetDetail } from './types';
 export function ChatStats({ widget }: { widget: WidgetDetail }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { store } = useAudience();
+    const { orders: store } = useAudience();
     const [days, setDays] = useState<'7' | '30' | '90'>('30');
     const stats = useWebChatStats(workspace.id, widget.id, Number(days));
     const fmt = useMemo(() => makeFormatters(workspace.locale, stats.data?.currency ?? workspace.currency), [workspace.locale, workspace.currency, stats.data?.currency]);

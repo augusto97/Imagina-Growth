@@ -12,6 +12,7 @@ import { useChannels } from '@/features/channels/api';
 import { EmailDialog } from '@/features/channels/dialogs/EmailDialog';
 import { WhatsAppOneClick } from '@/features/connections/WhatsAppOneClick';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { sellsByChat } from '@/lib/webs';
 import { toast } from '@/stores/toast';
 import { onboardingKeys } from '../api';
 import { speaksServices, stepOf } from '../flow';
@@ -83,7 +84,9 @@ export function ChannelsStep({ state, base, onBack, onNext, busy }: { state: Onb
     const qc = useQueryClient();
     const channels = useChannels(workspace.id);
     const [emailOpen, setEmailOpen] = useState(false);
-    const services = speaksServices(state.business_type ?? workspace.business_type);
+    const type = state.business_type ?? workspace.business_type;
+    // Quien vende en una web que no manda sus pedidos (0.95.0) no recupera carritos: atiende, sigue y cobra en el chat.
+    const variant = speaksServices(type) ? 'Services' : sellsByChat({ ...workspace, business_type: type }) ? 'ByChat' : '';
     const step = stepOf(state, 'channels');
     const wa = step?.channels.whatsapp ?? null;
     const email = step?.channels.email ?? null;
@@ -103,7 +106,7 @@ export function ChannelsStep({ state, base, onBack, onNext, busy }: { state: Onb
             state={state}
             step="channels"
             title={t('onboarding.wizard.channels.title')}
-            description={t(services ? 'onboarding.wizard.channels.descriptionServices' : 'onboarding.wizard.channels.description')}
+            description={t(`onboarding.wizard.channels.description${variant}`)}
             onBack={onBack}
             onNext={onNext}
             nextLabel={wa === 'active' || email === 'active' ? t('onboarding.wizard.next') : t('onboarding.wizard.channels.later')}
@@ -114,7 +117,7 @@ export function ChannelsStep({ state, base, onBack, onNext, busy }: { state: Onb
                 <ChannelCard
                     mark={<BrandMark brand="whatsapp" />}
                     title={t('onboarding.wizard.channels.whatsapp')}
-                    benefits={list(services ? 'onboarding.wizard.channels.whatsappBenefitsServices' : 'onboarding.wizard.channels.whatsappBenefits')}
+                    benefits={list(`onboarding.wizard.channels.whatsappBenefits${variant}`)}
                     state={wa}
                     badge={<Badge variant="brand">{t('onboarding.wizard.channels.recommended')}</Badge>}
                 >
@@ -140,7 +143,7 @@ export function ChannelsStep({ state, base, onBack, onNext, busy }: { state: Onb
                 <ChannelCard
                     mark={<IconTile icon={Mail} tone="sky" />}
                     title={t('onboarding.wizard.channels.email')}
-                    benefits={list(services ? 'onboarding.wizard.channels.emailBenefitsServices' : 'onboarding.wizard.channels.emailBenefits')}
+                    benefits={list(`onboarding.wizard.channels.emailBenefits${variant}`)}
                     state={email}
                 >
                     {canManage ? (

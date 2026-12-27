@@ -30,7 +30,8 @@
 | Costo por venta | costo estimado de los mensajes ÷ pedidos atribuidos a ellos |
 | **Ventas por tus chats** (0.15.0, la métrica que guía, estrategia.md §5; antes «ventas desde conversaciones») | Σ de las ventas pagadas del periodo que explica un chat, con la regla de `MoneyGenerated` (cada venta una sola vez y en el primer módulo del orden: afiliados → referidos → flujos → campañas → **agente de IA → bandeja** → …): **la IA** (armó el carrito en el chat y se pagó, `ai_agent_turns.cart_id`), **el equipo** (el cliente tocó un enlace de un mensaje de la bandeja dentro de la ventana de clic, `attribution.click_days`, 5 días por defecto) y, en servicios, **los leads ganados** que llegaron por WhatsApp, Messenger o Instagram (`leads.value_ws`). Una venta que ya explica una automatización o una campaña no cuenta aquí: sale en su estrategia. Se muestra junto a las ventas totales del periodo, con la ventana a la vista («Cómo lo contamos») (`MoneyGenerated::fromConversations`; las ventas que la forman, `listSales`) |
 | Chats atendidos por la IA | conversaciones en las que el agente respondió, sugirió una respuesta o pasó el chat a una persona en el periodo (`ai_agent_turns` sin las pruebas; `AgentPerformance::conversations`) |
-| Resueltos solos | chats atendidos por la IA que la IA no pasó a una persona en el periodo |
+| Resueltos solos | chats atendidos por la IA que la IA no pasó a una persona en el periodo y que no terminaron en un caso (0.94.0). El porcentaje es sobre los que no terminaron en un caso |
+| Terminó en un caso (0.94.0) | chats atendidos por la IA en los que la persona contó, en el periodo, algo que quedó en un caso abierto desde ese chat por la IA o por el equipo, sin los anulados (`SupportCase::endedChat`). Ni resueltos por la IA ni en su contra |
 | Tiempo ahorrado por la IA | respuestas que envió la IA × lo que tarda **tu** equipo en responder (0.33.0, R10; `Home\Support\TimeSaved`, `HomeConversations::timeSaved`): la mediana, en los últimos 90 días, del tiempo entre el mensaje anterior del chat y cada respuesta de una persona desde la bandeja (el evento `message` lo firmó alguien del equipo: sin la IA, el sistema ni la bienvenida o la ausencia automáticas, ni envíos fallidos), solo cuando ese tiempo es de 15 minutos o menos (la persona estaba atendiendo), acotada entre 0,5 y 5 minutos. Con menos de 20 respuestas medidas, el supuesto de 1 minuto y se dice que es un supuesto. La misma cifra en el Inicio, los informes y la agencia (`ChatResults::figures`) |
 | Mientras dormías | lo que atendió y resolvió sola la IA y lo que vendió (la parte de la IA de las ventas desde conversaciones) en el último tramo fuera del horario del equipo (`Home\Support\NightShift`: el horario de Tu negocio o, sin él, el del agente; los festivos del país fuera de horario todo el día): en horario, del cierre anterior a la apertura de hoy; fuera de horario, del último cierre hasta ahora; hasta 7 días atrás (0.33.0, R10) |
 
@@ -39,6 +40,33 @@
 **De cuándo son las cifras (0.84.0):** Resultados y cada tablero lo dicen una sola vez, junto a las fechas del periodo («1 a 22 de dic de 2026 · vs. 1 a 22 de nov · Cifras al 22 de dic, 9:30 p. m.»), en la hora del negocio; las tarjetas ya no repiten contra qué se comparan. Lo que se calcula cada noche (el mapa RFM y las recomendaciones) lleva su propia fecha y, si pasan más de 36 horas, lo dice en ámbar: «La actualización de anoche no salió; se repite sola». En la app es `components/AsOf.tsx`; en la API, `as_of` y `insights_at` en `GET analytics/{tablero}` y `meta.checked_at` en `GET insights`.
 
 **Contraentrega:** la venta se cuenta como «por confirmar» hasta que se cobra (ver `eventos.md` §5).
+
+---
+
+### 1.9 Cuánto costó cada cita y cuánto gana la agencia (0.94.0)
+
+Diseño y decisiones: `diseno/para-la-agencia.md` §4 y §5.
+
+**Del anuncio a la persona que llegó** (`Measurement\Queries\AdVisitsReport`; solo un negocio con agenda):
+
+| Cifra | Definición |
+|---|---|
+| Citas | las que se **agendaron** en el periodo, sin las canceladas. La suma de las filas, con las que no se sabe de dónde vinieron, es el total |
+| De qué anuncio vino | el último que trajo a esa persona antes de pedir la cita, dentro de la ventana de atribución (`MoneyGenerated::clickDays`): el chat, el formulario del anuncio o la visita a la web. Cada cita es de un solo anuncio (`AppointmentOrigin`). Reprogramarla no cambia nada; las de un paquete son del anuncio que trajo la compra; quien cancela y vuelve a agendar en 30 días sigue siendo del primero, salvo que otro lo haya traído de nuevo |
+| Llegaron | las que una persona marcó como cumplidas |
+| No llegaron | las que una persona marcó así. La que la app marcó sola cuenta como «sin marcar»: nadie dijo que faltó (`VisitOutcome`) |
+| Por venir | todavía no llega su hora |
+| Sin marcar | ya pasaron y nadie dijo qué pasó. Se pueden marcar hasta 60 días después |
+| Costo por cita, y por persona que llegó | gasto ÷ citas (o ÷ las que llegaron). Solo con 3 o más, con el gasto de todo el periodo y con la tasa conocida; si no, se dice qué falta |
+| La conclusión | los dos con 10 citas o más y el doble de diferencia o más, también si llegaran todas las que faltan del más caro (`AdVisitsConclusion`) |
+
+**Lo que gana la agencia** (`Agency\Earnings\AgencyEarnings`; solo quien es dueño de la agencia, `EarningsDoor`):
+
+| Cifra | Definición |
+|---|---|
+| Entra en el mes | Σ de lo que cobra a cada cliente, con el precio que valía el día de su cobro; lo trimestral y lo anual, su parte de un mes. Un cambio de precio no toca un cobro que ya pasó. Quien se fue o quedó en pausa antes de su día no cuenta |
+| Te cuesta | lo que paga por la plataforma (su suscripción o el precio de su plan), dividido por igual entre los clientes abiertos, tengan precio o no, más la IA por consumo del mes anterior. No incluye lo que cobra Meta por los mensajes |
+| Te queda | entra − te cuesta. **Por moneda, sin sumarlas**; con varias y la tasa conocida, además el total en la moneda de la agencia con `FxNote` |
 
 ---
 
@@ -235,6 +263,8 @@ Los detectores se ejecutan cada noche (o cada semana, según el detector). Cada 
 28. **Chats de anuncios sin respuesta** (`ad_chats_unanswered`, cada noche): de los chats que llegaron de un anuncio en 7 días (`ad_chat_arrivals`, la fuente de «Chats y ventas»), los que no tuvieron respuesta o la tuvieron después de una hora; con 3 y el 20 %. Impacto = esos chats × cuántos de los chats de anuncios de los 90 días anteriores atendidos a tiempo compraron × su venta promedio (solo con 10 de base y un comprador; si no, solo el conteo). Acción como en el 25.
 29. **Llamadas de WhatsApp perdidas** (`calls_missed`, cada noche; 0.35.0, `docs/diseno/llamadas-whatsapp.md` §6): de las llamadas entrantes de 7 días ya terminadas (sin familia, amigos ni equipo), las que nadie contestó (nadie disponible, fuera de horario, se acabó el tiempo, rechazadas o el cliente colgó). Con 5 llamadas y 3 perdidas, cuando la parte perdida sube 15 puntos o más frente a las 4 semanas anteriores (con 10 llamadas de base) o, sin base, cuando se pierde la mitad o más: «Esta semana se perdieron 40 % de las llamadas de WhatsApp; antes, 10 %». Impacto = perdidas × cuántos de los que hablaron con el equipo en 90 días compraron × su venta promedio (las ventas `conversations` de `MoneyGenerated`; con 10 contestadas y un comprador; si no, solo el conteo). Acción según el motivo que más pesa: «Revisa tu horario de atención» (`ajustes`), «Revisa quién contesta llamadas» (`equipo`) o «Ver los chats que esperan» (`bandeja`), con el enlace a las cifras de llamadas (`bandeja?tab=metricas`). Sin el interruptor de la plataforma no corre.
 
+30. **Un anuncio trae a cada persona que llega a su cita por mucho menos que otro** (`ad_cost_per_visit`; 0.94.0): la conclusión de §1.9 en 30 días. Impacto = personas que llegaron por el caro × lo que costó de más cada una; si no llegó nadie, lo que se gastó en él. La acción lleva a la cuenta de anuncios: la app no cambia presupuestos.
+
 ### 5.2 Impacto estimado
 Siempre conservador, con el supuesto visible: «Estimación: 37 clientes × 18% de reactivación de referencia × $185.000 de ticket = **$1.232.100**. Supuesto editable». Nunca se presenta como promesa. Si no hay con qué calcularlo (todavía no hay ventas), no se dice: nunca «$0 en juego» (0.84.0).
 
@@ -271,6 +301,7 @@ En las pantallas el impacto se muestra redondeado a dos cifras y con «unos» (�
 
   Cambiar un supuesto recalcula al instante los hallazgos abiertos que lo usan.
 - **La lista en calma (0.84.0):** lo que comparten todas no se repite en cada recomendación: cuándo se revisó va arriba, la insignia es solo para «Urgente» y «Atención» (una oportunidad es lo normal) y «Nueva» sale si hay otras que ya viste. El botón dice la acción entera, una vez, también en el detalle. En «Cómo se calculan» (antes «Supuestos y detectores»), «Guardar» aparece al cambiar un valor.
+- **Donde no llegan pedidos (0.95.0, `DetectorCatalog::withoutOrders`):** «Cómo se calculan» y la lista vacía muestran solo lo que ahí puede encontrar algo: chats, mensajes, anuncios, contactos y citas. Los de ventas y clientes, la automatización que falta y la diferencia con la tienda salen de los pedidos, y de los supuestos queda el de los enlaces de pago del chat. Si todavía no se sabe con qué está hecha la web, todo.
 - **Vigencia y repetición:** un hallazgo vale 7 días (nocturno) o 14 (semanal) y vence aunque su detector no corra. Uno descartado no vuelve en 30 días salvo que su impacto, o su magnitud si no tiene impacto en dinero (#10 a #12, #16 a #20), empeore más de un 50 %.
 - **La noche va por pasos (0.84.0, `RunNightlyIntelligence`):** visitas por día, RFM y hallazgos corren cada uno por su cuenta: si uno falla (la base de las visitas se cayó), los demás salen. Lo que faltó se repite a los 10, 30 y 90 minutos, solo eso; de los hallazgos, solo los detectores que fallaron. Agotados los reintentos queda como trabajo fallido, a la vista de la plataforma.
 - **«Hacer ahora» con 1 clic:**
@@ -347,6 +378,8 @@ En las pantallas el impacto se muestra redondeado a dos cifras y con «unos» (�
   - **Errores en palabras:** si el proveedor falla (`provider`), dice que la IA no respondió y el panel ofrece «Volver a preguntar» (`retryable`); un rechazo (`refusal`) pide preguntarlo de otra forma. Mientras piensa, el panel lo dice y, si tarda más de 8 s y de 40 s, avisa que sigue trabajando.
   - Guarda los pasos en `ask_data_queries.steps`.
 - **«¿Qué hago hoy?» (0.89.0, `diseno/se-mantiene-solo.md` §2.1):** responde «Para hoy», la misma lista del Inicio y del resumen de la mañana, con las mismas cifras, en el mismo orden y con el botón de cada punto (`AssistantToday` sobre `Home\Morning\MorningNotices::today`): primero lo que grita en rojo, después quién espera y los tres puntos. **Sale de los datos:** las formas comunes de preguntarlo se reconocen sin IA (también si está apagada o sin saldo); las demás las entiende el modelo, que pide la lista (`action.kind = today`) en lugar de escribir la suya, y lo que haya escrito no se muestra. Una pregunta por algo en particular («¿qué leads atiendo hoy?», «¿qué hago hoy con Ana?») la responde la IA como siempre. En cualquier otra pregunta los puntos viajan como hechos, sin datos de contacto: puede nombrar sus cifras y lo que recomiende no contradice al Inicio. Esta respuesta no queda en el historial (`source: today`): mañana ya no es esa. Y el panel, al abrirse sin conversación, muestra primero los puntos que la persona no ha visto hoy, con sus botones.
+
+- **Citas por anuncio (0.94.0):** el asistente y el MCP contestan cuánto costó cada cita y cada persona que llegó con las cifras de §1.9 (`AdVisitsTool`). Lo que gana la agencia no se lo contesta a nadie: lleva a Agencia → Clientes, donde solo lo ve quien es dueño.
 
 ### 6.4 Copiloto de campañas y flujos
 Ver `modulos.md` M10. Genera una propuesta completa (segmento, canales, textos, horario, cupón, costo y cumplimiento). **Requiere aprobación humana.**
@@ -1371,4 +1404,29 @@ lo de adentro (`Cases\Chat`).
   se comprueba contra sus casos antes de tomarlo por inventado.
 - **Lo que queda en el turno** (`ai_agent_turns`) es qué usó y con qué resultado, sin lo que pasó ni lo que escribió el equipo: eso va cifrado en el caso.
 - **Un caso abierto es una respuesta** para «Lo que más te frena» (`FrictionSignals::brought`), y sale en «En qué se basó» con su número.
+- **En el informe (0.94.0)** un chat que terminó en un caso va aparte, en `ended_in_case` de `AgentPerformance` y `cases` de `AgentBreakdown` (`docs/diseno/casos-pqr-ayuda.md` §3.2). Lo prueba `CaseReportTest`.
 - Prueban esto `CaseAgentTest`, `CaseWebChatTest`, `CaseClaimsTest`, `AgentPermissionsTest` y `WebChatIdentityTest`.
+
+### 6.33 Los productos del archivo de la tienda: de cuándo es el dato (0.95.0)
+
+En una tienda que no es WooCommerce los productos salen del archivo que ya le manda a Google (`product_feeds`, `docs/diseno/en-cualquier-web.md` §4). El agente los busca, los muestra y manda sus fotos con las herramientas de siempre, pero **no están en vivo**: lo
+que dice de un precio o de si hay lleva la fecha cuando importa, y nunca promete uno viejo. Es `Agent\Products`; con WooCommerce no cambia nada.
+
+- **La misma pregunta, otra fuente.** `product.lookup` se contesta en el hub con el catálogo (`Feed\Support\FeedLookup`, desde `SendSiteCommand`), con la forma del plugin más la moneda de cada producto, el enlace de cada talla y `as_of`. Lo que el archivo no dice va en `null`: «sin
+  dato» de existencias no es «hay», y un producto sin precio lo dice.
+- **Cuánto se le puede creer** (`FeedAge`, desde la última vez que la tienda lo confirmó, haya cambiado algo o no):
+
+| De cuándo es | Lo que hace el agente | Lo que asegura el código (`StaleCatalog`) |
+|---|---|---|
+| Hasta 24 horas | Lo dice como está. Si preguntan si hay o van a comprar: «según nuestro catálogo de hoy sí hay en talla M. ¿Te lo confirmo?» | — |
+| De uno a tres días | Dice de cuándo es, una vez en el chat | Si dio un precio, dijo que hay o mandó una foto con precio y nadie ha dicho la fecha en ese chat, la agrega al final |
+| Más de tres días, o sin fecha | Dice que es lo último que tiene y lo confirma | Se le pide corregirlo una vez; si insiste, la respuesta sale con la fecha y el equipo recibe la pregunta con dos respuestas listas. Si nadie puede contestar, va el enlace donde se ve el de hoy. Las fotos salen sin precio |
+
+- **La fecha no va en las instrucciones:** `PromptBuilder` pone la regla, igual todo el día, y cada consulta trae `as_of` y `note` con lo que toca hacer. Así la caché de la instrucción se conserva.
+- **Lo que el equipo ya confirmó en ese chat es de ahora** y se dice sin fecha.
+- **Buscar por la talla o el color.** «Tenis negros 40» encuentra el producto por las palabras de su nombre o las de sus opciones; con tallas, primero van las que hay.
+- **No cobra con esos precios.** `prepare_product_charge` deja listo el cobro (hasta cinco productos; la cuenta la hace el código) y **siempre** lo manda una persona, que ve el precio del catálogo, de cuándo es y si no dice si hay, y puede cambiarlo antes de decir que sí
+  (`Runners\Own\ProductChargeRunner`, §6.22). Un cobro nuevo en ese chat toma el lugar del que esperaba. Si no hay quién lo revise, el producto no tiene precio o está en otra moneda que la cuenta, comparte el enlace para comprarlo en la tienda. `send_charge`, con la lista
+  del dueño, no cambia.
+- **No arma carritos:** esa tienda no los recibe. Se compra en el enlace del producto, que sale rastreado como cualquier enlace de un mensaje.
+- Prueban esto `FileProductsAgentTest` y `FileProductChargeTest`.

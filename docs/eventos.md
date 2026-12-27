@@ -67,7 +67,7 @@ Para orientar bien las estrategias, cada espacio de trabajo debe responder estas
     "first_touch": { /* mismo formato utm + click_ids + referrer + landing, persistido 90 días */ },
     "last_touch": { /* último contacto no directo, mismo formato (cookie _igr_src) */ },
     "device": { "type": "mobile | tablet | desktop", "os": "", "browser": "" },  // el hub lo deriva del UA
-    "consent": { "analytics": true, "marketing": false, "source": "wp-consent-api | complianz | cookieyes | none" },
+    "consent": { "analytics": true, "marketing": false, "source": "wp-consent-api | complianz | cookieyes | shopify | none" },   // quién lo contestó (abajo)
     "locale": "es-CO",
     "currency": "COP",
     "ip": "x.x.x.x",       // solo en tránsito: el hub deriva el geo y la descarta; nunca se guarda
@@ -86,6 +86,8 @@ códigos, contraseñas, firmas ni correos (`tracker/CLAUDE.md` §4); la forma no
 - `event_id`: UUID v7 generado en origen. Para eventos ligados a un objeto se usa un ID determinista, para que los reintentos no dupliquen: `uuidv5(site_id + ':order:' + order_id + ':paid')`.
 - Los eventos de navegador **nunca** traen correo ni teléfono. La identidad se resuelve en el servidor.
 - Los eventos de servidor leen `_igr_aid`, `_igr_sid`, `_igr_src` (primer y último contacto), `_fbp`, `_fbc`, `_ga` y `_ttp` de las cookies de la petición, cuando existen, y los adjuntan.
+- **`consent.source`** dice a quién le contestó la persona (hasta 40 caracteres, lista abierta): `wp-consent-api`, el aviso (`complianz`, `cookieyes`, `cookiebot`, `cookie-notice`, `moove`, `borlabs`, `iubenda`, `wp-cookie-consent`), el nuestro (`igr-banner`) y, desde la 0.95.0 en las webs con la línea de código, `shopify`, `wix`, `webflow` y `onetrust`. `none` es que nadie contestó, aunque se mida o se permitan anuncios porque así lo configuró la tienda: el hub solo guarda como consentimiento lo que dijo una persona (`ProjectConsents::projectBanner`).
+- **Una web sin nuestro plugin** (0.95.0, `source.platform = web`) no sabe el ID de sus productos. El navegador manda el que publica la página y el hub, antes que nada, lo cambia por el del producto de su catálogo que tenga esa dirección (`Ingest\Pipeline\ViewedProduct`): `product.viewed.product_id` y, en `page.viewed`, `object_id`, `object_type` y `page_type`. Si no lo encuentra, queda como llegó.
 - `source.type = import` marca el backfill: se guarda y alimenta la analítica, pero no dispara flujos ni conversiones hacia anuncios.
 - Eventos personalizados: prefijo `custom.` (por ejemplo, `custom.cotizacion_solicitada`). Las propiedades son libres pero con un máximo de 50 claves y 8 KB.
 - Tamaño máximo por evento: 32 KB. Lote de servidor: hasta 500 eventos o 1 MB comprimido.

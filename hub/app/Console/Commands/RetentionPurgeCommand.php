@@ -70,6 +70,8 @@ use Throwable;
  * | `message_condition_reads` (qué ideas de «Si el cliente dice…» se leyeron en cada mensaje, 0.93.0: cuáles y en qué parte, sin el texto), desde que se leyó | 90 (`igr.retention.message_condition_reads`) |
  * | `chat_incidents` (por qué problema escribieron varias personas y qué chats fueron, 0.93.0: sin mensajes), desde que empezó | 180 (`igr.retention.chat_incidents`) |
  * | `agent_moments` (los avisos del momento del agente, 0.93.0), después de vencer | 90 (`igr.retention.agent_moments`) |
+ * | el correo o el WhatsApp de quien aprueba una campaña con un enlace (`approval_requests.approver_contact`, 0.94.0; el nombre queda con la prueba), desde que vence el enlace | 90 (`igr.retention.approval_contacts`) |
+ * | la prueba de cada aprobación (`approval_items` y su `approval_requests`, 0.94.0: quién, cuándo y qué vio), igual que los mensajes | 730 |
  * | los correos que no fueron un chat (`inbound_emails` en «Otros correos», 0.96.0: quién, el asunto y el correo entero); los que sí, con su mensaje | 30 (`InboundEmail::KEEP_DAYS`) |
  * | lo que dicen los casos cerrados (`support_cases`, 0.91.0: textos, historia, archivos y de quién era; el número, el tipo y las fechas quedan), igual que los mensajes y nunca menos de un año | 730 |
  *
@@ -182,6 +184,14 @@ final class RetentionPurgeCommand extends Command
             'help_feedback' => $this->purge(DB::table('help_feedback')->where('day', '<', $now->copy()->subDays($days('help_feedback', 180))->toDateString())),
             // «Traer mi embudo» (0.92.0): ya no se puede deshacer, así que sobra todo lo que decía de las personas.
             'lead_imports' => rescue(fn (): int => ImportPrivacy::expire((bool) $this->option('dry-run'))),
+            // Aprobar con un enlace (0.94.0): cómo escribirle a quien aprueba, lo justo para volver a pedirle; la prueba, lo que duran los
+            // mensajes. Una campaña que todavía no llega a su fecha se queda, aunque la hayan pedido hace mucho.
+            'approval_contacts' => $this->clear(DB::table('approval_requests')->whereNotNull('approver_contact')
+                ->where('expires_at', '<', $now->copy()->subDays($days('approval_contacts', 90))), ['approver_contact' => null]),
+            'approval_items' => $this->purge(DB::table('approval_items')->where('created_at', '<', $now->copy()->subDays($days('messages', 730)))
+                ->where(fn ($q) => $q->whereNull('due_at')->orWhere('due_at', '<', $now))),
+            'approval_requests' => $this->purge(DB::table('approval_requests')->where('created_at', '<', $now->copy()->subDays($days('messages', 730)))
+                ->whereNotIn('id', DB::table('approval_items')->select('request_id'))),
             // Los correos que no fueron un chat (0.96.0), con el correo entero.
             'inbound_emails' => rescue(fn (): int => ForgetMail::expired($now->toImmutable(), ArchiveOldMessages::retentionDays(), (bool) $this->option('dry-run'))),
             // El código con el que Gmail confirma un reenvío (0.96.0), si nadie lo usó.

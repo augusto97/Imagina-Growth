@@ -231,6 +231,8 @@
             "messagesCount_one": "{{count}} mensaje",
             "messagesCount_other": "hasta {{count}} mensajes",
             "givesCoupon": "con un cupón del {{percent}} %",
+            "needsOrders": "Usa los pedidos o los cupones de la tienda, y los de la tuya no llegan aquí.",
+            "needsOrdersInstead": "Para hacerle seguimiento a quien pregunta y no compra, usa las de «Convertir contactos en clientes».",
             "goals": {
                 "all": "Todas",
                 "recover_sales": "Recuperar ventas",
@@ -518,7 +520,8 @@
             "failed": "Si no se envía",
             "event": "Lo hizo",
             "timeout": "No lo hizo a tiempo",
-            "variant": "Variante {{key}}"
+            "variant": "Variante {{key}}",
+            "not_needed": "Si compra sin descuento"
         },
         "channels": {
             "whatsapp": "WhatsApp",
@@ -1189,6 +1192,7 @@
                 "already_customer": "Ya es cliente: el cupón es solo para la primera compra",
                 "coupon_failed": "Tu tienda no pudo crear el cupón",
                 "no_coupon": "No había un cupón para mostrar: el mensaje habría salido con el código en blanco",
+                "buys_full_price": "Compra sin descuento: el cupón es solo para quien lo necesita",
                 "connection": "El otro sistema no contestó",
                 "http": "El otro sistema respondió con un error",
                 "unsupported_node": "Este paso ya no existe: quítalo o cámbialo",
@@ -1228,7 +1232,8 @@
                 "clicked": "clics",
                 "converted": "convirtieron",
                 "notSent": "no enviados",
-                "noCoupon": "sin cupón (la tienda no lo creó)"
+                "noCoupon": "sin cupón (la tienda no lo creó)",
+                "spared": "sin cupón (compran sin descuento)"
             },
             "show": "Ver resultados en el lienzo",
             "hide": "Ocultar resultados",
@@ -1391,6 +1396,7 @@
             "subscription_renews": "Suscripción · se renueva pronto (correo)"
         },
         "description_services": "Mensajes que salen solos: responden al instante a cada contacto, hacen seguimiento y recuerdan las citas, respetando el consentimiento y el horario legal.",
+        "description_byChat": "Mensajes que salen solos: responden al instante a cada contacto y hacen seguimiento, respetando el consentimiento y el horario legal.",
         "descriptionPlaceholder": "Ej.: Agradece la segunda compra y regala puntos.",
         "anchors": {
             "appointment": "la cita",

@@ -38,7 +38,8 @@ export function detectConsent(fallback: Consent, rows: BannerRow[] = []): Consen
         for (const [source, seen, a, m] of list) if (has(seen)) return { analytics: has(a), marketing: has(m), source };
         return undefined;
     };
-    if (rows[0]) return read(rows) || fallback;
+    // En una web sin nuestro plugin las filas son la lista completa y lo demás lo mira `web/permission.ts` (0.95.0).
+    if (__WEB__ || rows[0]) return read(rows) || fallback;
     try {
         if (typeof w.wp_has_consent === 'function') {
             return { analytics: !!w.wp_has_consent('statistics'), marketing: !!w.wp_has_consent('marketing'), source: 'wp-consent-api' };
@@ -48,9 +49,9 @@ export function detectConsent(fallback: Consent, rows: BannerRow[] = []): Consen
     }
     const cb = w.Cookiebot;
     return (
-        read(KNOWN) ||
+        read(__WEB__ ? [] : KNOWN) ||
         (cb && cb.hasResponse && cb.consent && { analytics: !!cb.consent.statistics, marketing: !!cb.consent.marketing, source: 'cookiebot' }) ||
-        read(OWN) ||
+        read(__WEB__ ? [] : OWN) ||
         fallback
     );
 }

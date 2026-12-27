@@ -12,6 +12,7 @@ import { Input, Select } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { CarryItem, CarryNotice } from '@/features/agency-rollout/Carry';
 import { errorMessage } from '@/features/contacts/errors';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useUnsaved } from '@/hooks/useUnsaved';
@@ -44,6 +45,8 @@ import { StatsPanel } from './StatsPanel';
 import { isConversion } from './store';
 import type { OnsiteOptions, WidgetContent, WidgetDetail, WidgetDraft, WidgetKind } from './types';
 import { waOldSites } from './waButton';
+import { LeftOutNotice } from './LeftOutNotice';
+import { couponsWork, leftOut } from './webs';
 import { WhereItAppears } from './WhereItAppears';
 import { MissingOrError } from './Missing';
 import { SaveError } from './SaveError';
@@ -127,8 +130,10 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     };
     const [confirmDelete, setConfirmDelete] = useState(false);
     const audience = useAudience();
-    // Sin tienda no hay cupones (los crea WooCommerce): la pestaña solo se ve si el widget ya traía uno.
-    const showCoupon = widget.kind !== 'wa_widget' && !chat && !conversion && (audience.store || widget.kind === 'spin_wheel' || (isGift(draft.coupon_config) && draft.coupon_config.enabled));
+    // Sin una web que cree cupones (0.95.0: la tienda con WooCommerce y nuestro plugin), la pestaña solo se ve si el widget ya traía uno.
+    const giving = widget.kind === 'spin_wheel' || (isGift(draft.coupon_config) && draft.coupon_config.enabled);
+    const showCoupon = widget.kind !== 'wa_widget' && !chat && !conversion && ((audience.store && (!options.data || couponsWork(options.data))) || giving);
+    const out = leftOut(options.data, widget.kind, draft.site_id, giving);
     const rules = describeTargeting(widget.kind, draft.targeting, t, options.data);
     const dirty = JSON.stringify(payload(draft)) !== JSON.stringify(payload(initial));
     const error = actions.save.error ?? actions.activate.error;
@@ -153,7 +158,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     const states: PreviewState[] = chat ? CHAT_STATES.filter((st) => shown[st] !== false) : [];
 
     // Un solo aviso del plugin, junto a la vista previa: dice por qué en la web se ve distinto (0.84.0).
-    const notice = <EditorNotice kind={widget.kind} current={current} options={options.data} siteId={draft.site_id} />;
+    const notice = out ? <LeftOutNotice out={out} /> : <EditorNotice kind={widget.kind} current={current} options={options.data} siteId={draft.site_id} />;
     const results = tab === 'stats';
 
     return (
@@ -206,6 +211,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                     <Copy />
                                     {t('onsite.actions.duplicate')}
                                 </DropdownMenuItem>
+                                <CarryItem kind="widget" id={widget.id} disabled={dirty} />
                                 <DropdownMenuItem onSelect={() => actions.archive.mutate(undefined, { onSuccess: () => toast.info(t('onsite.editor.archived')) })}>
                                     <Archive />
                                     {t('onsite.actions.archive')}
@@ -220,6 +226,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                 ) : null}
             </header>
             <SaveError error={error} />
+            {canManage ? <CarryNotice kind="widget" id={widget.id} busy={dirty} saved={payload(initial)} className="igr:mb-4" /> : null}
             <ConfirmDialog
                 open={confirmDelete}
                 onOpenChange={setConfirmDelete}
@@ -288,7 +295,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                 </TabsContent>
                             ) : null}
                             <TabsContent value="targeting" className="igr:space-y-5 igr:pt-0">
-                                <WhereItAppears kind={widget.kind} widgetId={widget.id} design={current?.design} />
+                                <WhereItAppears kind={widget.kind} widgetId={widget.id} design={current?.design} sites={options.data?.sites} siteId={draft.site_id} />
                                 <TargetingEditor
                                     kind={widget.kind}
                                     store={audience.store}

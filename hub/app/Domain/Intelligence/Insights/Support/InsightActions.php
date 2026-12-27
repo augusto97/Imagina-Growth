@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Insights\Support;
 
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Strategies\Support\StrategyContext;
@@ -108,7 +109,7 @@ final class InsightActions
     /** El sitio de WooCommerce conectado más antiguo (el de la tienda), o null. */
     public static function storeSite(Workspace $workspace): ?Site
     {
-        return Site::query()->where('workspace_id', $workspace->id)->where('platform', 'woocommerce')
+        return Site::query()->where('workspace_id', $workspace->id)->whereCan(SiteCapabilities::ORDERS)
             ->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
     }
 

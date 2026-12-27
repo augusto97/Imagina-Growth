@@ -1,0 +1,19 @@
+HTTP/1.1 200 OK
+content-type: text/html; charset=UTF-8
+link: <https://blogdeventas.com/wp-json/>; rel="https://api.w.org/"
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"><title>Cómo abrir una tienda en Shopify, Wix o Tiendanube</title>
+<meta name="generator" content="WordPress 6.8.1">
+<link rel="stylesheet" href="https://blogdeventas.com/wp-content/themes/revista/style.css?ver=2">
+</head>
+<body class="single single-post">
+<h1>Cómo abrir una tienda en Shopify</h1>
+<p>Shopify, Wix, Webflow, Squarespace y Tiendanube cobran por mes. En Shopify vas a ver algo así: <code>Shopify.shop = "tu-tienda.myshopify.com"</code> y <code>&lt;meta id="shopify-digital-wallet"&gt;</code>.</p>
+<img src="https://cdn.shopify.com/s/files/1/0001/0002/files/panel.png" alt="El panel de Shopify">
+<a href="https://www.shopify.com/?ref=blogdeventas">Prueba Shopify gratis</a> <a href="https://es.wix.com/">Wix</a>
+<script src="https://sdks.shopifycdn.com/buy-button/latest/buy-button-storefront.min.js"></script>
+</body>
+</html>

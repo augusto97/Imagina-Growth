@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ingest\Http;
 
-use App\Domain\Sites\Web\SeeWebLine;
+use App\Domain\Sites\Web\WebVisits;
 use App\Ingest\IngestStream;
 use App\Support\Net\BotSignals;
 use App\Support\Net\ClientIp;
@@ -28,7 +28,7 @@ final class BrowserIngestController
         private readonly SiteResolver $sites,
         private readonly EnvelopeChecker $checker,
         private readonly IngestStream $stream,
-        private readonly SeeWebLine $line,
+        private readonly WebVisits $visits,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -56,6 +56,8 @@ final class BrowserIngestController
             return response()->json(['error' => 'site_disconnected'], 403);
         }
         if (! $this->originAllowed($origin, $site->domains ?? [])) {
+            $this->visits->from($request, $site); // Con la línea de código, se pregunta si esa dirección también es suya (0.95.0).
+
             return response()->json(['error' => 'origin'], 403);
         }
         if (count($payload->events) > (int) config('igr.ingest.browser_batch_max_events')) {
@@ -79,7 +81,7 @@ final class BrowserIngestController
             $this->stream->push($site, $wsChId, $accepted, ['ip' => (string) $request->ip(), 'ua' => (string) $request->userAgent()], true);
             // Una visita de verdad desde una de las direcciones de la web: la línea de código funciona (0.95.0).
             if ($accepted !== []) {
-                $this->line->handle($site);
+                $this->visits->from($request, $site);
             }
         }
 

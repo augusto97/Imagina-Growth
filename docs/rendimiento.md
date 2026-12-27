@@ -557,3 +557,21 @@ IA puede responder y cómo va su configuración. Medido con 51 clientes de 40 pe
 - La pantalla vuelve a preguntar cada 3 segundos mientras falte alguno y cada 30 si ya va un minuto. Uno que falla no frena a los demás:
   se anota (`igr.agency.figures_failed`), la pantalla lo dice y se intenta otra vez a los 2 minutos.
 - Pruebas: `tests/Feature/Agency/AgencyOverviewSpeedTest.php` (10 clientes cuestan las mismas consultas que 2).
+
+## 13. Los productos del archivo de una tienda (0.95.0)
+
+El archivo se baja a un temporal, se abre como flujo (nunca entero en memoria) y se guarda una vez en limpio, comprimido, en el disco privado. Medido con un XML de 80 MB: 50.000 artículos, que son 10.000 productos de cinco tallas (60.000 filas en `products`), con 256 MB de memoria para PHP:
+
+| Paso | Tiempo | Memoria |
+|---|---:|---:|
+| Leerlo y armar la muestra | 8,2 s | 30 MB |
+| Guardarlo la primera vez | 10,9 s | 30 MB |
+| Comparar uno sin cambios | 4,3 s | 80 MB |
+| Uno con 100 productos distintos | 6,1 s | 80 MB |
+| Lo que ocupa guardado | 1,1 MB | — |
+
+- **Topes:** 20 MB al subirlo, 100 MB ya abierto, 50.000 artículos y 300 segundos de descarga. Un archivo comprimido que al abrirse pasa del tope se corta ahí.
+- **Si no cambió, casi no cuesta:** se le pregunta a la tienda con `If-None-Match` y, si igual lo manda, se compara la huella. Sin cambios solo se escribe la hora, en una fila. Con cambios se escriben los productos distintos (`content_hash`), de a 500.
+- **Dos veces al día, cada web a su hora:** el minuto sale del ID de la web, así que mil tiendas no se actualizan a la vez (`igr:products:refresh`, cada diez minutos). Todo va por la cola `analytics`; una colección de Shopify se lee por tandas de un minuto para no quedarse con un trabajador.
+- **Dos a la vez no se pisan:** un candado por web; el segundo trabajo se va.
+- Pruebas: `ProductFeedSourceTest`, `ProductFeedUpdateTest` y `FeedReaderTest`.

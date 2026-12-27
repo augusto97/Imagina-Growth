@@ -17,6 +17,7 @@ import { navContext, NAV_GROUPS, type NavGroup } from '@/components/layout/nav';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { DetailSheet } from '@/features/home/DetailSheet';
 import { blockedByError } from '@/lib/staleQuery';
+import { sellsByChat } from '@/lib/webs';
 import { forYou, useStrategies } from './api';
 import { filterCatalog, goalCounts, hiddenCount, monthRevenue, relevantGoals, revenueChange, sharedBlocker, statusGroup, workCounts, yourStrategies, type CatalogFilter, type StatusFilter } from './presentation';
 import { BlockerBanner, GoalRail, MonthSummary, OutsideStrategies, StartHere } from './CatalogParts';
@@ -115,6 +116,8 @@ export function StrategiesPage() {
         return <PageSkeleton />;
     }
 
+    // Donde no llegan pedidos (0.95.0) lo que trajo cada una son ventas del chat: cobros y negocios ganados.
+    const inSales = data.business_type === 'services' || sellsByChat(workspace);
     const on = data.data.filter((s) => statusGroup(s.status) === 'on');
     const ready = data.data.filter((s) => s.relevant && statusGroup(s.status) === 'ready');
     const revenue = monthRevenue(data.data);
@@ -151,7 +154,7 @@ export function StrategiesPage() {
                         <div className="igr:grid igr:gap-4 igr:xl:grid-cols-[20rem_minmax(0,1fr)]">
                             <MonthSummary revenue={revenue} currency={data.currency} change={change} work={workCounts(on)} ready={ready.length} />
                             {yours.length > 0 ? (
-                                <YourStrategies strategies={yours} currency={data.currency} services={data.business_type === 'services'} open={open} onOrders={setOrders} />
+                                <YourStrategies strategies={yours} currency={data.currency} services={inSales} open={open} onOrders={setOrders} />
                             ) : recommended[0] ? (
                                 <StartHere strategy={recommended[0]} to={open(recommended[0].key)} />
                             ) : null}
@@ -299,7 +302,7 @@ export function StrategiesPage() {
                 metric={orders ? 'strategy_sales' : null}
                 period="month"
                 strategy={orders?.key ?? null}
-                title={orders ? t(data.business_type === 'services' ? 'strategies.yours.salesTitle' : 'strategies.yours.ordersTitle', { name: orders.name }) : undefined}
+                title={orders ? t(inSales ? 'strategies.yours.salesTitle' : 'strategies.yours.ordersTitle', { name: orders.name }) : undefined}
                 can={{ open_chats: canOpenChats, open_sales: true, see_names: canSeeNames, manage_agent: false }}
                 onClose={() => setOrders(null)}
             />

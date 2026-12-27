@@ -98,18 +98,10 @@
             "connect": {
                 "title": "Conecta tu tienda",
                 "titleWeb": "Conecta tu web",
-                "description": "Con el plugin sabemos quién visita, quién compra y quién deja el carrito, sin poner lento tu sitio.",
-                "descriptionWeb": "Con el plugin recibimos cada formulario, cada clic a WhatsApp y cada visita, sin poner lento tu sitio.",
+                "description": "Para tener ahí el chat con tu agente y tus formularios, y saber quién la visita. No la pone lenta.",
                 "footer": "Puedes conectarla después desde el Inicio.",
-                "pathLegend": "¿Cómo está hecha tu web?",
-                "woocommerce": "Tengo WordPress con WooCommerce",
-                "woocommerceHint": "Instalas el plugin y queda conectada en un par de minutos.",
-                "wordpress": "Mi web es WordPress",
-                "wordpressHint": "Instalas el plugin y queda conectada en un par de minutos.",
-                "noWordpress": "No tengo WordPress",
-                "noWordpressHint": "Te damos una página de contacto lista, con su QR, para recibir clientes.",
+                "haveWeb": "Sí tengo una web",
                 "pending": "Tu web ya pidió conectarse: termina en el plugin y esta pantalla avanza sola.",
-                "ask": "Conectar la web la hace quien administra la cuenta.",
                 "doneTitle": "¡Tu tienda está conectada!",
                 "doneTitleWeb": "¡Tu web está conectada!",
                 "doneBody": "Desde este momento empezamos a conocer a tus clientes.",
@@ -117,6 +109,11 @@
                     "Traemos tu historial de pedidos y clientes, sin enviar ningún mensaje.",
                     "Vemos los carritos que se abandonan y los pagos que quedan pendientes.",
                     "En unos minutos verás quién te compra y quién está por irse."
+                ],
+                "startsLine": [
+                    "Vemos quién visita tu web, qué mira y de qué anuncio llegó.",
+                    "Ahí ya puedes encender el chat con tu agente y poner tus formularios.",
+                    "Cada persona que te escriba o deje sus datos queda en tus contactos."
                 ],
                 "startsServices": [
                     "Cada formulario y cada clic a WhatsApp de tu web llega como un contacto.",
@@ -169,6 +166,7 @@
                 "title": "Conecta tus canales",
                 "description": "Es por donde le escribimos a quien dejó su carrito, a quien no ha vuelto y a quien te pregunta. Con WhatsApp se recupera mucho más.",
                 "descriptionServices": "Es por donde respondemos al instante, hacemos seguimiento y recordamos las citas. Con WhatsApp te responden mucho más.",
+                "descriptionByChat": "Es por donde respondes al instante y le haces seguimiento a quien pregunta y no compra. Con WhatsApp te responden mucho más.",
                 "later": "Lo conecto después",
                 "footer": "Las estrategias que necesitan un canal te lo recuerdan.",
                 "whatsapp": "WhatsApp",
@@ -183,6 +181,11 @@
                     "Confirma y recuerda las citas con botones.",
                     "Sirve también si ya usas la app de WhatsApp Business."
                 ],
+                "whatsappBenefitsByChat": [
+                    "Responde al instante a quien pregunta por un producto, también de noche.",
+                    "Cobra con un enlace de pago dentro del chat.",
+                    "Sirve también si ya usas la app de WhatsApp Business."
+                ],
                 "whatsappManual": "Conectar WhatsApp",
                 "toastWhatsapp": "WhatsApp quedó conectado",
                 "email": "Correo",
@@ -192,6 +195,10 @@
                 ],
                 "emailBenefitsServices": [
                     "Seguimiento y nutrición por correo a quien todavía no decide.",
+                    "Sale desde tu dominio para que no llegue a spam."
+                ],
+                "emailBenefitsByChat": [
+                    "Seguimiento y campañas por correo con tu marca.",
                     "Sale desde tu dominio para que no llegue a spam."
                 ],
                 "emailConnect": "Conectar mi correo",

@@ -1,5 +1,5 @@
 import { ShieldCheck } from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -8,8 +8,11 @@ import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { FxNote } from '@/components/ui/fx-note';
 import { EmptyState, FieldError } from '@/components/ui/misc';
+import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { AskApprovalButton } from '@/features/approvals/AskApprovalButton';
+import { reviewBar } from '@/features/approvals/status';
 import { errorMessage } from '@/features/contacts/errors';
 import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -20,8 +23,10 @@ import { toast } from '@/stores/toast';
 import { useCampaignActions, useSendWindow } from './api';
 import { CouponIssues } from './CampaignCoupon';
 import { couponSummary } from './coupon';
+import { useNeedActions } from './coupon-need/api';
+import { NeedCard } from './coupon-need/NeedCard';
 import { CHANNEL_ICON } from './labels';
-import { messageSummaryName, variantFromParam, variantsOf } from './message';
+import { messageKeyFrom, messageOf, messageSummaryName, variantsOf } from './message';
 import { usePace } from './pace/api';
 import { paceSummary } from './pace/pace';
 import { Outcome } from './pace/PaceField';
@@ -31,11 +36,11 @@ import { MessageIssues, TemplateIssues } from './TemplateIssues';
 import { waitsOnlyForMeta } from './waContent';
 import { messageTemplateId, missingForReview, willReceive, type WizardStep } from './wizard';
 import { DisclosureRow, StepActions } from './WizardParts';
-import type { CampaignDetail, CampaignOptions, ComplianceCheck, CostEstimate, PolicyBucket, VariantKey } from './types';
+import type { CampaignDetail, CampaignOptions, ComplianceCheck, CostEstimate, MessageKey, PolicyBucket } from './types';
 
 /* «Revisar y aprobar»: a cuántas personas les llega y por qué no a las demás, lo elegido con «Cambiar», el costo y aprobar. */
 
-type OnEdit = (s: WizardStep, v?: VariantKey) => void;
+type OnEdit = (s: WizardStep, v?: MessageKey) => void;
 
 export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: CampaignDetail; options: CampaignOptions; canManage: boolean; onEdit: OnEdit }) {
     const { t } = useTranslation();
@@ -47,7 +52,12 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
     const ran = compliance !== null && cost !== null;
     const window_ = useSendWindow(workspace.id, campaign.send_mode, campaign.send_mode === 'now' ? null : campaign.send_at);
     const sentence = window_.data ? describeWindow(t, window_.data, workspace.locale, campaign.send_mode) : null;
-    const previewId = messageTemplateId(campaign);
+    // El cupón, solo para quien lo necesita (0.94.0): el otro mensaje también se ve aquí antes de aprobar.
+    const need = useNeedActions(workspace.id, campaign.id);
+    const split = compliance?.coupon_split ?? null;
+    const plainId = messageOf(campaign, 'plain')?.id ?? null;
+    const [shown, setShown] = useState<'coupon' | 'plain'>('coupon');
+    const previewId = shown === 'plain' && plainId !== null ? plainId : messageTemplateId(campaign);
     // Por tandas (0.93.0): cuándo termina, la misma cuenta de «¿Cuándo?» con las personas que contó la revisión.
     const pace = campaign.pace ?? null;
     const paceView = usePace(workspace.id, campaign.id, { enabled: pace !== null && ran });
@@ -68,6 +78,8 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
     const messageIssues = compliance?.message_issues ?? [];
     /** M5: lo único que falta es la aprobación de Meta: la campaña puede quedar esperando. */
     const onlyMeta = compliance !== null && couponIssues.length === 0 && messageIssues.length === 0 && waitsOnlyForMeta(campaign.channel, templateIssues);
+    /** Y esa plantilla es la que va sin cupón: los que lo llevan pueden salir ya. */
+    const plainOnly = onlyMeta && split !== null && split.coupon > 0 && templateIssues.every((issue) => issue.variant === 'plain');
     const nobody = compliance !== null && willReceive(compliance) === 0;
     const blocked = compliance === null || !compliance.channel_available || nobody || (!onlyMeta && templateIssues.length + couponIssues.length + messageIssues.length > 0);
     /** «Aprobar y enviar» solo si de verdad sale ya: de noche o un domingo queda programada para la próxima hora permitida. */
@@ -77,6 +89,8 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
         void navigate(`/w/${workspace.id}/campanas/${campaign.id}`);
     };
     const failed = actions.schedule.error ?? actions.waitForMeta.error ?? (ran ? actions.review.error : null);
+    /** Si necesita la aprobación de alguien (0.94.0), se pide aquí en vez de programarla. */
+    const approval = reviewBar(campaign);
 
     return (
         <>
@@ -114,7 +128,11 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                                     {t('campaigns.review.nobodyHelp')}
                                 </Callout>
                             ) : null}
-                            {onlyMeta ? (
+                            {plainOnly ? (
+                                <Callout tone="info" title={t('couponNeed.meta.title')}>
+                                    {t('couponNeed.meta.help', { coupon: formatNumber(split.coupon, workspace.locale), plain: formatNumber(split.plain, workspace.locale) })}
+                                </Callout>
+                            ) : onlyMeta ? (
                                 <Callout tone="info" title={t('campaigns.waCompose.waitTitle')}>
                                     {t('campaigns.waCompose.waitHelp')}
                                 </Callout>
@@ -122,13 +140,14 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                                 <TemplateIssues
                                     issues={templateIssues}
                                     workspaceId={workspace.id}
-                                    onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined}
+                                    onFix={canManage ? (v) => onEdit('message', messageKeyFrom(v, campaign)) : undefined}
                                     onChangeNumber={canManage ? () => onEdit('content') : undefined}
                                 />
                             )}
-                            <MessageIssues issues={messageIssues} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
-                            <CouponIssues issues={couponIssues} workspaceId={workspace.id} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
+                            <MessageIssues issues={messageIssues} onFix={canManage ? (v) => onEdit('message', messageKeyFrom(v, campaign)) : undefined} />
+                            <CouponIssues issues={couponIssues} workspaceId={workspace.id} onFix={canManage ? (v) => onEdit('message', messageKeyFrom(v, campaign)) : undefined} />
                             <Reach compliance={compliance} cost={cost} />
+                            {split && !nobody ? <NeedCard campaign={campaign} split={split} canManage={canManage} actions={need} onSeeMessage={() => onEdit('message', 'plain')} /> : null}
                             {pace && !nobody ? (
                                 <Outcome
                                     pace={pace}
@@ -180,6 +199,7 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                             {campaign.coupon ? (
                                 <SummaryRow label={t('campaigns.coupon.reviewLabel')} onEdit={canManage ? () => onEdit('message') : undefined}>
                                     {couponSummary(t, campaign.coupon, options.workspace.currency, workspace.locale)}
+                                    {campaign.coupon_need ? <Hint>{split ? t('couponNeed.on.onlyCount', { count: split.coupon, n: formatNumber(split.coupon, workspace.locale) }) : t('couponNeed.on.only')}</Hint> : null}
                                 </SummaryRow>
                             ) : null}
                             <SummaryRow label={t('campaigns.wizard.step.schedule')} onEdit={canManage ? () => onEdit('schedule') : undefined}>
@@ -203,7 +223,18 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                     <FieldError message={failed ? errorMessage(failed, t) : undefined} />
                 </div>
                 <div className="igr:space-y-2 igr:lg:sticky igr:lg:top-4">
-                    <h2 className="igr:text-support igr:font-medium">{t('campaigns.content.previewTitle')}</h2>
+                    <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
+                        <h2 className="igr:text-support igr:font-medium">{t('campaigns.content.previewTitle')}</h2>
+                        {plainId !== null ? (
+                            <SegmentedControl
+                                size="sm"
+                                label={t('couponNeed.version.label')}
+                                value={shown}
+                                onChange={setShown}
+                                options={(['coupon', 'plain'] as const).map((value) => ({ value, label: t(`couponNeed.version.${value}`) }))}
+                            />
+                        ) : null}
+                    </div>
                     {previewId ? (
                         <TemplatePreview templateId={previewId} channel={campaign.channel} />
                     ) : (
@@ -212,20 +243,37 @@ export function ReviewStep({ campaign, options, canManage, onEdit }: { campaign:
                 </div>
             </div>
             {ready ? (
-                <StepActions note={t('campaigns.review.checkedAt', { when: formatDateTime(compliance.checked_at, workspace.locale, workspace.timezone) })}>
+                <StepActions
+                    note={
+                        <>
+                            {t('campaigns.review.checkedAt', { when: formatDateTime(compliance.checked_at, workspace.locale, workspace.timezone) })}
+                            {approval.signs && canManage ? ` ${t('approvals.bar.signs')}` : null}
+                        </>
+                    }
+                >
                     {canManage ? (
                         <>
                             <Button type="button" variant="ghost" onClick={() => actions.review.mutate()}>
                                 {t('campaigns.review.rerun')}
                             </Button>
-                            {onlyMeta ? (
-                                <Button type="button" loading={actions.waitForMeta.isPending} disabled={blocked} onClick={() => actions.waitForMeta.mutate(undefined, { onSuccess: done })}>
-                                    {t('campaigns.waCompose.waitButton')}
-                                </Button>
-                            ) : (
-                                <Button type="button" loading={actions.schedule.isPending} disabled={blocked} onClick={() => actions.schedule.mutate(undefined, { onSuccess: done })}>
-                                    {later ? t('campaigns.review.approve') : t('campaigns.review.approveNow')}
-                                </Button>
+                            <AskApprovalButton campaign={campaign} disabled={blocked} />
+                            {!approval.schedule ? null : (
+                                <>
+                                    {onlyMeta ? (
+                                        <Button type="button" variant={plainOnly ? 'outline' : 'default'} loading={actions.waitForMeta.isPending} disabled={blocked} onClick={() => actions.waitForMeta.mutate(undefined, { onSuccess: done })}>
+                                            {t(plainOnly ? 'couponNeed.meta.wait' : 'campaigns.waCompose.waitButton')}
+                                        </Button>
+                                    ) : null}
+                                    {plainOnly ? (
+                                        <Button type="button" loading={actions.schedule.isPending} disabled={blocked} onClick={() => actions.schedule.mutate({ plain_later: true }, { onSuccess: done })}>
+                                            {t(later ? 'couponNeed.meta.later' : 'couponNeed.meta.now')}
+                                        </Button>
+                                    ) : onlyMeta ? null : (
+                                        <Button type="button" loading={actions.schedule.isPending} disabled={blocked} onClick={() => actions.schedule.mutate(undefined, { onSuccess: done })}>
+                                            {approval.approved ? t(`approvals.bar.${later ? 'schedule' : 'send'}`) : later ? t('campaigns.review.approve') : t('campaigns.review.approveNow')}
+                                        </Button>
+                                    )}
+                                </>
                             )}
                         </>
                     ) : null}
@@ -373,6 +421,7 @@ function MessageRow({ campaign, onEdit }: { campaign: CampaignDetail; onEdit?: (
             <Icon className="igr:mr-1.5 igr:mb-0.5 igr:inline igr:size-3.5 igr:text-muted-foreground" aria-hidden />
             {t(`campaigns.channel.${campaign.channel}`)} · {messageSummaryName(campaign) ?? '—'}
             {campaign.is_ab ? ` · ${t('campaigns.list.ab')}` : ''}
+            {campaign.coupon_need ? ` · ${t('couponNeed.on.also')}` : ''}
         </SummaryRow>
     );
 }

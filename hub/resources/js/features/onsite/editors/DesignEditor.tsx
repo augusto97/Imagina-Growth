@@ -142,7 +142,7 @@ export function DesignEditor({ kind, draft, variant, onVariant, onChange, option
             ) : null}
 
             {styled ? (
-                <Section title={sized || modal ? t('onsite.design.size') : t('onsite.design.text')} description={options?.design_styles?.look_plugin ? t('onsite.design.sizeHelp', { version: options.design_styles.look_plugin }) : undefined}>
+                <Section title={sized || modal ? t('onsite.design.size') : t('onsite.design.text')} description={options?.design_styles?.look_plugin && options.design_styles.look_old_sites?.length ? t('onsite.design.sizeHelp', { version: options.design_styles.look_plugin }) : undefined}>
                     <div className="igr:grid igr:gap-x-4 igr:gap-y-3 igr:sm:grid-cols-2">
                         {sized ? (
                             <LookChoice label={t('onsite.design.width')} value={look.width} values={['narrow', 'normal', 'wide']} prefix="widths" onChange={(v) => set('width', v)} />

@@ -36,6 +36,7 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { itemVisible, navContext } from '@/components/layout/nav';
 import { MoneyInput } from '@/components/ui/money-input';
+import { CarryNotice } from '@/features/agency-rollout/Carry';
 import { useActivateStrategy } from '@/features/strategies/api';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useUnsaved } from '@/hooks/useUnsaved';
@@ -106,6 +107,7 @@ import { PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioCard, Stu
 import { type AgentSettings, type AgentSettingsResponse, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { blockedByError } from '@/lib/staleQuery';
+import { sellsByChat, websCan } from '@/lib/webs';
 import { AgentPart, AgentSaveBar, AgentSelector, SharedNotice, useAgentEditor } from './AgentParts';
 import { type AgentLookup, agentLabel, MAIN_AGENT, partScope, ROUTE_AGENT, sandboxAgentLines, selectedAgent, withAgent } from './agents';
 import { useAgents } from './agentsApi';
@@ -333,7 +335,9 @@ function SettingsStudio({
     const part = section === 'conocimiento' ? knowPart : section === 'atiende' ? attendPart : section === 'probar' ? testPart : null;
     const scope = partScope(section, part);
     const forAgent = hasAgents && agentKey !== MAIN_AGENT && scope === 'agent';
-    const agentCtx = { principal: s, store, services, bookings };
+    // El descuento es un cupón de la tienda en el enlace del carrito: sin una web que los cree (0.95.0), no se ofrece.
+    const coupons = websCan(workspace, 'coupons');
+    const agentCtx = { principal: s, store, services, bookings, coupons };
 
     const submit = (overwrite = false) => {
         setErrors({});
@@ -373,6 +377,7 @@ function SettingsStudio({
         <div className="igr:space-y-5 igr:pb-20">
             <Notices data={data} short={phone && section !== 'resumen'} />
             <PublishBar draft={data.draft} dirty={dirty || editor.dirty} onDiscarded={draft.reset} />
+            {data.draft?.version ? <CarryNotice kind="agent" id="agent" busy={dirty || editor.dirty || data.draft.pending > 0} saved={data.draft.version} /> : null}
             <ConflictDialog
                 fields={conflict?.fields.map((f) => settingName(t, f)) ?? null}
                 saving={save.isPending}
@@ -389,7 +394,7 @@ function SettingsStudio({
                     <TodayOrIntro
                         intro={
                             <>
-                                <AgentIntro store={store} />
+                                <AgentIntro store={store} byChat={sellsByChat(workspace)} />
                                 <ModeChoice mode={s.default_mode === 'assist' ? 'assist' : 'auto'} onMode={setMode} />
                             </>
                         }
@@ -608,7 +613,7 @@ function SettingsStudio({
                             {attendPart === 'habilidades' && !forAgent ? (
                                 <div className="igr:space-y-5">
                                     <SkillsCard s={s} set={set} store={store} services={services} bookings={bookings} />
-                                    {store ? (
+                                    {store && (coupons || discount.enabled) ? (
                         <StudioCard title={t('agent.settings.discountTitle')} description={t('agent.settings.discountDescription')}>
                             <Switch checked={discount.enabled} onCheckedChange={(v) => setDiscount({ enabled: v })} label={t('agent.settings.discountEnabled')} />
                             {discount.enabled ? <OwnPermissionLine what="coupon" /> : null}
@@ -1219,7 +1224,7 @@ function ReviewTab({ initialFilter = 'all' }: { initialFilter?: ReviewFilter }) 
                             hint={t('agent.review.kpis.handoffs', { count: s.handoff })}
                             help={t('agent.page.review.handoffHelp')}
                         />
-                        {store ? (
+                        {store && websCan(workspace, 'orders') ? (
                             <StatCard
                                 label={t('agent.review.kpis.sales')}
                                 value={formatMoney(s.revenue, s.currency, locale)}

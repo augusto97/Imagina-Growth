@@ -55,7 +55,7 @@ export function ModeCard({ current, canManage }: { current: ConsentMode; canMana
                 {/* Pasar a informado relaja la protección (queda en la auditoría). */}
                 {dirty && mode === 'informed' ? <Callout tone="warning">{t('consent.mode.relaxWarning')}</Callout> : null}
                 <FieldError message={save.isError ? errorMessage(save.error, t) : undefined} />
-                <CookieSites />
+                <CookieSites canManage={canManage} />
             </div>
             {canManage && dirty ? (
                 <CardFooter className="igr:justify-end">

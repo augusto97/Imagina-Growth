@@ -59,6 +59,7 @@ return [
     'skip' => [
         'module' => 'Tu plan no incluye :module.',
         'store' => 'Es para tiendas en línea y tu web no tiene una.',
+        'orders' => 'Usa los pedidos o los cupones de la tienda, y los de la tuya no llegan aquí.',
         'sibling' => 'Ya tienes «:name», que hace lo mismo.',
     ],
 

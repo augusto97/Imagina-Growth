@@ -1,3 +1,4 @@
+import type { SiteCan } from '@/api/types';
 import type { BusinessHours } from '@/features/settings/hours';
 
 /* Tipos de «En el sitio» (M12): espejo de WidgetPresenter y WidgetStats en el hub. */
@@ -400,7 +401,12 @@ export interface OnsiteOptions {
     page_types: string[];
     devices: string[];
     triggers: TriggerType[];
-    sites: { id: string; name: string; url: string | null; status: string }[];
+    /** `can` y `coupons` (0.95.0): lo que puede cada web y si en ella se puede dar un cupón (`webs.ts`). */
+    sites: { id: string; name: string; url: string | null; status: string; can?: SiteCan[]; coupons?: boolean }[];
+    /** Lo que necesita de la web cada tipo que no sale en todas (0.95.0). */
+    needs?: Partial<Record<WidgetKind, SiteCan>>;
+    /** 0.95.0: alguna de sus webs crea cupones. */
+    coupons?: boolean;
     segments: { id: string; name: string; member_count: number }[];
     consent_texts: { kind: string; channel: string; version: string; label: string }[];
     email_templates: { id: string; name: string }[];

@@ -75,6 +75,7 @@ return [
         'meta' => 'Meta',
         'google' => 'Google',
         'tiktok' => 'TikTok',
+        'linkedin' => 'LinkedIn',
         'ga4' => 'Google Analytics',
     ],
 ];

@@ -30,8 +30,8 @@ const results = (patch: Partial<ConversationResults> = {}): ConversationResults 
     ...patch,
 });
 
-function renderBlock(data: ConversationResults, abilities: string[] = ['useInbox', 'manageInbox', 'manageWorkspace'], opener?: { open: (m: string) => void; canChats: boolean }) {
-    const workspace = { id: 'ws_1', currency: 'COP', locale: 'es-CO', timezone: 'America/Bogota', abilities } as unknown as Workspace;
+function renderBlock(data: ConversationResults, abilities: string[] = ['useInbox', 'manageInbox', 'manageWorkspace'], opener?: { open: (m: string) => void; canChats: boolean }, orders: boolean | null = null) {
+    const workspace = { id: 'ws_1', currency: 'COP', locale: 'es-CO', timezone: 'America/Bogota', abilities, capabilities: { store: true, services: false, can: null, orders } } as unknown as Workspace;
     const block = <ConversationsSummary data={data} fmt={fmt} base="/w/ws_1" compare="previous" />;
     return render(
         <MemoryRouter>
@@ -70,6 +70,14 @@ describe('lógica del bloque', () => {
 });
 
 describe('ConversationsSummary', () => {
+    it('donde no llegan los pedidos no habla de carritos: ahí solo hay enlaces de pago (0.95.0)', () => {
+        const { container } = renderBlock(results(), undefined, undefined, false);
+        expect(container.textContent).not.toMatch(/carrito/);
+        expect(screen.getByText('con enlace de pago')).toBeInTheDocument();
+        cleanup();
+        expect(renderBlock(results(), undefined, undefined, true).container).toHaveTextContent('con enlace o carrito');
+    });
+
     it('muestra el total, quién lo cerró, el embudo, la nota y el enlace a Desempeño', () => {
         renderBlock(results());
         expect(screen.getByText('Ventas por tus chats')).toBeInTheDocument();

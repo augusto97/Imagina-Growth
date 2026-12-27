@@ -17,6 +17,7 @@ import { PhoneMock, WaBubble } from '@/features/templates/editor/MessageMock';
 import { WA_FAINT, WA_SURFACE } from '@/features/templates/waColors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { useAudience } from '@/features/onsite/audience';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
@@ -58,9 +59,15 @@ export function GoogleReviews() {
     );
 }
 
+/** El texto del mensaje: a quien le compraste no se le agradece «venir» (una tienda que vende en el chat, 0.95.0). */
+function useAskContext(): 'shop' | undefined {
+    return useAudience().store ? 'shop' : undefined;
+}
+
 function Panel({ data }: { data: ReviewSettingsResponse }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const context = useAskContext();
     const canEdit = useCan('manageMarketing');
     const save = useSaveReviewSettings(workspace.id);
     const saved = data.settings.google_review_url ?? '';
@@ -68,7 +75,7 @@ function Panel({ data }: { data: ReviewSettingsResponse }) {
     const [url, setUrl] = useState(saved);
     const invalid = url.trim() !== '' && !isReviewUrl(url.trim());
     const serverError = isApiError(save.error) ? save.error.fieldErrors.google_review_url : undefined;
-    const share = `https://wa.me/?text=${encodeURIComponent(`${t('reviews.google.shareText')} ${saved}`)}`;
+    const share = `https://wa.me/?text=${encodeURIComponent(`${t('reviews.google.shareText', { context })} ${saved}`)}`;
     const base = `/w/${workspace.id}`;
 
     return (
@@ -157,7 +164,7 @@ function Panel({ data }: { data: ReviewSettingsResponse }) {
                 <Card className="igr:min-w-0">
                     <CardHeader>
                         <CardTitle>{t('reviews.google.tipsTitle')}</CardTitle>
-                        <CardDescription>{t('reviews.google.tipsDescription')}</CardDescription>
+                        <CardDescription>{t('reviews.google.tipsDescription', { context })}</CardDescription>
                     </CardHeader>
                     <CardContent className="igr:space-y-3">
                         <ol className="igr:space-y-2.5 igr:text-support">
@@ -191,6 +198,7 @@ function Panel({ data }: { data: ReviewSettingsResponse }) {
 function AskPreview({ link }: { link: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const context = useAskContext();
     const example = link === '';
     return (
         <div className="igr:space-y-3">
@@ -203,7 +211,7 @@ function AskPreview({ link }: { link: string }) {
             </div>
             <div role="img" aria-label={t('reviews.google.previewTitle')}>
                 <PhoneMock business={workspace.name}>
-                    <WaBubble body={`${t('reviews.google.shareText')} ${example ? 'https://g.page/r/…/review' : link}`} />
+                    <WaBubble body={`${t('reviews.google.shareText', { context })} ${example ? 'https://g.page/r/…/review' : link}`} />
                     <div className={cn('igr:mt-1 igr:max-w-[88%] igr:self-start igr:overflow-hidden igr:rounded-lg igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]', WA_SURFACE)}>
                         <div className="igr:flex igr:items-center igr:gap-2.5 igr:bg-black/[0.03] igr:px-3 igr:py-2.5 igr:dark:bg-white/[0.04]">
                             <span className="igr:grid igr:size-9 igr:shrink-0 igr:place-items-center igr:rounded-md igr:bg-white igr:shadow-sm igr:dark:bg-white/10" aria-hidden>

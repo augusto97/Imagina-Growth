@@ -2050,3 +2050,146 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 - **`CaseMenu::used` decide si «Casos» sale en el menú** sin pedirlo: ya hubo uno o el agente los abre. Lo usan `WorkspaceFeatures` y los ajustes de los casos; el panel vuelve a pedir `me` al cambiar ese permiso.
 - **En el chat de la web,** `open_case` está en `IdentityGate::OPEN` y las otras dos en `PERSONAL`. Al comprobar quién es, `CaseMark::handedOver` pasa el caso a su nombre y vuelve a calcular la marca de «sin promociones». El turno (`ai_agent_turns`) no guarda lo que contó la persona (`CaseAgentTools::withoutWords`).
 - Pruebas: `tests/Feature/Agent/{CaseAgentTest,CaseWebChatTest,AgentPermissionsTest,WebChatIdentityTest}`, `tests/Unit/Cases/CaseClaimsTest`, `tests/Feature/Agency/AgencyAgentCopyTest` y `tests/Feature/Cases/{CaseAroundTest,CaseEvidenceTest}`; en el panel, `permissions.test.tsx`, `reply.test.tsx` y `caseSheet.test.tsx`. `FakeAiGateway` se instala justo antes de cada mensaje, con una respuesta por cada vez que la IA vaya a escribir.
+
+## 33. Para la agencia, y gastar mejor (0.94.0)
+
+> El diseño está en `docs/diseno/para-la-agencia.md`, y el del cupón y los mensajes, en `docs/diseno/reglas-y-ritmo.md` §6 y §7; los detalles, en modulos.md
+> M04, M06, M09, M10, M18, M21 y M22, inteligencia.md §1.9 y cumplimiento.md §10.19 y §10.20. **Un cliente nunca ve a otro ni lo que gana la agencia.**
+
+### Mejorar una vez y llevarlo a todos (`Agency\Rollout`)
+
+- `TemplateVersions` guarda cada mejora (`agency_template_versions`), `Installs` sabe qué tiene cada cliente y si la cambió (`agency_installs`,
+  `agi_`), `RolloutEngine` abre, publica, reintenta y deshace (`agency_rollouts`, `aro_`), y `RolloutWorker` hace un cliente dentro de su
+  contexto. `RolloutClientJob` va uno por cliente; `igr:agency:rollouts` (cada 5 minutos) retoma lo que se quedó a la mitad.
+- **Cómo se compara:** `PieceParts::of` parte una pieza en trozos con llave y huella (`node/m1/text`, `faq/…`); `PieceMerge` decide trozo por
+  trozo entre lo que recibió, lo que tiene y lo nuevo; `PieceWords` lo dice en palabras (`lang/es/agency_rollout.php`). Algo nuevo en una pieza
+  necesita su trozo y su frase: sin frase sale por su nombre genérico con el antes y el después, nunca con la clave.
+- **La huella sale de volver a exportar lo que quedó**, no de lo que se mandó. Un tipo de pieza nuevo entra por `Pieces\Piece` (cómo se
+  pone, se publica, se devuelve y cuándo espera) y necesita la prueba de ida y vuelta de `RolloutPiecePartsTest`.
+- **Una sección nueva del agente dice si viaja en `Portable\AgentTravel`** (`GO`, `KEPT`, `OWN`) y una cifra que decide cada negocio va en
+  `OwnAmounts`; lo propio escrito en un texto lo cambia `OwnData`. `AgencyAgentTravelTest` y `AgencyOwnDataTest` fallan si falta. Si cambia lo
+  que se quita, sube `OwnData::RULES`: los paquetes guardados se vuelven a limpiar al leerlos.
+- **Nada de otro negocio en lo que ve un cliente:** el registro de actividad, los errores y las notas de `RolloutWorker` no llevan nombres.
+  `changes.from` y el nombre del kit ya no se guardan en el destino.
+- `AuditLogQuery::supportKinds` reconoce a la gente de la agencia aunque nunca haya entrado a esa cuenta (le llevó algo desde su panel).
+- `Segments\Queries\SegmentUsage` dice dónde se usa un grupo (`of`) y, para muchos a la vez y sin una consulta por fila, en cuántas cosas (`counts`):
+  úsala antes de cambiar o borrar uno.
+- **Toda consulta de `AgencyInstall` empieza por `ofAccount()`:** así un cliente que salió de la agencia deja de aparecer solo.
+- Pruebas: `tests/Feature/Agency/Rollout*Test`, `AgencyAgentTravelTest`, `AgencyOwnDataTest` y `tests/Tenancy/AgencyRolloutTenancyTest`; el
+  mundo de prueba es `RolloutWorld::make($this, ['uno', 'dos'])` con `RolloutEdits` y `RolloutPieces`.
+- **Panel (`features/agency-rollout`):** `RolloutPage` (la página), `model.ts` (qué viene elegido, los conteos y qué se puede), `describe.ts` (el antes y
+  el después con las palabras de cada editor; si algo no tiene nombre no se muestra), `ClientDetailSheet` (un cliente de cerca) y `Carry.tsx`
+  (`CarryNotice` y `CarryItem`: el aviso y la acción en el editor de cada pieza). Una pieza nueva que se pueda llevar pone los dos en su editor.
+- **La ficha de un cliente de la agencia es `features/agency/ClientFileSheet`:** cada tema es un `SideSection`. «Lo que le cobras» (parte C) va ahí.
+- **Ojo con `mutate(…, { onSuccess })` en una opción de un menú:** el menú se cierra, la opción se desmonta y ese `onSuccess` no corre. Usa
+  `mutateAsync` o las opciones de `useMutation`.
+
+### Aprobar una campaña con un enlace (`Approvals`)
+
+- **La puerta** (`docs/diseno/para-la-agencia.md` §3 y §3.1): `ApprovalGate`, en los tres
+  lugares por los que una campaña sale: al programarla (`ApproveCampaign`, `WaitForMetaApproval`), al cambiar algo (`Listeners\WatchCampaign`) y justo
+  antes de armar la lista (`CampaignSender`). Una puerta nueva para enviar campañas pasa por ahí, no por la pantalla.
+- **Un ajuste nuevo de una campaña que cambie lo que recibe la gente, a quién o cuándo va en `Facts\CampaignFacts`** (la huella, por partes), en
+  `Facts\SeenCopy` (la copia que se muestra) y en `Facts\SeenWords::changes` (cómo se dice que cambió). Si no lo ve quien aprueba (como con cuántos chats
+  se detiene), no entra: tumbaría aprobaciones sin razón. Lo cuida `ApprovalFactsTest`.
+- **Quién puede responder lo dice `Support\ApprovalRule` y `Support\ApprovalPeople`,** nunca el rol a mano: el dueño que entra por la agencia no aprueba
+  por el cliente. La regla de siempre es `settings.campaign_approval` (`UpdateApprovalRule`).
+- **Quién abrió el enlace lo dice `Support\LinkVisitor`:** con el panel abierto en ese navegador (`TeamBrowser::member`), quien trabaja en el negocio y no puede
+  responder ese pedido solo lo ve, y el `POST` pregunta lo mismo. No es un candado (ventana privada, dominio propio): por eso queda desde dónde se respondió.
+- **Una parte nueva de la huella (`CampaignFacts`) no tumba lo aprobado antes de actualizar:** `changedFrom` no cuenta la que la copia guardada no trae.
+- **`features/approvals/rule.ts` va aparte de `api.ts` y `types.ts`** para que Privacidad y consentimiento no cargue los textos de Campañas.
+- **El enlace sale solo de `Support\ApprovalLink`** (en la base, su huella). Va en el correo, nunca en la campana ni en un registro. La página pública es
+  Blade (`resources/views/approvals`), funciona sin JavaScript, y un `GET` no cambia nada: a los programas que muestran vistas previas les da una portada
+  (`Support\LinkPreview`).
+- **Lo que se le cuenta a quien la pidió va por `ApprovalNotices` → `TellRequester`,** que sabe si entra por su agencia. Una cifra o una fecha que se le dice
+  a alguien sale de la copia (`seen`), no de la campaña de ahora.
+- **El correo de una campaña se muestra solo dentro de su marco** (`…/correo/{item}/{version}`, con su propia política y sin código): nunca con `{!! !!}` en
+  la página. El texto de WhatsApp con formato, con `Support\WhatsAppHtml`.
+- En el panel, `features/approvals`: `ApprovalNotice` (la franja), `ApprovalTag` (la etiqueta), `status.ts` (todas las frases de «en qué va») y
+  `SeenCampaign` (lo que vio). Una pantalla nueva con campañas usa esas piezas y no arma su frase.
+
+### Del anuncio a la persona que llegó, y lo que gana la agencia
+
+- **Citas por anuncio** (`Measurement\Queries\AdVisitsReport`, inteligencia.md §1.9): el origen lo decide solo `AppointmentOrigin`; cómo terminó, solo `Bookings\Support\VisitOutcome` (un `no_show` que puso la app es «sin marcar»). No guarda nada por cita. Las filas + `unidentified` = total.
+- **Marcar varias citas** (`MarkVisits`): lo que se le escribe al cliente espera 5 minutos (`AnnounceMarkedVisits`) para que deshacer sirva.
+- **Lo que gana la agencia** (`Agency\Earnings`): la única puerta es `EarningsDoor` (dueño de la agencia y no entrando como otra persona). Nada más lee `agency_client_prices`; `AgencyEarningsTenancyTest` lo revisa en todo `app/`. Es por cuenta: el cliente va en `client_id`. Un precio nuevo es otra fila; nunca se edita lo que ya contó.
+- **`igr:agency:charges`** cada hora, desde las 8:00 de la agencia; `told_on` evita repetir. Canales en `account_user.notices.charges` (`ChargeNotices`); `AgencyNotices::put` conserva las demás claves.
+- **En el panel**, lo de cada cliente va en `ClientFileSheet` como `SideSection`; `useClientEarnings` no pide nada si `accounts[].earnings` no es `true`.
+- El índice de `audit_logs` es `(subject_id, action)`: uno que empiece por `workspace_id, action` cambia el orden de lecturas ajenas sin `orderBy`.
+
+### El cupón para quien lo necesita y cómo pagar menos
+
+- **Cupón solo para quien lo necesita:** la regla es una sola, `Commerce\Coupons` (`NeedRule`), para campañas y para el paso «Cupón».
+  Campañas: `Campaigns\WithoutCoupon` (`CouponNeed`, `CouponSplit`, `PlainGroup`, `PlainMessage`, `CouponNeedReport`), `campaigns.coupon_need`
+  y `campaign_recipients.coupon_group` (se decide al armar la lista y no cambia). `Templates\Support\WithoutCoupon` recorta un texto; una
+  plantilla de Meta nunca se recorta (`Flows\Graph\NoCouponPath` pide conectar «Si compra sin descuento» antes de publicar).
+- **Con el chat abierto:** `Messaging\Sending\OpenChatMessage` decide al salir de la cola, después de `SendPolicy`, con 5 minutos de
+  margen. No cambia `kind`, consentimiento, horario ni frecuencia: solo por dónde sale y cuánto cuesta (`messages.as_chat`). Si Meta lo
+  rechaza, sale la plantilla, una sola vez. La opción del paso es `chat_when_open`, apagada.
+- **Cómo pagar menos:** `Billing\Consumption\Savings`. Un consejo nuevo implementa `SavingTip`, va en `SavingsReport::TIPS` y no puede
+  contar un mensaje que ya cuenta otro. Toda cifra pasa por `SavingRates` (la tarifa que menos ahorra), `MetaShare` (lo que Meta cobró de
+  verdad) y `RoundDown`. Los grupos salen de `SavingGroups` y se reconocen por sus condiciones, no por el nombre.
+- `countryName` vive en `lib/country.ts`: importarlo de `features/onsite` cargaba textos de más.
+
+### Casos en grupos, automatizaciones, la API y los webhooks
+
+- **«Terminó en un caso» tiene una sola regla: `SupportCase::endedChat($from, $to)`,** los chats donde nació un caso (`chat` o `agent`, sin los anulados, por `received_at`). La usan `AgentPerformance`, `AgentBreakdown`, `ScoreConversation` y `WebChatStats`. Quien cree otra cifra de «lo resolvió la IA» la resta con esa misma.
+- **`AgentPerformance::conversations` y `counts` dan siempre lo mismo,** una en listas y la otra en SQL; `CaseReportTest` lo compara. `resolved_rate` es sobre los chats que no terminaron en un caso, y `handoffs` sigue siendo cuántos pasó, con caso o sin él.
+- **`home/detail` acepta `period=last7|last30|last90`:** empieza donde empieza el informe del agente (`AgentPerformance::since`), para que la hoja traiga lo mismo que la cifra. `metric=ended_in_case` pide ver los tableros y la bandeja, como las otras de chats.
+- **Los grupos tienen el tipo `case`:** `has_open` lee `contacts.case_open`, que solo escribe `CaseMark`; `opened_at` cuenta por `received_at`, sin anulados. Cualquier `case.*` recalcula a la persona, y `CaseMark::handedOver` avisa a los grupos de las dos fichas. `cases` en `segments/options` dice si se ofrece; `case_fields` viene siempre, porque un grupo puede tenerlo ya.
+- **Por la API los casos se abren solo con `OpenCaseFromApi`:** candado por persona, `client_id`, lo mismo en 24 horas y los topes `IGR_CASES_API_*`, que se cuentan después de abrir. Llama a `CaseDesk::open`; nadie abre por otro lado.
+- **`Presenters::supportCase` y `caseEvent` sacan solo lo `visible`.** Sin `contacts:pii`, los textos van sin datos personales y `url` va en null. Los webhooks `case.*` no llevan ningún texto (`CaseWebhooksTest`).
+- **Ningún paso de una automatización usa `CaseDesk`.** Si se agrega uno, su caso no puede volver a empezar la automatización que lo abrió: `CaseFlowLoopTest` es la prueba.
+- **`CaseDesk::add` siempre cambia `updated_at`,** para que quien lee la API por fecha de cambio no se pierda nada.
+
+## 34. El chat, el agente y los formularios en cualquier web (0.95.0)
+
+> El diseño está en `docs/diseno/en-cualquier-web.md`; los detalles, en modulos.md M01, M07, M11, M13, M16 y M23, api-connector.md, cumplimiento.md §10.21 y
+> guias-conexiones.md. **Nada supone que la web sea de WordPress: qué puede cada una lo dice `SiteCapabilities`.**
+
+### Conectar una web con un código (`Sites\Web`, panel `features/any-web`)
+
+- **Conectar una web sin el plugin (0.95.0, `Sites\Web`, `docs/diseno/en-cualquier-web.md` §2):** `WebAddress::read` saca la dirección de lo que se escriba y dice por qué no sirve (red social, marketplace, panel, dirección de su computador); `LookAtWeb` la abre y `RecognizeWeb` la reconoce por pistas de la plataforma (una débil no alcanza;
+  dos que empatan, se pregunta). `ConnectWeb` la crea o lleva a la que ya estaba, con la fila del negocio bloqueada: dos a la vez terminan en una. **Abrir la web de alguien pasa siempre por `ReadPage`** (`SafeHttp`, 4 redirecciones, 3 MB, 8 s), nunca por `Http::get`.
+- **Los pasos** salen solo de `lang/es/web_guides.php` (`WebGuide`), para la app, la página pública y el aviso; una plataforma nueva lleva ahí sus textos, su ayuda en `WebGuide::HELP`, sus pistas en `RecognizeWeb`, su página en `tests/fixtures/webs/` y su nombre en `SiteCapabilities`. Lo que no se pudo confirmar en su ayuda no se afirma.
+- **Lo que contesta «Ya lo pegué»** son claves de `CheckWebLine` (`PRESENT`, `MISSING`, `UNREAD`) que `WebCheckText` pone en palabras; para quien no es del negocio (`guest`) nunca dice el nombre de otra web. Tres páginas por intento, 12 intentos en diez minutos por web.
+- **`sites.script_seen_at` es una visita; `web_installs.html_seen_at`, verlo escrito.** `SeeWebLine::handle($site, visit: false)` conecta sin contar una visita. Pedir `widgets.json` o mandar un evento desde una de sus direcciones cuenta como visita (`WebVisits`).
+- **La revisión diaria** (`igr:sites:web-line` → `ReviewWebLineJob` → `ReviewWebLine`) solo mira donde se vio escrito. `WebInstall::isGone`: dos ausencias seguidas y ninguna visita desde la primera. Quien saque conclusiones de una web con el código usa `SiteHealth` (`line_off`, `line_missing`, `line_blocked`, `line_gone`; todas en
+  `SiteHealth::LINE_CAUSES`) y no la falta de visitas.
+- **Con Google Tag Manager el código no se ve en la página:** pregunta siempre por `WebInstall::throughTagManager($site)`, nunca por `via` a secas: incluye las plataformas de `WebGuide::ONLY_TAG_MANAGER` (Tiendanube, que en 2024 quitó el campo para pegar un código). Ahí `CheckWebLine` contesta `tag_manager` (con `container`: si la página trae Google Tag Manager), no `absent`, y `ReviewWebLine` deja de mirar sin borrar que ya se había dado por perdida: eso lo quita una visita.
+- **El enlace para quien la maneja** (`InstallLink`): se firma con `web_installs.link_nonce` y no se guarda; anular es borrar el nonce. Vencido, 410 con el nombre del negocio; lo demás, 404 sin decir de quién era. Una ruta nueva bajo `/p/{clave}/` va también en `infra/caddy/Caddyfile` y en `EdgeRoutingTest` y `CaddyLogRedactionTest`.
+- **Las direcciones** de una web con el código: `WebAddresses`, nunca `DecideSiteAddress` (es la del plugin, que guarda datos aparte). 20 por web, tres sin contestar.
+- **En el panel** (`features/any-web`): `ConnectWeb` es el mismo recorrido en Conexiones y en la bienvenida; `GuideText` pinta los pasos (`**así**` y `` `así` ``); en las pantallas se dice «el código», nunca «la línea» ni «script». Una web con `site.web` abre `LinePage`, no el detalle de la tienda.
+- Pruebas: `tests/Unit/Sites/{WebAddress,RecognizeWeb,PageRules}Test.php`, `tests/Feature/Sites/{ConnectWeb,CheckWebLine,InstallPage,WebAddresses,WebLineReview}Test.php`, `tests/Tenancy/WebSitesTenancyTest.php`. `Tests\Support\WebPages` finge una web entera a partir de un `.http` de `tests/fixtures/webs/`.
+
+### Qué puede cada web, y lo que ve cada quien
+
+- **Qué puede cada web (0.95.0, `Sites\Support\SiteCapabilities`, `docs/diseno/en-cualquier-web.md` §3 y §5):** la única regla. Nunca `$site->platform === 'woocommerce'` ni `plugin_version`: `$site->can(SiteCapabilities::ORDERS)`, `Site::whereCan()`, `SiteCapabilities::only($consulta, …)` y, para la tienda que manda, `mainSite()` (`storeFirst`: primero la que manda pedidos).
+  `tests/Unit/Sites/PlatformInventoryTest.php` falla si aparece un lugar nuevo que mire la plataforma o la versión; los permitidos llevan su motivo en `PLATFORM_ALLOWED` y `PLATFORM_ALLOWED_PANEL`.
+- **«Actualiza el plugin» solo para quien tiene uno:** `PluginRelease::behind($site, VERSIÓN)`, nunca `older($site->plugin_version, …)`: es falso en una web con el código.
+- **El negocio entero** (`BusinessWebs::together`): la suma de lo que pueden sus webs; `null` es que todavía no se sabe, y entonces **todo como siempre**. Sale en `workspace.capabilities.can` (lista o null) y `capabilities.orders` (¿le llegan o le llegaron pedidos?). Una pantalla nueva que dependa de pedidos, cupones, puntos o existencias pregunta ahí:
+  en el panel, `websCan(workspace, 'coupons')` y `sellsByChat(workspace)` de `@/lib/webs`; una entrada del menú lleva `needs` en `nav.ts`.
+- **Una tienda que vende conversando** (`WorkspaceFeatures::salesType`, `StrategyContext::salesType()` y `sellsByChat()`): se le habla de productos, pero sus cifras son las de un negocio de servicios (métrica `revenue`: cobros por enlace, leads ganados y API; contactos y respuesta en vez de pedidos). El tipo «tienda y servicios» conserva sus citas; una tienda sola, no.
+  Un informe, un tablero o un texto nuevo con cifras de ventas usa `salesType()`, no `businessType()`.
+- **Qué widget sale en cada web** (`Onsite\Support\WidgetSites`): `NEEDS` dice lo que necesita cada tipo. Un tipo nuevo que dependa de la tienda va ahí. **Dónde se crea un cupón** (`Commerce\Support\CouponStore::for($site)`): null es que nadie lo puede crear, y entonces no se promete.
+- **La tienda de un chat** (`Messaging\WebChat\ChatStore::of`): de dónde salen los productos, los enlaces para comprar y los pedidos de una conversación. La web donde escribe si vende; si no, la tienda del negocio.
+- **El código de una línea** (`Sites\Web`): `WebLineFile` arma `web.js` con `SiteConfig::shared()`, lo mismo que lee el plugin. **Un ajuste nuevo de `/v1/s/config` obliga a decidir si va ahí** (`SHARED` o `NOT_HERE` con su motivo; lo revisa `WebLineFileTest`). Los paquetes salen de `resources/web-bundles` (compilados desde `tracker/`, nunca a mano) y su versión cambia sola.
+  Nunca responde un error: vacío. Sin sesión y en las réplicas de ingesta: una ruta nueva bajo `/p/js/` o `/p/{clave}/web.js` no puede leer nada del usuario.
+- **Qué producto mira alguien** (`Commerce\Support\ProductPage::viewed`): en una web con el código manda el producto del catálogo con esa dirección (`products.page_key`), no el número que diga la web. En el chat, `WebChat::page()` guarda la huella (`key`), nunca la dirección completa; en los eventos, `Ingest\Pipeline\ViewedProduct` cambia `product_id` antes que nada.
+- **Nuestro aviso de cookies** (`Consent\Support\OwnBanner`, `sites.settings.own_banner`, `PUT consent/banners/{site}`, auditoría `consent.own_banner_changed`): solo en webs con el código; en «Estricto» va siempre.
+- **Lo que sí funciona sin pedidos** se dice una vez: las estrategias que se recomiendan, en `StrategyRegistry::WITHOUT_ORDERS`; las automatizaciones de tienda de la biblioteca, en `LibraryCatalog::WITHOUT_ORDERS` (las demás de tienda, también la bienvenida y el cumpleaños, que son un cupón, quedan con `needs_orders`) y su orden en «Recomendadas», en `BY_CHAT`; lo que revisan las recomendaciones, en `DetectorCatalog::withoutOrders()` y `Assumptions::WITHOUT_ORDERS`; y las plantillas de agente, en `AgentRoleTemplates`. Lo que una herramienta del agente necesita de la web, en `AgentToolbox::NEEDS`: si la web no lo puede, el
+  agente ni la ve.
+- Pruebas: `tests/Feature/Sites/{AnyWebBusiness,WebLineFile,SiteCapabilities}Test.php`, `tests/Feature/Onsite/WidgetSitesTest.php`, `tests/Feature/Messaging/WebChatAnyWebTest.php`, `tests/Feature/Commerce/ViewedProductTest.php`, `tests/Feature/Consent/OwnBannerTest.php` y `tests/Tenancy/WebLineTenancyTest.php`. Una web sin plugin:
+  `$this->scriptSite($ws, 'mitienda.com', 'shopify')`.
+
+### Los productos desde un archivo (`Commerce\Feed`)
+
+- **Los productos de un archivo (0.95.0, `App\Domain\Commerce\Feed`, `docs/diseno/en-cualquier-web.md` §4 y §4.1, `inteligencia.md` §6.33, `rendimiento.md` §13)** viven en las mismas filas de `products` que los de WooCommerce, con `product_feed_id`. `product_feeds` guarda de dónde salen: uno en uso por web (`active`), uno que alguien está mirando (`draft`) y el quitado, que se deshace 7 días.
+- **Leer y guardar van aparte.** `Source\ReadFeed` baja y lee (o está todo o es un `FeedProblem`), `Catalog\FeedCatalog` lo convierte en filas y `Update\UpdateProductFeed` decide: leer la muestra, usarlo o ponerlo al día. `SaveFeedProducts` prepara todo sin tocar nada y cambia de una vez lo que cambió. Los del archivo los escriben solo ella y `RemoveProductFeed`.
+- **Un trabajo a la vez por archivo:** se aparta con `FeedTask::take` antes de mandarlo a la cola. Lo que se quitó o cambió mientras se leía no vuelve (`FeedGone`). `igr:products:refresh` (cada 10 minutos) manda lo que toca y recoge lo que se quedó a la mitad.
+- **De cuándo es el dato es `product_feeds.data_at`:** se mueve solo cuando la tienda confirmó lo que está en uso. Cuánto se le cree lo dice **solo** `Support\FeedAge` (hasta un día, hasta tres, más).
+- **Quien muestre un producto sin que una persona lo revise antes pasa por `Support\FeedPrices`:** con más de tres días va sin precio y sin decir si hay. Ya lo hacen la bandeja (`ProductPicker`, `SendInboxMessage`), las tarjetas del chat (`WebChatRich` con `LinkedProducts`), `CommentProducts`, `ProductCards`, `EmailCatalog` y el quiz. Un lector nuevo de `products` suma su caso a `FileProductsReadersTest`.
+- **`external_id` de un producto de archivo puede traer letras** (hasta 64; las categorías empiezan por `c`). Nada nuevo los trata como números ni se los manda al plugin (`SiteApiController::catalogHashes` los deja por fuera).
+- **`product.lookup` de una web con archivo lo contesta el hub** (`FeedLookup`, desde `SendSiteCommand`), con `as_of`. Los otros comandos a esa web fallan como siempre.
+- **El agente (`Agent\Products`):** `FileCatalog` arma lo que lee, `StaleCatalog` asegura en código lo que la instrucción pide y `ProductChargeTools` (`prepare_product_charge`) deja el cobro para que lo mande una persona, siempre, diga lo que diga el permiso. `send_charge` no cambia.
+- **Un archivo nunca trae órdenes ni direcciones de adentro:** los textos salen limpios de `FeedText` y al agente van como datos; el enlace pasa por `SafeHttp` en cada redirección, va cifrado y recortado en pantalla, y ningún registro lleva la dirección ni el mensaje de un error.

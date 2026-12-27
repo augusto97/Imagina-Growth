@@ -10,7 +10,7 @@
     <meta name="theme-color" content="#0c0e13" media="(prefers-color-scheme: dark)">
     {{-- El número del caso no es un teléfono: el iPhone lo volvía un enlace para llamar. --}}
     <meta name="format-detection" content="telephone=no">
-    <title>@yield('title') · {{ $business }}</title>
+    <title>@yield('title'){{ $business !== '' ? ' · '.$business : '' }}</title>
     @yield('head')
     @unless ($preview ?? false)
         <script nonce="{{ $nonce }}">if (window.FormData && window.JSON && document.querySelector && document.addEventListener) { document.documentElement.className = 'js'; }</script>

@@ -6,7 +6,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { hasAdChats } from './adChats';
 import { measurementTab, visibleMeasurementTabs } from './logic';
-import { AdChatsTab } from './AdChatsTab';
+import { broughtByAds, hasAdVisits } from './adVisits';
+import { useAdVisits } from './adVisitsApi';
+import { AdResultsTab } from './AdVisitsTab';
 import { useAdChats, useDestinations } from './api';
 import { AudiencesTab } from './audiences/AudiencesTab';
 import { DeliveriesTab } from './DeliveriesTab';
@@ -20,6 +22,8 @@ import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
  * Sin plataformas conectadas no hay pestañas vacías: el estado vacío de conectar y, si ya llegan chats de anuncios
  * (click-to-WhatsApp llega igual sin conectar nada), lo que vendieron esos chats. Con plataformas, solo las pestañas que
  * tienen algo que mostrar (0.33.0, R13: `visibleMeasurementTabs`).
+ *
+ * En un negocio con agenda (0.94.0) esa primera pestaña es «Del anuncio a la venta»: suma las citas y las personas que llegaron.
  */
 export function MeasurementPage() {
     const { t } = useTranslation();
@@ -27,7 +31,8 @@ export function MeasurementPage() {
     const [params, setParams] = useSearchParams();
     const destinations = useDestinations(workspace.id);
     const adChats = useAdChats(workspace.id, 30, workspace.timezone);
-    const tabs = visibleMeasurementTabs(destinations.data?.destinations ?? [], adChats.data?.totals.chats);
+    const visits = useAdVisits(workspace.id, 30, workspace.timezone);
+    const tabs = visibleMeasurementTabs(destinations.data?.destinations ?? [], adChats.data?.totals.chats, visits.isPending || hasAdVisits(visits.data));
     const tab = measurementTab(params.get('tab'), tabs);
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);
@@ -55,7 +60,7 @@ export function MeasurementPage() {
             <>
                 {header}
                 <div className="igr:space-y-6">
-                    {hasAdChats(adChats.data) && <AdChatsTab withoutPlatforms />}
+                    {(hasAdChats(adChats.data) || broughtByAds(visits.data)) && <AdResultsTab withoutPlatforms />}
                     <DestinationsTab />
                 </div>
             </>
@@ -69,13 +74,13 @@ export function MeasurementPage() {
                 <TabsList>
                     {tabs.map((key) => (
                         <TabsTrigger key={key} value={key}>
-                            {t(`measurement.tabs.${key}`)}
+                            {key === 'ventas' && visits.data?.enabled ? t('adVisits.tab') : t(`measurement.tabs.${key}`)}
                         </TabsTrigger>
                     ))}
                 </TabsList>
                 {tabs.includes('ventas') ? (
                     <TabsContent value="ventas">
-                        <AdChatsTab />
+                        <AdResultsTab />
                     </TabsContent>
                 ) : null}
                 <TabsContent value="destinos">

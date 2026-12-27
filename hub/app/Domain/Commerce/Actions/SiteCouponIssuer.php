@@ -8,6 +8,7 @@ use App\Domain\Commerce\Contracts\CouponIssuer;
 use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
 use App\Domain\Commerce\Models\CouponIssued;
+use App\Domain\Commerce\Support\CouponStore;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Alerts\CouponTrouble;
@@ -50,6 +51,11 @@ final class SiteCouponIssuer implements CouponIssuer
             : Site::query()->mainSite()->first();
         if ($site === null) {
             throw new CouponIssueException(__('No hay un sitio conectado para crear el cupón.'));
+        }
+        // Una web donde no se crean cupones (0.95.0): los crea la tienda del negocio. Sin ninguna no queda uno a medias que nadie va a terminar.
+        $site = CouponStore::for($site);
+        if ($site === null) {
+            throw new CouponIssueException(__('En tu web no podemos crear cupones.'));
         }
         $coupon = $this->unfinished($site, $spec) ?? CouponIssued::query()->create([
             'workspace_id' => $site->workspace_id,

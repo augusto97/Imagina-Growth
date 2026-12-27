@@ -14,7 +14,7 @@ import { MoreMenu } from '@/components/ui/more-menu';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { useBusiness } from '@/features/contacts/business';
+import { businessText, useBusiness } from '@/features/contacts/business';
 import { PANEL_QUERY, useMedia } from '@/hooks/useMedia';
 import { isTypingTarget, overlayOpen } from '@/hooks/useShortcuts';
 import { blockedByError } from '@/lib/staleQuery';
@@ -142,7 +142,7 @@ export function SegmentsPage() {
         <div>
             <PageHeader
                 title={t('segments.title')}
-                description={t(business.servicesOnly ? 'segments.list.descriptionServices' : 'segments.list.descriptionStore')}
+                description={t(`segments.list.description${businessText(business)}`)}
                 actions={
                     <>
                         {/* Una acción principal y las demás en «Más» (0.59.0). */}

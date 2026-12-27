@@ -91,7 +91,8 @@ class AgentSettings extends Model
      * @var array<string, list<string>>
      */
     public const SKILLS = [
-        'products' => ['search_products', 'get_product', 'send_product_photos'],
+        // `prepare_product_charge` (0.95.0): el cobro que revisa el equipo cuando la tienda no está en vivo.
+        'products' => ['search_products', 'get_product', 'send_product_photos', 'prepare_product_charge'],
         'cart' => ['create_checkout_link'],
         // Pedidos desde el chat (0.48.0): cancelar o cambiar la dirección, siempre con la confirmación del cliente.
         // Y quedar de avisarle cuando su pedido cambie (0.87.0).

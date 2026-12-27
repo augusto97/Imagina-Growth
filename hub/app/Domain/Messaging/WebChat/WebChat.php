@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\WebChat;
 
+use App\Domain\Commerce\Support\ProductPage;
 use App\Domain\Contacts\Actions\CaptureContact;
 use App\Domain\Contacts\Data\CaptureInput;
 use App\Domain\Contacts\Models\Contact;
@@ -177,7 +178,7 @@ final class WebChat
         }
         if ($typed !== null && $pass !== null) {
             if ($typed['message'] !== null) {
-                WebChatPresence::seen($workspace->id, $pass->chat->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
+                WebChatPresence::seen($workspace->id, $pass->chat->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null, key: $page['key'] ?? null);
 
                 return [201, $this->sent($workspace, $site, $pass->chat, $typed['message'], $clientId, $aid, $pass, $card, $typed['error'])];
             }
@@ -190,7 +191,7 @@ final class WebChat
         $flags = array_filter(['quiet' => $quiet, 'no_ai' => $quiet || ! WebChatGuard::aiTurn($site, $account->id, $contact->id), 'card' => $card]);
         $message = $this->inbound->handleWeb($account, $contact, $in($contact, $text), $aid, $page, $widget->publicId(), $flags);
         $conversation = Conversation::query()->findOrFail($message->conversation_id);
-        WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
+        WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null, key: $page['key'] ?? null);
         if ($aid !== null && ! WebChatPresence::sourceKnown($workspace->id, $conversation->id)) {
             ResolveWebChatSource::dispatch($workspace->id, $conversation->id, $aid);
         }
@@ -214,7 +215,7 @@ final class WebChat
      * Quien comprobó quién es (0.90.0) ve su chat desde donde le toca (`ChatPass::from`). Si su comprobación venció no ve ningún
      * mensaje: solo que tiene que hacerla otra vez.
      *
-     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
+     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null, key: string|null}|null  $page
      * @return array<string, mixed>
      */
     public function poll(Workspace $workspace, Site $site, ChatPass $pass, ?string $after, bool $seen, ?array $page, bool $rich = true, bool $media = false, bool $live = false): array
@@ -235,7 +236,7 @@ final class WebChat
                 ->orderBy('id')->limit(self::PAGE_SIZE)->get();
 
         $this->markDelivered($conversation, $messages, $seen, $from);
-        WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null, $live);
+        WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null, $live, $page['key'] ?? null);
 
         $agent = self::agent($workspace, $conversation);
         $typing = WebChatPresence::isTyping($workspace->id, $conversation->id);
@@ -415,9 +416,10 @@ final class WebChat
     }
 
     /**
-     * La página que manda el navegador: URL http(s) sin consulta ni fragmento (pueden llevar datos personales).
+     * La página que manda el navegador: URL http(s) sin consulta ni fragmento (pueden llevar datos personales). De lo que se quita queda la huella
+     * (`key`, 0.95.0): con ella se sabe qué producto es en una web que lo pone en la consulta (`producto.php?id=88`).
      *
-     * @return array{url: string, title: string|null, type: string|null, product_id: string|null}|null
+     * @return array{url: string, title: string|null, type: string|null, product_id: string|null, key: string|null}|null
      */
     public static function page(mixed $page): ?array
     {
@@ -431,9 +433,10 @@ final class WebChat
         $url = $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '').($parts['path'] ?? '/');
         $clean = fn (mixed $v, int $max): ?string => is_string($v) && trim($v) !== '' ? mb_substr(trim((string) preg_replace('/\s+/u', ' ', strip_tags($v))), 0, $max) : null;
         $type = $clean($page['type'] ?? null, 24);
-        $product = is_scalar($page['product_id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,32}$/', (string) $page['product_id']) === 1 ? (string) $page['product_id'] : null;
+        $product = is_scalar($page['product_id'] ?? null) && preg_match('/^[A-Za-z0-9_.:-]{1,64}$/', (string) $page['product_id']) === 1 ? (string) $page['product_id'] : null;
 
-        return ['url' => mb_substr($url, 0, 500), 'title' => $clean($page['title'] ?? null, 200), 'type' => $type !== null && preg_match('/^[a-z_]+$/', $type) === 1 ? $type : null, 'product_id' => $product];
+        return ['url' => mb_substr($url, 0, 500), 'title' => $clean($page['title'] ?? null, 200), 'type' => $type !== null && preg_match('/^[a-z_]+$/', $type) === 1 ? $type : null, 'product_id' => $product,
+            'key' => ProductPage::key(trim($page['url']))];
     }
 
     /**

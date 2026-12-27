@@ -71,6 +71,7 @@ const POR_RELOJ = [
     'igr:agent:actions-expire' => 'acciones pedidas en un chat',
     'igr:audiences:sync' => 'sube personas a los anuncios solo con su permiso: nadie lo trae',
     'igr:campaigns:tick' => 'una campaña sale solo a quien dio permiso: nadie lo trae',
+    'igr:approvals:tick' => 'le recuerda a quien aprueba una campaña que se la pidieron: no mira contactos ni leads',
     'igr:base:sync' => 'copia personas y leads a Imagina Base si está conectada: es el espejo de los datos, no un aviso',
     'igr:sheets:write' => 'lo mismo, a la hoja de Google si el negocio tiene una; lo vendido antes de llegar no entra en la de ventas',
     'igr:billing:usage' => 'cobra a quien estuvo activo en el mes: entran sin «última vez vista»',
@@ -118,11 +119,11 @@ const POR_RELOJ = [
 
 /** Lo que corre por reloj y no mira personas ni leads. */
 const SIN_PERSONAS = [
-    'growth:updates:check', 'igr:ad-spend:import', 'igr:ads:chat-arrivals', 'igr:agency:alerts', 'igr:agent:apps-check', 'igr:agent:questions', 'igr:ai:prices', 'igr:billing:subscriptions', 'igr:bookings:calendar-changes',
+    'growth:updates:check', 'igr:ad-spend:import', 'igr:ads:chat-arrivals', 'igr:agency:alerts', 'igr:agency:charges', 'igr:agency:rollouts', 'igr:agent:apps-check', 'igr:agent:questions', 'igr:ai:prices', 'igr:billing:subscriptions', 'igr:bookings:calendar-changes',
     'igr:calls:sync-hours', 'igr:carts:abandon', 'igr:cases:sweep-uploads', 'igr:channels:repair-splits', 'igr:connections:check', 'igr:connections:pending-alerts', 'igr:flows:health', 'igr:flows:suggest', 'igr:fx:update',
     'igr:imagina-whats:check', 'igr:inbox:queue-watch', 'igr:inbox:recover-media', 'igr:knowledge:embed', 'igr:knowledge:refresh-web', 'igr:lead-ads:linkedin', 'igr:lead-ads:recover', 'igr:linkedin:comments',
-    'igr:mail:setup', 'igr:mail:sweep', 'igr:mcp:prune-clients', 'igr:payments:check', 'igr:queue:sweep', 'igr:reco:build', 'igr:referrals:qualify', 'igr:retention:purge', 'igr:reviews:summaries', 'igr:ses:setup', 'igr:sessions:build',
-    'igr:sites:health', 'igr:sites:purge-held', 'igr:sites:push-config', 'igr:sites:settle-addresses', 'igr:sms:balances', 'igr:subscriptions:fill', 'igr:wa-rates', 'igr:webhooks:prune', 'igr:webhooks:retry', 'igr:workspaces:purge-closed',
+    'igr:mail:setup', 'igr:mail:sweep', 'igr:mcp:prune-clients', 'igr:payments:check', 'igr:products:refresh', 'igr:queue:sweep', 'igr:reco:build', 'igr:referrals:qualify', 'igr:retention:purge', 'igr:reviews:summaries', 'igr:ses:setup', 'igr:sessions:build',
+    'igr:sites:health', 'igr:sites:purge-held', 'igr:sites:push-config', 'igr:sites:settle-addresses', 'igr:sites:web-line', 'igr:sms:balances', 'igr:subscriptions:fill', 'igr:wa-rates', 'igr:webhooks:prune', 'igr:webhooks:retry', 'igr:workspaces:purge-closed',
 ];
 
 /** Lo que nunca puede usar el código de la importación: avisa, le escribe a alguien, llama afuera o dispara algo. */

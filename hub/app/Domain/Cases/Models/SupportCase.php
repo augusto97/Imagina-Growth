@@ -7,6 +7,7 @@ namespace App\Domain\Cases\Models;
 use App\Domain\Cases\Support\CaseMark;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -135,6 +136,21 @@ class SupportCase extends Model
     public function scopeOpen(Builder $query): void
     {
         $query->whereIn($this->qualifyColumn('status'), self::OPEN);
+    }
+
+    /**
+     * Los chats que **terminaron en un caso** (0.94.0): ahí la persona contó, en ese tiempo, algo que el agente o alguien del equipo dejó en un caso.
+     * El que se abrió en la página y después se unió a un chat no nació ahí, y uno anulado se abrió por error.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeEndedChat(Builder $query, CarbonImmutable $from, ?CarbonImmutable $to = null): void
+    {
+        $query->whereNotNull('conversation_id')->whereIn('created_via', ['chat', 'agent'])->where('status', '<>', 'cancelled')->where('received_at', '>=', $from->utc());
+        if ($to !== null) {
+            $query->where('received_at', '<', $to->utc());
+        }
+        $query->select('conversation_id')->distinct();
     }
 
     /** El saludo con el que casi todos empiezan a escribir: en una lista no dice de qué es. */

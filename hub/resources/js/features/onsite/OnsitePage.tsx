@@ -29,9 +29,11 @@ import { filterCounts, filterRows, listRule, type ListFilter } from './list';
 import { CONVERSION_KINDS, isConversion } from './store';
 import { templatesFor, type TemplateObjective } from './templates';
 import type { WidgetKind, WidgetSummary, WidgetTemplate } from './types';
+import { couponsWork, kindWorks } from './webs';
 import { reviewSitePath } from './where';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { blockedByError } from '@/lib/staleQuery';
+import { websCan } from '@/lib/webs';
 
 const KINDS: WidgetKind[] = [
     'popup',
@@ -102,12 +104,12 @@ export function OnsitePage() {
                     <h2 id="onsite-start" className="igr:text-section igr:font-semibold">
                         {t('onsite.gallery.emptyTitle')}
                     </h2>
-                    <p className="igr:mt-1 igr:mb-4 igr:max-w-prose igr:text-support igr:text-muted-foreground">{servicesOnly ? t('onsite.gallery.emptyServices') : t('onsite.gallery.emptyStore')}</p>
+                    <p className="igr:mt-1 igr:mb-4 igr:max-w-prose igr:text-support igr:text-muted-foreground">{t(`onsite.gallery.${servicesOnly ? 'emptyServices' : websCan(workspace, 'coupons') ? 'emptyStore' : 'emptyNoCoupons'}`)}</p>
                     <Gallery canManage={canManage} />
                 </section>
             ) : (
                 <>
-                    <Totals widgets={rows} store={audience.store} />
+                    <Totals widgets={rows} store={audience.orders} />
                     <WidgetList archived={false} />
                     <div className="igr:mt-3">
                         <button
@@ -127,7 +129,7 @@ export function OnsitePage() {
                     {canManage ? <MoreIdeas widgets={rows} onAll={() => setGallery(true)} /> : null}
                 </>
             )}
-            {audience.store ? (
+            {audience.store && websCan(workspace, 'push') ? (
                 <div className="igr:mt-8">
                     <PushEntry />
                 </div>
@@ -229,7 +231,7 @@ function Gallery({ canManage }: { canManage: boolean }) {
             </div>
         );
     }
-    const templates = templatesFor(options.data.templates, audience);
+    const templates = templatesFor(options.data.templates, audience, options.data);
     const present = new Set(templates.map((tpl) => tpl.objective));
     const filters = OBJECTIVES.filter((o) => o === 'all' || present.has(o));
     const shown = templates.filter((tpl) => objective === 'all' || tpl.objective === objective);
@@ -289,6 +291,7 @@ function Gallery({ canManage }: { canManage: boolean }) {
                     );
                 })}
             </ul>
+            {audience.store && !couponsWork(options.data) ? <p className="igr:text-support igr:text-muted-foreground">{t('onsite.gallery.noCoupons')}</p> : null}
             {canManage ? (
                 <div className="igr:border-t igr:pt-4">
                     {blank ? (
@@ -316,7 +319,7 @@ function BlankForm() {
     const options = useOnsiteOptions(workspace.id);
     const create = useCreateWidget(workspace.id);
     const audience = useAudience();
-    const kinds = KINDS.filter((k) => audience.store || !STORE_ONLY.includes(k));
+    const kinds = KINDS.filter((k) => (audience.store || !STORE_ONLY.includes(k)) && (!options.data || (kindWorks(options.data, k) && (k !== 'spin_wheel' || couponsWork(options.data)))));
     const [kind, setKind] = useState<WidgetKind>(kinds[0] ?? 'popup');
     const [name, setName] = useState('');
     const [site, setSite] = useState('');
@@ -412,7 +415,7 @@ function WidgetList({ archived }: { archived: boolean }) {
                                         <TH className="igr:text-right">{t('onsite.list.views')}</TH>
                                         <TH className="igr:text-right">{t('onsite.list.submissions')}</TH>
                                         <TH className="igr:text-right">{t('onsite.list.rate')}</TH>
-                                        {audience.store ? <TH className="igr:text-right">{t('onsite.list.revenue')}</TH> : null}
+                                        {audience.orders ? <TH className="igr:text-right">{t('onsite.list.revenue')}</TH> : null}
                                     </>
                                 ) : null}
                                 <TH className="igr:w-12">
@@ -422,14 +425,14 @@ function WidgetList({ archived }: { archived: boolean }) {
                         </THead>
                         <TBody>
                             {rows.map((w) => (
-                                <WidgetRow key={w.id} widget={w} store={audience.store} rule={rule(w)} figures={seen} />
+                                <WidgetRow key={w.id} widget={w} store={audience.orders} rule={rule(w)} figures={seen} />
                             ))}
                         </TBody>
                     </Table>
                 </div>
                 <ul className={cn(CARD_ROWS, 'igr:md:hidden')} aria-label={t('onsite.list.mobile')}>
                     {rows.map((w) => (
-                        <WidgetCard key={w.id} widget={w} store={audience.store} rule={rule(w)} />
+                        <WidgetCard key={w.id} widget={w} store={audience.orders} rule={rule(w)} />
                     ))}
                 </ul>
             </Card>
@@ -562,7 +565,7 @@ function MoreIdeas({ widgets, onAll }: { widgets: WidgetSummary[]; onAll: () => 
     const create = useCreateWidget(workspace.id);
     if (!options.data) return null;
     const used = new Set(widgets.map((w) => w.kind));
-    const ideas = templatesFor(options.data.templates, audience)
+    const ideas = templatesFor(options.data.templates, audience, options.data)
         .filter((tpl) => !used.has(tpl.kind))
         .slice(0, 3);
     if (ideas.length === 0) return null;

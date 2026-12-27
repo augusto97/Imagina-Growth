@@ -75,12 +75,13 @@ it('el agente se guarda en la biblioteca de la agencia sin IDs del cliente ni da
         ->and($json)->not->toContain('action_crm')
         ->and(preg_match('/\b[a-z]{1,5}_[0-9A-HJKMNP-TV-Z]{26}\b/', $json))->toBe(0)
         ->and(preg_match('/\b[0-9A-HJKMNP-TV-Z]{26}\b/', $json))->toBe(0)
-        ->and($payload['item']['settings']['profile']['about'])->toContain('[correo]')->toContain('[teléfono]')
-        ->and($payload['item']['settings']['discount_rules'])->toMatchArray(['enabled' => false, 'coupon_code' => null, 'max_pct' => 10])
-        ->and($payload['item']['procedures'][0])->toMatchArray(['key' => 'devoluciones', 'tools' => ['search_products'], 'example' => ''])
-        ->and($payload['item']['agents'][0])->toMatchArray(['key' => 'ventas', 'handoff_assignees' => [], 'actions' => []])
+        // La ficha, los cobros y el descuento son de cada negocio: ya no viajan (0.94.0, docs/diseno/para-la-agencia.md §2).
+        ->and($payload['item']['settings'])->not->toHaveKeys(['profile', 'charges', 'discount_rules', 'follow_up', 'attention'])
+        ->and($payload['item']['procedures'][0])->toMatchArray(['key' => 'devoluciones', 'tools' => ['search_products']])->not->toHaveKey('example')
+        ->and($payload['item']['agents'][0])->toMatchArray(['key' => 'ventas'])->not->toHaveKeys(['handoff_assignees', 'actions'])
         ->and(collect($payload['item']['knowledge'])->pluck('title')->all())->toBe(['Envíos', 'Garantía'])
-        ->and(implode(' ', $payload['warnings']))->toContain('acciones propias')->toContain('cupón')->toContain('archivo')->toContain('[correo]');
+        ->and($payload['item']['knowledge'][1]['body'])->toBe('La pintura tiene garantía de 5 años. Dudas a [correo].')
+        ->and(implode(' ', $payload['warnings']))->toContain('acciones propias')->toContain('cupón')->toContain('archivo')->toContain('ficha');
 });
 
 it('copia el agente al borrador de otro cliente: nunca publicado ni prendido, con sus preguntas frecuentes', function () {
@@ -89,7 +90,7 @@ it('copia el agente al borrador de otro cliente: nunca publicado ni prendido, co
         'source_workspace' => $w->a->publicId(), 'kind' => 'agent', 'id' => 'agent', 'workspaces' => [$w->b->publicId()],
     ])->assertOk();
     expect($res->json('results.0'))->toMatchArray(['ok' => true, 'kind' => 'agent', 'id' => 'agent'])
-        ->and(implode(' ', $res->json('results.0.warnings')))->toContain('borrador')->toContain('Lo que sabe');
+        ->and(implode(' ', $res->json('results.0.warnings')))->toContain('borrador')->toContain('Lo que sabe')->toContain('«Garantía» no se agregó');
 
     agkIn($w->b, function () use ($w): void {
         $published = AgentSettings::current($w->b->id);
@@ -97,7 +98,8 @@ it('copia el agente al borrador de otro cliente: nunca publicado ni prendido, co
         expect($published->enabled)->toBeFalse()
             ->and($published->persona_name)->not->toBe('Lucía')
             ->and($draft->persona_name)->toBe('Lucía')
-            ->and($draft->profileTexts()['returns'] ?? null)->toBe('Cambios dentro de 30 días con la factura.')
+            // La ficha no viaja (0.94.0): los cambios de otra tienda no son los de esta.
+            ->and($draft->profileTexts()['returns'] ?? null)->toBeNull()
             ->and(AgentConfig::hasDraft($w->b->id))->toBeTrue()
             ->and(AgentVersion::query()->where('workspace_id', $w->b->id)->count())->toBe(0);
         $procedure = AgentProcedure::query()->where('workspace_id', $w->b->id)->sole();
@@ -105,10 +107,13 @@ it('copia el agente al borrador de otro cliente: nunca publicado ni prendido, co
             ->and($procedure->tools)->toBe(['search_products'])
             ->and($procedure->example)->toBeNull();
         $agent = AgentProfile::query()->where('workspace_id', $w->b->id)->sole();
-        expect($agent->published)->toBeNull()->and($agent->handoff_assignees)->toBe([]);
-        expect(KnowledgeSource::query()->where('workspace_id', $w->b->id)->orderBy('title')->pluck('title')->all())->toBe(['Envíos', 'Garantía']);
+        expect($agent->published)->toBeNull()->and($agent->handoff_assignees)->toBe([])->and($agent->actions)->toBe([]);
+        // «Dudas a [correo]» no se sabe con qué llenar: se dice cuál fue y no entra (0.94.0).
+        expect(KnowledgeSource::query()->where('workspace_id', $w->b->id)->orderBy('title')->pluck('title')->all())->toBe(['Envíos']);
     });
-    expect(DB::table('audit_logs')->where('workspace_id', $w->b->id)->where('action', 'agent.config_imported')->exists())->toBeTrue();
+    // En el registro del cliente, qué recibió y nunca de quién.
+    expect(DB::table('audit_logs')->where('workspace_id', $w->b->id)->where('action', 'agent.config_imported')->exists())->toBeTrue()
+        ->and(DB::table('audit_logs')->where('workspace_id', $w->b->id)->pluck('changes')->implode(' '))->not->toContain('Pinturas')->not->toContain('from');
 
     // Otra vez: el destino ya tiene cambios sin publicar y no se pisan.
     $again = $this->actingAs($w->member)->postJson($w->api($w->a, 'agency/copy'), [

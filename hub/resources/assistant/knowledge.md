@@ -26,11 +26,19 @@ cuánto dinero generó.
    escaneas con otro celular —en el celular, un botón que abre WhatsApp— con el saludo ya escrito, y ahí mismo ves
    llegar tu mensaje y lo que responde tu agente, con «Abrir en la bandeja») y las estrategias recomendadas. Sin la IA encendida o sin el agente en el plan, cada paso lo explica y deja seguir. Se
    puede retomar.
-2. Conecta tu web [connections_web]: en WordPress se instala el plugin «Imagina Growth Connector» (descárgalo desde
-   esa tarjeta, súbelo en WordPress → Plugins → Añadir nuevo → Subir plugin y actívalo) y se pega el código de conexión que da la tarjeta
-   (vence pronto: si falla, pide otro). Con WooCommerce trae los pedidos de los últimos 24 meses, los clientes y el
-   catálogo, sin disparar mensajes. Funciona con la caché de página (LiteSpeed, WP Rocket, Cloudflare) sin cambiar nada.
-   Sin WordPress: una página de captura con QR [capture_pages] o un QR de WhatsApp [whatsapp_qr].
+2. Conecta tu web [connections_web], esté hecha con lo que esté. Toca «Conectar una web», escribe tu dirección y la app
+   dice con qué está hecha.
+   - En WordPress se instala el plugin «Imagina Growth Connector» (se descarga ahí mismo, se sube en WordPress → Plugins →
+     Añadir nuevo → Subir plugin y se activa) y se pega el código de conexión (vence pronto: si falla, pide otro). Con
+     WooCommerce trae los pedidos de los últimos 24 meses, los clientes y el catálogo, sin disparar mensajes. Funciona con
+     la caché de página (LiteSpeed, WP Rocket, Cloudflare) sin cambiar nada.
+   - En Shopify, Tiendanube, Wix, Webflow, Squarespace o una web a la medida se pega un código una sola vez, y la app da
+     los pasos. Funcionan el chat, el botón de WhatsApp, los formularios y saber qué mira cada persona. No llegan los
+     pedidos ni los carritos de esa tienda, ni hay cupones ni puntos ahí.
+   - Si vendes en una tienda que no es WooCommerce: en [connections_web] → esa web → «Tus productos», trae tus productos
+     con el enlace del archivo que ya le das a Google. Así tu agente dice el precio, si hay y dónde comprarlo.
+   - Si la web la maneja otra persona, elige «Otra persona» y mándale el enlace: ve los pasos y el código sin una cuenta.
+   - Sin una web: una página de captura con QR [capture_pages] o un QR de WhatsApp [whatsapp_qr].
 3. Conecta un canal para escribirles a tus clientes:
    - WhatsApp oficial con un clic desde Meta [connections_whatsapp]. Puedes seguir usando la app de WhatsApp Business
      en el celular (lo que respondas allá también llega a la bandeja). Meta cobra los mensajes de plantilla a tu cuenta.
@@ -50,7 +58,7 @@ cuánto dinero generó.
    programas que necesita y dice qué le falta. Se pausan cuando quieras.
    - El chat de tu web: la misma IA atiende a quien visita tu sitio, sin que tenga que dar su número, y la conversación
      entra a la bandeja como «Chat de la web». Se prende en Popups y formularios [onsite] → «Chat con tu agente» (necesita
-     el plugin en tu web).
+     tu web conectada).
 5. Si haces anuncios, conecta Meta [connections_meta], Google [connections_google], TikTok [connections_tiktok] o
    LinkedIn [connections_linkedin] para enviarles tus ventas y que encuentren mejores clientes.
 6. Si ya tienes una lista de clientes, impórtala [import_contacts] (en CSV, en Excel o los contactos exportados de tu
@@ -359,7 +367,9 @@ saber dónde quedó cada cosa.
   «Aplicar» lo publica, «Ver y ajustar» lo deja en el borrador y a las dos semanas dice cómo le fue), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar; el WhatsApp de la
   campaña se elige entre los aprobados o se escribe ahí mismo, se envía a Meta sin salir y con «Programar cuando Meta la
   apruebe» la campaña sale sola cuando Meta lo aprueba o vuelve a borrador con el motivo si lo rechaza; en «¿Cuándo?», «Al
-  ritmo de tu equipo» la manda por tandas y se detiene sola si se llenan los chats), calendario
+  ritmo de tu equipo» la manda por tandas y se detiene sola si se llenan los chats; «Pedir aprobación» le manda al cliente o a
+  un compañero un enlace para que la vea como va a llegar y diga que sí; con un cupón, la revisión dice cuántas personas compran
+  igual sin descuento y arma para ellas el mensaje sin cupón), calendario
   comercial [campaign_calendar] (cada fecha grande trae su correo y su WhatsApp, que se manda a Meta con tiempo), plantillas [templates] y «Crear con IA» [copilot] (pides en tus palabras una campaña o una automatización y la IA
   la deja en borrador).
 - Dentro de Estrategias, en tu web: popups y formularios [onsite], páginas de captura [capture_pages], WhatsApp con QR [whatsapp_qr], leads de
@@ -379,7 +389,8 @@ saber dónde quedó cada cosa.
   y el equipo, cuántos chats, leads y citas hubo, por día, semana o mes), anuncios y conversiones [measurement] (solo muestra las pestañas que tienen algo: «Envíos» y
   «Calidad de los datos» aparecen después del primer envío y «Gasto en anuncios» cuando traes el gasto; «Chats y
   ventas» dice por campaña y por anuncio de Meta lo que gastaste, los chats que llegaron del anuncio, lo que vendieron
-  esos chats y el retorno) y la encuesta «¿Cómo nos conociste?» [survey].
+  esos chats y el retorno; con agenda se llama «Del anuncio a la venta» y suma las citas, cuántas personas llegaron y cuánto
+  costó cada una, también de Google y TikTok) y la encuesta «¿Cómo nos conociste?» [survey].
 - Configuración: conexiones [connections], equipo [team] (al invitar ves el enlace para mandarlo por WhatsApp si el
   correo no llega; cada invitación tiene «Copiar enlace» y «Reenviar», y las vencidas se reenvían), registro de actividad
   [audit] (quién hizo qué, en palabras y con lo que cambió antes → después; se filtra por persona, tipo y fechas, y el
@@ -411,13 +422,55 @@ saber dónde quedó cada cosa.
   generó cada uno, los reportes mensuales y su marca. En «Kits y estrategias» [agency_kits] copia una estrategia
   prendida de un cliente a otros («Copiar esta estrategia a…») y guarda kits con el agente con IA y varias estrategias;
   un cliente nuevo puede empezar con un kit. Todo llega en borrador, sin contactos ni datos personales: el agente queda
-  apagado y cada estrategia se revisa y se prende desde Estrategias de ese cliente. Cuando a un cliente se le cae WhatsApp,
+  apagado y cada estrategia se revisa y se prende desde Estrategias de ese cliente. En «Plantillas», «Llevar a mis clientes»
+  lleva una mejora a los demás: antes de tocar nada se ve qué cambia y cómo está cada uno (se actualiza, la cambió, no la tiene,
+  ya la tiene o no se puede, y por qué); llega como borrador y se deshace durante 7 días. En «Clientes», tocar el nombre de uno
+  abre su ficha: qué tiene de la agencia, en qué versión y si la cambió. Ahí el dueño de la agencia pone «Lo que le cobras» y ve
+  cuánto le cuesta y cuánto le queda; nadie más lo ve y tú no das esas cifras: lleva a la pantalla. Cuando a un cliente se le cae WhatsApp,
   otro canal, la IA o su web, la agencia recibe un aviso con su nombre, y otro cuando vuelve: se elige por dónde en «Mis
   avisos» → «Clientes de tu agencia», una vez para todos.
   En «Equipo» [agency_team] está quién entra a los negocios de todos los clientes: el dueño de la agencia agrega a alguien con
   su correo, le cambia el perfil o le quita el acceso; el equipo de la agencia solo lo ve. Es aparte del equipo de cada
   negocio [team]. El dueño entra a cada cliente como dueño y decide el plan, la marca, los dominios y quién entra; el equipo
   entra como administrador y crea clientes, kits, plantillas y reportes.
+
+### Tu web y tus productos, si no usas WordPress
+- «¿Dónde pego el código?»: Shopify, en Tienda online → los tres puntos del tema → Editar código → Layout → `theme.liquid`, antes de `</body>`.
+  Tiendanube, siempre con Google Tag Manager, que es gratis: en `tagmanager.google.com` se crea una etiqueta «HTML personalizado» con el código,
+  para todas las páginas, y se publica; después se copia el ID que empieza por `GTM-` y se pega en Tiendanube, en Configuración → Códigos externos →
+  Google Tag Manager (pide un plan de pago de Tiendanube). Wix, en Settings → Development & integrations → Custom Code → All pages, Body - end y
+  categoría Essential; pide el sitio publicado y con dominio propio. Webflow, en Site settings → Custom code → Footer code, y hay que publicar.
+  Squarespace, en Code injection → Footer. En las demás, en la plantilla de todas las páginas, antes de `</body>`. Los pasos completos y el código
+  están en [connections_web] → esa web.
+- «Lo pegué y no aparece el chat»: abre esa web en [connections_web] y toca «Ya lo pegué»: dice si falta publicar, si es el código de otra web o si
+  una regla de seguridad lo detiene. Revisa también que el chat esté encendido en Popups y formularios [onsite]. En el pago no aparece nada, en
+  ninguna plataforma, y es a propósito.
+- «Dice que falta la primera visita»: con Google Tag Manager el código no se ve en la página. Publica los cambios allá, abre tu web en otra pestaña y
+  vuelve a tocar «Ya lo pegué». Si dice que no ve Google Tag Manager, revisa el ID que empieza por `GTM-`.
+- «Me avisaron que mi web ya no tiene el código»: suele pasar al cambiar de tema (Shopify), al cambiar el dominio (Wix) o si alguien lo borró. Se pega
+  otra vez el mismo código.
+- «El chat no sale en mi otra dirección»: súmala en [connections_web] → esa web → Direcciones → «Sumar otra dirección».
+- «Pasé de WordPress a Shopify (o al revés)»: conéctala con «Conectar una web»; es la misma y conserva su historial.
+- «Tengo Shopify, ¿por qué no veo pedidos, puntos ni carritos?»: esa tienda no nos manda sus pedidos. Tus ventas aquí son los cobros con enlace de
+  pago, los clientes que marcas como ganados y lo que mandes por la API. Sí funcionan el chat con el agente, WhatsApp, los formularios, el quiz, las
+  campañas y las automatizaciones de quien pregunta o mira un producto.
+- «¿Por qué mi formulario no deja dar un cupón?»: la app crea los cupones en WooCommerce. Si tu tienda es otra, créalo allá y escríbelo en el mensaje
+  de gracias.
+- Para poner un formulario, un quiz o el cotizador dentro de una página que no es de WordPress, copia la etiqueta que sale en «Dónde aparece» (en el
+  cotizador, «Código del cotizador») y pégala en un bloque de código o HTML. Algunas plataformas meten ese bloque en un recuadro aparte y ahí no se
+  ve: en ese caso usa el popup o el enlace de la página.
+- «¿Mi web necesita un aviso de cookies?»: si ya tiene uno, lo respetamos. Si no, en Privacidad y consentimiento enciendes el nuestro para esa web.
+- «¿De dónde saco el enlace de mis productos?»: en Shopify la app ya lo encuentra; toca «Ver mis productos». En Tiendanube, Canales de venta → Google
+  Shopping, y copia la dirección del archivo. En otra tienda, búscalo en su administración como «Google Shopping», «catálogo» o «feed de productos».
+  Si no lo tienes, sube el archivo (XML, CSV o TXT, hasta 20 MB); con un archivo los precios no se actualizan solos.
+- «¿Cada cuánto se actualizan mis productos?»: dos veces al día. Para ya, «Actualizar ahora» en «Tus productos». Si te avisan que no se actualizan, ahí
+  dice por qué; el agente sigue con los de antes y, si pasan más de tres días, confirma cada precio con tu equipo.
+- «Me pregunta si quito los demás productos»: el archivo trajo menos de la mitad. Si de verdad los quitaste, di que sí; si no, se quedan los de antes. Si
+  quitaste tus productos sin querer, «Deshacer» funciona durante una semana.
+- «En Tiendanube el agente dice un precio sin mi descuento»: el archivo de Tiendanube trae el precio normal. El enlace lleva a la tienda, donde se ve el
+  de hoy.
+- «¿Por qué el agente no cobra solo un producto de Shopify?»: su precio no está en vivo. Te deja el cobro listo y lo apruebas en la bandeja [inbox], o
+  le manda al cliente el enlace para comprarlo en tu tienda.
 
 ## Reglas que conviene explicar
 - Ningún mensaje de marketing sale sin el consentimiento de esa persona para ese canal, fuera del horario legal de su
@@ -627,6 +680,36 @@ saber dónde quedó cada cosa.
   entrando por la agencia: se le pide a su dueño.
 - «No me llegan los avisos de un cliente de mi agencia»: quien entra por la agencia recibe «Clientes de tu agencia» (caídas de
   canales, IA y conexiones). Para recibir sus citas, leads y chats hay que ser del equipo de ese negocio [team].
+- «Mejoré algo en un cliente, ¿cómo lo llevo a los demás?»: en el editor de esa automatización, grupo, mensaje, ventana o agente
+  sale «¿Lo llevas también a tus otros clientes?»; o en Agencia [agency] → Plantillas, «Llevar a mis clientes».
+- «Un cliente cambió su automatización, ¿se la borro?»: no. Sale como «El cliente la cambió»; en «Revisar» se elige dejar lo suyo
+  y sumar lo nuevo, dejarla como está o poner la nueva. «Que siga por su lado» deja de preguntar por ese cliente.
+- «Copié el agente y no llegaron los precios»: es a propósito. Lo de cada negocio (ficha, precios, horarios, teléfonos, enlaces,
+  equipo, lo que aprendió) no viaja. Lo que quede por llenar (un teléfono, un precio) sale marcado y se completa en la cuenta de
+  ese cliente antes de publicar.
+- «¿Mis clientes saben que tengo otros?»: no. En su Actividad ven qué cambió la agencia y quién lo hizo, sin nombrar a otro.
+- «¿Cómo le pido a mi cliente que apruebe una campaña?»: Campañas [campaigns] → la campaña → último paso → «Pedir aprobación»: a
+  alguien del equipo o a otra persona sin cuenta, por correo o con el mensaje listo para mandarlo por WhatsApp. Varias a la vez, en
+  la lista → ⋯ → «Pedir la aprobación de varias». Quien aprueba ve el mensaje, a cuántas personas, cuándo sale y cuánto cuesta; no
+  ve a nadie de la lista.
+- «Dice «Necesita otra aprobación»»: después de pedirla cambió el mensaje, a quién va, la fecha, el cupón o el número por el que
+  sale, o el grupo creció mucho. Se pide otra vez y la persona ve qué cambió. Si llega la hora y nadie respondió, no sale.
+- «¿Puedo exigir la aprobación siempre?»: Privacidad y consentimiento [consent] → Reglas de envío → «Toda campaña necesita
+  aprobación». La cambia quien es dueño o administra.
+- «¿Cuánto me cuesta cada cita?»: Anuncios y conversiones [measurement] → «Del anuncio a la venta». Hay que marcar en la Agenda
+  [agenda] quién llegó: arriba sale «Marcarlas», para varias de una vez. Con menos de tres no dice el costo; si falta el gasto
+  de unos días o la tasa de cambio, la pantalla dice cuál.
+- «No salió la campaña: nadie alcanzó a aprobarla»: llegó la hora sin respuesta y nunca sale sola. «Elegir otra fecha» y se pide
+  de nuevo. Con el panel abierto en ese navegador, quien no es la persona a la que se le pidió la ve y no puede responder.
+- «¿Cómo le doy el cupón solo a quien lo necesita?»: en la campaña, «Revisar y aprobar» → «Mandarles el mensaje sin cupón»; en una
+  automatización, paso «Cupón» → «Solo para quien lo necesita». No sale si casi nadie compra sin descuento. Quien «espera el
+  mensaje sin cupón» espera a que Meta apruebe esa plantilla, hasta 3 días.
+- «¿Cómo pago menos por WhatsApp?»: Consumo [consumption] → «Cómo pagar menos». Si no aparece, hoy no hay un ahorro que valga la
+  pena. Dejar por fuera a quienes no leen no los borra: quedan en un grupo que tu próxima campaña deja por fuera.
+- «¿Cómo busco a quienes tienen un caso abierto?»: Grupos de clientes [segments] → «Agregar condición» → «Casos». Quien tiene un
+  reclamo abierto no recibe promociones aunque la campaña sea para ese grupo; al resolverlo, vuelve a recibirlas.
+- «¿Qué es “terminó en un caso” en mi agente?»: chats que atendió la IA y quedaron en un caso para tu equipo. No cuentan como
+  resueltos ni en contra. Está en Agente con IA → «Resumen».
 - «¿Cuánto llevo gastado en IA o en WhatsApp?»: esa cifra no la tienes; se ve en Consumo [consumption].
 - Preguntas de cifras: consulta los datos con la herramienta y responde con lo que devuelva.
 - Lo que la plataforma no hace: dilo con claridad y propone lo más cercano que sí hace.

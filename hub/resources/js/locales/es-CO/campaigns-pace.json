@@ -142,5 +142,270 @@
             "title": "Se detuvo para que la revises",
             "help": "A quienes faltan no les ha llegado. Si todo está bien, reanúdala: no te volvemos a preguntar. Si es el mensaje o la lista, cancélala y haz otra."
         }
+    },
+    "couponNeed": {
+        "version": {
+            "plain": "Sin cupón",
+            "coupon": "Con cupón",
+            "label": "Mensajes de la campaña",
+            "help": "Les llega a quienes compran sin descuento. No lleva cupón ni entra en la prueba A/B.",
+            "again": "Proponer el texto otra vez",
+            "againTitle": "¿Proponer el texto otra vez?",
+            "againHelp": "Partimos del mensaje que lleva cupón y le quitamos lo del descuento. Lo que escribiste en este mensaje se borra.",
+            "againToast": "Listo: revisa el texto nuevo"
+        },
+        "step": {
+            "label": "Solo para quien lo necesita",
+            "help": "A quien compra sin descuento no se le crea cupón y sigue por la salida «Si compra sin descuento».",
+            "then": "Si no conectas esa salida, sigue por el mismo camino y el correo o el SMS le llega sin lo que habla del cupón.",
+            "whatsapp": "Un mensaje de WhatsApp aprobado por Meta no se puede recortar: conecta esa salida con otro mensaje, sin cupón."
+        },
+        "savingLabel": "De dónde sale esta cifra",
+        "savingHelp": "Es el descuento de esta campaña sobre lo que esas personas suelen pagar en una compra, si todas compraran una vez. Por eso decimos «hasta».",
+        "offer": {
+            "title_one": "{{n}} de estas {{total}} personas compra sin descuento",
+            "title_other": "{{n}} de estas {{total}} personas compran sin descuento",
+            "all_one": "La persona que la recibe compra sin descuento",
+            "all_other": "Las {{n}} personas que la reciben compran sin descuento",
+            "saving_one": "Con el cupón solo para la otra dejas de regalar hasta {{saving}}.",
+            "saving_other": "Con el cupón solo para las otras {{rest}} dejas de regalar hasta {{saving}}.",
+            "savingAll": "Si les mandas el mensaje sin cupón dejas de regalar hasta {{saving}}.",
+            "noSaving_one": "Puedes darle el cupón solo a la otra. Todavía no hay compras suficientes para decirte cuánto dejas de regalar.",
+            "noSaving_other": "Puedes darles el cupón solo a las otras {{rest}}. Todavía no hay compras suficientes para decirte cuánto dejas de regalar.",
+            "noSavingAll": "Puedes mandarles el mensaje sin cupón. Todavía no hay compras suficientes para decirte cuánto dejas de regalar.",
+            "do": "Mandarles el mensaje sin cupón"
+        },
+        "on": {
+            "title": "El cupón, solo para quien lo necesita",
+            "help": "A cada persona le toca el mensaje que dice aquí, aunque compre mientras sale la campaña.",
+            "coupon": "Reciben el cupón",
+            "plain": "Reciben el mensaje sin cupón",
+            "saving": "Dejas de regalar hasta",
+            "nobody": "Con esta regla nadie recibe el mensaje sin cupón. Cámbiala o dales el cupón a todas.",
+            "why": "Por qué llevan el cupón",
+            "see": "Ver el mensaje sin cupón",
+            "off": "Darles el cupón a todas",
+            "also": "y otro sin cupón",
+            "row": "Cupón",
+            "only": "Solo para quien lo necesita",
+            "onlyCount_one": "Solo para {{n}} persona: la que lo necesita.",
+            "onlyCount_other": "Solo para {{n}} personas: las que lo necesitan.",
+            "talks": "El mensaje sin cupón todavía habla del descuento",
+            "talksHelp": "A esas personas no les llega ningún cupón. Revisa el texto antes de aprobar.",
+            "talksDo": "Revisar el mensaje"
+        },
+        "reason": {
+            "never": "Nunca te han comprado",
+            "leaving": "Se están yendo: no han comprado en los últimos {{days}}",
+            "discount": {
+                "50": "Compran con descuento la mitad de las veces o más",
+                "80": "Compran con descuento más de 2 de cada 10 veces",
+                "100": "Alguna vez compraron con descuento"
+            },
+            "unknown": "Todavía no se sabe: tienen pocas compras"
+        },
+        "rule": {
+            "title": "Quién compra sin descuento",
+            "help": "A esas personas les llega el mensaje sin cupón. Las demás lo reciben con su cupón.",
+            "sentence": "Compra sin descuento quien {{orders}}, {{share}} y compró en los últimos {{days}}.",
+            "rest": "Las demás llevan el cupón: quien nunca ha comprado, quien se está yendo, quien suele comprar con descuento y quien todavía no se sabe.",
+            "orders": {
+                "1": "te ha comprado al menos una vez",
+                "2": "te ha comprado 2 veces o más",
+                "3": "te ha comprado 3 veces o más"
+            },
+            "share": {
+                "50": "pagó sin descuento más de la mitad de las veces",
+                "80": "pagó sin descuento 8 de cada 10 veces o más",
+                "100": "nunca usó un descuento"
+            },
+            "days": {
+                "30": "30 días",
+                "60": "2 meses",
+                "90": "3 meses",
+                "120": "4 meses",
+                "180": "6 meses",
+                "365": "12 meses"
+            },
+            "field": {
+                "min_orders": "Cuántas veces te ha comprado",
+                "share": "Cuántas de esas veces pagó sin descuento",
+                "days": "Hace cuánto compró"
+            },
+            "option": {
+                "min_orders": {
+                    "1": "Al menos una vez",
+                    "2": "2 veces o más",
+                    "3": "3 veces o más"
+                },
+                "share": {
+                    "50": "Más de la mitad",
+                    "80": "8 de cada 10 o más",
+                    "100": "Todas"
+                },
+                "days": {
+                    "30": "En los últimos 30 días",
+                    "60": "En los últimos 2 meses",
+                    "90": "En los últimos 3 meses",
+                    "120": "En los últimos 4 meses",
+                    "180": "En los últimos 6 meses",
+                    "365": "En los últimos 12 meses"
+                }
+            },
+            "change": "Cambiar la regla",
+            "counting": "Contando…",
+            "result_one": "Con esta regla, {{plain}} persona recibe el mensaje sin cupón y {{coupon}} el que lo lleva.",
+            "result_other": "Con esta regla, {{plain}} personas reciben el mensaje sin cupón y {{coupon}} el que lo lleva.",
+            "resultSaving": "Dejas de regalar hasta {{saving}}.",
+            "nobody": "Con esta regla ninguna de estas personas compra sin descuento: todas llevarían el cupón.",
+            "save": "Guardar la regla"
+        },
+        "toast": {
+            "on": "Listo: revisa el mensaje sin cupón antes de aprobar",
+            "rule": "Regla guardada",
+            "off": "El cupón vuelve a ir para todas las personas"
+        },
+        "meta": {
+            "title": "Meta está revisando el mensaje sin cupón",
+            "help": "Los del cupón pueden salir ya: las {{coupon}} personas que lo llevan no tienen que esperar. A las otras {{plain}} les sale el suyo apenas Meta lo apruebe; si en 3 días no lo hace, quedan por fuera y te avisamos.",
+            "now": "Enviar ya a los del cupón",
+            "later": "Programar sin esperar a Meta",
+            "wait": "Esperar y enviar todo junto",
+            "toast": "Listo: los del cupón no esperan a Meta"
+        },
+        "waiting": {
+            "title_one": "{{n}} persona espera el mensaje sin cupón",
+            "title_other": "{{n}} personas esperan el mensaje sin cupón",
+            "review": "Meta lo está revisando y les sale apenas lo apruebe.",
+            "blocked": "Meta no deja enviar ese mensaje.",
+            "until": "Esperan hasta {{until}}; después quedan por fuera.",
+            "coupon": "Mandarles el que lleva cupón",
+            "skip": "Dejarlas por fuera",
+            "retry": "Probar otra vez",
+            "confirm": {
+                "coupon": "¿Mandarles el que lleva cupón?",
+                "couponHelp_one": "La persona que espera recibe el mismo mensaje que las demás, con su cupón.",
+                "couponHelp_other": "Las {{n}} personas que esperan reciben el mismo mensaje que las demás, con su cupón.",
+                "skip": "¿Dejarlas por fuera?",
+                "skipHelp_one": "La persona que espera no recibe nada de esta campaña. No se puede deshacer.",
+                "skipHelp_other": "Las {{n}} personas que esperan no reciben nada de esta campaña. No se puede deshacer."
+            },
+            "toast": {
+                "coupon": "Listo: les sale el mensaje con su cupón",
+                "skip": "Listo: quedaron por fuera de esta campaña",
+                "retry": "Le preguntamos otra vez a Meta: en un momento ves cómo va"
+            }
+        },
+        "report": {
+            "title": "¿Convino dar el cupón solo a quien lo necesita?",
+            "help_one": "Lo que compró cada grupo durante {{count}} día, frente a las personas parecidas que dejaste sin el mensaje.",
+            "help_other": "Lo que compró cada grupo durante {{count}} días, frente a las personas parecidas que dejaste sin el mensaje.",
+            "helpAlone_one": "Lo que compró cada grupo durante {{count}} día.",
+            "helpAlone_other": "Lo que compró cada grupo durante {{count}} días.",
+            "group": "Mensaje",
+            "bought": "Compraron",
+            "boughtOf": "{{n}} de {{of}}",
+            "perPerson": "Vendido por persona",
+            "controlBought": "Compraron sin el mensaje",
+            "controlPerPerson": "Vendido por persona sin el mensaje",
+            "line": "Compraron {{pct}} ({{of}})",
+            "controlLine": "Sin el mensaje, {{pct}} ({{of}})",
+            "each": "por persona",
+            "saved": "Dejaste de regalar",
+            "savedHint_one": "Compró {{n}} persona sin cupón",
+            "savedHint_other": "Compraron {{n}} personas sin cupón",
+            "savedHelp": "El descuento de la campaña sobre la primera compra de cada persona a la que le llegó sin cupón. Si usó otro descuento, no cuenta.",
+            "given": "Descontaste con los cupones",
+            "givenHelp": "Lo que se descontó en los pedidos pagados que usaron un cupón de esta campaña.",
+            "verdict": {
+                "wait": "Todavía es pronto para saberlo: las compras se cuentan hasta el {{until}}.",
+                "no_control": "No se puede saber si habrían comprado igual con el cupón: esta campaña no dejó un grupo de control. En la próxima, deja uno en «Opciones» y aquí te decimos si convino.",
+                "few": "Son pocas personas o pocas compras para sacar una conclusión.",
+                "worse": "Esta vez no convino: a quienes la recibieron sin cupón la campaña los movió menos. Se vendieron cerca de {{lost}} de menos y dejaste de regalar {{saved}}.",
+                "paid_off": "Convino: no se nota que compraran menos por no llevar cupón, y dejaste de regalar {{saved}}.",
+                "same": "No se nota que compraran menos por no llevar cupón, pero tampoco hubo compras en las que ahorrar el descuento."
+            }
+        }
+    },
+    "openChat": {
+        "step": {
+            "label": "Con el chat abierto, como mensaje del chat",
+            "help": "Si la persona te escribió en las últimas 24 horas, le llega el mismo texto con los mismos botones, pero no como plantilla: cuesta menos. Si el chat ya se cerró cuando va a salir, sale la plantilla.",
+            "never": "Este mensaje siempre sale como plantilla: lleva algo que no existe en un mensaje del chat, como un botón para llamar o copiar un código, un formulario, un carrusel o más de tres respuestas."
+        }
+    },
+    "savings": {
+        "title": "Cómo pagar menos",
+        "description": "Con lo que pasó en tus últimos {{days}} días. Nada cambia hasta que toques un botón.",
+        "about": "Cerca de {{amount}}",
+        "less": "menos al mes",
+        "source": "De dónde sale",
+        "spent_one": "Ese mensaje costó {{cost}} en los últimos {{days}} días.",
+        "spent_other": "Esos {{n}} mensajes costaron {{cost}} en los últimos {{days}} días.",
+        "meta": "En {{month}} Meta te cobró el {{pct}} % de lo que dan sus tarifas. La cifra ya lo tiene en cuenta.",
+        "rate": {
+            "change_one": "{{country}}: {{n}} mensaje. Una promoción cuesta {{from}} y un mensaje del chat, {{to}}.",
+            "change_other": "{{country}}: {{n}} mensajes. Una promoción cuesta {{from}} y un mensaje del chat, {{to}}.",
+            "promo_one": "{{country}}: {{n}} promoción a {{from}}.",
+            "promo_other": "{{country}}: {{n}} promociones a {{from}} cada una.",
+            "chat_one": "{{country}}: {{n}} mensaje del chat a {{from}}.",
+            "chat_other": "{{country}}: {{n}} mensajes del chat a {{from}} cada uno.",
+            "since": "Es la tarifa de Meta desde el {{date}}."
+        },
+        "ask": {
+            "marketing": "Pídeselo a quien maneja tus campañas.",
+            "inbox": "Pídeselo a quien administra las conversaciones."
+        },
+        "open_chat": {
+            "title": "Con el chat abierto, no mandes plantillas",
+            "body_one": "{{n}} promoción de tus automatizaciones le salió como plantilla a alguien que te había escrito en las 24 horas anteriores. El mismo texto puede salir como mensaje del chat: llega igual y cuesta menos.",
+            "body_other": "{{n}} promociones de tus automatizaciones les salieron como plantilla a personas que te habían escrito en las 24 horas anteriores. El mismo texto puede salir como mensaje del chat: llega igual y cuesta menos.",
+            "note": "Los primeros mensajes del chat de cada mes son gratis en cada número: si te sobran, pagas todavía menos.",
+            "do_one": "Prenderlo en {{count}} automatización",
+            "do_other": "Prenderlo en {{count}} automatizaciones",
+            "confirm_one": "¿Prenderlo en esta automatización?",
+            "confirm_other": "¿Prenderlo en estas {{count}} automatizaciones?",
+            "confirmHelp": "Si el chat está abierto, su WhatsApp sale como mensaje del chat; si no, como plantilla. A nadie le llega un mensaje de más y se respetan el permiso y el horario de cada persona. Quien ya va por la mitad termina como empezó.",
+            "confirmDo": "Prenderlo",
+            "messages_one": "{{n}} mensaje",
+            "messages_other": "{{n}} mensajes",
+            "done_one": "Prendido en {{count}} automatización.",
+            "done_other": "Prendido en {{count}} automatizaciones.",
+            "already": "Ya estaba prendido.",
+            "skipped": "«{{name}}» quedó como estaba. {{reason}}",
+            "drafts_one": "Esta tiene cambios sin publicar. Préndelo en su paso de WhatsApp y publica todo junto:",
+            "drafts_other": "Estas tienen cambios sin publicar. Préndelo en su paso de WhatsApp y publica todo junto:"
+        },
+        "never_read": {
+            "title": "Deja por fuera a quienes nunca leen",
+            "body": "En 90 días, {{people}} personas no leyeron, no tocaron ni respondieron ninguna de tus promociones por WhatsApp, y tampoco escribieron ni compraron. Seguir mandándoles costó {{cost}}.",
+            "note": "Alguien que apagó los vistos en su WhatsApp puede estar en este grupo aunque lea. No se borra a nadie ni cambia su permiso, y quien vuelva a leer, escribir o comprar sale solo del grupo."
+        },
+        "email_readers": {
+            "title": "No repitas por WhatsApp lo que ya leyeron por correo",
+            "body": "{{people}} personas leyeron una campaña tuya por correo y, en menos de 3 días, les llegó otra por WhatsApp, donde no tocan ni responden. Manda primero el correo y después el WhatsApp sin ellas.",
+            "note": "Cuentan las personas que en 90 días no tocaron ni respondieron ningún WhatsApp tuyo. El grupo se arma otra vez justo antes de cada envío, con quienes leyeron tu correo en los últimos 3 días."
+        },
+        "split_replies": {
+            "title": "Contesta en un solo mensaje",
+            "body_one": "{{n}} respuesta salió justo después de otra de la misma persona y cabían en un solo mensaje. Meta cobra cada una.",
+            "body_other": "{{n}} respuestas salieron justo después de otra de la misma persona y cabían en un solo mensaje. Meta cobra cada una.",
+            "agent_one": "{{n}} la mandó tu agente con IA.",
+            "agent_other": "{{n}} las mandó tu agente con IA.",
+            "note": "Solo cuentan los mensajes de texto que salieron con menos de 2 minutos entre uno y otro y que Meta sí cobró.",
+            "do": "Contárselo a tu equipo",
+            "done_one": "Listo: le llegó a {{count}} persona.",
+            "done_other": "Listo: les llegó a {{count}} personas.",
+            "told": "Se lo contaste a tu equipo el {{date}}.",
+            "agentDo": "Ver las instrucciones de tu agente"
+        },
+        "group": {
+            "do": "Dejarlas por fuera de la próxima",
+            "see": "Ver quiénes son"
+        },
+        "without": {
+            "label": "Sale sin",
+            "help": "Puedes cambiarlo en «¿A quién?»."
+        }
     }
 }

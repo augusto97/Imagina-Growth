@@ -1,5 +1,6 @@
 import type { FxMeta } from '@/components/ui/fx-note';
 import type { CostMeta } from '@/features/analytics/cost';
+import type { NeedRule } from '@/features/campaigns/coupon-need/need';
 import type { ReplySalesResult, SalesSum } from '@/features/campaigns/money';
 import type { WaNumber } from '@/features/templates/wa/api';
 /* Formas de la API de flujos (hub/app/Domain/Flows/Http, modulos.md M09). */
@@ -353,6 +354,8 @@ export interface TemplateOption {
     preview?: string | null;
     wa_status?: string | null;
     wa_rejected_reason?: string | null;
+    /** Si con el chat abierto puede salir como mensaje del chat (0.94.0); null: todavía no se sabe cómo quedó en Meta. */
+    chat_fits?: boolean | null;
     /** De qué habla y qué necesita (0.84.0, `TemplateNeeds`): «carrito», «pedido», «cita»… */
     about?: string[];
     needs?: string[];
@@ -371,6 +374,8 @@ export interface FlowOptions {
     date_data?: Record<string, string[]>;
     /** Lo normal en la tienda entre la primera y la segunda compra (`measured` = false: 45 días, pocos datos). */
     second_purchase?: { days: number; measured: boolean };
+    /** Con qué regla empieza un «Cupón» solo para quien lo necesita (0.94.0, `NeedRule`). */
+    coupon_need?: NeedRule;
     threshold_metrics: string[];
     watches?: WatchOption[];
     chat?: FlowChatOptions;
@@ -408,6 +413,8 @@ export interface LibraryFlow {
     /** Objetivo en la galería (LibraryCatalog::GOALS). */
     goal: LibraryGoal;
     audience: 'store' | 'services' | 'both';
+    /** Empieza o termina con lo que manda la tienda (0.95.0): donde los pedidos no llegan, no arrancaría nunca. */
+    needs_orders?: boolean;
     /** null = todas las verticales de su tipo de negocio. */
     verticals: string[] | null;
     /** Lugar en «Recomendadas para ti» para la vertical del espacio de trabajo. */

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeading } from '@/components/ui/card';
 import { Illustration } from '@/components/ui/illustrations';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { websCan } from '@/lib/webs';
 import { cn } from '@/lib/cn';
 import type { Formatters } from '../format';
 import { Figure } from '@/features/home/Figure';
@@ -53,6 +54,8 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
     const quality = data.quality;
     const change = data.change_pct;
     const inbox = workspace.abilities.includes('useInbox');
+    // El carrito armado en el chat se paga en la tienda: donde sus pedidos no llegan (0.95.0), lo que se manda es un enlace de pago.
+    const context = websCan(workspace, 'orders') ? undefined : 'link';
 
     return (
         <Card aria-labelledby="results-chats-title" className="igr:@container igr:overflow-hidden">
@@ -123,7 +126,7 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                                 </span>
                                 {s.pct !== null ? <span className="igr:text-support igr:text-muted-foreground igr:tabular-nums">{fmt.percent(s.pct, 0)}</span> : null}
                             </p>
-                            <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t(`analytics.conversations.funnel.${s.key}`, { count: s.value })}</p>
+                            <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t(`analytics.conversations.funnel.${s.key}`, { count: s.value, context })}</p>
                             <span className="igr:mt-auto igr:block igr:pt-3" aria-hidden>
                                 <span className="igr:block igr:h-1 igr:rounded-full igr:bg-muted">
                                     <span
@@ -173,7 +176,7 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                         ) : null}
                     </div>
                 ) : null}
-                <p>{t('analytics.conversations.how', { count: data.window_days })}</p>
+                <p>{t('analytics.conversations.how', { count: data.window_days, context })}</p>
             </div>
         </Card>
     );

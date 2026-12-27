@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Cases\Chat\OpenedCase;
+use App\Domain\Commerce\Feed\Support\FeedLookup;
+use App\Domain\Commerce\Models\ProductFeed;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Data\InboundClassification;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
@@ -20,6 +22,7 @@ use App\Domain\Knowledge\Support\SendableFile;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\WebChat\ChatStore;
 use App\Domain\Messaging\WebChat\Verify\ChatIdentity;
 use App\Domain\Messaging\WebChat\Verify\CheckPerson;
 use App\Domain\Payments\Models\PaymentLink;
@@ -295,10 +298,15 @@ final class AgentRun
 
     private ?Channel $channel = null;
 
+    private ?Site $web = null;
+
     /** @var string|false|null `false`: todavía no se ha mirado */
     private string|false|null $identity = false;
 
     private ?bool $hidesProfile = null;
+
+    /** `false`: todavía no se ha mirado. */
+    private ProductFeed|false|null $productFile = false;
 
     /** El canal de la conversación; sin conversación (la prueba del panel), WhatsApp. */
     public function channel(): Channel
@@ -309,6 +317,12 @@ final class AgentRun
         }
 
         return $this->channel;
+    }
+
+    /** La web en la que está la persona (0.95.0, `ChatStore`): la de su chat o la del negocio. Casi siempre es la misma desde la que se le vende (`$site`). */
+    public function web(): ?Site
+    {
+        return $this->web ??= ($this->channel() === Channel::Web ? ChatStore::web($this->workspace->id, $this->conversation) : null) ?? $this->site;
     }
 
     /**
@@ -332,6 +346,16 @@ final class AgentRun
     {
         return $this->hidesProfile ??= $this->contact !== null && $this->conversation !== null && $this->identity() === ChatIdentity::ASKS
             && CheckPerson::isSomeone($this->contact) && ! CheckPerson::metHere($this->contact, $this->conversation);
+    }
+
+    /** El archivo de donde salen los productos de la tienda (0.95.0): no están en vivo y cada dato tiene su fecha. Null con nuestro plugin. */
+    public function productFile(): ?ProductFeed
+    {
+        if ($this->productFile === false) {
+            $this->productFile = FeedLookup::feed($this->site);
+        }
+
+        return $this->productFile;
     }
 
     /** ¿Quien escribe es esa persona y no alguien que escribió sus datos? En el chat de la web, solo si lo comprobó (0.90.0). */

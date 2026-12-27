@@ -30,20 +30,20 @@ export function columnMode(business: Pick<Business, 'servicesOnly'>): ColumnMode
 }
 
 /** Las columnas que se pueden elegir, en el orden en que se muestran. */
-export function availableColumns(business: Pick<Business, 'servicesOnly' | 'services'>): ColumnKey[] {
+export function availableColumns(business: Pick<Business, 'servicesOnly' | 'services' | 'byChat'>): ColumnKey[] {
     if (business.servicesOnly) {
-        return ['lead', 'temperature', 'value', 'nextAppointment', 'lastMessage', 'lastSeen', 'channels', 'tags', 'city'];
+        return ['lead', 'temperature', 'value', ...(business.byChat ? [] : (['nextAppointment'] as ColumnKey[])), 'lastMessage', 'lastSeen', 'channels', 'tags', 'city'];
     }
     return ['group', 'orders', 'revenue', 'lastOrder', ...(business.services ? (['lead'] as ColumnKey[]) : []), 'lastMessage', 'lastSeen', 'channels', 'tags', 'city'];
 }
 
 /** Las de fábrica: las que estaban antes de poder elegir (sin «Última visita» ni «Etiquetas»). */
-export function defaultColumns(business: Pick<Business, 'servicesOnly' | 'services'>): ColumnKey[] {
+export function defaultColumns(business: Pick<Business, 'servicesOnly' | 'services' | 'byChat'>): ColumnKey[] {
     return availableColumns(business).filter((key) => key !== 'lastSeen' && key !== 'tags');
 }
 
 /** Lo guardado, limpio: solo columnas que existen para el negocio y en su orden; sin nada válido, las de fábrica. */
-export function visibleColumns(business: Pick<Business, 'servicesOnly' | 'services'>, saved: readonly string[] | null | undefined): ColumnKey[] {
+export function visibleColumns(business: Pick<Business, 'servicesOnly' | 'services' | 'byChat'>, saved: readonly string[] | null | undefined): ColumnKey[] {
     if (!saved) {
         return defaultColumns(business);
     }
@@ -52,7 +52,7 @@ export function visibleColumns(business: Pick<Business, 'servicesOnly' | 'servic
 }
 
 /** Prende o apaga una columna; la última que queda no se apaga (la tabla nunca queda solo con el nombre). */
-export function toggleColumn(business: Pick<Business, 'servicesOnly' | 'services'>, current: readonly ColumnKey[], key: ColumnKey): ColumnKey[] {
+export function toggleColumn(business: Pick<Business, 'servicesOnly' | 'services' | 'byChat'>, current: readonly ColumnKey[], key: ColumnKey): ColumnKey[] {
     if (current.includes(key)) {
         return current.length > 1 ? current.filter((k) => k !== key) : [...current];
     }

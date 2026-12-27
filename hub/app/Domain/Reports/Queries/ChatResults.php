@@ -57,6 +57,24 @@ final class ChatResults
     }
 
     /**
+     * Quién logró lo vendido por los chats, solo las partes que hay (0.95.0): la IA, el equipo y los clientes ganados por un chat.
+     *
+     * @param  array<string, mixed>  $figures  las de `figures`
+     * @return list<array{key: string, who: string, amount: float}>
+     */
+    public static function parts(array $figures): array
+    {
+        $parts = [];
+        foreach (['vendido_por_la_ia' => __('La IA'), 'vendido_por_el_equipo' => __('Tu equipo'), 'negocios_cerrados_por_chat' => __('Clientes ganados')] as $key => $who) {
+            if ((float) ($figures[$key] ?? 0) > 0) {
+                $parts[] = ['key' => $key, 'who' => (string) $who, 'amount' => (float) $figures[$key]];
+            }
+        }
+
+        return $parts;
+    }
+
+    /**
      * El periodo y el anterior, con el cambio de lo vendido. Null si en los dos no hubo chats, atención de la IA ni
      * ventas por chat: una tienda sin chats recibe su informe de siempre, sin bloques vacíos.
      *

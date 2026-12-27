@@ -47,14 +47,16 @@ final class SaveAgentProfile
         if (! in_array($template, AgentRoleTemplates::KEYS, true)) {
             throw ValidationException::withMessages(['template' => __('Esa plantilla no existe.')]);
         }
-        $type = StrategyContext::for($workspace)->businessType();
-        if (($reason = AgentRoleTemplates::unavailable($template, $type)) !== null) {
+        $ctx = StrategyContext::for($workspace);
+        $type = $ctx->businessType();
+        $orders = ! $ctx->sellsByChat();
+        if (($reason = AgentRoleTemplates::unavailable($template, $type, $orders)) !== null) {
             throw ValidationException::withMessages(['template' => __('agents.unavailable.'.$reason)]);
         }
         if (! AgentLimits::canActivate($workspace) || AgentLimits::rows($workspace->id) >= AgentLimits::ceiling()) {
             throw new AgentLimitReached(AgentLimits::max($workspace), AgentLimits::upgradePlan($workspace));
         }
-        $fields = AgentRoleTemplates::fields($template, $type, $workspace->id);
+        $fields = AgentRoleTemplates::fields($template, $type, $workspace->id, $orders);
         $name = mb_substr(trim((string) $name) !== '' ? trim((string) $name) : $fields['name'], 0, AgentProfile::NAME_MAX);
         $agent = new AgentProfile;
         $agent->forceFill([

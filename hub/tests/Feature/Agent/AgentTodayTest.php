@@ -189,8 +189,8 @@ it('las cifras de los chats de la IA salen contadas en SQL con lo mismo que la l
         foreach ($cases as [$from, $to, $agent, $agentId]) {
             $lists = $perf->conversations($from, $to, $agent, $agentId);
             expect($perf->counts($from, $to, $agent, $agentId))->toBe(['attended' => count($lists['attended']), 'handed' => count($lists['handed']),
-                'alone' => count($lists['alone']), 'replies' => $lists['replies']]);
+                'alone' => count($lists['alone']), 'cases' => count($lists['cases']), 'replies' => $lists['replies']]);
         }
-        expect($perf->counts(CarbonImmutable::now()->subDay()))->toBe(['attended' => 5, 'handed' => 4, 'alone' => 2, 'replies' => 4]);
+        expect($perf->counts(CarbonImmutable::now()->subDay()))->toBe(['attended' => 5, 'handed' => 4, 'alone' => 2, 'cases' => 0, 'replies' => 4]);
     });
 });

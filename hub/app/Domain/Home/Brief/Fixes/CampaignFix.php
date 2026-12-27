@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Home\Brief\Fixes;
 
+use App\Domain\Approvals\Support\ApprovalRule;
 use App\Domain\Campaigns\Actions\ApproveCampaign;
 use App\Domain\Campaigns\Actions\DeleteCampaign;
 use App\Domain\Campaigns\Models\Campaign;
@@ -36,7 +37,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * La campaña lista para aprobar (`fix.kind: campaign`; 0.89.0, docs/diseno/se-mantiene-solo.md §2.4): a cuántas personas les llega, el
  * mensaje como lo verán, cuánto cuesta y cuándo sale. «Aprobar» la deja programada para la próxima hora permitida, con la misma revisión de
- * siempre; «Cambiar» deja el borrador con todo puesto y abre el editor; quien no envía campañas la deja para aprobación.
+ * siempre; «Cambiar» deja el borrador con todo puesto y abre el editor; quien no envía campañas se la deja a quien administra. Si en el negocio
+ * toda campaña necesita aprobación (0.94.0), aprobarla aquí es esa misma aprobación: quien no aprueba la deja lista y la pide.
  *
  * - **Por dónde:** el canal que el negocio tiene y que de verdad les llega; con los dos, se puede cambiar.
  * - **El texto del correo** lo escribe la IA una vez, al abrir la hoja (`OutreachEmailWriter`), y queda guardado para todo el equipo; sin IA,
@@ -84,6 +86,7 @@ final class CampaignFix implements FixHandler
         [$way, $text, $review] = $this->choose($workspace, $proposal, $ways, $time, $request);
         $who = $review['compliance'];
         $can = $request->can('manageMarketing');
+        $asks = $can && self::asks($workspace, $request);
 
         return new FixSheet(
             title: __('brief.campaign.title.'.$way->channel, ['about' => $proposal->about]),
@@ -94,8 +97,8 @@ final class CampaignFix implements FixHandler
                 'options' => array_map(fn (CampaignWay $w) => ['value' => $w->channel, 'label' => __('brief.campaign.channel.'.$w->channel)], $ways)]],
             notes: [...($text['source'] === 'ai' ? [__('brief.campaign.notes.ai')] : []), ...CampaignWords::notes($who, $proposal->expected)],
             blocked: self::blocked($way, $who, $proposal, $can),
-            approve: $can ? ['label' => __('brief.fix.approve')] : null,
-            edit: $can ? ['label' => __('brief.fix.edit')] : null,
+            approve: $can && ! $asks ? ['label' => __('brief.fix.approve')] : null,
+            edit: $can ? ['label' => __($asks ? 'brief.campaign.ask' : 'brief.fix.edit')] : null,
             request: $can ? null : ['label' => __('brief.fix.request')],
             watch: ['people' => (int) $who['will_receive'], 'cost' => (float) $review['cost']['total_usd'], 'when' => $time->mark(), 'channel' => $way->channel,
                 'message' => substr(sha1((string) json_encode([$way->key, $way->template?->body_text, $text['copy']])), 0, 16)],
@@ -115,6 +118,12 @@ final class CampaignFix implements FixHandler
             'edit' => $this->create($workspace, $request, $sheet, false),
             default => $this->submit($workspace, $request, $sheet),
         };
+    }
+
+    /** ¿Tiene que pedirle a alguien que la apruebe? (0.94.0, `ApprovalRule`) */
+    private static function asks(Workspace $workspace, FixRequest $request): bool
+    {
+        return ApprovalRule::required($workspace) && ! ApprovalRule::approves($workspace, $request->user->id);
     }
 
     public function undo(Workspace $workspace, HomeBriefFix $done, FixRequest $request): string
@@ -257,7 +266,7 @@ final class CampaignFix implements FixHandler
         // La recomendación se cierra sola; de otra fuente no se sabe si se entera de que ya quedó.
         $hide = $proposal->insight === null ? 30 : 0;
         if (! $approve) {
-            return new FixResult(FixResult::DONE, __('brief.campaign.drafted'), $to.'/editar?paso=message', __('brief.campaign.open'), go: true, hideDays: $hide);
+            return new FixResult(FixResult::DONE, __('brief.campaign.drafted'), $to.'/editar?paso='.(self::asks($workspace, $request) ? 'review&pedir=1' : 'message'), __('brief.campaign.open'), go: true, hideDays: $hide);
         }
 
         return new FixResult(

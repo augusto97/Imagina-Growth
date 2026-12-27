@@ -22,7 +22,7 @@ beforeEach(function () {
             $action = AgentAction::query()->create(['workspace_id' => $ws->id, 'key' => 'precios', 'type' => 'sheet_lookup', 'name' => 'Precios', 'kind' => 'read', 'when' => 'x', 'fields' => [], 'request' => [], 'status' => 'active', 'version_hash' => 'v1', 'uses_count' => 0]);
             $link = SheetLink::query()->create(['workspace_id' => $ws->id, 'use' => 'lookup', 'subject' => 'action', 'subject_id' => $action->id, 'file_id' => $this->file, 'file_name' => 'Precios', 'tab_id' => 0, 'tab_name' => 'Hoja 1',
                 'columns' => [['title' => 'Producto', 'n' => 1, 'of' => 1, 'search' => true]]]);
-            AgentSheetRow::query()->create(['id' => str_pad($ws->id[25], 26, '0', STR_PAD_LEFT), 'workspace_id' => $ws->id, 'action_id' => $action->id, 'sheet_link_id' => $link->id, 'code' => 'AAAA-AAAA', 'digest' => str_repeat('a', 64), 'status' => 'written']);
+            AgentSheetRow::query()->create(['id' => strtoupper(substr(md5($ws->id), 0, 26)), 'workspace_id' => $ws->id, 'action_id' => $action->id, 'sheet_link_id' => $link->id, 'code' => 'AAAA-AAAA', 'digest' => str_repeat('a', 64), 'status' => 'written']);
 
             return $action;
         });

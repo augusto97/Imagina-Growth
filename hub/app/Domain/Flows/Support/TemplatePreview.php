@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Support;
 
+use App\Domain\Messaging\Support\WaTemplateChat;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\TemplateNeeds;
 use App\Domain\Templates\Support\WhatsAppApproval;
@@ -26,7 +27,7 @@ final class TemplatePreview
     /**
      * @param  list<string>|null  $ids  solo esas (ULID); null, todas
      * @return list<array{id: string, name: string, channel: string, category: string, library_key: string|null, status: string,
-     *     subject: string|null, preview: string|null, wa_status: string|null, wa_rejected_reason: string|null, about: list<string>, needs: list<string>}>
+     *     subject: string|null, preview: string|null, wa_status: string|null, wa_rejected_reason: string|null, chat_fits: bool|null, about: list<string>, needs: list<string>}>
      */
     public static function options(string $workspaceId, ?array $ids = null): array
     {
@@ -51,6 +52,8 @@ final class TemplatePreview
                 'preview' => self::text($t, $linked),
                 'wa_status' => $linked !== null ? strtoupper((string) $linked->status) : null,
                 'wa_rejected_reason' => $linked !== null && $linked->rejected_reason !== null ? WhatsAppApproval::reason((string) $linked->rejected_reason) : null,
+                // Si con el chat abierto puede salir como mensaje del chat (0.94.0); null: todavía no se sabe cómo quedó en Meta.
+                'chat_fits' => $linked !== null ? self::chatFits($linked) : null,
                 // De qué habla y qué necesita (0.84.0): el paso ofrece primero las que sirven para como empieza la automatización.
                 'about' => $needs[(string) $t->id]['about'] ?? [],
                 'needs' => $needs[(string) $t->id]['needs'] ?? [],
@@ -64,7 +67,7 @@ final class TemplatePreview
      * Lo mismo de un mensaje que todavía no se guarda (0.89.0): el que una mejora propone.
      *
      * @return array{id: string, name: string, channel: string, category: string, library_key: string|null, status: string,
-     *     subject: string|null, preview: string|null, wa_status: string|null, wa_rejected_reason: string|null, about: list<string>, needs: list<string>}
+     *     subject: string|null, preview: string|null, wa_status: string|null, wa_rejected_reason: string|null, chat_fits: bool|null, about: list<string>, needs: list<string>}
      */
     public static function unsaved(string $id, Template $template): array
     {
@@ -73,7 +76,7 @@ final class TemplatePreview
         return [
             'id' => $id, 'name' => $template->name, 'channel' => $template->channel, 'category' => $template->category, 'library_key' => $template->library_key, 'status' => $template->status,
             'subject' => $template->channel === 'email' && trim((string) $template->subject) !== '' ? self::cut((string) $template->subject, 200) : null, 'preview' => self::text($row, null),
-            'wa_status' => null, 'wa_rejected_reason' => null, 'about' => [], 'needs' => [],
+            'wa_status' => null, 'wa_rejected_reason' => null, 'chat_fits' => null, 'about' => [], 'needs' => [],
         ];
     }
 
@@ -90,6 +93,13 @@ final class TemplatePreview
         }
 
         return self::fromMeta($linked, is_string($t->variables) ? json_decode($t->variables, true) : null);
+    }
+
+    private static function chatFits(\stdClass $linked): bool
+    {
+        $components = is_string($linked->components) ? json_decode($linked->components, true) : null;
+
+        return is_array($components) && WaTemplateChat::fits(array_values(array_filter($components, 'is_array')));
     }
 
     /** El cuerpo de la aprobada en Meta con cada `{{n}}` cambiado por la expresión Liquid que lo llena. */

@@ -98,7 +98,7 @@ final class HomeConversations
         $chats = DB::table('conversations')->where('workspace_id', $workspace->id)->where('last_inbound_at', '>=', $monthFrom->utc())->count();
         $total = (float) $sales['total'];
         $prev = HistoryStart::covers(HistoryStart::of($workspace), $prevFrom, $prevTo) ? (float) $previous['total'] : 0.0;
-        $type = $ctx->businessType();
+        $type = $ctx->salesType();
 
         return [
             'available' => $this->live($workspace, $ctx, $chats),

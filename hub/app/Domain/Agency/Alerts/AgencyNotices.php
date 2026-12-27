@@ -45,7 +45,22 @@ final class AgencyNotices
                 $settings[$channel] = (bool) $given[$channel];
             }
         }
+        self::put($accountId, $userId, $settings);
+    }
+
+    /** @return array<string, mixed> todo lo que guardó: estos canales y lo de `ChargeNotices` (0.94.0) */
+    public static function raw(string $accountId, string $userId): array
+    {
+        $saved = DB::table('account_user')->where('account_id', $accountId)->where('user_id', $userId)->value('notices');
+        $saved = is_string($saved) ? json_decode($saved, true) : $saved;
+
+        return is_array($saved) ? $saved : [];
+    }
+
+    /** @param  array<string, mixed>  $settings  lo que cambia; lo demás queda igual */
+    public static function put(string $accountId, string $userId, array $settings): void
+    {
         // Sin tocar `updated_at`: dice cuándo la invitaron o le cambiaron el rol (`AgencyPeople`), y elegir sus avisos no es eso.
-        DB::table('account_user')->where('account_id', $accountId)->where('user_id', $userId)->update(['notices' => json_encode($settings)]);
+        DB::table('account_user')->where('account_id', $accountId)->where('user_id', $userId)->update(['notices' => json_encode($settings + self::raw($accountId, $userId))]);
     }
 }

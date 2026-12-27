@@ -170,6 +170,13 @@ describe('La página para recibir casos', () => {
         expect(screen.getByRole('link', { name: 'Abrir el plugin' }).getAttribute('href')).toContain('https://tienda.test/wp-admin/');
         cleanup();
 
+        // Sin nuestro plugin (0.95.0): un enlace para su menú.
+        info = page({ site: { ...site, plugin: null, plugin_site: false } });
+        show();
+        expect(await screen.findByRole('textbox', { name: 'Enlace para tu menú' })).toHaveProperty('value', info.url);
+        expect(screen.queryByRole('link', { name: 'Abrir el plugin' })).toBeNull();
+        cleanup();
+
         info = page({ site: { ...site, plugin: '0.1.31', ready: false } });
         show();
         expect(await screen.findByText('Actualiza el plugin de tu web a la 0.1.32 para poner ahí el formulario. Tienes la 0.1.31.')).toBeTruthy();

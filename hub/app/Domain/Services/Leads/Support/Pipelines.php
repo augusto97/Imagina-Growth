@@ -62,7 +62,7 @@ final class Pipelines
 
     /**
      * La vertical del embudo de fábrica: la que eligió la persona o, en una tienda que no eligió (0.41.0), la de la tienda
-     * («Posibles compradores»): la que lo dijo en el asistente o la que tiene WooCommerce y nada de servicios. Sin datos,
+     * («Posibles compradores»): la que lo dijo en el asistente o la que tiene una tienda en su web y nada de servicios. Sin datos,
      * el simple.
      */
     private static function vertical(Workspace $workspace): ?string

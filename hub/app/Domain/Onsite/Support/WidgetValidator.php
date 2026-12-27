@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Onsite\Support;
 
+use App\Domain\Flows\Library\LibraryDiscount;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Models\Template;
 use App\Support\Phone\Phone;
+use App\Support\Text\PendingMarks;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
@@ -104,9 +106,15 @@ final class WidgetValidator
     }
 
     /** Lo mínimo para activar el widget: si falta algo, ValidationException con el motivo. */
-    public function assertActivatable(OnsiteWidget $widget): void
+    public function assertActivatable(OnsiteWidget $widget, bool $promisesCoupon = true): void
     {
         $this->errors = [];
+        // Un cupón que ninguna de sus webs puede crear (0.95.0): se dice antes de publicarlo, no cuando alguien se queda esperando el suyo.
+        if ($promisesCoupon && WidgetSites::promisesInVain($widget)) {
+            $this->error('coupon_config', $widget->kind === 'spin_wheel'
+                ? __('En tu web no podemos crear cupones, y la ruleta los necesita. Usa un popup y escribe el código que crees en tu tienda en su mensaje de gracias.')
+                : __('En tu web no podemos crear cupones. Apaga el cupón y, si quieres dar uno, créalo en tu tienda y escribe el código en el mensaje de gracias.'));
+        }
         foreach (WidgetSchema::variants($widget) as $variant) {
             $content = $variant['content'];
             $keys = array_column((array) ($content['fields'] ?? []), 'key');
@@ -155,7 +163,22 @@ final class WidgetValidator
         if ($widget->kind === 'quiz' && count((array) ($widget->quiz->questions ?? [])) === 0) {
             $this->error('quiz.questions', __('El quiz necesita al menos una pregunta.'));
         }
+        $this->assertComplete($widget);
         $this->throwIfErrors();
+    }
+
+    /** Lo que llegó de otro negocio sin su valor (0.94.0): el descuento que promete o un «[teléfono]» que nadie cambió no salen al sitio. */
+    private function assertComplete(OnsiteWidget $widget): void
+    {
+        $coupon = (array) ($widget->coupon_config ?? []);
+        $gifts = $widget->kind === 'spin_wheel' ? array_filter(array_map(fn (mixed $p): mixed => is_array($p) ? ($p['coupon'] ?? null) : null, (array) ($coupon['prizes'] ?? [])), 'is_array')
+            : (($coupon['enabled'] ?? false) ? [$coupon] : []);
+        if (array_filter($gifts, fn (array $gift): bool => LibraryDiscount::isBlank($gift)) !== []) {
+            $this->error('coupon_config.amount', __('Escribe cuánto descuenta el cupón.'));
+        }
+        if (($missing = PendingMarks::message([$widget->content, $widget->variants, $widget->quiz?->questions, $widget->quiz?->outcomes])) !== null) {
+            $this->error('content', $missing);
+        }
     }
 
     /**

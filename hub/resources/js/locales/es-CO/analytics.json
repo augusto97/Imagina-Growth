@@ -628,8 +628,8 @@
             "description": "Todavía no llegan visitas desde el navegador en {{host}}: sin ellas no sabemos qué miran ni dónde se quedan tus visitantes. Tus ventas sí se cuentan.",
             "yourSite": "tu web",
             "action": "Ver qué hacer",
-            "step1": "Revisa que el plugin Imagina Growth esté activo en tu web.",
-            "step2": "Si usas un plugin de caché, vacíala para que cargue el seguimiento.",
+            "step1": "Revisa que tu web siga conectada: con el plugin activo o con el código puesto.",
+            "step2": "Si tu web guarda copias de sus páginas (caché), vacíala para que cargue el seguimiento.",
             "step3": "Las visitas aparecen aquí unos minutos después."
         },
         "noTracking": "Falta el seguimiento de la web",
@@ -888,8 +888,8 @@
                     "title": "Conecta un canal para ver tus resultados",
                     "description": "Cuando conectes WhatsApp o tu correo, aquí verás lo que generó cada mensaje."
                 },
-                "step1": "Conecta tu web con el plugin Imagina Growth.",
-                "step2": "Traemos tu historial de ventas y clientes.",
+                "step1": "Conecta tu web.",
+                "step2": "De una tienda WooCommerce traemos también tu historial de ventas y clientes.",
                 "step3": "Prende una estrategia y mira cuánto genera cada mes."
             },
             "servicesPurpose": "Cuántos contactos llegaron, cuántos se volvieron clientes y cuánto trajo la plataforma",
@@ -947,6 +947,8 @@
                 "replied_other": "con respuesta",
                 "linked_one": "con enlace o carrito",
                 "linked_other": "con enlace o carrito",
+                "linked_link_one": "con enlace de pago",
+                "linked_link_other": "con enlace de pago",
                 "bought_one": "venta",
                 "bought_other": "ventas"
             },
@@ -959,6 +961,8 @@
             "callsLink": "Ver las llamadas",
             "how_one": "Cuenta las ventas pagadas por un enlace o carrito del chat hasta {{count}} día después, y los clientes ganados por un chat.",
             "how_other": "Cuenta las ventas pagadas por un enlace o carrito del chat hasta {{count}} días después, y los clientes ganados por un chat.",
+            "how_link_one": "Cuenta los enlaces de pago del chat pagados hasta {{count}} día después, y los clientes ganados por un chat.",
+            "how_link_other": "Cuenta los enlaces de pago del chat pagados hasta {{count}} días después, y los clientes ganados por un chat.",
             "empty": {
                 "connect": {
                     "title": "Conecta tu WhatsApp para vender por chat",

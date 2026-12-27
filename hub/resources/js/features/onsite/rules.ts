@@ -1,4 +1,5 @@
 import i18n, { type TFunction } from 'i18next';
+import { countryName } from '@/lib/country';
 import { hoursRule } from './hours';
 import { hasFrequency, isConversion, onProductPage } from './store';
 import type { OnsiteOptions, Targeting, WidgetKind } from './types';
@@ -17,14 +18,7 @@ export interface RulesSummary {
     frequency: string | null;
 }
 
-/** El país por su nombre («CO» → «Colombia»); si el navegador no lo sabe, su código. */
-export function countryName(code: string, locale: string): string {
-    try {
-        return new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code;
-    } catch {
-        return code;
-    }
-}
+export { countryName };
 
 const list = (items: string[], t: TFunction) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${t('onsite.rules.and')} ${items[items.length - 1] ?? ''}`);
 

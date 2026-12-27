@@ -50,7 +50,8 @@
             "step3": "Aquí ves cada envío, si llegó y, si falló, qué hacer.",
             "lead": {
                 "store": "Les contamos a Meta, Google, TikTok y LinkedIn cada compra y cada contacto desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te compra.",
-                "services": "Les contamos a Meta, Google, TikTok y LinkedIn cada contacto, cada cita y cada negocio ganado desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te contrata."
+                "services": "Les contamos a Meta, Google, TikTok y LinkedIn cada contacto, cada cita y cada negocio ganado desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te contrata.",
+                "byChat": "Les contamos a Meta, Google, TikTok y LinkedIn cada contacto y cada negocio ganado desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te compra."
             },
             "sends": {
                 "store": {
@@ -58,6 +59,12 @@
                     "google": "Compras y contactos, para Google Ads",
                     "tiktok": "Compras, contactos y clics a WhatsApp",
                     "linkedin": "Compras y leads, para LinkedIn Ads"
+                },
+                "byChat": {
+                    "meta": "Contactos, negocios ganados y chats que llegan de anuncios",
+                    "google": "Contactos y negocios ganados, para Google Ads",
+                    "tiktok": "Contactos y clics a WhatsApp",
+                    "linkedin": "Leads y negocios ganados, para LinkedIn Ads"
                 },
                 "services": {
                     "meta": "Contactos, citas y negocios ganados",

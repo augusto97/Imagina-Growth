@@ -21,10 +21,12 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
+import { ApprovalRuleCard } from '@/features/approvals/ApprovalRuleCard';
 import { errorMessage } from '@/features/contacts/errors';
 import { DataRequestsTable } from '@/features/privacy/DataRequestsTable';
 import { useDataRequests } from '@/features/privacy/api';
 import { blockedByError } from '@/lib/staleQuery';
+import { websCan } from '@/lib/webs';
 import { ConsentReachSection } from './ConsentReachSection';
 import { ModeCard } from './ModeCard';
 import { PrivacyPolicyGuide } from './PrivacyPolicyGuide';
@@ -57,6 +59,8 @@ export function ConsentPage() {
     const canExport = useCan('exportContacts');
     const canDelete = useCan('deleteContacts');
     const canMarketing = useCan('manageMarketing');
+    /** Quién aprueba las campañas (0.94.0): lo ve quien ve las campañas. */
+    const canSee = useCan('viewDashboards');
     const settings = useConsentSettings(workspace.id);
     const requests = useDataRequests(workspace.id, canExport);
     const store = itemVisible({ audience: 'store' }, navContext({ ...workspace, abilities: [] }));
@@ -124,13 +128,14 @@ export function ConsentPage() {
                                     <ModeCard current={settings.data.mode} canManage={canManage} />
                                     <PolicyCard current={settings.data.privacy_policy_url} canManage={canManage} />
                                 </div>
-                                {store ? <EarlyCaptureCard state={settings.data.early_capture} minPlugin={settings.data.plugin_min_for_early_capture} canManage={canManage} /> : null}
+                                {store && websCan(workspace, 'orders') ? <EarlyCaptureCard state={settings.data.early_capture} minPlugin={settings.data.plugin_min_for_early_capture} canManage={canManage} /> : null}
                             </section>
                         </div>
                     )}
                 </TabsContent>
-                <TabsContent value="envios" className="igr:mt-5">
+                <TabsContent value="envios" className="igr:mt-5 igr:space-y-6">
                     <SendingRulesTab />
+                    {canSee ? <ApprovalRuleCard /> : null}
                 </TabsContent>
                 {canExport ? (
                     <TabsContent value="solicitudes" className="igr:mt-5">

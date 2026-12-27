@@ -122,6 +122,7 @@ final class FlowBlock implements GivesDiscount, StrategyBlock
         $existing = $flows->firstWhere('status', Flow::PAUSED) ?? $flows->first();
         if ($existing !== null) {
             $flow = Flow::query()->findOrFail((string) $existing->id);
+            $this->fillCoupon($flow, $options['discount'] ?? null);
             $this->resume($flow, $userId);
 
             return ['flows' => [$flow->id]];
@@ -203,7 +204,11 @@ final class FlowBlock implements GivesDiscount, StrategyBlock
     {
         $flow = self::current($ctx->flows($this->libraryKey));
         if ($flow !== null) {
-            $coupon = LibraryDiscount::coupon($this->graphOf($ctx, $flow));
+            $graph = $this->graphOf($ctx, $flow);
+            $coupon = LibraryDiscount::coupon($graph);
+            if ($flow->status === Flow::DRAFT && ($blank = $this->recommendedFor($graph)) !== null) {
+                return StrategyDiscount::recommended($blank['percent'], $blank['expires_in_days'], $blank['removable']);
+            }
 
             return $coupon === null ? null : StrategyDiscount::existing($coupon, $ctx, 'flujos/fl_'.$flow->id);
         }
@@ -426,6 +431,47 @@ final class FlowBlock implements GivesDiscount, StrategyBlock
         }
 
         return ['email' => $email, 'whatsapp' => $whatsapp, 'wa_keys' => array_values(array_unique($keys)), 'wa_marketing_keys' => array_values(array_unique($marketing)), 'wa_utility' => $utility];
+    }
+
+    /**
+     * El descuento que se le propone a una que llegó sin valor (la trajo la agencia, 0.94.0): el de la biblioteca. `null` si ya tiene el suyo
+     * o si no es un porcentaje.
+     *
+     * @param  array<string, mixed>  $graph
+     * @return array{percent: int, expires_in_days: int, removable: bool}|null
+     */
+    private function recommendedFor(array $graph): ?array
+    {
+        $coupon = LibraryDiscount::coupon($graph);
+        if (! LibraryDiscount::isBlank($coupon) || ($coupon['kind'] ?? 'percent') !== 'percent') {
+            return null;
+        }
+        $percent = LibraryDiscount::of((array) (FlowLibrary::find($this->libraryKey)['graph'] ?? []))['percent'] ?? 10;
+
+        return LibraryDiscount::of(LibraryDiscount::apply($graph, ['kind' => 'percent', 'amount' => (string) $percent]));
+    }
+
+    /**
+     * El cupón que llegó sin valor toma el que se eligió al prenderla.
+     *
+     * @param  int|array<string, mixed>|null  $discount
+     *
+     * @throws StrategyNotReady
+     */
+    private function fillCoupon(Flow $flow, int|array|null $discount): void
+    {
+        $graph = (array) ($flow->draftVersion()->graph ?? []);
+        $recommended = $graph === [] ? null : $this->recommendedFor($graph);
+        if ($recommended === null) {
+            return;
+        }
+        try {
+            app(SaveFlow::class)->saveDraft($flow, is_int($discount) && $discount === 0
+                ? LibraryDiscount::apply(LibraryDiscount::apply($graph, ['amount' => '1']), 0)
+                : LibraryDiscount::apply($graph, is_array($discount) ? $discount : ['amount' => (string) ($discount ?? $recommended['percent'])]));
+        } catch (InvalidFlow $e) {
+            throw new StrategyNotReady($e->getMessage(), [], array_map(fn ($m) => array_values(array_map('strval', (array) $m)), $e->errors), 'flujos/'.$flow->publicId());
+        }
     }
 
     /** @throws StrategyNotReady */

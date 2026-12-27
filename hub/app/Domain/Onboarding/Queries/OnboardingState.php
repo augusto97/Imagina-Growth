@@ -302,14 +302,14 @@ final class OnboardingState
             return null;
         }
         $ws = $ctx->id();
-        $store = $ctx->businessType() !== 'services';
+        $store = $ctx->salesType() !== 'services';
         $orders = $store ? DB::table('orders')->where('workspace_id', $ws)->where('is_paid', true)->selectRaw('COUNT(*) AS n, COALESCE(SUM(total_ws), 0) AS v')->first() : null;
         $top = $store ? array_values(DB::table('order_items as i')->join('orders as o', 'o.id', '=', 'i.order_id')
             ->where('o.workspace_id', $ws)->where('o.is_paid', true)->whereNotNull('i.name')
             ->groupBy('i.name')->orderByRaw('SUM(i.qty) DESC')->limit(3)->pluck('i.name')->map(fn ($n) => (string) $n)->all()) : [];
         $contacts = fn () => DB::table('contacts')->where('workspace_id', $ws)->whereNull('merged_into_id')->whereNull('deleted_at');
         $sources = [];
-        if (! $store || $ctx->businessType() === 'both') {
+        if (! $store || $ctx->salesType() === 'both') {
             $rows = DB::table('leads')->where('workspace_id', $ws)->groupBy('origin')->selectRaw('origin, COUNT(*) AS n')->orderByDesc('n')->limit(3)->get();
             foreach ($rows as $row) {
                 $origin = (string) ($row->origin ?? 'other');
@@ -345,7 +345,7 @@ final class OnboardingState
 
         return [
             ['when' => 'today', 'text' => __($today)],
-            ['when' => 'week', 'text' => __($ctx->businessType() === 'services' ? 'onboarding.timeline.week_services' : 'onboarding.timeline.week')],
+            ['when' => 'week', 'text' => __($ctx->salesType() === 'services' ? 'onboarding.timeline.week_services' : 'onboarding.timeline.week')],
             ['when' => 'month', 'text' => __('onboarding.timeline.month')],
         ];
     }

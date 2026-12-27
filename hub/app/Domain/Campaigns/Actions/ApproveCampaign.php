@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Actions;
 
+use App\Domain\Approvals\ApprovalGate;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Pace\PaceForecast;
+use App\Domain\Campaigns\WithoutCoupon\CouponNeed;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -23,23 +26,31 @@ use Illuminate\Validation\ValidationException;
  * Responde al instante (0.84.0): queda `scheduled` o, si es «ahora», `preparing`, y la lista y el primer lote van en segundo
  * plano (`PrepareCampaignJob`). Las cifras de la revisión son las que la persona acaba de ver; si son de hace rato, se rehacen
  * también en segundo plano.
+ *
+ * Si necesita que alguien la apruebe (0.94.0, `ApprovalGate`), sin eso no pasa de aquí: vale para todos los que llaman.
  */
 final class ApproveCampaign
 {
     public function __construct(
         private readonly CampaignSender $sender,
         private readonly RecordAuditLog $audit,
+        private readonly ApprovalGate $approval,
     ) {}
 
     /**
      * @param  bool  $auto  la aprueba el hub porque Meta aprobó la plantilla: una fecha que ya pasó se envía ya
+     * @param  bool  $plainLater  «Enviar ya a los del cupón» (0.94.0): los del mensaje sin cupón esperan a que Meta lo apruebe
      */
-    public function handle(Workspace $workspace, Campaign $model, ?string $userId = null, bool $auto = false): Campaign
+    public function handle(Workspace $workspace, Campaign $model, ?string $userId = null, bool $auto = false, bool $plainLater = false): Campaign
     {
         if (! in_array($model->status, [Campaign::DRAFT, Campaign::AWAITING_META], true)) {
             throw ValidationException::withMessages(['status' => __('Solo se aprueba una campaña en borrador.')]);
         }
         self::assertReady($model);
+        $signs = $this->approval->check($workspace, $model, $userId, $auto); // la aprobación del cliente (0.94.0)
+        if ($plainLater) {
+            self::sendCouponFirst($model);
+        }
         if ($model->send_mode === 'scheduled' && $model->send_at !== null && $model->send_at->isPast() && $auto) {
             // Meta tardó más que la fecha elegida: sale apenas se pueda (la ventana legal sigue mandando).
             $model->forceFill(['send_mode' => 'now', 'send_at' => null])->save();
@@ -57,11 +68,15 @@ final class ApproveCampaign
         }
         self::assertMessage($workspace, $model);
         self::assertCoupon($model);
+        if ($signs) {
+            $this->approval->sign($workspace, $model, (string) $userId); // quien la programa es quien aprueba (0.94.0)
+        }
         $from = [Campaign::DRAFT, Campaign::AWAITING_META];
         $review = ! ReviewCampaign::isRecent($model);
         $approved = ['send_mode' => $model->send_mode, 'send_at' => $model->send_at?->toIso8601String()]
             + ($model->compliance_check !== null ? ['will_send' => $model->compliance_check['will_receive'] ?? $model->compliance_check['will_send'] ?? 0, 'cost_usd' => $model->cost_estimate['total_usd'] ?? 0] : [])
-            + ($auto ? ['after_meta_approval' => true] : []);
+            + ($auto ? ['after_meta_approval' => true] : [])
+            + (CouponNeed::later($model) ? ['plain_later' => true] : []);
         $now = $model->send_mode === 'now';
         if (! ($now ? $this->sender->start($model, $from, ['meta_wait' => null], $review) : $model->moveTo(Campaign::SCHEDULED, $from, ['meta_wait' => null]))) {
             throw ValidationException::withMessages(['status' => self::changedMessage()]);
@@ -72,6 +87,20 @@ final class ApproveCampaign
         $this->audit->handle('campaign.approved', $model, $approved, $workspace->id, userId: $userId);
 
         return $model->refresh();
+    }
+
+    /** Solo si lo único que falta es que Meta termine de revisar el mensaje sin cupón: uno sin enviar o rechazado hay que arreglarlo antes. */
+    private static function sendCouponFirst(Campaign $campaign): void
+    {
+        $id = CouponNeed::templateId($campaign);
+        $issue = $id !== null && $campaign->channel === Channel::WhatsApp->value ? WhatsAppApproval::issue((string) $campaign->workspace_id, $id, $campaign->channel_account_id) : null;
+        if ($issue === null) {
+            return; // ya no hay nada que esperar: salen todos
+        }
+        if ($issue['code'] !== WhatsAppApproval::PENDING) {
+            throw ValidationException::withMessages(['template_id' => $issue['message']]);
+        }
+        $campaign->forceFill(['coupon_need' => ['later' => true] + ($campaign->coupon_need ?? [])])->save();
     }
 
     public static function changedMessage(): string
@@ -141,6 +170,9 @@ final class ApproveCampaign
             if ($v['template_id'] === null) {
                 $errors['template_id'] = __('Elige el contenido de la campaña.');
             }
+        }
+        if ($errors === [] && CouponNeed::enabled($campaign) && CouponNeed::templateId($campaign) === null) {
+            $errors['template_id'] = __('Falta el mensaje sin cupón: escríbelo en el paso «Tu mensaje».');
         }
         if ($campaign->send_mode !== 'now' && $campaign->send_at === null) {
             $errors['send_at'] = __('Elige cuándo enviar.');

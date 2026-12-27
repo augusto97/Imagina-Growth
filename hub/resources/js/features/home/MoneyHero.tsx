@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { HeroCard } from '@/components/ui/hero-card';
 import { HelpTip } from '@/components/ui/help-tip';
+import { useBusiness } from '@/features/contacts/business';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatChange, formatEstimate, formatMoney, formatPercent } from '@/lib/format';
@@ -92,6 +93,8 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
     const currency = home.workspace.currency;
     const money = (v: string | number) => formatMoney(v, currency, workspace.locale);
     const services = home.business_type === 'services';
+    // Una tienda que no manda sus pedidos (0.95.0) vende en el chat: se le habla de sus productos y de sus ventas, sin carritos ni citas.
+    const { byChat } = useBusiness();
     const canStrategies = workspace.abilities.includes('manageMarketing');
     const site = workspace.connections?.site;
     const hasSite = site === undefined || site === 'connected' || site === 'disconnected';
@@ -135,7 +138,7 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                     <Trend home={home} />
                     {Number(home.money.store_total) > 0 ? (
                         <span className="igr:text-caption igr:text-muted-foreground">
-                            {t(services ? 'home.money.shareServices' : 'home.money.share', {
+                            {t(services && !byChat ? 'home.money.shareServices' : 'home.money.share', {
                                 total: money(home.money.store_total),
                                 pct: formatPercent(home.money.share_pct / 100, workspace.locale, home.money.share_pct < 10 ? 1 : 0),
                             })}
@@ -191,7 +194,7 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                 eyebrow={t('home.money.eyebrow')}
                 value={money(home.money.total)}
                 title={t('home.working.title', { count: home.strategies.active.length })}
-                description={t(services ? 'home.working.bodyServices' : 'home.working.body')}
+                description={t(byChat ? 'home.working.bodyByChat' : services ? 'home.working.bodyServices' : 'home.working.body')}
                 actions={
                     <Button asChild variant="outline" size="sm" className="igr:bg-card/80">
                         <Link to={`${base}/estrategias`}>
@@ -212,7 +215,7 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
             icon={hasSite ? Rocket : Plug}
             eyebrow={t('home.money.eyebrow')}
             title={hasSite ? t('home.empty.title') : t(services ? 'home.empty.connectTitleServices' : 'home.empty.connectTitle')}
-            description={hasSite ? t(services ? 'home.empty.bodyServices' : 'home.empty.body') : t(services ? 'home.empty.connectBodyServices' : 'home.empty.connectBody')}
+            description={hasSite ? t(byChat ? 'home.empty.bodyByChat' : services ? 'home.empty.bodyServices' : 'home.empty.body') : t(services ? 'home.empty.connectBodyServices' : 'home.empty.connectBody')}
             actions={
                 <Button asChild variant="brand">
                     <Link to={hasSite ? `${base}/estrategias` : `${base}/configurar`}>

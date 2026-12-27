@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Health;
 
 use App\Domain\Consent\Policy\PolicyDecision;
+use App\Domain\Flows\Engine\Handlers\CouponHandler;
 use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Inbox\Support\DeliveryProblem;
@@ -44,7 +45,7 @@ final class FlowDelivery
     ];
 
     /** No escribirle fue lo correcto. */
-    private const RIGHT = [PolicyDecision::ALREADY_BOUGHT, PolicyDecision::ORDER_CLOSED, PolicyDecision::QUOTE_CLOSED, PolicyDecision::NOT_NEEDED, PolicyDecision::EXPIRED, PolicyDecision::CANCELLED, PolicyDecision::TOO_LATE, PolicyDecision::OPEN_CASE, 'already_customer', 'no_open_lead'];
+    private const RIGHT = [PolicyDecision::ALREADY_BOUGHT, PolicyDecision::ORDER_CLOSED, PolicyDecision::QUOTE_CLOSED, PolicyDecision::NOT_NEEDED, PolicyDecision::EXPIRED, PolicyDecision::CANCELLED, PolicyDecision::TOO_LATE, PolicyDecision::OPEN_CASE, 'already_customer', 'no_open_lead', CouponHandler::FULL_PRICE];
 
     /** Los motivos juntos según lo que hay que hacer, del que más ayuda arreglar al que menos. */
     private const REASONS = [

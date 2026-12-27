@@ -15,7 +15,8 @@ use Carbon\CarbonImmutable;
  *
  * `state`: `not_started`; `sending`, sale una tanda; `between`, espera la siguiente; `chats`, el equipo tiene muchos sin responder; `hours`,
  * no es el horario elegido; `legal`, no es hora permitida; `limit` o `warmup`, el tope del número o del dominio nuevo; `ab`, espera la versión
- * ganadora; `paused`, la detuvo una persona u otra cosa (lo dice `hold`), y `done`.
+ * ganadora; `plain`, solo faltan los que esperan a que Meta apruebe el mensaje sin cupón; `paused`, la detuvo una persona u otra cosa (lo dice
+ * `hold`), y `done`.
  *
  * Los chats que esperan se dicen aunque la campaña esté detenida por otra cosa: arreglar una no salta la otra.
  *
@@ -53,6 +54,7 @@ final class PaceStatus
                 $done => 'done',
                 $campaign->status === Campaign::PAUSED => 'paused',
                 $campaign->started_at === null => 'not_started',
+                isset($campaign->coupon_need['wait']) && ($forecast['people'] ?? 0) === 0 => 'plain',
                 // Fuera del horario que se eligió no se miran los chats: eso es lo que la tiene quieta.
                 $holds === 'hours' || $holds === 'legal' => $holds,
                 $waiting !== null && ! isset($state['ignore']) => 'chats',

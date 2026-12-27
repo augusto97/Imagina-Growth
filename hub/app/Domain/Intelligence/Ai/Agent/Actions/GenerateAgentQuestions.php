@@ -17,6 +17,7 @@ use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
@@ -141,7 +142,7 @@ final class GenerateAgentQuestions
         }
         $asked = AgentQuestion::query()->where('workspace_id', $workspace->id)->where('target', 'like', 'profile:%')->pluck('target')
             ->map(fn ($t) => substr((string) $t, 8))->all();
-        $store = DB::table('sites')->where('workspace_id', $workspace->id)->where('platform', 'woocommerce')->whereIn('status', ['connected', 'degraded'])->exists();
+        $store = DB::table('sites')->where('workspace_id', $workspace->id)->whereIn('status', ['connected', 'degraded'])->tap(SiteCapabilities::onlyShops(...))->exists();
 
         return array_values(array_filter(self::PROFILE_ASKS, fn (string $key) => ! isset($filled[$key]) && ! in_array($key, $asked, true)
             && ($store || ! in_array($key, self::STORE_ONLY, true))));

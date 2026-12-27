@@ -8,6 +8,7 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Surveys\Models\SurveyDefinition;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use InvalidArgumentException;
 
 /**
@@ -43,15 +44,16 @@ final class NpsSurvey
             'workspace_id' => $workspace->id,
             'kind' => $kind,
             'status' => 'paused',
-            'questions' => self::defaultQuestions($kind, $workspace->name, $after === 'completed'),
+            'questions' => self::defaultQuestions($kind, $workspace->name, $after === 'completed' || VerticalCatalog::forWorkspace($workspace)['business_type'] === 'store'),
             'trigger' => array_replace(self::defaultTrigger($kind), ['after' => $after], $after === 'appointment' ? ['days' => 1] : []),
         ]);
     }
 
-    /** Cuándo empieza a salir según el negocio: sin tienda no hay pedidos, así que sale tras la cita o el lead ganado. */
+    /** Cuándo empieza a salir según el negocio: donde no llegan pedidos (sin tienda, o con una que no los manda, 0.95.0), tras la cita o el lead ganado. */
     private static function afterFor(Workspace $workspace): string
     {
-        if (VerticalCatalog::forWorkspace($workspace)['business_type'] !== 'services') {
+        $orders = app(WorkspaceFeatures::class)->for($workspace)['capabilities']['orders'];
+        if (WorkspaceFeatures::salesType(VerticalCatalog::forWorkspace($workspace)['business_type'], $orders) !== 'services') {
             return 'completed';
         }
 

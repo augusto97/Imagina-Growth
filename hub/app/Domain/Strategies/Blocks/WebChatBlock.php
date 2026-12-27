@@ -11,7 +11,6 @@ use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\Requirement;
 use App\Domain\Strategies\Support\Requirements;
 use App\Domain\Strategies\Support\StrategyContext;
-use Illuminate\Support\Facades\DB;
 
 /**
  * El chat con el agente en la web (0.21.0, docs/diseno/chat-web.md §3.5): el widget `web_chat` creado desde su
@@ -74,14 +73,8 @@ final class WebChatBlock implements StrategyBlock
         if ($active === null) {
             return false;
         }
-        $versions = DB::table('sites')->where('workspace_id', $ctx->id())->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])
-            ->when($active->site_id !== null, fn ($q) => $q->where('id', $active->site_id))->pluck('plugin_version');
-        foreach ($versions as $version) {
-            if (PluginRelease::older(is_string($version) ? $version : null, PluginRelease::WEB_CHAT_MIN)) {
-                return true;
-            }
-        }
 
-        return false;
+        return Site::withoutWorkspaceScope()->where('workspace_id', $ctx->id())->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])
+            ->when($active->site_id !== null, fn ($q) => $q->whereKey($active->site_id))->get()->contains(fn (Site $site): bool => PluginRelease::behind($site, PluginRelease::WEB_CHAT_MIN));
     }
 }

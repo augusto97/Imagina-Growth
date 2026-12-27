@@ -40,7 +40,7 @@ final class PurgeClosedWorkspace
      * cuál disco están. `PurgeClosedWorkspaceFilesTest` falla si aparece en el código una carpeta por negocio que no esté aquí.
      */
     public const DIRECTORIES = [
-        'local' => ['inbox/{id}', 'mail/{id}', 'cases/{id}', 'leads/{id}', 'knowledge/{id}', 'exports/{id}', 'imports/{id}', 'agency/reports/{id}'],
+        'local' => ['inbox/{id}', 'mail/{id}', 'cases/{id}', 'leads/{id}', 'knowledge/{id}', 'exports/{id}', 'imports/{id}', 'agency/reports/{id}', 'feeds/{id}'],
         'igr-reviews.disk' => ['reviews/{id}'],
         'igr-capture.disk' => ['capture/{id}', 'onsite/{id}', 'bookings/{id}'],
     ];
@@ -73,6 +73,7 @@ final class PurgeClosedWorkspace
         $rows = DB::table('personal_access_tokens')->where('tokenable_type', ApiClient::class)
             ->whereIn('tokenable_id', DB::table('api_clients')->where('workspace_id', $id)->select('id'))->delete();
         $rows += $this->chunked(DB::table('audience_members')->whereIn('audience_sync_id', DB::table('audience_syncs')->where('workspace_id', $id)->select('id')));
+        $rows += DB::table('agency_client_prices')->where('client_id', $id)->delete(); // lo que le cobraba su agencia (0.94.0)
         $this->plans->refresh($workspace);
 
         $tables = self::workspaceTables();

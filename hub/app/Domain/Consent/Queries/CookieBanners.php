@@ -7,8 +7,10 @@ namespace App\Domain\Consent\Queries;
 use App\Analytics\Ch;
 use App\Domain\Consent\Support\ConsentMode;
 use App\Domain\Consent\Support\CookieBanner;
+use App\Domain\Consent\Support\OwnBanner;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -29,7 +31,7 @@ final class CookieBanners
     /** Con menos páginas vistas la cifra no dice nada. */
     public const MIN_VIEWS = 50;
 
-    /** @return array{days: int, sites: list<array{id: string, host: string, banner: string|null, reads: string, mode: string, measured: float|null, old_plugin: bool}>} */
+    /** @return array{days: int, sites: list<array{id: string, host: string, banner: string|null, reads: string, mode: string, measured: float|null, own: bool, can_own: bool, old_plugin: bool}>} */
     public function handle(Workspace $workspace): array
     {
         $chosen = ConsentMode::chosen($workspace);
@@ -39,12 +41,13 @@ final class CookieBanners
         return ['days' => self::DAYS, 'sites' => array_values($sites->map(function (Site $site) use ($chosen, $views): array {
             $seen = $views[(int) $site->ch_id] ?? null;
             $about = CookieBanner::describe($site, $chosen);
-            $version = $site->getAttribute('plugin_version');
 
             return ['id' => $site->publicId(), 'host' => $site->host] + $about + [
                 'measured' => $seen !== null && $seen['views'] >= self::MIN_VIEWS ? round($seen['known'] / $seen['views'], 2) : null,
+                // Nuestro aviso (0.95.0): en una web con la línea de código se enciende aquí; con el plugin, en su WordPress.
+                'own' => OwnBanner::on($site), 'can_own' => $site->install === SiteCapabilities::SCRIPT,
                 // Los de antes de la 0.1.30 reconocen menos avisos: «no vemos ninguno» puede ser eso.
-                'old_plugin' => $about['reads'] === 'none' && PluginRelease::older(is_string($version) ? $version : null, PluginRelease::COOKIE_BANNERS),
+                'old_plugin' => $about['reads'] === 'none' && PluginRelease::behind($site, PluginRelease::COOKIE_BANNERS),
             ];
         })->all())];
     }

@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { HelpTip } from '@/components/ui/help-tip';
+import { ApprovalCard } from '@/features/approvals/ApprovalCard';
 import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -67,6 +68,7 @@ export function ReportSide({ campaign }: { campaign: CampaignDetail }) {
                 </div>
             </Card>
             {own ? <SaveAsTemplateDialog open={saveAs} onOpenChange={setSaveAs} templateId={own.id} defaultName={campaign.name} /> : null}
+            <ApprovalCard campaign={campaign} />
             <Card className="igr:overflow-hidden">
                 <CardHeading title={t('campaigns.report.side.details')} />
                 <dl className={CARD_ROWS}>
@@ -76,6 +78,7 @@ export function ReportSide({ campaign }: { campaign: CampaignDetail }) {
                     {campaign.send_until ? <Row label={t('campaigns.limits.untilShort')}>{at(campaign.send_until)}</Row> : null}
                     {campaign.daily_cap ? <Row label={t('campaigns.limits.perDay')}>{t('campaigns.limits.perDayValue', { n: formatNumber(campaign.daily_cap, workspace.locale) })}</Row> : null}
                     {campaign.pace ? <Row label={t('campaignPace.page.row')}>{paceSummary(t, campaign.pace, workspace.locale)}</Row> : null}
+                    {campaign.coupon_need ? <Row label={t('couponNeed.on.row')}>{t('couponNeed.on.only')}</Row> : null}
                     <Row label={t('campaigns.report.side.holdout')} help={<HelpTip content={t('campaigns.report.side.holdoutHelp')} label={t('campaigns.report.side.holdout')} />}>
                         {campaign.holdout_pct > 0 ? formatPercent(campaign.holdout_pct / 100, workspace.locale) : t('campaigns.report.side.none')}
                     </Row>
