@@ -1430,3 +1430,20 @@ que dice de un precio o de si hay lleva la fecha cuando importa, y nunca promete
   del dueño, no cambia.
 - **No arma carritos:** esa tienda no los recibe. Se compra en el enlace del producto, que sale rastreado como cualquier enlace de un mensaje.
 - Prueban esto `FileProductsAgentTest` y `FileProductChargeTest`.
+
+### 6.34 El agente en el correo (0.96.0)
+
+Contesta los correos que entran a la bandeja, o deja la respuesta lista para que una persona la mande. Nace apagado. Lo que ve cada quien y lo que se decidió está en `docs/diseno/correo-que-entra.md` §4.3; esto es lo de adentro.
+
+- **Es el mismo agente** (`SalesAgent`), con sus herramientas, lo que sabe, sus preguntas al equipo, el revisor y las revisiones de cada cifra. Cambian tres cosas: qué hace, cómo escribe y cómo se sabe quién es.
+- **Qué hace** lo dice `AgentMail::modeFor($ajustes, $chat)`: `off`, `assist` o `auto`. Con el agente apagado, siempre `off`. No mira `default_mode`, que es de los chats. Lo consultan `RunConversationAgent`, `AgentWake` y `InboxQuery` (`account.mail.ai`).
+- **Cómo escribe** (`MailPrompt`): saludo, párrafos y despedida, todo lo que preguntó en una sola respuesta y lo que falte pedido junto, porque un correo no se contesta en el momento. `MailContext` arma lo que lee, con el asunto, quién estaba en copia y los archivos, y quita la firma si la
+  escribió: la pone `MailReply` (`MailSignatures`).
+- **Quién es** lo sigue diciendo `ChatIdentity::of` y nadie más; en un correo pregunta a `MailIdentity`. Sin comprobar no hay tarjeta ni código: lo personal lo atiende alguien del equipo. `mayDecide($mensaje)` es la misma regla para un «sí» o una opción (`ActionConfirmationReply`,
+  `ChatBookingReply`), y `theirs` para lo que se aprende (`UpdateContactMemory`, `UpdateLeadBrief`).
+- **Lo que lee es de otra persona:** el asunto, el texto, lo citado y lo que traen los archivos pasan por `UntrustedText`. Lo que venía escondido ni siquiera se guarda como texto.
+- **Cuándo no contesta** (`MailTraffic`, `igr-ai.agent.mail`): espera 90 segundos, o 300 si es largo o trae varios archivos; hasta 4 respuestas por hora y 12 al día por persona; y se detiene si el mismo texto vuelve o la respuesta llega en segundos (`mail_loop`). Pasa el chat sin escribir
+  nada. En borrador, solo deja de prepararlos.
+- **En `assist`** un traspaso no toca el chat, que ya es de una persona, y el turno queda `suggested`. `WaitingChats` lo sigue contando como pendiente. `SuggestedReply` lo manda una sola vez aunque dos personas lo tengan abierto.
+- **«Pruébalo»** (`POST agent/sandbox` con `situation.channel = email` y `mail`) usa la voz que se está editando y devuelve `signature`.
+- **Pruebas:** `MailAgentTest` (qué hace, cómo escribe, órdenes escondidas en el texto o en un archivo, topes, dos personas), `MailIdentityTest` (el remitente falso que pide su pedido, su cita, su paquete o un cobro) y `MailWaitTest` (el tiempo aparte); en el panel, `mail.test.tsx`.

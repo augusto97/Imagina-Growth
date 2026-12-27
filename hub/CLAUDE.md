@@ -2193,3 +2193,52 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
 - **`product.lookup` de una web con archivo lo contesta el hub** (`FeedLookup`, desde `SendSiteCommand`), con `as_of`. Los otros comandos a esa web fallan como siempre.
 - **El agente (`Agent\Products`):** `FileCatalog` arma lo que lee, `StaleCatalog` asegura en código lo que la instrucción pide y `ProductChargeTools` (`prepare_product_charge`) deja el cobro para que lo mande una persona, siempre, diga lo que diga el permiso. `send_charge` no cambia.
 - **Un archivo nunca trae órdenes ni direcciones de adentro:** los textos salen limpios de `FeedText` y al agente van como datos; el enlace pasa por `SafeHttp` en cada redirección, va cifrado y recortado en pantalla, y ningún registro lleva la dirección ni el mensaje de un error.
+
+## 35. Los correos de los clientes en la bandeja y los avisos del banco (0.96.0)
+
+> El diseño está en `docs/diseno/correo-que-entra.md`; los detalles, en modulos.md M07 y M11, inteligencia.md §6.34, cumplimiento.md §10.22,
+> guias-conexiones.md y despliegue.md §8. **Un correo es un mensaje más, pero cualquiera puede escribir en nombre de otro: nada que toque datos o plata
+> se cree sin la firma del dominio.**
+
+### Recibir (`Email\Reception`, `Email\Mailbox`, panel `features/mailboxes`)
+
+- **Recibir correos (0.96.0, `docs/diseno/correo-que-entra.md` §9, «Lo que agregó la parte A»).** Dónde recibe la plataforma lo dice **`Email\Reception\Reception`** y nadie más: `ready()` (hay dominio y `inbound.ready_for` es el de esta vía, región y dominio), `via()` (`amazon` o `door`), `failing()` (algo de lo que recibe ya no está: avisa, no apaga). «¿Se puede conectar?» es `Mailboxes::ready()`.
+- **Todo correo entra por `ReceiveEmail::accept`** (o `tooLarge`, con las cabeceras). Amazon: `SesInboundController` → `AmazonInbox` (baja, guarda y después borra de Amazon; 503 si algo falla; `igr:mail:sweep` recoge cada 10 minutos lo que se quedó). La otra puerta: `MailDoorController` → `MailDoor` (`X-IGR-Signature` = HMAC-SHA256 de `{hora}.{destinatario}.{sha256 del cuerpo}`). Sus topes van en tres sitios que revisa `MailDoorTest`: `WebhookBodyLimit`, `post_max_size` (28M) y Caddy (30 MB).
+- **`ReceivingSetup`** intenta todos los pasos que no dependen entre sí y dice el permiso exacto. Un paso nuevo va en `STEPS` y en `platformSettings.inbound.steps`. Nunca activa ni cambia un conjunto de reglas ajeno. En las pruebas nunca se llama a Amazon: `Support/ReceptionFixtures.php` trae uno de mentira.
+- **Un buzón es una cuenta que recibe y no envía** (`ChannelAccount::MAILBOX`): no entra en `ChannelHealth::check`, no se maneja por `channels/*` salvo para quitarla (`DELETE channels/{id}`), y lo de sus rutas es `mailboxes/*`. «A quién le llega» es una regla del reparto (`Inbox\Support\AccountRoute`), no una columna.
+- **`HandleInboundEmail` decide qué es un chat, en este orden:** los `MailTaker` (nunca con un spam que se dejó pasar), lo que dijo el equipo (`MailSenders`), quién lo escribió, el tope por hora (`inbound_mail.per_hour`, 20). Un motivo nuevo va en `InboundEmail::REASONS`, en `otherMail.reason` y en `otherMail.why`.
+- **De qué dirección se habla** al recordar es `InboundEmail::sender()` (el remitente de un programa; quien escribe, si es una persona). `senderProven()` y `proven()` dicen si su dominio la firmó: sin eso, ni entra un spam ni se toca nada de la persona.
+- **Lo que se rescató a mano lleva `payload.mail.other` y `no_ai`:** no lo contesta la IA ni empieza una automatización. Uno reenviado lleva además `mail.passed_by`.
+- **Quién ve «Otros correos»:** `OtherMail::visible()`; lo que trae con qué entrar a una cuenta (`MailAccess`), solo quien administra. Nunca se devuelve el HTML ni un enlace dentro del texto.
+- **Dejaron de llegar (`MailSilence`, `MailRhythm`, `MailIsBack`):** problema `ChannelFault::QUIET`, con el mismo camino de avisos de los canales. Una causa nueva por proveedor va en `MailSilence::message`. Volver a conectar pasa por `Mailboxes::startOver`.
+- **`SnsMessageVerifier::check($mensaje, $temas)`:** el tema de los correos que entran no sirve en `/webhooks/ses`, ni al revés. `topicAllowed` ya no existe.
+- **`DnsResolver::mx()`** devuelve `null` si no se pudo mirar y `[]` si el dominio no recibe: no son lo mismo, y con `null` no se sigue.
+- Panel: `features/mailboxes` (la pestaña «Recibir»), `features/inbox/mail` (lo de la bandeja) y `features/platform/ReceptionSettings.tsx`. Pruebas: `tests/Feature/Messaging/{MailReception,MailDoor,MailboxApi,GmailConfirmation,OtherMail,MailSilence}Test.php`, `tests/Feature/Platform/InboundMailSettingsTest.php`, `tests/Tenancy/InboundMailTenancyTest.php` y `tests/Unit/Messaging/MailRhythmTest.php`. «Recepción lista» en una prueba: `config(['igr-messaging.inbound_mail.ready_for' => Reception::mark()])` después de poner el dominio.
+
+### Leer, contestar y la IA en los correos
+
+- **Leer y responder correos (0.96.0, `docs/diseno/correo-que-entra.md` §4.1, §4.2 y §9 «Lo que agregó la parte B»).** El HTML de un correo **solo** sale por `Email\Inbound\MailHtml` + `MailOriginal`, y en el panel solo dentro de `MailFrame` (marco `sandbox` sin permisos, `srcdoc` con su propia CSP). Nunca `dangerouslySetInnerHTML`. Una etiqueta, un atributo o un estilo nuevo se agrega a su lista con su caso en `MailHtmlTest`.
+- **Un correo es un solo envío:** `type: 'text'` o `'media'` con `upload_id` (el primero), `files` (los demás) y `cc`. Lo revisa `MailDraft` y a quién no se puede copiar, `MailCopies` (al escribir y otra vez al salir). Va igual por enviar, deshacer (`HeldSends`), programar (`ScheduledMessages`) y empezar un chat (`StartConversation`).
+- **Cómo queda un correo** lo arma `MailLetter` (formato, firma, citado) y nadie más: la vista previa y el envío son la misma función. Quién firma, `MailSignatures`: la persona, o el negocio en lo que manda la IA, algo automático o la API. Quien arma el texto nunca escribe la firma.
+- **`MailReply::for` decide a dónde va la respuesta:** a la dirección del correo que se contesta, no a la ficha. Una herramienta que mande algo por un chat de correo pasa por el despachador, que ya lo hace.
+- **Un copiado que contesta** lleva `payload.mail.guest`: no es la persona del chat. `MailIdentity::byGuest`.
+- **El agente en el correo (`docs/inteligencia.md` §6.34).** Qué hace lo dice `AgentMail::modeFor($ajustes, $chat)`; nunca `default_mode` ni `ai_mode` a secas en un chat de correo. Un ajuste nuevo de cómo escribe va en `AgentMail::VOICE` (viaja en las agencias y se puede probar); si decide si contesta, no.
+- **Quién es en un correo** lo sigue diciendo `ChatIdentity::of`. Para usar **un mensaje** como decisión («sí», «la 2», «confirmo») pregunta además `MailIdentity::mayDecide($mensaje)`; para **aprender** de lo que escribió, `MailIdentity::theirs`. Algo nuevo que lea o cambie lo de una persona desde un chat lleva su caso en `MailIdentityTest`.
+- **Cuándo no contesta** es `MailTraffic` (`igr-ai.agent.mail`): espera, topes por persona sumando sus hilos, y detectar que del otro lado hay un programa (`mail_loop`).
+- **`SuggestedReply::claim`** aparta el borrador (`draft_id`): quien agregue otra forma de mandar una sugerencia de correo lo llama antes de enviar.
+- **El tiempo de respuesta depende del chat:** `ServiceLevel::responseFor($negocio, $chat)`, y en consultas `WaitingChats::longerThan($consulta, $negocio, $minutos)`. `ServiceLevel::response` es solo el de los chats.
+- **Lo que no sale por correo:** respuestas automáticas, seguimiento, calificación y cierre por inactividad. Una función nueva que le escriba a quien dejó de responder pregunta por `Channel::Email` y se queda quieta.
+- Panel: `features/inbox/mail` (`MailParts` y `MailOriginalDialog` para leer; `MailComposer`, `mailDraft.ts` y `format.ts` para escribir) y `features/agent/{Mail,TryMail}.tsx` con `mail.ts`. Pruebas: `tests/Feature/Messaging/{MailRead,MailAnswer,MailReply}Test.php`, `tests/Unit/Messaging/{MailHtml,MailLetter}Test.php`, `tests/Feature/Agent/{MailAgent,MailIdentity}Test.php`, `tests/Feature/Inbox/MailWaitTest.php`.
+
+### Los avisos del banco (`BankNotices`, panel `features/bank-notices`)
+
+- **Avisos del banco (0.96.0, `app/Domain/BankNotices`, `docs/diseno/correo-que-entra.md` §5.1).** Entran por `TakeBankNotice` (un `MailTaker`) y solo desde un buzón con `bank_notices`. **Un banco es el dominio que firma** (`inbound_emails.signed_by`): sin firma, `unproven`, y ese estado no guarda valor, no se enseña y no se confirma. No agregues un camino que salte eso.
+- **El valor lo lee `NoticeReader`** por lo que lo rodea, y solo si dos maneras de leerlo coinciden. Nunca la IA. Una palabra nueva de plata que entra, sale o quedó a medias va en `MoneyWords`; una forma de escribir un número, en `NoticeAmount`, con su caso en `tests/Unit/BankNotices`.
+- **Qué espera pago lo dice `ExpectedPayments`** (y `PaymentTargets` para buscar y para volver a mirar al confirmar). Algo nuevo que se cobre necesita un `ExpectedPayment::KINDS`, su puerta en `ConfirmBankPayment`, cómo se deshace en `UndoBankPayment` y sus textos.
+- **`ConfirmBankPayment` es la única puerta para confirmar,** también cuando lo hace la app. Usa la de cada módulo (`ConfirmChatPayment`, `RecordLeadPayment`, `RecordBalancePayment`, `QuoteCharge`, `SettlePaymentLink::byBank`) bajo un candado por pago. El cobro queda en `payment_links` con `provider = bank`; `PaymentLink::outside()` dice si no pasó por una pasarela.
+- **Con varios candidatos nunca se marca uno:** `match` es `one`, `several` o `none`, y solo `one` se propone.
+- **`AutoConfirm::clear()`** junta todas las condiciones para confirmar solo. Una duda nueva va ahí. Nunca le escribe al cliente.
+- **Quién ve el nombre de quien pagó:** quien ve todos los clientes. Quien solo ve sus chats recibe el pago sin ese nombre (`BankPaymentPresenter`).
+- **El agente no recibe nada de esto.** No pongas un aviso sin confirmar en sus datos ni en sus herramientas; `PaymentClaims` frena que diga que llegó.
+- Privacidad y limpieza: `BankNoticePrivacy` (`forget`, `export`, `expire`). Pruebas: `tests/Feature/BankNotices`, `tests/Unit/BankNotices`, `tests/Tenancy/BankNoticesTenancyTest.php`; los avisos firmados de mentira los arma `BankNoticeFixtures`, con un banco inventado.
+- Panel: `features/bank-notices`, con su propio `routes.tsx`: si la ruta viviera en `charges`, no cargaría los textos de conectar el correo.

@@ -49,6 +49,8 @@ cuánto dinero generó.
      de 30 mensajes por hora y 200 al día (las respuestas en un chat donde el cliente escribió en las últimas 24 horas
      no cuentan) y riesgo de bloqueo del número. Sirve para responder y para avisos.
    - Correo con tu dominio [connections_email] (se verifica con registros DNS) o tu propio servidor SMTP.
+     Ahí mismo, en «Recibir», los correos que te escriben entran a la bandeja como un chat más: pones un reenvío desde tu
+     correo, sin dar tu clave, y el original sigue en tu buzón.
    - SMS con tu cuenta de Twilio [connections_sms].
    - Messenger [connections_messenger] e Instagram [connections_instagram] para atenderlos en la bandeja.
      En el menú de la página o de la cuenta, «Comentarios al chat»: quien comenta una palabra clave (por ejemplo
@@ -348,11 +350,16 @@ saber dónde quedó cada cosa.
   garantía sin resolver no le llegan promociones. En sus ajustes [cases_settings] se elige de qué pueden ser, en cuántos días
   se responde cada uno, a quién le quedan y si se detienen las promociones; y en [cases_form], la página para que los clientes
   los escriban: un enlace con tu logo donde dejan qué pasó, fotos y su correo o su teléfono, y ven en qué va sin crear una cuenta.
+  Un correo se contesta desde el mismo editor: con negrita, lista, enlace, copia y hasta 10 archivos en un solo correo, y «Ver cómo llega» lo muestra
+  antes de enviarlo. Sale con la dirección del negocio y la firma de quien escribe (Mi cuenta → «Tu firma en los correos»).
   Las otras pantallas de Conversaciones: Tableros [boards] (cada asesor arma los suyos con las columnas que quiera y mueve
   a las personas arrastrando o desde el chat; es aparte del embudo de Leads), Ventas sin cerrar [lost_sales] (los chats en
   los que alguien quería comprar y no compró: cuánto valían, por qué y a quién escribirle uno por uno), Cobros [charges]
   (todos los enlaces de pago, con cuánto te deben por moneda, quién mandó cada uno, los que llegaron por menos en «Por
-  revisar», «Recordar» y descarga; sale en el menú cuando conectas una cuenta de cobros [connections_payments]) y Comentarios
+  revisar», «Recordar» y descarga; sale en el menú cuando conectas una cuenta de cobros [connections_payments]), Avisos del
+  banco [bank_notices] (las transferencias que tu banco te avisa por correo, con el pedido o la persona de la que parecen ser y
+  el botón para confirmarlas; no entra a tu banco ni mueve plata), Otros correos [other_mail] (los que llegaron y no son de un
+  cliente: boletines, avisos automáticos, spam; se borran solos a los 30 días) y Comentarios
   [comments] (los de tus publicaciones de Instagram y Facebook: se responden en público, por privado o se ocultan; la IA
   puede hacerlo sola o dejarlo para aprobar, y viene apagada). En «La IA en los comentarios», a la derecha de esa pantalla
   (en el celular, «Automatizar»), se elige en qué cuentas atiende y cómo habla en público, aparte de como habla en el chat:
@@ -471,6 +478,73 @@ saber dónde quedó cada cosa.
   de hoy.
 - «¿Por qué el agente no cobra solo un producto de Shopify?»: su precio no está en vivo. Te deja el cobro listo y lo apruebas en la bandeja [inbox], o
   le manda al cliente el enlace para comprarlo en tu tienda.
+
+### Los correos en la bandeja
+- «¿Cómo hago que me lleguen los correos aquí?»: Conexiones → Correo → «Recibir» [connections_email] → «Recibir un correo aquí». Escribes tu correo,
+  eliges a quién le llega y la app te da una dirección con los pasos de tu proveedor. Pones el reenvío y te mandas un correo para probar. Hasta 10
+  direcciones. Lo conecta quien maneja las conexiones.
+- «No me sale «Recibir»»: la plataforma todavía no recibe correos; escríbele a soporte.
+- «¿Dónde pongo el reenvío?»: Gmail, en Configuración → «Ver todos los ajustes» → «Reenvío y correo POP/IMAP» → «Añadir una dirección de reenvío»;
+  Google manda una confirmación que sale en nuestra pantalla, y después eliges «Reenviar una copia del correo entrante a…» y «Guardar cambios».
+  Outlook.com, en Configuración → Correo → «Reenvío e IMAP». Microsoft 365, en Configuración → Correo → «Reenvío». En otro correo, busca «Reenvío» o
+  «Redirección» y deja una copia en tu buzón.
+- «Mi correo de la empresa no me deja reenviar» o «rebota con 5.7.520»: quien administra el correo tiene que permitirlo; en Microsoft 365 suele venir
+  bloqueado. La app te da el mensaje para pedírselo.
+- «Llegó, pero no dice quién escribió»: en la regla de tu correo usa «redirigir» en vez de «reenviar».
+- «Un cliente me escribió y no lo veo»: mira en Otros correos [other_mail]; ahí dice por qué no abrió un chat. «Este sí es un chat» lo pasa a la
+  bandeja y los siguientes de esa dirección entran solos. Al revés, en un chat, «No es un chat». Lo recordado está en los ajustes de la bandeja
+  [inbox_settings].
+- «No puedo abrir un correo»: los que traen un código o un enlace para entrar a una cuenta solo los abre quien administra el negocio. Del spam solo se
+  ve quién dice ser y el asunto.
+- «Me avisaron que dejaron de llegar correos»: casi siempre alguien apagó el reenvío en ese buzón. La tarjeta dice qué revisar y «Probar ahora» lo
+  comprueba. El aviso se quita solo con el primero que vuelve.
+- «¿Cómo respondo un correo?»: abre el chat y escribe. Enter baja de renglón; se envía con el botón o con Ctrl + Enter (⌘ + Enter en Mac). Arriba
+  del texto están negrita, cursiva, lista y enlace. Los archivos van en el mismo correo: hasta 10, y 15 MB entre todos.
+- «¿Cómo le mando copia a otra persona?»: «Copia a», arriba del editor, o «Responder a todos» si había más gente en el correo. Hasta 10. Si dice que
+  a alguien no se le puede escribir, es porque pidió no recibir correos, se quejó o su dirección rebotó.
+- «¿Puedo ver cómo queda antes de enviarlo?»: «Ver cómo llega», en el editor.
+- «¿Cómo pongo mi firma?»: Mi cuenta → «Tu firma en los correos». Sale con tu nombre, tu cargo y tu negocio; se puede quitar. Lo que manda la IA
+  lleva la firma del negocio.
+- «¿Le puedo escribir un correo a alguien que no me ha escrito?»: en su ficha, «Escribir un correo». Necesita un correo guardado. Para escribirles a
+  muchos, usa una campaña.
+- «Todavía no hay con qué enviar correos»: falta conectar el envío en Conexiones → Correo → «Enviar».
+- «Le llegará desde … no desde …»: el correo que envía no es la dirección que recibe. La respuesta vuelve al chat igual. Para que salga con la tuya,
+  toca «Enviar con mi dirección» y verifica el dominio en Conexiones → Correo → «Enviar».
+- «¿Cómo veo un correo tal como lo mandaron?»: en el mensaje, «Ver el correo original». Las imágenes de afuera se ven con «Mostrar imágenes».
+- «No le llegó»: el chat dice por qué. Si la dirección no existe, pídele otra; si el buzón estaba lleno, se puede volver a intentar.
+- «¿Por qué no sale el aviso de las 24 horas en un correo?»: no tiene límite de tiempo ni costo de Meta.
+- «¿Cuánto puede esperar un correo?»: Conversaciones → Ajustes → «Atención». Son 4 horas si no lo cambias.
+- «¿La IA puede contestar los correos?»: Agente → Cómo atiende → «Correo». Viene en «No contesta». «Que deje el borrador» deja la respuesta escrita
+  en el chat para que alguien la envíe; «Que conteste» responde sola. Después toca «Publicar». El agente tiene que estar encendido.
+- «¿Y solo en una dirección?»: con dos o más direcciones conectadas, en «En cada dirección» eliges qué hace en cada una.
+- «¿Cómo cambio la forma en que la IA escribe los correos?»: ahí mismo, el largo, los emojis, el saludo, la despedida, el tono y los ejemplos.
+  «Pruébalo» muestra cómo quedaría sin enviar nada.
+- «Por correo, la IA no le dice al cliente en qué va su pedido»: ese correo no comprobó quién lo mandó (el dominio de la persona no lo firmó), y la
+  dirección de un remitente se puede inventar. Contéstalo tú después de confirmar que es ella.
+- «La IA dejó de contestarle a alguien»: contesta hasta 4 correos por hora y 12 al día a la misma persona, y se detiene si parece que del otro lado
+  contesta un programa. El chat queda para tu equipo.
+- «La IA se demora en contestar un correo»: espera un minuto y medio por si llega otro correo, o cinco si es largo o trae varios archivos.
+
+### Los avisos de pago del banco
+- «¿Cómo hago para no pedir más capturas de las transferencias?»: en Avisos del banco [bank_notices], «Conectar los avisos». Dices a qué correo te
+  escribe el banco y desde qué dirección, copias la dirección y el filtro en tu correo y esperas el primero. Lo hace quien administra el negocio. Si
+  Cobros no sale en tu menú, entra por Conexiones → Cobros [connections_payments] → «¿Te pagan por transferencia?». Necesita que la plataforma
+  reciba correos: si no sale el botón, escríbele a soporte.
+- «Me pide que le enseñe un aviso»: toca «Enseñar», el valor y después la primera y la última palabra del nombre de quien pagó. Revisas lo que
+  entendió y tocas «Sí, está bien». Si era una compra o un retiro, «No es plata que entra»: esos no vuelven a salir. Si el banco cambia su correo o
+  llega otro tipo de aviso, lo pide una vez más.
+- «Llegó un correo que no se puede comprobar»: no traía la firma del banco. Casi siempre es porque alguien lo reenvió a mano: tiene que llegar por el
+  filtro (en Outlook, «redirigir»). Si el nombre se parece al de tu banco pero no es igual, puede ser un engaño.
+- «Entró un pago y no salió»: revisa que tu banco mande un correo por ese tipo de pago, que el filtro lo reenvíe y que no esté en Otros correos
+  [other_mail].
+- «¿Qué hace Confirmar?»: lo mismo que confirmarlo a mano: el pedido queda pagado en la tienda y la venta cuenta una vez. «Confirmar y avisar» te
+  muestra antes el mensaje para el cliente; sin eso no se le escribe. Si llegó menos, eliges si es una parte o si lo das por pagado así.
+- «No sabe de quién es»: «Buscar de quién es», por nombre, teléfono, correo, pedido o cotización. Si no era de una venta, en el menú, «No es de una
+  venta».
+- «Me equivoqué al confirmar»: en «Confirmados», «Soltar este pago». Un pedido sigue pagado en la tienda y hay que cambiarlo allá. Después de 24 horas
+  lo hace quien administra.
+- «¿Se pueden confirmar solos?»: sí, después de diez seguidos confirmados sin corregir ninguno, y nace apagado. Solo confirma los de valor exacto, mismo
+  nombre y un solo posible, hasta el tope que pongas. El agente con IA nunca confirma un pago ni dice que llegó.
 
 ## Reglas que conviene explicar
 - Ningún mensaje de marketing sale sin el consentimiento de esa persona para ese canal, fuera del horario legal de su

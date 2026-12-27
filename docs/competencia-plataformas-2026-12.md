@@ -1,6 +1,6 @@
 # No faltan más canales: falta que el agente vuelva con la respuesta y que el equipo trabaje en orden
 
-*24 de diciembre de 2026. Base: la versión 0.85.0, seis grupos de plataformas parecidas y la comprobación de cada hueco en el código, que manda cuando una página y el código no coinciden. El dueño aprobó la propuesta completa ese mismo día: se construye en el orden de la tabla, y lo que decidió en cada punto está en «Lo que decidió el dueño».*
+*24 de diciembre de 2026. Base: la versión 0.85.0, seis grupos de plataformas parecidas y la comprobación de cada hueco en el código, que manda cuando una página y el código no coinciden. El dueño aprobó la propuesta completa ese mismo día: se construye en el orden de la tabla, y lo que decidió en cada punto está en «Lo que decidió el dueño». Las diez versiones están publicadas; la última, la 0.96.0. Lo que sigue pendiente depende de otros (TikTok, Meta y los directorios) o de que lo pidan los clientes.*
 
 Imagina Growth ya reúne lo que estas plataformas venden por separado: en las páginas leídas no apareció ninguna que junte la tienda, los chats, las citas con pago, la fidelización y las ventas medidas. Donde pierde no es en cantidad de funciones, sino en tres momentos del día a día:
 

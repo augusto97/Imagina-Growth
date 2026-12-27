@@ -1459,3 +1459,37 @@ Al borrar un negocio se van las suyas (las que llevan `workspace_id`); al borrar
   - Las categorías nacen del nombre que trae el archivo, con un código propio: una «c» y su huella, 32 letras y números que sirven en `catalogo.categoria_<id>`.
 - La conciliación nocturna con el plugin (`catalogHashes`) no los mira.
 - Un negocio que se borra borra también sus archivos y lo que se guardó de ellos en el disco privado (`feeds/{negocio}/{archivo}/`).
+
+### El correo que entra (0.96.0)
+
+`docs/diseno/correo-que-entra.md` §8. Los modelos usan `BelongsToWorkspace`.
+
+- `2027_11_27_960001`: en `conversations`, `thread_key` (vacío en todos los canales menos el correo: la huella del primer correo del hilo) y `subject` (**cifrado**). La llave única pasa a ser (`channel_account_id`, `contact_id`, `thread_key`):
+  una persona tiene un solo chat por número, pero por correo puede tener varios temas a la vez.
+- `2027_11_27_960002`: `inbound_mailboxes` (prefijo `imb`): cada dirección a la que un negocio reenvía sus correos. Es también una cuenta de la bandeja (`channel_accounts` con `channel = email` y `provider = mailbox`) que **recibe y no envía**:
+  `ChannelAccount::sends()` la deja fuera de todo lo que busca por dónde mandar, y `holdsChats()` la suma a lo que conversa. `local_part` es lo de antes de la «@», única en toda la plataforma y nunca reutilizada; `public_address`, la del negocio
+  (`ventas@…`), la que ve el cliente; `bank_notices`, si por ahí llegan avisos del banco; `verified_at` y `last_received_at`, para decir si funciona.
+- La misma migración crea `inbound_emails` (prefijo `iem`): cada correo recibido y qué se hizo con él. `mail_key` (la huella de su `Message-ID`, única por buzón: el mismo correo dos veces no son dos), `state` (`received`, `chat`, `other` o `taken`: lo usó
+  otra parte, como un aviso del banco), `kind` (`person`, `automatic`, `bulk` o `bounce`), `reason` (por qué no es un chat), `signed_by` (el dominio que lo firmó, si es el de quien dice que lo escribió), `writer` y `writer_bidx`, `subject`, `envelope`
+  (`Message-ID`, `References`, para quién y con copia a quién) y `content` (lo que decía como venía, para «Ver el correo original»), todo **cifrado**. `stored` dice si el correo entero sigue en el disco privado (`mail/{espacio}/`): se borra en cuanto queda en
+  un chat; el que no fue un chat, con su fila, a los 30 días.
+- `2027_11_27_960003`: en `message_attachments`, `name` (**cifrado**: suele traer el nombre de la persona), `content_id` e `inline`: una imagen que va dentro del texto de un correo no se cuenta ni se muestra como un archivo aparte.
+- `2027_11_27_960101`: en `inbound_mailboxes`, `provider` (dónde está el buzón que se reenvía: `gmail`, `workspace`, `outlook`, `m365` u `other`; de eso dependen los pasos y las causas cuando algo falla), `confirmation` (**cifrado**: el enlace y el
+  código con los que Gmail pide confirmar el reenvío, y qué cuenta lo pidió) y `confirmation_at`. Se borra al usarlo o a los 7 días.
+- `2027_11_27_960102`: `inbound_mail_senders` (prefijo `ims`): lo que alguien del equipo dijo de los correos de una dirección. `address` (**cifrada**) con `address_bidx` (única por negocio: una sola fila por dirección), `goes_to` (`chat` u `other`) y
+  `said_by`. Vale para los que lleguen después y no se vence.
+- `2027_11_27_960201`: `users.mail_signature` (**cifrada**: `{off?, name?, role?, phone?}`): la firma de cada persona al responder un correo, la misma en todos sus negocios. Vacía, se arma con su nombre y el del negocio donde responde.
+- `2027_11_27_960202`: `ai_agent_settings.mail` (JSON, `AgentMail`): `mode` (`off` | `assist` | `auto`), `addresses` (las que hacen otra cosa que las demás, por su `cha_`), `tone`, `length`, `emojis`, `greeting`, `closing` y `examples` (hasta 6 `{id, mail, reply}`; lo que
+  escribió el cliente, sin correos ni teléfonos). Null: no contesta. Entra en `draft` y en `ai_agent_versions`.
+- Sin migración: `messages.payload.mail` lleva lo de cada correo (su `Message-ID`, a quién contesta, quién estaba, los archivos que no se guardaron y, en lo que sale, la copia y desde dónde), y `inbox_settings.response.mail_minutes`, cuánto puede esperar un correo (240).
+- `2027_11_27_960301` a `960303`: los avisos del banco (§5 de ese documento).
+  - `bank_notice_senders` (prefijo `bns`): un banco, que aquí es el `domain` que firma sus correos (único por negocio). `recipients` (**cifrado**): a qué correos del negocio le escribe, si el banco firma eso. `auto_confirm`, `auto_cap`, `auto_by` y
+    `auto_at`: si los claros se confirman solos, hasta cuánto y quién lo prendió; `auto_off_reason` y `auto_off_at`, por qué se apagó; `streak_from`, desde cuándo se cuentan los confirmados bien.
+  - `bank_notice_patterns`: cada tipo de aviso de ese banco. `kind` es `income` o `ignore` (no es plata que entra), `ways` (**cifrado**) dice qué rodea a cada dato y `style`, cómo separa los miles y los decimales.
+  - `bank_payments` (prefijo `bpa`): cada aviso. `state` es `unread` (falta enseñarlo), `unproven` (sin la firma del banco: no guarda valor), `open`, `confirmed` o `dismissed`. `mail_key` es única por negocio: el mismo correo cuenta una vez.
+    `payer` y `reference`, **cifrados**, con `reference_bidx` para encontrar la repetida. Al confirmarlo: `target_kind`, `target_id` y `target_label` (de qué es), `outcome` (`paid`, `part`, `already` o `noted`), `record_id` (el cobro anotado en
+    `payment_links`, con `provider = bank`), `was_clear` (lo había propuesto la app), `auto` y quién lo hizo.
+- En `platform_settings`, `inbound.*`: por dónde se recibe, el subdominio, la región y la dirección fija, que se cambian en la pantalla; y lo que anota la app sola: para qué dominio quedó listo (`ready_for`), el tema de avisos y el sitio de Amazon, y la
+  clave y el secreto de la otra puerta (cifrados).
+
+La exportación de una persona incluye los correos que no quedaron en un chat (`other_emails`) y lo que el equipo dijo de sus direcciones (`email_rules`). Al borrarla se van las dos cosas, con lo guardado en el disco. También incluye los pagos que avisó el banco y son suyos (`bank_payments`); al borrarla queda cada pago con su valor y su fecha, sin quién lo hizo. Fusionar contactos los pasa al que queda, y cada hilo sigue siendo un chat aparte.

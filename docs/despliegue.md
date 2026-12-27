@@ -371,6 +371,7 @@ la última; 409 si ya hay un pedido o una actualización en curso).
   | ClickHouse (0.84.0) | 5 minutos sin responder: los resultados no cargan |
   | Datos de los sitios (0.84.0) | 15 minutos tarde, o la memoria de las colas casi llena |
   | Google Sheets (0.90.0) | 5 minutos con la API sin activar en el proyecto de Google: ningún negocio puede guardar en sus hojas. Se quita solo cuando vuelve a responder |
+  | Los correos de los negocios (0.96.0) | 75 minutos sin poder recibirlos, con direcciones conectadas: la revisión de Amazon dice que falta algo (se repite cada hora hasta que esté) o la otra puerta rechaza lo que llega. También si las direcciones de varios negocios dejaron de recibir a la vez y a nadie le llega nada: a ellos no se les dice que revisen su reenvío |
   | Una tarea que falla en cada vuelta (0.84.0) | tres seguidas en diez minutos o más, o dos si corre pocas veces al día. Dice cuál, en qué negocio y desde cuándo (`platform_task_failures`); si aparece otra, vuelve a avisar como mucho cada 6 horas |
 
   Los minutos se cambian en `config/igr-monitor.php` (`alert_after_minutes`).
@@ -605,13 +606,15 @@ conservan en el bloque principal. Lo que trae la plantilla:
   (`request>headers delete`) y también se tapan `/webhooks/infobip/` y `/webhooks/bulkgate/`; desde la
   0.74.0, `/pagar/` (la página para pagar una factura de la plataforma); desde la 0.91.0, `/caso/` (la página de un caso, donde
   el cliente ve en qué va lo que reclamó); desde la 0.92.0, `/cotizacion/` (la página de una cotización, que muestra cuánto vale
-  y deja aceptarla); desde la 0.94.0, `/aprobar/` (donde el cliente ve una campaña y la aprueba), y desde la 0.95.0, `/instalar/` (los
-  pasos y el código para quien maneja la web de un negocio). La plantilla de cada versión anterior queda en `infra/caddy/history/`, para que
+  y deja aceptarla); desde la 0.94.0, `/aprobar/` (donde el cliente ve una campaña y la aprueba); desde la 0.95.0, `/instalar/` (los
+  pasos y el código para quien maneja la web de un negocio), y desde la 0.96.0, `/webhooks/mail/` (la clave de la otra puerta
+  del correo, §8.2). La plantilla de cada versión anterior queda en `infra/caddy/history/`, para que
   al actualizar se reemplace sola donde nadie la editó.
 - **Borde endurecido (0.67.0):** `strict_sni_host on` (el `Host` tiene que ser el nombre del TLS); `timeouts`
   (`read_header 10s`, `read_body 5m`, `idle 2m`: una conexión que manda la petición byte a byte se corta; los WebSocket
-  no, porque al pasar a WebSocket la conexión deja de contar) y `max_header_size 32KB`; cuerpos de hasta 25 MB en el
-  panel y 4 MB en la ingesta, con el primer MB recibido entero antes de pasarlo a PHP (`request_buffers 1MB`);
+  no, porque al pasar a WebSocket la conexión deja de contar) y `max_header_size 32KB`; cuerpos de hasta 30 MB en el
+  panel (25 MB hasta la 0.95.0; PHP acepta 28 MB, `post_max_size`: un correo entero con sus archivos llega en una sola
+  petición) y 4 MB en la ingesta, con el primer MB recibido entero antes de pasarlo a PHP (`request_buffers 1MB`);
   `/internal/*` y la API HTTP de Reverb (`/apps/*`) dan 404 desde afuera (en un `handle` antes de los demás; el hub
   publica por 127.0.0.1:8085). Reverb tiene techo (`config/reverb.php`): 5.000 conexiones
   (`REVERB_APP_MAX_CONNECTIONS`), 100 canales por conexión y 300 mensajes por minuto por conexión, y corta a quien se
@@ -761,6 +764,98 @@ rechazos) llegan por un tema de SNS a `https://<panel>/webhooks/ses`.
    (antes, `growth-php artisan igr:ses:setup`, que sigue existiendo). Si a IAM le falta un permiso, el panel y Plataforma
    → Instalación dicen cuál.
 
+### 8.1 Recibir correos con Amazon (0.96.0)
+
+Para que los negocios reciban los correos de sus clientes en Conversaciones (`docs/diseno/correo-que-entra.md`), la plataforma
+necesita **un subdominio solo para recibir**. Se prepara en **Plataforma → Ajustes → Correo que entra** y no hace falta abrir la
+consola de Amazon, salvo para dar un permiso:
+
+1. **El subdominio.** La app propone `entra.` más el dominio de la plataforma. Tiene que ser uno nuevo: no puede ser el del panel ni
+   uno que ya reciba correo (se mira su MX antes de seguir, para no dejar a nadie sin sus correos).
+2. **La política de IAM** para el usuario de la misma llave de §8: la pantalla la trae lista para copiar. Solo toca lo que empieza por
+   `igr-mail-` en S3 y SNS; en SES, las reglas para recibir.
+3. **«Preparar ahora»** crea, en este orden, lo que falte: la identidad del subdominio (sirve la del dominio principal si ya está
+   comprobada), un sitio privado en S3 que se vacía a los 7 días, el tema de SNS con su suscripción a
+   `https://<panel>/webhooks/ses/inbound` y la regla que guarda ahí lo que llegue al subdominio. Si la cuenta ya tiene **otro conjunto de
+   reglas activo**, la regla se agrega a ese conjunto y lo demás queda igual: nunca se activa otro.
+4. **El registro MX** que muestra la pantalla: `10 inbound-smtp.<región>.amazonaws.com`. Cuando se vea en el DNS, vuelve a usar
+   «Preparar ahora» y queda en «Listo». Desde ese momento los negocios ven «Recibir correos aquí» en Conexiones → Correo.
+
+- **La región** es la misma de envío si ahí Amazon recibe; si no, se elige otra en «Región donde se recibe». Reciben: us-east-1,
+  us-east-2, us-west-1, us-west-2, ca-central-1, sa-east-1, eu-central-1, eu-west-1, eu-west-2, eu-west-3, eu-south-1, eu-north-1,
+  af-south-1, il-central-1, me-south-1, ap-south-1, ap-northeast-1, ap-northeast-2, ap-northeast-3, ap-southeast-1, ap-southeast-2 y
+  ap-southeast-3.
+- **Nada se pierde:** cuando llega un correo Amazon avisa; el hub lo baja, lo guarda cifrado y lo borra de Amazon. Si el hub no
+  responde (una actualización), Amazon insiste durante casi una hora y, pasado ese tiempo, `igr:mail:sweep` (cada 10 minutos) recoge lo
+  que quedó. Uno de más de 40 MB no se baja: el negocio ve quién lo mandó y que pesaba mucho.
+- **Cada noche** (03:51), y cada hora mientras algo falle, `igr:mail:setup` revisa todo otra vez y repone lo que falte. Plataforma →
+  Instalación lo dice, y si había negocios recibiendo y la regla o el MX desaparecieron, sale como error.
+- **La política de privacidad** de la plataforma (`/legal/privacidad`) dice sola que Amazon recibe esos correos y cuánto se guardan,
+  apenas la recepción queda lista. Si recibes por la otra puerta, el servicio que uses no sale: dilo en tu propia política.
+- De respaldo en el `.env`: `IGR_INBOUND_MAIL_DOMAIN`, `IGR_INBOUND_MAIL_REGION`, `IGR_INBOUND_MAIL_VIA` (`amazon` o `door`) e
+  `IGR_INBOUND_MAIL_ALIAS`.
+
+### 8.2 La otra puerta: recibir sin Amazon (0.96.0)
+
+Cualquier servicio que entregue el correo entero puede mandarlo a `POST https://<panel>/webhooks/mail/<clave>`, con el correo tal como
+llegó en el cuerpo (`message/rfc822`, hasta 26 MB) y tres cabeceras:
+
+| Cabecera | Qué lleva |
+|---|---|
+| `X-IGR-Recipient` | La dirección a la que llegó (la del sobre, no la que dice «Para») |
+| `X-IGR-Timestamp` | La hora, en segundos. Se aceptan cinco minutos de diferencia |
+| `X-IGR-Signature` | `HMAC-SHA256` en hexadecimal, con el secreto, de `{hora}.{dirección}.{SHA-256 del cuerpo en hexadecimal}` |
+
+- **Responde 200 solo cuando el correo ya quedó guardado** (`received`), si ya había llegado (`duplicate`) o si no es para nadie de aquí
+  (`unknown_address`). Con cualquier otra respuesta, quien lo entrega tiene que decirle al que lo mandó que lo intente más tarde.
+- La clave y el secreto se crean en Plataforma → Ajustes → Correo que entra, se ven una sola vez y se pueden cambiar: los de antes dejan
+  de servir en el momento. La clave no queda en los registros del servidor.
+- Si llega algo con otra firma o con la hora mal, esa misma pantalla lo dice.
+
+**Con Cloudflare** (Email Routing y un Worker). El dominio tiene que tener su DNS en Cloudflare:
+
+1. En **Email → Email Routing** agrega el subdominio que va a recibir y deja que Cloudflare ponga sus registros. En un subdominio no hay
+   «todas las direcciones» (*catch-all*): solo existe en el dominio principal. Por eso se usa **una dirección fija con subdirecciones**.
+2. En **Workers** crea uno con el código de abajo y ponle dos variables de tipo «Secret»: `IGR_URL` (la dirección que dio la pantalla) e
+   `IGR_SECRET` (el secreto).
+3. Enciende las **subdirecciones** («+») en Email Routing y crea la dirección `entra@<subdominio>` con la acción de mandarla a ese Worker.
+4. En Plataforma → Ajustes → Correo que entra elige «Otro servicio», escribe el subdominio y pon `entra` en «Dirección fija»: a cada
+   negocio se le da `entra+su-nombre-7k2m@<subdominio>`.
+5. Manda un correo a `entra+prueba@<subdominio>`. En la pantalla aparece cuándo llegó y la recepción queda en «Listo».
+
+```js
+// Entrega a Imagina Growth cada correo que llega a Cloudflare, firmado con el secreto de Plataforma → Ajustes → Correo que entra.
+// En Settings → Variables and Secrets: IGR_URL (la dirección) e IGR_SECRET (el secreto), las dos como «Secret».
+const worker = {
+    async email(message, env) {
+        const body = await new Response(message.raw).arrayBuffer();
+        const text = new TextEncoder();
+        const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+        const time = String(Math.floor(Date.now() / 1000));
+        const digest = hex(await crypto.subtle.digest('SHA-256', body));
+        const key = await crypto.subtle.importKey('raw', text.encode(env.IGR_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+        const signature = hex(await crypto.subtle.sign('HMAC', key, text.encode(`${time}.${message.to}.${digest}`)));
+        const answer = await fetch(env.IGR_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'message/rfc822', 'X-IGR-Recipient': message.to, 'X-IGR-Timestamp': time, 'X-IGR-Signature': signature },
+            body,
+        });
+        // Si quedó guardado, no hay nada más que hacer: no lo reenvíes a otra parte desde aquí. Si no, el error le pide a quien lo mandó que
+        // lo intente más tarde, y así no se pierde.
+        if (!answer.ok) throw new Error(`Imagina Growth respondió ${answer.status}`);
+    },
+};
+
+export default worker;
+```
+
+- El Worker **nunca vuelve a mandar el correo** si la plataforma respondió bien, y lanza un error si no: quien lo escribió recibe un
+  aviso temporal y su servidor lo intenta otra vez.
+- Cloudflare entrega correos de hasta 25 MB y rechaza antes los que no pasan ni SPF ni DKIM. Lo que ya comprobó no reemplaza la revisión
+  de la app (`DkimCheck`), que es la que decide si se le cree a quien dice que escribió.
+- **Por comprobar con una cuenta de verdad:** mandar el cuerpo con `fetch` no sale en un ejemplo de su documentación, si el plan
+  gratuito alcanza para firmar uno de 25 MB y cómo se llama hoy cada menú.
+
 ## 9. Ajustes de la plataforma (el `.env` solo para el arranque)
 
 Desde la F17 de la auditoría (lote 4), todo lo que un administrador puede necesitar cambiar se hace en **Plataforma → Ajustes** (solo
@@ -784,6 +879,7 @@ el actualizador (`GROWTH_*`) y los proxies de confianza. Tampoco se editan en el
 |---|---|---|
 | Correo de la plataforma | cómo se envía (SMTP, Amazon SES o solo registro), servidor, puerto, cifrado, usuario, contraseña, EHLO, remitente y nombre; botón «Enviar correo de prueba» | `MAIL_*` |
 | Amazon SES | llave y secreto de AWS, región, tema de SNS, configuration set, correos por segundo; botón «Preparar ahora» | `AWS_*`, `IGR_SES_*` |
+| Correo que entra (0.96.0) | por dónde llegan (Amazon SES u otro servicio), subdominio, región y dirección fija; botones «Preparar ahora» (§8.1) y «Crear la dirección y el secreto» (§8.2) | `IGR_INBOUND_MAIL_*` |
 | Meta | identificador y clave secreta de la app, token de verificación del webhook («Generar»), configuraciones de Embedded Signup y de Login for Business, llamadas de WhatsApp y «Ofrecer WhatsApp no oficial» (Zender e Imagina Whats; apagado, solo la API oficial); las direcciones para registrar en la app | `IGR_META_*`, `IGR_WHATSAPP_CALLS`, `IGR_UNOFFICIAL_WHATSAPP` |
 | Google / TikTok | cliente y secreto (el developer token de Ads, ya opcional, y desde la 0.90.0 la clave de API para elegir una hoja y el número del proyecto, los dos opcionales) / app y secreto | `IGR_GOOGLE_*`, `IGR_TIKTOK_*` |
 | IA | encendida, clave de Anthropic, tope mensual por cliente, búsqueda por significado de la biblioteca del agente (0.7.0) | `IGR_AI_ENABLED`, `IGR_ANTHROPIC_API_KEY`, `IGR_AI_MONTHLY_BUDGET_USD`, `IGR_AI_SEMANTIC_SEARCH` |

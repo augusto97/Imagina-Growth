@@ -1,5 +1,95 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-27 — Versión 0.96.0: los correos de tus clientes en la bandeja y los avisos del banco
+
+Tus clientes también te escriben por correo, y muchos te pagan por transferencia. Las dos cosas se quedaban por fuera: había que mirar otro
+buzón y pedir la captura. Ahora los correos entran a la misma bandeja que WhatsApp, con el mismo agente y el mismo equipo, y el aviso que te
+manda el banco dice de quién es cada pago. Es la versión «El correo que entra», la última de la comparación con otras plataformas
+(`docs/competencia-plataformas-2026-12.md`).
+
+**Lo que vas a notar al actualizar**
+- **Nada cambia hasta que se prepare.** Primero, quien administra la plataforma la deja lista para recibir correos en Plataforma → Ajustes →
+  Correo que entra. Mientras tanto, los negocios no ven la función.
+- **Nada se prende solo ni le escribe a nadie:** cada negocio conecta los correos que quiera, la IA nace apagada en ellos y los pagos del
+  banco los confirma una persona.
+- **No pedimos la clave de tu correo ni la de tu banco.** Tú reenvías lo que quieras que llegue, y el original sigue en tu buzón.
+
+**Conectar tu correo**
+- **En Conexiones → Correo → «Recibir».** Escribes tu correo, la app ve dónde está (Gmail, Google Workspace, Outlook, Microsoft 365 u otro)
+  y te muestra los pasos de ese sitio. Hasta diez direcciones, cada una con su nombre y con la persona o el equipo al que le llega.
+- **La confirmación de Gmail sale en la pantalla,** con el botón para aceptarla. Si la pidió una cuenta que no es la tuya, te lo dice.
+- **¿Tu empresa usa Microsoft 365?** Suele tener bloqueado el reenvío. Te lo decimos antes de empezar, con el mensaje listo para pedírselo a
+  quien lo administra.
+- **Sabes que funciona:** te mandas un correo y lo ves llegar. Si no llega, la app te dice las causas más comunes en tu caso.
+- **Si dejan de llegar, te enteras.** Cada dirección se mide con lo que recibe siempre, sin contar fines de semana ni festivos.
+
+**Solo entra lo que escribió una persona**
+- **Los boletines, los avisos automáticos y el spam quedan en «Otros correos»,** dentro de Conversaciones: sin sonar, sin contar como
+  pendientes, y se borran solos a los 30 días.
+- **¿Esperabas uno que quedó ahí?** Dices «Este sí es un chat» y los siguientes de esa dirección entran solos. Al revés, en un chat dices
+  «No es un chat».
+- **¿Alguien de tu equipo te reenvió el correo de un cliente?** La app encuentra quién lo escribió y te pregunta si lo pone en su chat.
+- **Los correos con códigos o enlaces para entrar a una cuenta** solo los abre quien administra el negocio.
+
+**Lees y contestas sin salir de Conversaciones**
+
+- **Un correo se lee como un chat.** Ves lo que la persona escribió; su firma y todo lo que venía citado quedan plegados. El asunto está
+  arriba, y sabes quién más estaba en el correo.
+- **«Ver el correo original»** lo muestra como lo mandaron, con sus colores y sus tablas, sin que nada de adentro pueda hacer daño. Las
+  imágenes de afuera no se cargan hasta que lo pides: quien lo mandó no se entera de que lo abriste. Si un enlace dice una cosa y lleva a
+  otra, te lo advierte.
+- **Contestas ahí mismo,** con negritas, listas, enlaces, hasta diez archivos y copia a quien quieras. Todo sale en un solo correo, y «Ver
+  cómo llega» te lo muestra antes de enviarlo.
+- **Sale con la dirección de tu negocio** y cae en la misma conversación del correo de tu cliente. Si saldría desde otra dirección o falta
+  algo para enviar, te lo dice antes de escribir.
+- **Tu firma se pone sola:** tu nombre, tu cargo y tu negocio. La cambias en Mi cuenta. Cada persona del equipo tiene la suya.
+- **Escríbele tú primero:** desde la ficha de un cliente con correo, «Escribir un correo» abre una conversación nueva con su asunto.
+- **¿No le llegó?** El chat lo dice y te cuenta por qué. Si falló solo una de las copias, te dice cuál.
+- **Deshacer un envío, programarlo, las notas, «@», las respuestas rápidas y las etiquetas** funcionan igual que en WhatsApp.
+- **Un tiempo de respuesta propio para los correos:** cuatro horas, para que uno que llegó hace veinte minutos no aparezca como atrasado. Lo
+  cambias en los ajustes de la bandeja.
+
+**Tu agente con IA también los contesta, cuando tú quieras**
+
+- **Viene apagado.** En Agente → Cómo atiende → «Correo» eliges: que no conteste, **que te deje el borrador** (lo recomendado) o que
+  conteste solo. Para todas tus direcciones o distinto en cada una.
+- **Escribe como se escribe un correo:** saluda por el nombre, contesta todo lo que le preguntaron, se despide y sale con tu firma. Le pones
+  tu tono, tu largo y un par de ejemplos, y lo pruebas antes de guardar.
+- **El borrador espera en el chat,** con la explicación de en qué se basó. Lo envías, lo corriges o lo descartas. Si dos personas lo abren a
+  la vez, sale una sola vez.
+- **No le cree a cualquiera.** Un correo se puede escribir a nombre de otra persona. Si no se comprueba quién lo mandó, el agente no cuenta
+  ni cambia nada de ese cliente: ni su pedido, ni su cita, ni sus pagos. Te lo pasa.
+- **No discute con máquinas.** No contesta boletines ni respuestas automáticas, y si del otro lado parece contestar un programa, se detiene
+  y te avisa.
+
+**Sabes quién te transfirió, sin pedir la captura**
+- **Tu banco ya te manda un correo cuando te llega plata.** Lo reenvías y la app te dice: «Llegaron $120.000 de A. Gómez. Parece ser el
+  pedido 1024 de Ana Gómez». Tú tocas «Confirmar».
+- **Le enseñas una vez.** Abres el primer aviso, tocas dónde está el valor y quién pagó, y la app reconoce los siguientes. Si el banco
+  cambia su correo, te pide enseñárselo otra vez.
+- **Busca entre lo que esperas cobrar:** pedidos por transferencia, enlaces de pago, anticipos, lo que falta de una cita y cotizaciones. Te
+  dice por qué lo propone: mismo valor, mismo nombre o el comprobante que mandó al chat.
+- **Si hay dos posibles, te pregunta.** Si llegó menos, te dice cuánto falta y decides si es una parte. Si no sabe de quién es, lo buscas
+  por nombre, teléfono o número de pedido.
+- **Está donde trabajas:** en Cobros → «Avisos del banco», en «Para hoy», en las notificaciones y en el chat de esa persona. Con «Confirmar
+  y avisar» ves el mensaje para el cliente antes de mandarlo.
+- **¿Te equivocaste?** «Soltar este pago» lo devuelve a la lista y te dice qué no vuelve atrás.
+- **Nadie puede inventarse un pago.** Solo cuenta un correo con la firma del banco. Uno falso, o de un nombre casi igual, se señala y no se
+  usa. La IA no lee los valores, y tu agente no puede decir que un pago llegó si nadie lo confirmó.
+- **Que se confirmen solos, cuando tú quieras.** Después de diez confirmados sin corregir ninguno puedes encenderlo, con un tope. Solo
+  confirma los que no dejan duda, y se apaga si alguien suelta uno.
+- **No entra a tu banco,** no te pide claves y no mueve plata. Si tu banco no firma sus correos, la función no sirve con él, y la app te lo
+  dice.
+
+**Para quien administra la plataforma**
+- **Plataforma → Ajustes → Correo que entra** deja todo listo con «Preparar ahora»: crea lo que falta en Amazon sin tocar lo que ya tenías y
+  dice, uno por uno, qué permiso o qué registro falta, listo para copiar. También se puede recibir por Cloudflare u otro servicio.
+- **La revisión de la instalación y un correo te avisan** si algo se dañó o si a nadie le está llegando nada.
+- **Conviene probarlo antes de ofrecerlo:** está probado con correos y avisos de mentira, no todavía con una cuenta de Amazon, un Gmail o un
+  banco de verdad.
+
+La lista completa: `docs/modulos.md` M07 y M11. Diseño: `docs/diseno/correo-que-entra.md`. Contrato de eventos: versión 29.
+
 ## 2026-12-25 — Versión 0.95.0: el chat, el agente y los formularios en cualquier web
 
 Hasta hoy había que tener WordPress. Ahora conectas una web hecha en Shopify, Tiendanube, Wix, Webflow, Squarespace o a la medida pegando un
