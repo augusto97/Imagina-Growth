@@ -41,6 +41,8 @@ final class ContactTables
         'booking_holds', 'booking_access_links', 'package_purchases',
         // Los correos que mandó (0.96.0): los de sus chats van con ellos y los que quedaron en «Otros correos», también.
         'inbound_emails',
+        // Los pagos que avisó el banco y son suyos (0.96.0).
+        'bank_payments',
         // Ventas y fidelización. Las filas del libro de puntos pasan enteras: así no se pierden ni lo pendiente ni el vencimiento.
         'carts', 'store_subscriptions', 'coupons_issued', 'payment_links', 'loyalty_ledger', 'affiliates', 'product_watches', 'reviews', 'review_requests',
         // Captación y automatizaciones.
@@ -94,7 +96,7 @@ final class ContactTables
         'ai_agent_test_cases' => 'source_conversation_id',
         'booking_holds' => 'conversation_id', 'chat_tasks' => 'conversation_id', 'ai_team_questions' => 'conversation_id',
         'ai_order_checks' => 'conversation_id', 'conversation_mentions' => 'conversation_id', 'inbox_held_sends' => 'conversation_id', 'ai_agent_sheet_rows' => 'conversation_id', 'web_chat_checks' => 'conversation_id',
-        'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id', 'lead_files' => 'conversation_id', 'inbound_emails' => 'conversation_id',
+        'support_cases' => 'conversation_id', 'sales_quotes' => 'conversation_id', 'lead_files' => 'conversation_id', 'inbound_emails' => 'conversation_id', 'bank_payments' => 'conversation_id',
         // Por qué problema escribió (0.93.0): el chat que queda sigue en su lista.
         'chat_incident_chats' => 'conversation_id',
     ];

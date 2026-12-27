@@ -6,6 +6,7 @@ namespace App\Domain\BankNotices\Actions;
 
 use App\Domain\BankNotices\Matching\ExpectedPayment;
 use App\Domain\BankNotices\Models\BankPayment;
+use App\Domain\BankNotices\Support\AutoConfirm;
 use App\Domain\BankNotices\Support\BankPaymentRefused;
 use App\Domain\Bookings\Balance\RecordBalancePayment;
 use App\Domain\Bookings\Exceptions\BookingBusy;
@@ -81,6 +82,7 @@ final class UndoBankPayment
         if ($stays === null && $payment->outcome === BankPayment::PAID && $record !== null && $record->status === 'paid') {
             $this->reverse($workspace, $payment, $record, $userId);
         }
+        $clear = $payment->was_clear;
         $was = ['target' => $payment->target_kind, 'outcome' => $payment->outcome, 'auto' => $payment->auto, 'stays' => $stays];
         $chat = $payment->conversation_id !== null ? Conversation::query()->where('workspace_id', $workspace->id)->find($payment->conversation_id) : null;
         if ($payment->outcome === BankPayment::PAID && $payment->target_kind === ExpectedPayment::LINK && $stays === null) {
@@ -90,6 +92,9 @@ final class UndoBankPayment
         }
         self::release($payment, $userId);
         $this->audit->handle('bank_payment.undone', $payment, ['payment' => $payment->publicId(), 'amount' => $payment->amount, 'currency' => $payment->currency] + $was, $workspace->id, null, $userId);
+        if ($clear) {
+            AutoConfirm::corrected($workspace, $payment, true);
+        }
         if ($chat !== null) {
             ConversationEvent::record($workspace->id, $chat->id, BankPayment::EVENT, $userId, ['status' => 'undone', 'amount' => (string) $payment->amount, 'currency' => (string) $payment->currency]);
             event(new InboxUpdated($workspace->id, $chat->publicId(), 'payment', $chat->assignee_id));

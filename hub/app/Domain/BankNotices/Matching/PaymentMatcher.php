@@ -6,6 +6,7 @@ namespace App\Domain\BankNotices\Matching;
 
 use App\Domain\BankNotices\Models\BankPayment;
 use App\Domain\BankNotices\Reading\BankNotices;
+use App\Domain\Contacts\Models\Contact;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 
@@ -29,6 +30,23 @@ final class PaymentMatcher
     public static function for(string $workspaceId, BankPayment ...$payments): self
     {
         return new self(ExpectedPayments::load($workspaceId, array_values($payments)));
+    }
+
+    /** ¿Hay un pago sin confirmar por lo mismo que dice un comprobante que mandó esta persona? */
+    public static function arrivedFrom(Contact $contact): bool
+    {
+        $open = BankPayment::query()->where('workspace_id', $contact->workspace_id)->where('state', BankPayment::OPEN)->where('sent_at', '>=', now()->subDays(ExpectedPayments::RECEIPT_DAYS + 1))->limit(60)->get();
+        $matcher = $open->isEmpty() ? null : self::for($contact->workspace_id, ...$open->all());
+
+        return $matcher !== null && $open->contains(fn (BankPayment $p): bool => array_filter($matcher->match($p)->candidates, fn (Candidate $c): bool => $c->of->contactId === $contact->id && $c->receipt !== null) !== []);
+    }
+
+    /** Cómo se llama la persona de algo que espera un pago. */
+    public function name(ExpectedPayment $of): ?string
+    {
+        $name = $this->expected->names[(string) $of->contactId] ?? '';
+
+        return $name !== '' ? $name : null;
     }
 
     public function match(BankPayment $payment): PaymentMatch

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Privacy\Actions;
 
+use App\Domain\BankNotices\Support\BankNoticePrivacy;
 use App\Domain\Bookings\Holds\HoldTeamNotice;
 use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Jobs\RemoveCalendarEvent;
@@ -158,6 +159,8 @@ final class DeleteContactData
             });
             // Los correos que escribió (0.96.0), también los que quedaron en «Otros correos», con el correo entero.
             $counts['inbound_emails'] = ForgetMail::ofPerson($workspace->id, $ids, $addresses);
+            // Los pagos que avisó el banco (0.96.0): queda el valor, sin quién pagó.
+            $counts['bank_payments'] = BankNoticePrivacy::forget($workspace->id, $ids);
             // Y lo que alguien del equipo dijo de los de su dirección («No es un chat»).
             $counts['inbound_mail_senders'] = MailSenders::ofPerson($workspace->id, $addresses)->delete();
             // Agente con IA (0.12.0): lo que recordaba de la persona se borra; sus turnos (con la sugerencia escrita) también,

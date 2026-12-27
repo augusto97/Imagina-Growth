@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
  */
 
 Route::get('bank-notices', [BankNoticesController::class, 'index']);
+Route::patch('bank-notices/senders/{sender}', [BankNoticesController::class, 'update'])->where('sender', 'bns_[0-9A-Z]{26}');
 Route::delete('bank-notices/senders/{sender}', [BankNoticesController::class, 'remove'])->where('sender', 'bns_[0-9A-Z]{26}');
 
 Route::prefix('bank-notices/payments/{payment}')->where(['payment' => 'bpa_[0-9A-Z]{26}'])->group(function (): void {

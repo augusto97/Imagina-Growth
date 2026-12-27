@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Email\Mailbox;
 
+use App\Domain\BankNotices\TakeBankNotice;
 use App\Domain\Messaging\Models\InboundEmail;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -19,12 +20,12 @@ final class ForgetMail
     private const BATCH = 500;
 
     /**
-     * Los que no fueron un chat, a los 30 días. Los que sí, se van con su mensaje (`ofMessages`); si el mensaje ya no está, a la misma edad.
+     * Los que no fueron un chat, a los 30 días; los avisos del banco, cuando se resuelvan (`BankNoticePrivacy`). Los que sí, se van con su mensaje (`ofMessages`); si el mensaje ya no está, a la misma edad.
      */
     public static function expired(CarbonImmutable $now, int $messageDays, bool $dryRun = false): int
     {
         $rows = fn (): Builder => DB::table('inbound_emails')->where(fn (Builder $q) => $q
-            ->where(fn (Builder $q) => $q->where('state', '!=', InboundEmail::CHAT)->where('received_at', '<', $now->subDays(InboundEmail::KEEP_DAYS)))
+            ->where(fn (Builder $q) => $q->where('state', '!=', InboundEmail::CHAT)->where(fn (Builder $q) => $q->whereNull('reason')->orWhere('reason', '!=', TakeBankNotice::REASON))->where('received_at', '<', $now->subDays(InboundEmail::KEEP_DAYS)))
             ->orWhere('received_at', '<', $now->subDays($messageDays)));
 
         return $dryRun ? $rows()->count() : self::forget($rows);

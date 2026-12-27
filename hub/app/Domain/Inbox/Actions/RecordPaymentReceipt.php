@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Actions;
 
+use App\Domain\BankNotices\Matching\PaymentMatcher;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -72,7 +73,7 @@ final class RecordPaymentReceipt
             DeliverTeamNotice::for($workspace, new TeamNotice(
                 kind: 'inbox.payment_receipt', group: 'conversations', title: __(':name mandó un comprobante de pago', ['name' => ChatPreview::name($conversation)]),
                 body: $amount !== null
-                    ? __('Por :amount, según la imagen. La IA no lo confirma: revísalo antes de despachar.', ['amount' => $amount])
+                    ? ($contact !== null && PaymentMatcher::arrivedFrom($contact) ? __('Tu banco también avisó un pago de :amount. Confírmalo desde el chat.', ['amount' => $amount]) : __('Por :amount, según la imagen. La IA no lo confirma: revísalo antes de despachar.', ['amount' => $amount]))
                     : __('La IA no lo confirma: revísalo antes de despachar.'),
                 path: 'bandeja/'.$conversation->publicId(),
                 dedupe: 'message:'.$message->id.':receipt', subjectType: 'conversation', subjectId: $conversation->id,

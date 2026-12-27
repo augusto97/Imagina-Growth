@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Domain\Agency\Alerts\AgencyAlerts;
+use App\Domain\BankNotices\Support\BankNoticePrivacy;
 use App\Domain\Cases\Support\CasePrivacy;
 use App\Domain\Contacts\Support\ImportIssues;
 use App\Domain\Flows\Watches\WatchList;
@@ -73,6 +74,7 @@ use Throwable;
  * | el correo o el WhatsApp de quien aprueba una campaña con un enlace (`approval_requests.approver_contact`, 0.94.0; el nombre queda con la prueba), desde que vence el enlace | 90 (`igr.retention.approval_contacts`) |
  * | la prueba de cada aprobación (`approval_items` y su `approval_requests`, 0.94.0: quién, cuándo y qué vio), igual que los mensajes | 730 |
  * | los correos que no fueron un chat (`inbound_emails` en «Otros correos», 0.96.0: quién, el asunto y el correo entero); los que sí, con su mensaje | 30 (`InboundEmail::KEEP_DAYS`) |
+ * | los pagos que avisó el banco (`bank_payments`, 0.96.0): los que nadie enseñó a leer o no se pudieron comprobar, a los 30 días; los que no son de nadie, al año; el correo de los demás, a los 30 días de resueltos, y quién pagó, con los mensajes | 365 (`BankPayment::KEEP_DAYS`) |
  * | lo que dicen los casos cerrados (`support_cases`, 0.91.0: textos, historia, archivos y de quién era; el número, el tipo y las fechas quedan), igual que los mensajes y nunca menos de un año | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
@@ -197,6 +199,7 @@ final class RetentionPurgeCommand extends Command
             // El código con el que Gmail confirma un reenvío (0.96.0), si nadie lo usó.
             'mail_confirmations' => GmailConfirmation::expired($now->toImmutable(), (bool) $this->option('dry-run')),
             // Casos (0.91.0): la fila se queda, o su número se podría repetir.
+            'bank_payments' => rescue(fn (): int => BankNoticePrivacy::expire($now->toImmutable(), $days('messages', 730), (bool) $this->option('dry-run'))),
             'support_cases' => rescue(fn (): int => CasePrivacy::expire($now->copy()->subDays($days('messages', 730)), (bool) $this->option('dry-run'))),
         ];
         try {

@@ -8,6 +8,7 @@ use App\Domain\BankNotices\Actions\TeachBankNotice;
 use App\Domain\BankNotices\Models\BankNoticeSender;
 use App\Domain\BankNotices\Models\BankPayment;
 use App\Domain\BankNotices\Reading\NoticeReader;
+use App\Domain\BankNotices\Support\AutoConfirm;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -15,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Cobros → «Avisos del banco» (0.96.0, docs/diseno/correo-que-entra.md §5): lo que configura quien administra el negocio. Los bancos que ya se
@@ -76,6 +78,28 @@ final class BankNoticesController
         TeachBankNotice::drop($model);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** PATCH bank-notices/senders/{sender} {name?, auto_confirm?, auto_cap?} */
+    public function update(Request $request, string $sender): JsonResponse
+    {
+        Gate::authorize('ws.manageWorkspace');
+        [$ws, $model] = [$this->current->get(), $this->sender($sender)];
+        $data = $request->validate(['name' => ['sometimes', 'string', 'min:1', 'max:80'], 'auto_confirm' => ['sometimes', 'boolean'], 'auto_cap' => ['sometimes', 'numeric', 'min:1', 'max:999999999']]);
+        $on = $data['auto_confirm'] ?? null;
+        if ($on === true && ! $model->auto_confirm && AutoConfirm::offer($model) !== 'ready') {
+            throw ValidationException::withMessages(['auto_confirm' => AutoConfirm::offer($model) === 'unsigned'
+                ? __('Los correos de este banco no dicen de forma comprobable a quién van. Por eso los confirma una persona.')
+                : __('Primero confirma :count pagos seguidos de este banco sin corregir ninguno.', ['count' => AutoConfirm::NEEDED])]);
+        }
+        $model->fill(array_intersect_key($data, array_flip(['name', 'auto_confirm', 'auto_cap'])));
+        if ($on === true) {
+            $model->forceFill(['auto_cap' => $model->auto_cap ?? AutoConfirm::cap($ws->currency), 'auto_by' => InboxAccess::userId($request), 'auto_at' => now(), 'auto_off_reason' => null, 'auto_off_at' => null]);
+        }
+        $model->save();
+        $this->audit->handle('bank_notice.updated', $model, ['name' => $model->name, 'auto_confirm' => $model->auto_confirm, 'auto_cap' => $model->auto_cap], $ws->id);
+
+        return response()->json(['data' => BankNoticesPresenter::sender($model->load('patterns'), $ws)]);
     }
 
     /** DELETE bank-notices/senders/{sender}: se deja de leer ese banco. Los pagos que ya avisó se quedan. */

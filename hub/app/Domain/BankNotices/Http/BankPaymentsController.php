@@ -131,7 +131,7 @@ final class BankPaymentsController
         Gate::authorize('ws.viewAllContacts');
         $reason = (string) $request->validate(['reason' => ['required', Rule::in([BankPayment::NOT_SALE, BankPayment::REPEATED])]])['reason'];
 
-        return $this->change($request, $payment, fn (BankPayment $p) => $dismiss->handle($p, $reason, InboxAccess::userId($request)));
+        return $this->change($request, $payment, fn (BankPayment $p) => $dismiss->handle($this->current->get(), $p, $reason, InboxAccess::userId($request)));
     }
 
     /** POST bank-payments/{payment}/reopen */

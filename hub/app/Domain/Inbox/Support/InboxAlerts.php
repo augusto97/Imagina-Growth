@@ -153,7 +153,7 @@ final class InboxAlerts
         return NoticePreferences::for($userId, self::role($workspace, $userId), $saved)['conversations'];
     }
 
-    private static function role(Workspace $workspace, string $userId): ?WorkspaceRole
+    public static function role(Workspace $workspace, string $userId): ?WorkspaceRole
     {
         return WorkspaceRole::tryFrom((string) DB::table('workspace_user')->where('workspace_id', $workspace->id)->where('user_id', $userId)->value('role'));
     }

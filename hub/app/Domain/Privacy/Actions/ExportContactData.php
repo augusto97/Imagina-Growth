@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Privacy\Actions;
 
 use App\Analytics\Ch;
+use App\Domain\BankNotices\Support\BankNoticePrivacy;
 use App\Domain\Bookings\Models\PackageMovement;
 use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Bookings\Packages\PackageFigures;
@@ -107,6 +108,8 @@ final class ExportContactData
             // Los correos suyos que no fueron a un chat (0.96.0), mientras se guardan.
             'other_emails' => InboundEmail::query()->whereIn('id', ForgetMail::theirs($workspace->id, $ids, ForgetMail::addresses($workspace->id, $ids))->where('state', '!=', InboundEmail::CHAT)->select('id'))
                 ->orderBy('received_at')->get()->map(fn (InboundEmail $e) => ['received_at' => $e->received_at->toIso8601String(), 'from' => $e->writer['email'] ?? null, 'subject' => $e->subject])->all(),
+            // Los pagos suyos que avisó el banco del negocio (0.96.0).
+            'bank_payments' => BankNoticePrivacy::export($workspace->id, $ids),
             // Lo que el negocio dijo de los correos de su dirección (0.96.0): si entran siempre como chat o nunca.
             'email_rules' => MailSenders::ofPerson($workspace->id, ForgetMail::addresses($workspace->id, $ids))->orderBy('id')->get()
                 ->map(fn (InboundMailSender $s) => ['address' => $s->address, 'goes_to' => $s->goes_to, 'since' => $s->updated_at->toIso8601String()])->all(),

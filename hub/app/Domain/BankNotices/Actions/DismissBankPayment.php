@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\BankNotices\Actions;
 
+use App\Domain\BankNotices\Matching\PaymentMatcher;
 use App\Domain\BankNotices\Models\BankPayment;
+use App\Domain\BankNotices\Support\AutoConfirm;
 use App\Domain\BankNotices\Support\BankPaymentRefused;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
 
 /**
  * «No es de una venta» y «Es el mismo pago» (0.96.0): deja de estar por confirmar, sin borrarse. Se puede devolver.
@@ -20,10 +23,14 @@ final class DismissBankPayment
      *
      * @throws BankPaymentRefused
      */
-    public function handle(BankPayment $payment, string $reason, string $userId): void
+    public function handle(Workspace $workspace, BankPayment $payment, string $reason, string $userId): void
     {
+        $proposed = $reason === BankPayment::NOT_SALE && PaymentMatcher::for($payment->workspace_id, $payment)->match($payment)->proposed() !== null;
         $this->move($payment, BankPayment::OPEN, ['state' => BankPayment::DISMISSED, 'reason' => $reason, 'resolved_by' => $userId, 'resolved_at' => now()]);
         $this->audit->handle('bank_payment.dismissed', $payment, ['payment' => $payment->publicId(), 'reason' => $reason], $payment->workspace_id, null, $userId);
+        if ($proposed) {
+            AutoConfirm::corrected($workspace, $payment, false); // la app había dicho de quién era
+        }
     }
 
     /** @throws BankPaymentRefused */

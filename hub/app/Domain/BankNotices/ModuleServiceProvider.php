@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\BankNotices;
 
+use App\Domain\BankNotices\Brief\BankPaymentBriefSource;
+use App\Domain\Home\Brief\BriefSource;
 use App\Domain\Messaging\Email\Mailbox\MailTaker;
 use Illuminate\Support\ServiceProvider;
 
@@ -16,5 +18,6 @@ final class ModuleServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([TakeBankNotice::class], MailTaker::TAG);
+        $this->app->tag([BankPaymentBriefSource::class], BriefSource::TAG); // «Para hoy»
     }
 }

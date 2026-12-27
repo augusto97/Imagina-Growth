@@ -8,6 +8,7 @@ use App\Domain\BankNotices\Matching\ExpectedPayment;
 use App\Domain\BankNotices\Matching\PaymentMatcher;
 use App\Domain\BankNotices\Matching\PaymentTargets;
 use App\Domain\BankNotices\Models\BankPayment;
+use App\Domain\BankNotices\Support\AutoConfirm;
 use App\Domain\BankNotices\Support\BankPaymentRefused;
 use App\Domain\Bookings\Balance\RecordBalancePayment;
 use App\Domain\Bookings\Exceptions\BalanceNotPayable;
@@ -119,7 +120,8 @@ final class ConfirmBankPayment
             throw new BankPaymentRefused('paid', __('Ya está pagado. Si es este mismo pago, dilo y queda anotado ahí, sin contarse otra vez.'));
         }
         [$outcome, $counts] = $target->paid ? [$resumed ? BankPayment::PAID : BankPayment::ALREADY, null] : self::plan($target, $payment->amount, $as);
-        $clear = $userId === null || PaymentMatcher::for($workspace->id, $payment)->match($payment)->proposed()?->of->key() === $target->key();
+        $proposed = $userId === null ? $target->key() : PaymentMatcher::for($workspace->id, $payment)->match($payment)->proposed()?->of->key();
+        $clear = $proposed === $target->key();
         $chat ??= self::chatOf($workspace, $target);
 
         // Se aparta antes: si algo falla después de contar la venta, repetirlo la reconoce en vez de contarla dos veces.
@@ -134,6 +136,9 @@ final class ConfirmBankPayment
             'was_clear' => $clear, 'auto' => $userId === null, 'resolved_by' => $userId, 'resolved_at' => now()])->save();
         $this->audit->handle($userId === null ? 'bank_payment.auto_confirmed' : 'bank_payment.confirmed', $payment,
             ['payment' => $payment->publicId(), 'target' => $target->kind, 'label' => $target->label, 'outcome' => $outcome, 'amount' => $payment->amount, 'currency' => $payment->currency, 'proposed' => $clear], $workspace->id, null, $userId);
+        if ($proposed !== null && ! $clear) {
+            AutoConfirm::corrected($workspace, $payment, false); // era de otra parte
+        }
         $this->line($payment, $target, $chat, $userId);
 
         return $payment;

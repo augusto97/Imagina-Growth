@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $auto_off_reason
  * @property CarbonInterface|null $auto_off_at
  * @property CarbonInterface|null $asked_at
+ * @property CarbonInterface|null $streak_from desde cuándo se cuentan los confirmados bien (`AutoConfirm`)
  * @property CarbonInterface|null $created_at
  */
 class BankNoticeSender extends Model
@@ -34,13 +35,13 @@ class BankNoticeSender extends Model
 
     public const ID_PREFIX = 'bns';
 
-    protected $fillable = ['workspace_id', 'domain', 'name', 'recipients', 'auto_confirm', 'auto_cap', 'auto_by', 'auto_at', 'auto_off_reason', 'auto_off_at', 'asked_at'];
+    protected $fillable = ['workspace_id', 'domain', 'name', 'recipients', 'auto_confirm', 'auto_cap', 'auto_by', 'auto_at', 'auto_off_reason', 'auto_off_at', 'asked_at', 'streak_from'];
 
     protected $attributes = ['auto_confirm' => false];
 
     protected function casts(): array
     {
-        return ['recipients' => 'encrypted:array', 'auto_confirm' => 'boolean', 'auto_cap' => 'decimal:2', 'auto_at' => 'datetime', 'auto_off_at' => 'datetime', 'asked_at' => 'datetime'];
+        return ['recipients' => 'encrypted:array', 'auto_confirm' => 'boolean', 'auto_cap' => 'decimal:2', 'auto_at' => 'datetime', 'auto_off_at' => 'datetime', 'asked_at' => 'datetime', 'streak_from' => 'datetime'];
     }
 
     /** @return HasMany<BankNoticePattern, $this> */
