@@ -83,7 +83,8 @@ final class MailText
         }
         $dom = new DOMDocument;
         $previous = libxml_use_internal_errors(true);
-        $dom->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_COMPACT | LIBXML_PARSEHUGE);
+        // Con cada letra de fuera del ASCII por su número, el juego de letras que declare el propio correo (que ya se convirtió) no la daña.
+        $dom->loadHTML(mb_encode_numericentity($html, [0x80, 0x10FFFF, 0, 0x1FFFFF], 'UTF-8'), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_COMPACT | LIBXML_PARSEHUGE);
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 

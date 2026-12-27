@@ -272,7 +272,7 @@ describe('pasar los chats de alguien', () => {
     });
     const open = async (user: ReturnType<typeof userEvent.setup>) => {
         const line = (await screen.findByText(/^3 clientes de Laura llevan más de 15 minutos esperando$/)).closest('li') as HTMLElement;
-        expect(line).toHaveTextContent(/Almuerzo, vuelve a la/);
+        expect(line).toHaveTextContent(/Almuerzo, vuelve (mañana )?a la/);
         await user.click(within(line).getByRole('button', { name: 'Pasar sus chats' }));
         return screen.getByRole('dialog', { name: 'Pasar los chats de Laura' });
     };

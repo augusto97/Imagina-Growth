@@ -37,8 +37,10 @@ export function MailGlyph({ className }: { className?: string }) {
 /** Ícono del canal de la conversación (WhatsApp, Messenger, Instagram, la web o el correo) en sus colores, con su nombre para lectores de pantalla. */
 export function ChannelIcon({ channel, className }: { channel: InboxChannel; className?: string }) {
     const { t } = useTranslation();
+    // El nombre se escribe como va dentro de una frase («por correo»); solo, empieza con mayúscula.
+    const name = t(`inbox.channel.${channel}`);
     return (
-        <span role="img" aria-label={t(`inbox.channel.${channel}`)} className={cn('igr:inline-flex igr:size-3.5 igr:shrink-0', className)}>
+        <span role="img" aria-label={name.charAt(0).toUpperCase() + name.slice(1)} className={cn('igr:inline-flex igr:size-3.5 igr:shrink-0', className)}>
             {channel === 'web' ? <WebGlyph className="igr:size-full" /> : channel === 'email' ? <MailGlyph className="igr:size-full" /> : <BrandGlyph brand={channel} className="igr:size-full" />}
         </span>
     );
