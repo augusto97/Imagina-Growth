@@ -46,6 +46,26 @@ final class DkimCheck
         return null;
     }
 
+    /**
+     * Las cabeceras que de verdad firmó ese dominio (0.96.0): las que cubre una firma suya que vale y vienen una sola vez. Las demás las pudo
+     * cambiar quien lo reenvió: con un aviso verdadero que le llegó a otra persona, por ejemplo, a quién iba dirigido.
+     *
+     * @return list<string> en minúsculas
+     */
+    public function covered(string $raw, string $domain): array
+    {
+        [, $fields] = self::split($raw);
+        $times = array_count_values(array_map(fn (array $f): string => $f[0], $fields));
+        $out = [];
+        foreach ($this->check($raw) as $signature) {
+            if ($signature->valid() && $signature->domain === $domain) {
+                $out = [...$out, ...array_filter($signature->covers, fn (string $h): bool => ($times[$h] ?? 0) === 1)];
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
+
     /** @return list<DkimSignature> cada firma del correo, con lo que se encontró */
     public function check(string $raw): array
     {
@@ -64,7 +84,8 @@ final class DkimCheck
             if (preg_match(self::DOMAIN, $domain) !== 1 || preg_match('/^[a-z0-9_](?:[a-z0-9._-]{0,120}[a-z0-9_])?$/', $selector) !== 1) {
                 continue; // no dice de quién es
             }
-            $out[] = new DkimSignature($domain, $selector, $this->problem($tags, $domain, $selector, $fields, $i, $body));
+            $out[] = new DkimSignature($domain, $selector, $this->problem($tags, $domain, $selector, $fields, $i, $body),
+                array_values(array_map(fn (string $h): string => strtolower(trim($h)), explode(':', $tags['h'] ?? ''))));
         }
 
         return $out;
