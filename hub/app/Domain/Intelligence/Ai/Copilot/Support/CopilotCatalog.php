@@ -43,7 +43,7 @@ final class CopilotCatalog
     /** @return array<int, string> */
     public function activeChannels(Workspace $workspace): array
     {
-        return DB::table('channel_accounts')->where('workspace_id', $workspace->id)->whereIn('status', ChannelAccount::CONNECTED)
+        return DB::table('channel_accounts')->where('workspace_id', $workspace->id)->where('provider', '!=', ChannelAccount::MAILBOX)->whereIn('status', ChannelAccount::CONNECTED)
             ->pluck('channel')->map(fn ($c) => (string) $c)->unique()->values()->all();
     }
 

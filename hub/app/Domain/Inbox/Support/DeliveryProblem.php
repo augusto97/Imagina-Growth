@@ -44,6 +44,7 @@ final class DeliveryProblem
         $reason = trim((string) $message->failed_reason);
         $fault = $code !== '' ? ChannelFault::fromCode((string) $message->provider, $code) : null;
         $policy = in_array($message->status, ['denied', 'skipped'], true) ? (string) $message->policy_reason : '';
+        $soft = $message->status === 'bounced' && (((array) $message->payload)['bounce'] ?? null) === 'soft'; // de paso: la dirección sí existe
         [$text, $detail] = match (true) {
             $policy === PolicyDecision::TEAM_FIRST => [(string) __('Alguien de tu equipo se encargó del chat antes de que saliera.'), null],
             $policy !== '' => [InboxController::denied($policy, $message->channel), null],
@@ -52,6 +53,10 @@ final class DeliveryProblem
             // Lo que escribimos nosotros (`too_long`, `channel_unavailable`, los de Imagina Whats…) ya está en palabras.
             $reason !== '' && ($code === MetaSocialDriver::THREAD_CONTROLLED_SUBCODE || preg_match('/^[a-z][a-z0-9_.-]*$/i', $code) === 1) => [$reason, null],
             $message->channel->isSocial() => [self::social($code), $reason],
+            $message->channel === Channel::Email => [$message->status === 'bounced'
+                ? ($soft ? (string) __('El correo volvió: el buzón de esa persona está lleno o no contesta por ahora. Vuelve a enviarlo más tarde.')
+                    : (string) __('El correo volvió: esa dirección no recibe mensajes. Revisa que esté bien escrita.'))
+                : (string) __('No se pudo enviar el correo. Vuelve a enviarlo; si pasa otra vez, revisa tu correo en Conexiones.'), $reason],
             default => [self::whatsApp($code), $reason],
         };
         $closed = $window === ConversationWindow::CLOSED && ! is_array(((array) $message->payload)['wa'] ?? null);
@@ -59,12 +64,12 @@ final class DeliveryProblem
         return [
             'text' => $text,
             'detail' => $detail !== null && $detail !== '' ? $detail : null,
-            'retry' => ! $closed && $policy !== PolicyDecision::TEAM_FIRST && ! in_array($code, self::USELESS, true) && self::byHand($message),
+            'retry' => ! $closed && ($message->status !== 'bounced' || $soft) && $policy !== PolicyDecision::TEAM_FIRST && ! in_array($code, self::USELESS, true) && self::byHand($message),
             'fix' => match (true) {
                 $code === OtherAssistant::ERROR_CODE || $policy === PolicyDecision::OTHER_ASSISTANT => 'other_assistant',
                 $message->channel === Channel::WhatsApp && ($closed || $code === '131047' || $policy === PolicyDecision::OUTSIDE_24H_WINDOW) => 'template',
                 in_array($code, ['too_long', 'empty'], true) => 'edit',
-                $fault !== null || $code === '131037' || $code === PolicyDecision::CHANNEL_UNAVAILABLE || $policy === PolicyDecision::CHANNEL_UNAVAILABLE => 'connection',
+                $fault !== null || $code === '131037' || $code === PolicyDecision::CHANNEL_UNAVAILABLE || in_array($policy, [PolicyDecision::CHANNEL_UNAVAILABLE, PolicyDecision::EMAIL_NO_SENDER], true) => 'connection',
                 default => null,
             },
         ];

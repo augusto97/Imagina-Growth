@@ -4,13 +4,13 @@ import type { SettingField, SettingValue } from './settings-api';
 /* Lógica de la pantalla Plataforma → Ajustes (F17), sin React: qué sección abrir, qué se envía al guardar y cómo se muestra un valor. */
 
 /** Secciones de los ajustes guardados (las mismas del registro del hub) y las tres herramientas que reemplazan comandos. */
-export const SETTING_SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'security', 'push', 'billing', 'payments', 'legal', 'monitor', 'retention', 'fx'] as const;
+export const SETTING_SECTIONS = ['mail', 'ses', 'inbound', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'security', 'push', 'billing', 'payments', 'legal', 'monitor', 'retention', 'fx'] as const;
 export const TOOL_SECTIONS = ['admins', 'holidays', 'wa_rates'] as const;
 export type SectionKey = (typeof SETTING_SECTIONS)[number] | (typeof TOOL_SECTIONS)[number];
 
 /** Grupos del menú de la pantalla, en el orden en que los recorre quien instala. */
 export const SECTION_GROUPS: { key: string; sections: SectionKey[] }[] = [
-    { key: 'email', sections: ['mail', 'ses'] },
+    { key: 'email', sections: ['mail', 'ses', 'inbound'] },
     { key: 'apps', sections: ['meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai'] },
     { key: 'access', sections: ['security', 'admins', 'push'] },
     { key: 'business', sections: ['billing', 'payments', 'legal', 'wa_rates', 'holidays', 'fx'] },
@@ -128,4 +128,17 @@ export function parseWaRate(input: string): number | null {
     if (clean === '') return null;
     const n = Number(clean);
     return Number.isFinite(n) && n >= 0 && n <= 1 ? n : null;
+}
+
+/** Por dónde llega el correo que entra (0.96.0): lo que se eligió en la pantalla, lo guardado o lo del servidor. */
+export function receptionVia(fields: SettingField[], draft: Draft): 'amazon' | 'door' {
+    const field = fields.find((f) => f.key === 'via');
+    const pending = draft.via;
+    const value = typeof pending === 'string' ? pending : pending === null ? field?.fallback : (field?.value ?? field?.fallback);
+    return value === 'door' ? 'door' : 'amazon';
+}
+
+/** Cada vía pide lo suyo: la región es de Amazon y la dirección fija, de los demás servicios. */
+export function hiddenReceptionField(key: string, fields: SettingField[], draft: Draft): boolean {
+    return key === (receptionVia(fields, draft) === 'door' ? 'region' : 'alias');
 }

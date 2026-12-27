@@ -270,6 +270,7 @@
                 "lead_ads": "Dejaron de llegar los leads de {{provider}} ({{name}})",
                 "low_balance": "Te queda poco saldo de {{provider}}",
                 "other_assistant": "Otro asistente está contestando en tu {{provider}} {{name}}",
+                "mail_quiet": "Dejaron de llegar los correos de {{name}}",
                 "sheet": "{{name}}: dejó de guardarse en tu hoja de Google"
             },
             "leadsOf": {
@@ -288,6 +289,7 @@
                 "lead_ads": "Entra a Leads de anuncios para ver qué pasó y volver a recibirlos.",
                 "low_balance": "Recárgalo en tu proveedor para que tus SMS no se detengan.",
                 "other_assistant": "Tu agente y tus automatizaciones no responden los chats que atiende.",
+                "mail_quiet": "Casi siempre es que se apagó el reenvío en ese buzón. Revísalo y manda uno de prueba.",
                 "sheet": "Lo nuevo espera y no se pierde: al arreglarla llega todo.",
                 "sheetsAccount": "Tus hojas dejaron de ponerse al día. Lo nuevo espera y no se pierde: al volver a conectar llega todo."
             },
@@ -414,6 +416,8 @@
                     "name": "Correo",
                     "row": "Tus correos salen desde tu dominio y no llegan a spam.",
                     "allows": "Tus correos salen desde tu dominio (hola@tunegocio.com) y llegan a la bandeja de entrada, no a spam.",
+                    "rowBoth": "Envía desde tu dominio y contesta en la bandeja lo que te escriben al correo.",
+                    "allowsBoth": "Envía desde tu dominio (hola@tunegocio.com) y contesta en la bandeja lo que tus clientes te escriben al correo.",
                     "bullets": [
                         "Con tu dominio verificado (DKIM, SPF y DMARC) tus correos llegan a la bandeja de entrada.",
                         "Rebotes, quejas y bajas se respetan solos en todos tus envíos.",
@@ -515,6 +519,11 @@
                 "emailDomain": "Enviando desde tu dominio",
                 "emailSmtp": "Enviando por tu servidor",
                 "emailDns": "Falta verificar el dominio",
+                "emailBoth": "Envías y recibes correos",
+                "mailOnly": "Recibes correos; falta conectar el envío",
+                "mailWaiting": "Falta reenviar tus correos",
+                "mailConfirm": "Gmail pide confirmar el reenvío",
+                "mailStopped": "Dejaron de llegar correos",
                 "reconnect": "Hay que volver a conectar",
                 "pickAccounts": "Falta elegir las cuentas",
                 "deliveryError": "Hay errores al enviar",

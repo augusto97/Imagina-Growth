@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Privacy\Actions;
 
+use App\Domain\BankNotices\Support\BankNoticePrivacy;
 use App\Domain\Bookings\Holds\HoldTeamNotice;
 use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Jobs\RemoveCalendarEvent;
@@ -22,6 +23,8 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Sheets\ForgetSheetRows;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
+use App\Domain\Messaging\Email\Mailbox\ForgetMail;
+use App\Domain\Messaging\Email\Mailbox\MailSenders;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\WebChat\Verify\CheckRecords;
 use App\Domain\Payments\Actions\CancelLinksAtGateway;
@@ -84,6 +87,7 @@ final class DeleteContactData
         }
         $local = $this->localData($ids);
         $bidx = Contact::query()->whereIn('id', $ids)->get(['email_bidx', 'phone_bidx']);
+        $addresses = ForgetMail::addresses($workspace->id, $ids);
 
         // Paso 4 de la supresión (cumplimiento.md §9): fuera de las audiencias de anuncios
         // con los identificadores que se enviaron. Si una plataforma falla, la fila queda y la
@@ -117,7 +121,7 @@ final class DeleteContactData
         // Los paquetes de sesiones que pagó y no terminó (0.83.0): cuánto queda por devolverle, antes de borrarlos.
         $unused = PackagePurchase::query()->whereIn('contact_id', $ids)->where('status', 'active')->where('remaining', '>', 0)->whereNotNull('payment_link_id')->get()
             ->mapWithKeys(fn (PackagePurchase $p) => [(string) $p->payment_link_id => PackagePrices::refund($p)])->filter(fn (string $amount) => (float) $amount > 0)->all();
-        $erased = DB::transaction(function () use ($workspace, $request, $ids, $bidx, $anonymous, $exports, $events, $audiences, $local, $customerRefs, $userId): bool {
+        $erased = DB::transaction(function () use ($workspace, $request, $ids, $bidx, $addresses, $anonymous, $exports, $events, $audiences, $local, $customerRefs, $userId): bool {
             // Dos personas del equipo pueden tocar «Borrar» a la vez: la segunda no pisa lo que la primera dejó por borrar.
             if (DataRequest::query()->whereKey($request->id)->lockForUpdate()->first()?->status !== DataRequest::PENDING) {
                 return false;
@@ -153,6 +157,12 @@ final class DeleteContactData
                 $counts['message_attachments'] += InboxMedia::purge($workspace->id, $messageIds);
                 $ws('message_condition_reads')->whereIn('message_id', $messageIds)->delete(); // qué ideas del negocio dijo en cada uno (0.93.0)
             });
+            // Los correos que escribió (0.96.0), también los que quedaron en «Otros correos», con el correo entero.
+            $counts['inbound_emails'] = ForgetMail::ofPerson($workspace->id, $ids, $addresses);
+            // Los pagos que avisó el banco (0.96.0): queda el valor, sin quién pagó.
+            $counts['bank_payments'] = BankNoticePrivacy::forget($workspace->id, $ids);
+            // Y lo que alguien del equipo dijo de los de su dirección («No es un chat»).
+            $counts['inbound_mail_senders'] = MailSenders::ofPerson($workspace->id, $addresses)->delete();
             // Agente con IA (0.12.0): lo que recordaba de la persona se borra; sus turnos (con la sugerencia escrita) también,
             // y las lecciones que aprendió de sus chats se quedan (son reglas sin datos suyos) pero pierden el ejemplo.
             $conversationIds = $ws('conversations')->whereIn('contact_id', $ids)->pluck('id')->all();

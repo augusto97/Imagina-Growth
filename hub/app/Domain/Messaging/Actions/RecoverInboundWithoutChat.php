@@ -37,7 +37,8 @@ final class RecoverInboundWithoutChat
         return $this->current->run($workspace, function () use ($workspace): int {
             $mark = RedisKey::for($workspace->id, 'inbound:recovered');
             $all = Cache::get($mark) === null;
-            $channels = array_values(array_map(fn (Channel $c) => $c->value, array_filter(Channel::cases(), fn (Channel $c) => $c->isConversational())));
+            // Un correo se guarda siempre con su chat, y cuál le toca depende de su hilo (0.96.0).
+            $channels = array_values(array_map(fn (Channel $c) => $c->value, array_filter(Channel::cases(), fn (Channel $c) => $c->isConversational() && $c !== Channel::Email)));
             $messages = Message::query()->where('direction', 'in')->whereNull('conversation_id')->whereIn('channel', $channels)
                 ->when(! $all, fn ($q) => $q->where('created_at', '>=', now()->subDays(self::RECENT_DAYS)))
                 // Lo de hace un momento puede estar entrando todavía.

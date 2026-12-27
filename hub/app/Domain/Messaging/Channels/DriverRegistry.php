@@ -10,6 +10,7 @@ use App\Domain\Messaging\Channels\Drivers\DemoDriver;
 use App\Domain\Messaging\Channels\Drivers\ImaginaWhatsDriver;
 use App\Domain\Messaging\Channels\Drivers\InfobipSmsDriver;
 use App\Domain\Messaging\Channels\Drivers\LinkedInPageDriver;
+use App\Domain\Messaging\Channels\Drivers\MailboxDriver;
 use App\Domain\Messaging\Channels\Drivers\MailgunDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaInstagramDriver;
@@ -58,6 +59,8 @@ final class DriverRegistry
         'sendgrid' => SendGridDriver::class,
         // 0.66.0: la página de LinkedIn, solo para sus comentarios (no manda mensajes).
         'linkedin_page' => LinkedInPageDriver::class,
+        // 0.96.0: una dirección que recibe los correos que el negocio reenvía. No envía: lo que se responde sale por su correo.
+        ChannelAccount::MAILBOX => MailboxDriver::class,
     ];
 
     /** @var array<string, string> proveedor → canal */
@@ -68,6 +71,8 @@ final class DriverRegistry
         'brevo' => 'email', 'mailgun' => 'email', 'postmark' => 'email', 'resend' => 'email', 'sendgrid' => 'email',
         // 0.66.0 comentarios de la página de LinkedIn
         'linkedin_page' => 'linkedin',
+        // 0.96.0 correo que entra
+        ChannelAccount::MAILBOX => 'email',
     ];
 
     /** Qué puede enviar el hub por la cuenta (según su proveedor). */

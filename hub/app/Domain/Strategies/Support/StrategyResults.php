@@ -324,7 +324,7 @@ final class StrategyResults
             'appointment_reminders' => ['conversions' => ['kind' => 'appointments', 'count' => $count('appointments', 'created_at')]],
             'quote_calculator' => ['conversions' => ['kind' => 'quotes', 'count' => $count('quotes', 'created_at')]],
             'service_lead' => ['conversions' => ['kind' => 'leads', 'count' => $count('leads', 'created_at', fn ($q) => $q->whereIn('origin', ['form', 'whatsapp']))]],
-            'chat_qualification' => ['conversions' => ['kind' => 'leads', 'count' => $count('leads', 'created_at', fn ($q) => $q->whereIn('origin', ['whatsapp', 'messenger', 'instagram', 'web_chat']))]],
+            'chat_qualification' => ['conversions' => ['kind' => 'leads', 'count' => $count('leads', 'created_at', fn ($q) => $q->whereIn('origin', ['whatsapp', 'messenger', 'instagram', 'web_chat', 'email']))]],
         ];
     }
 }

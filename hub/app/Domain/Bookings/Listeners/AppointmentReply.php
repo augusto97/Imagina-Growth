@@ -13,6 +13,7 @@ use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Models\InboundEmail;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\OtherAssistant\OtherAssistant;
 use App\Domain\Messaging\Support\ProviderMessages;
@@ -58,6 +59,10 @@ final class AppointmentReply
             if ($message === null) {
                 return;
             }
+            // Cualquiera puede poner el correo de otra persona como remitente (0.96.0): sin comprobarlo, no se toca su cita.
+            if ($message->channel === Channel::Email && ! InboundEmail::provenFor($message)) {
+                return;
+            }
             $payload = (array) $message->payload;
             $button = (string) ($payload['button_payload'] ?? '');
             $text = trim(Str::lower(Str::ascii((string) ($payload['text'] ?? ''))), " \t\n\r\0\x0B.!¡✅👍");
@@ -86,9 +91,12 @@ final class AppointmentReply
                 $reply = __('Claro. Elige el nuevo horario aquí: :url', ['url' => BookingSettings::manageUrl($workspace, (string) $appointment->manage_token).'?reprogramar=1']);
             }
             $this->dispatcher->dispatch(new OutboundMessage(
-                workspaceId: $workspace->id, contactId: $event->contactId, channel: Channel::WhatsApp, kind: MessageKind::Service,
+                workspaceId: $workspace->id, contactId: $event->contactId, channel: $message->channel === Channel::Email ? Channel::Email : Channel::WhatsApp, kind: MessageKind::Service,
                 sourceType: 'system', sourceId: $appointment->publicId(), context: ['text' => $reply],
                 idempotencyKey: 'appt:'.$appointment->id.':reply:'.$event->messageId,
+                // A un correo se le contesta en su hilo (0.96.0).
+                channelAccountId: $message->channel === Channel::Email ? $message->channel_account_id : null,
+                conversationId: $message->channel === Channel::Email ? $message->conversation_id : null,
             ));
         });
     }

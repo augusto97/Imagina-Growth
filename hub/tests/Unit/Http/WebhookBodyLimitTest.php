@@ -14,6 +14,8 @@ it('cada ruta de avisos tiene su tope y lo demás no tiene', function () {
         ->and(WebhookBodyLimit::limitFor('/webhooks/linkedin/leads'))->toBe(262_144)
         ->and(WebhookBodyLimit::limitFor('/legal/meta/borrado'))->toBe(262_144)
         ->and(WebhookBodyLimit::limitFor('/webhooks/ses'))->toBe(1_048_576)
+        ->and(WebhookBodyLimit::limitFor('/webhooks/ses/inbound'))->toBe(1_048_576)
+        ->and(WebhookBodyLimit::limitFor('/webhooks/mail/clave'))->toBe(27_262_976)
         ->and(WebhookBodyLimit::limitFor('/webhooks/payments/wompi/pay_1'))->toBe(1_048_576)
         ->and(WebhookBodyLimit::limitFor('/api/w/ws_1/contacts/import'))->toBeNull()
         ->and(WebhookBodyLimit::limitFor('/ingest/v1/batch'))->toBeNull()

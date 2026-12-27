@@ -59,6 +59,8 @@ final class ModuleServiceProvider extends ServiceProvider
                     Route::get('settings', [PlatformSettingsController::class, 'show']);
                     Route::post('settings/push/vapid', [PlatformSettingsController::class, 'vapid'])->middleware('throttle:6,1');
                     Route::post('settings/ses/setup', [PlatformSettingsController::class, 'sesSetup'])->middleware('throttle:6,1');
+                    Route::post('settings/inbound/setup', [PlatformSettingsController::class, 'inboundSetup'])->middleware('throttle:6,1');
+                    Route::post('settings/inbound/door', [PlatformSettingsController::class, 'inboundDoor'])->middleware('throttle:6,1');
                     Route::post('settings/payments/test', [PlatformSettingsController::class, 'paymentsTest'])->middleware('throttle:12,1');
                     Route::post('settings/payments/paypal-webhook', [PlatformSettingsController::class, 'paypalWebhook'])->middleware('throttle:6,1');
                     Route::post('settings/ai/test', [PlatformSettingsController::class, 'aiTest'])->middleware('throttle:6,1');

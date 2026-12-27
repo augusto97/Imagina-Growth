@@ -325,6 +325,9 @@ it('cada ajuste del registro alimenta claves de config que existen y tiene su no
                 $missing[] = "config {$target} ({$key})";
             }
         }
+        if ($definition->internal) {
+            continue; // lo anota la app sola: no es un campo de la pantalla
+        }
         foreach (['label', 'help'] as $part) {
             if (! is_string(data_get($texts, "fields.{$definition->section()}.{$definition->name()}.{$part}"))) {
                 $missing[] = "texto {$key}.{$part}";

@@ -67,13 +67,13 @@ class Lead extends Model
 
     /**
      * De dónde entró el lead (`lead.created.origin`, eventos.md §4.6; Messenger e Instagram desde la v7; la página de
-     * captura del hub y los formularios de anuncios de Meta y de Google desde la v8; el chat de la web desde la v18).
+     * captura del hub y los formularios de anuncios de Meta y de Google desde la v8; el chat de la web desde la v18; el correo desde la v29).
      * `import` (0.92.0) es el que vino en un archivo de otro programa: entra en silencio, así que nunca sale en un evento.
      */
     public const ORIGINS = [...self::ENTRY_ORIGINS, 'import'];
 
     /** Por dónde puede entrar un lead nuevo: los que se eligen en una automatización o en la regla de un embudo. */
-    public const ENTRY_ORIGINS = ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
+    public const ENTRY_ORIGINS = ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat', 'email', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
 
     protected $hidden = ['brief', 'qualification', 'status_line', 'proposals'];
 

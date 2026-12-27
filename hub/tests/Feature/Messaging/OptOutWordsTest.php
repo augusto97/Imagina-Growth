@@ -57,7 +57,8 @@ function oowSent($test, ChannelAccount $account, string $kind): void
 it('una frase clara da de baja, también dentro de un mensaje corto', function (string $text) {
     expect(OptOutWords::clear($text))->not->toBeNull()->and(OptOutWords::doubtful($text))->toBeFalse();
 })->with(['baja', 'BAJA!!', 'Baja, por favor', 'darme de baja', 'quiero darme de baja', 'Hola, quiero darme de baja', 'Buenas tardes, quiero darme de baja de sus promociones por favor',
-    'stop', 'STOP.', 'unsubscribe', 'No quiero más mensajes', 'no me escriban', 'Ya no me escriban más', 'no me envíen más', 'No me envíen más mensajes, gracias', 'cancelar suscripción']);
+    'stop', 'STOP.', 'unsubscribe', 'No quiero más mensajes', 'no me escriban', 'Ya no me escriban más', 'no me envíen más', 'No me envíen más mensajes, gracias', 'cancelar suscripción',
+    'No quiero recibir más correos', 'Buenas tardes, no me envíen correos por favor', 'no más correos', 'quiero darme de baja de su boletín']);
 
 it('una dudosa no da de baja', function (string $text) {
     expect(OptOutWords::clear($text))->toBeNull()->and(OptOutWords::doubtful($text))->toBeTrue();

@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, BellRing, Eye, Mail, MessageSquare, MessageSquareText, MessagesSquare, MousePointerClick, Reply, type LucideIcon } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, BellRing, Eye, MessageSquare, MessageSquareText, MessagesSquare, MousePointerClick, Reply, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StaleLine } from '@/components/StaleLine';
@@ -15,9 +15,9 @@ import { ChannelIcon } from '@/features/inbox/ChannelIcon';
 import type { InboxChannel } from '@/features/inbox/types';
 
 /** Los que se atienden en la bandeja van con su ícono de marca. */
-const IN_INBOX: readonly string[] = ['whatsapp', 'messenger', 'instagram', 'web'] satisfies InboxChannel[];
+const IN_INBOX: readonly string[] = ['whatsapp', 'messenger', 'instagram', 'web', 'email'] satisfies InboxChannel[];
 /** El tipo completo: si el hub agrega un canal, TypeScript avisa aquí. */
-const OTHERS: Record<Exclude<MessageChannel, InboxChannel>, LucideIcon> = { email: Mail, sms: MessageSquareText, linkedin: MessagesSquare, push: BellRing };
+const OTHERS: Record<Exclude<MessageChannel, InboxChannel>, LucideIcon> = { sms: MessageSquareText, linkedin: MessagesSquare, push: BellRing };
 
 /** El ícono del canal con su nombre; con uno que esta versión no conoce, uno neutro (0.84.0: antes tumbaba todo el perfil). */
 function MessageIcon({ channel }: { channel: string }) {

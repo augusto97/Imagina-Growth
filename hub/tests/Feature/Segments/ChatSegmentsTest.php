@@ -156,7 +156,7 @@ it('valida las condiciones de los chats y ofrece sus opciones', function () {
 
     $this->actingAs($this->owner)->getJson($this->base.'/options')->assertOk()
         ->assertJsonPath('chat_fields.0.key', 'wrote')
-        ->assertJsonPath('chat_channels', ['any', 'whatsapp', 'messenger', 'instagram', 'web'])
+        ->assertJsonPath('chat_channels', ['any', 'whatsapp', 'messenger', 'instagram', 'web', 'email'])
         ->assertJsonPath('relationships.0.key', 'customer');
 });
 

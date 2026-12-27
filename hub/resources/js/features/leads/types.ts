@@ -16,6 +16,7 @@ export type Origin =
     | "messenger"
     | "instagram"
     | "web_chat"
+    | "email"
     | "quote"
     | "booking"
     | "manual"
@@ -27,7 +28,7 @@ export type Origin =
     /** Vino en un archivo de otro programa (0.92.0): no se elige en la regla de un embudo. */
     | "import";
 /** Los caminos por los que puede llegar solo un lead: los que se eligen en la regla de un embudo (0.78.0). */
-export const INTAKE_ORIGINS: Origin[] = ["form", "landing", "whatsapp", "messenger", "instagram", "web_chat", "meta_lead_ads", "google_lead_form", "linkedin_lead_form", "quote", "booking", "api"];
+export const INTAKE_ORIGINS: Origin[] = ["form", "landing", "whatsapp", "messenger", "instagram", "web_chat", "email", "meta_lead_ads", "google_lead_form", "linkedin_lead_form", "quote", "booking", "api"];
 export type StageKind = "open" | "won" | "lost";
 
 export interface Stage {

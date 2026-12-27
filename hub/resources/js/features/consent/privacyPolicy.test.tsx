@@ -106,7 +106,7 @@ describe('el texto de la política', () => {
         const none = { whatsapp: false, email: false, sms: false, analytics: false, ads: false, ai: false };
         const on = { ...none, email: true, sms: true };
         // Sin cuentas: los de la plataforma.
-        expect(policyChannels(undefined)).toEqual({ email: null, sms: null });
+        expect(policyChannels(undefined)).toEqual({ email: null, sms: null, receives: false });
         expect(policyProcessors(on, false, policyChannels([]))).toEqual(['hosting', 'amazon_ses', 'twilio']);
         // Con sus cuentas: esos, en el orden de la lista; Mailgun según la región; las desconectadas no cuentan.
         const channels = policyChannels([
@@ -117,7 +117,7 @@ describe('el texto de la política', () => {
             acc('sms', 'infobip', { status: 'pending' }),
             acc('whatsapp', 'meta_cloud'),
         ]);
-        expect(channels).toEqual({ email: ['brevo', 'mailgun_eu'], sms: ['bulkgate', 'infobip'] });
+        expect(channels).toEqual({ email: ['brevo', 'mailgun_eu'], sms: ['bulkgate', 'infobip'], receives: false });
         expect(policyProcessors(on, false, channels)).toEqual(['hosting', 'brevo', 'mailgun_eu', 'infobip', 'bulkgate']);
         expect(policyProcessors(none, false, channels)).toEqual(['hosting']);
         expect(policyProcessors(on, false, policyChannels([acc('email', 'mailgun'), acc('email', 'postmark'), acc('email', 'resend'), acc('email', 'sendgrid')]))).toEqual([
@@ -140,6 +140,18 @@ describe('el texto de la política', () => {
         for (const k of ['mailgun', 'postmark', 'resend', 'sendgrid'] as const) {
             expect(t(`consent.policyGuide.processor.${k}`)).toContain('(Estados Unidos)');
         }
+    });
+
+    it('si recibe los correos de sus clientes, nombra a quien los recibe, aunque no mande ofertas por correo (0.96.0)', () => {
+        const none = { whatsapp: false, email: false, sms: false, analytics: false, ads: false, ai: false };
+        const boxes = { ready: true, via: 'amazon' as const, max: 10, auto_assign: true, data: [{ status: 'active' }] };
+        expect(policyProcessors(none, false, policyChannels([acc('email', 'brevo')], boxes))).toEqual(['hosting', 'amazon_in']);
+        expect(policyProcessors({ ...none, email: true }, false, policyChannels([], boxes))).toEqual(['hosting', 'amazon_ses', 'amazon_in']);
+        const text = all(policySections(t, input({ purposes: none, channels: policyChannels([], boxes) })));
+        expect(text).toContain('Amazon Web Services: recepción de los correos que nos escribes (Estados Unidos).');
+        // Sin ninguna dirección, o si la plataforma recibe por otro servicio, no.
+        expect(policyChannels([], { ...boxes, data: [] }).receives).toBe(false);
+        expect(policyChannels([], { ...boxes, via: 'door' }).receives).toBe(false);
     });
 
     it('en México es el aviso de privacidad, con derechos ARCO y las finalidades secundarias', () => {

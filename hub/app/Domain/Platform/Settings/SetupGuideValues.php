@@ -12,6 +12,8 @@ use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Providers\LinkedInProvider;
 use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Connections\Support\GoogleProject;
+use App\Domain\Messaging\Email\Reception\ReceivingSetup;
+use App\Domain\Messaging\Email\Reception\Reception;
 use App\Domain\Messaging\Support\MetaPageSubscription;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Legal\Support\LegalPages;
@@ -115,6 +117,8 @@ final class SetupGuideValues
                 'webhook_url' => $panel.'/webhooks/linkedin/leads',
             ],
             'ses' => $this->ses($panel),
+            // El correo que entra (0.96.0): lo que se le permite a la llave para recibir, y el código para hacerlo con Cloudflare.
+            'inbound' => ['webhook_url' => Reception::webhookUrl(), 'iam_policy' => self::receiving(), 'worker' => trim((string) file_get_contents(resource_path('mail/cloudflare-worker.js')))],
             // Cobros en línea (0.74.0): a dónde avisan, qué avisos se piden en Mercado Pago y qué trae el botón de PayPal.
             'payments' => [
                 'mercadopago_webhook_url' => BillingUrls::webhook(BillingGateway::MERCADOPAGO),
@@ -214,5 +218,21 @@ final class SetupGuideValues
             'sns_policy_statement' => (string) json_encode($sns, $flags),
             'policies_complete' => $region !== '' && $account !== '',
         ];
+    }
+
+    /**
+     * La política de IAM para recibir correos (0.96.0). Aparte de la de enviar: se agrega cuando se quiere recibir. En S3 y en SNS solo alcanza
+     * lo que crea la app (`igr-mail-…`); en SES, las reglas para recibir y la identidad del subdominio, que Amazon no deja limitar por nombre.
+     */
+    private static function receiving(): string
+    {
+        $mine = Reception::PREFIX.'*';
+        $allow = fn (string $sid, string $service, string|array $on): array => ['Sid' => $sid, 'Effect' => 'Allow', 'Action' => ReceivingSetup::PERMISSIONS[$service], 'Resource' => $on];
+
+        return (string) json_encode(['Version' => '2012-10-17', 'Statement' => [
+            $allow('IgrRecibirCorreos', 'ses', '*'),
+            $allow('IgrGuardarLosCorreos', 's3', ["arn:aws:s3:::{$mine}", "arn:aws:s3:::{$mine}/*"]),
+            $allow('IgrAvisosDeLosCorreos', 'sns', "arn:aws:sns:*:*:{$mine}"),
+        ]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 }

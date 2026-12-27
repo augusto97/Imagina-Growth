@@ -87,6 +87,7 @@ final class PlatformIssues
         return array_values($accounts->concat($gone->reject(fn (ChannelAccount $a): bool => $back->has($a->workspace_id.'|'.$a->provider.'|'.$a->external_id)))->map(fn (ChannelAccount $a): array => self::row('channel', $a->publicId(),
             (string) match (true) {
                 $a->status === 'disconnected' => __('Se desconectó :channel', ['channel' => $a->channel->label()]),
+                $a->problem === ChannelFault::QUIET => __('Dejaron de llegar correos a una dirección del negocio'),
                 $a->problem !== null => __(':channel no está enviando', ['channel' => mb_strtoupper(mb_substr($a->channel->label(), 0, 1)).mb_substr($a->channel->label(), 1)]),
                 default => __('Meta restringió la cuenta de WhatsApp'),
             },
@@ -142,6 +143,7 @@ final class PlatformIssues
             ChannelFault::NUMBER, ChannelFault::OFF => __('El número ya no está activo en el proveedor.'),
             ChannelFault::DOMAIN => __('Falta verificar el dominio del correo.'),
             ChannelFault::PHONE => __('El celular se desvinculó de WhatsApp.'),
+            ChannelFault::QUIET => __('Casi siempre es que se apagó el reenvío en ese buzón. El negocio lo prueba en Conexiones → Correo → Recibir.'),
             default => __('A la conexión le falta un dato o está mal escrito.'),
         };
     }

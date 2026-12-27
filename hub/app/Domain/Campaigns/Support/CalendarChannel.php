@@ -40,7 +40,7 @@ final class CalendarChannel
      */
     public static function for(string $workspaceId): array
     {
-        $accounts = ChannelAccount::query()->where('workspace_id', $workspaceId)->whereIn('status', ChannelAccount::CONNECTED)
+        $accounts = ChannelAccount::query()->sends()->where('workspace_id', $workspaceId)->whereIn('status', ChannelAccount::CONNECTED)
             ->whereIn('channel', ['whatsapp', 'email'])->orderByDesc('is_default')->orderBy('created_at')->get();
         $whatsapp = $accounts->where('channel', 'whatsapp');
         $marketing = $whatsapp->filter(fn (ChannelAccount $a): bool => self::sendsMarketing($a));

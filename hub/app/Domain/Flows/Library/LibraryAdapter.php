@@ -196,7 +196,7 @@ final class LibraryAdapter
 
     public static function hasEmail(string $workspaceId): bool
     {
-        return DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'email')->where('status', 'active')->exists();
+        return DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'email')->where('provider', '!=', ChannelAccount::MAILBOX)->where('status', 'active')->exists();
     }
 
     /** @param  array<string, mixed>  $graph */

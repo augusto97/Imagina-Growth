@@ -124,7 +124,7 @@ describe('el canal «Web» en la lógica de la bandeja', () => {
     });
 
     it('el filtro de canal lo ofrece al final', () => {
-        expect(INBOX_CHANNELS).toEqual(['whatsapp', 'messenger', 'instagram', 'web']);
+        expect(INBOX_CHANNELS).toEqual(['whatsapp', 'messenger', 'instagram', 'web', 'email']);
     });
 
     it('«En la web ahora», «Salió hace 12 min» o sin datos', () => {

@@ -17,6 +17,9 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Skeleton } from '@/components/ui/skeleton';
 import { itemVisible, navContext } from '@/components/layout/nav';
 import { offersUnofficialWhatsApp, useChannels } from '@/features/channels/api';
+import { useMailboxes } from '@/features/mailboxes/api';
+import { EmailCard } from '@/features/mailboxes/EmailCard';
+import { receivingNeedsYou } from '@/features/mailboxes/model';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -61,7 +64,7 @@ import {
 } from './hub';
 import { LinkedInSheet } from './LinkedInSheet';
 import { AssetsDialog } from './Pickers';
-import { AdsSheet, CalendarSheet, CaptureSheet, EmailSheet, SmsSheet, SocialSheet, WebSheet, WhatsAppSheet } from './Sheets';
+import { AdsSheet, CalendarSheet, CaptureSheet, SmsSheet, SocialSheet, WebSheet, WhatsAppSheet } from './Sheets';
 
 const BRANDS: Partial<Record<CardKey, Brand>> = {
     whatsapp: 'whatsapp',
@@ -113,6 +116,9 @@ export function ConnectionsPage() {
     const canManage = useCan('manageWorkspace');
     const sheets = useSheets(workspace.id, canManage);
     const connectSheets = useConnectSheets(workspace.id);
+    // Los correos que entran a la bandeja (0.96.0).
+    const mailboxes = useMailboxes(workspace.id);
+    const receives = mailboxes.data !== undefined && (mailboxes.data.ready || mailboxes.data.data.length > 0);
     const wanted = cardFromParam(params.get('tarjeta'));
     const card = wanted === 'sheets' && !canManage ? null : wanted;
     const [chosen, setChosen] = useState<Connection | null>(null);
@@ -133,6 +139,7 @@ export function ConnectionsPage() {
                     p.delete('tarjeta');
                     p.delete('conectar');
                     p.delete('hoja');
+                    p.delete('correo');
                 } else p.set('tarjeta', next);
                 return p;
             },
@@ -214,7 +221,7 @@ export function ConnectionsPage() {
         whatsapp: accounts ? channelStatus(accounts, 'whatsapp', inUse.includes('whatsapp')) : undefined,
         messenger: accounts ? channelStatus(accounts, 'messenger', inUse.includes('messenger')) : undefined,
         instagram: accounts ? channelStatus(accounts, 'instagram', inUse.includes('instagram')) : undefined,
-        email: accounts ? emailStatus(accounts) : undefined,
+        email: accounts ? emailStatus(accounts, mailboxes.data?.data) : undefined,
         sms: accounts ? channelStatus(accounts, 'sms') : undefined,
         calendar: list.data ? calendarStatus(list.data.calendar_connections, list.data.calendar_problems) : undefined,
         sheets: sheetsStatus(sheets.data),
@@ -232,6 +239,11 @@ export function ConnectionsPage() {
     // Google Sheets se conecta con un botón, y lo que falla lo dice cada hoja con el suyo: su guía sale plegada (0.90.0).
     const mode = guideMode(card === null || card === 'sheets' ? undefined : statuses[card], failure !== null || asked !== null);
     const next = loading ? null : nextStep(statuses, essentials);
+    // La tarjeta del correo se abre donde falta algo: en «Recibir» si es ahí (0.96.0).
+    const emailPart = params.get('correo') === 'recibir' || (params.get('correo') === null && asked === null && receivingNeedsYou(statuses.email)) ? 'receive' : 'send';
+    const guideFor = (key: CardKey) => (
+        <ConnectionGuide key={key} card={key} defaultOpen={mode === 'open'} failing={mode === 'failing'} focus={focus} unofficial={offersUnofficialWhatsApp(channels.data?.meta)} />
+    );
 
     return (
         <div>
@@ -287,7 +299,7 @@ export function ConnectionsPage() {
                         <Card className="igr:overflow-hidden igr:p-0">
                             <ul className="igr:divide-y igr:divide-border/70">
                                 {group.cards.map((key) => (
-                                    <ConnectionRow key={key} cardKey={key} status={statuses[key]} services={services} onOpen={() => setCard(key)} />
+                                    <ConnectionRow key={key} cardKey={key} status={statuses[key]} services={services} both={key === 'email' && receives} onOpen={() => setCard(key)} />
                                 ))}
                             </ul>
                         </Card>
@@ -306,7 +318,7 @@ export function ConnectionsPage() {
                                         {statuses[card] ? <StatusLine status={statuses[card]} /> : null}
                                     </div>
                                 </div>
-                                <SheetDescription className="igr:mt-2">{t(`connections.hub.cards.${card}.allows`)}</SheetDescription>
+                                <SheetDescription className="igr:mt-2">{t(card === 'email' && receives ? 'connections.hub.cards.email.allowsBoth' : `connections.hub.cards.${card}.allows`)}</SheetDescription>
                             </SheetHeader>
                             <SheetBody>
                                 <GuideHelpContext.Provider value={guide.help}>
@@ -321,14 +333,7 @@ export function ConnectionsPage() {
                                             className="igr:mb-4"
                                         />
                                     ) : null}
-                                    <ConnectionGuide
-                                        key={card}
-                                        card={card}
-                                        defaultOpen={mode === 'open'}
-                                        failing={mode === 'failing'}
-                                        focus={focus}
-                                        unofficial={offersUnofficialWhatsApp(channels.data?.meta)}
-                                    />
+                                    {card === 'email' ? null : guideFor(card)}
                                     {card === 'web' ? (
                                         <WebSheet
                                             sites={sites.data}
@@ -351,7 +356,24 @@ export function ConnectionsPage() {
                                     {card === 'payments' ? <PaymentsSheet /> : null}
                                     {card === 'whatsapp' ? <WhatsAppSheet accounts={accounts ?? []} meta={channels.data?.meta} signup={provider('meta_whatsapp')} /> : null}
                                     {card === 'messenger' || card === 'instagram' ? <SocialSheet kind={card} accounts={accounts ?? []} meta={provider('meta')} onPick={setChosen} /> : null}
-                                    {card === 'email' ? <EmailSheet accounts={accounts ?? []} meta={channels.data?.meta} /> : null}
+                                    {card === 'email' ? (
+                                        <EmailCard
+                                            accounts={accounts ?? []}
+                                            meta={channels.data?.meta}
+                                            boxes={mailboxes.data}
+                                            part={emailPart}
+                                            onPart={(part) =>
+                                                setParams(
+                                                    (p) => {
+                                                        p.set('correo', part === 'receive' ? 'recibir' : 'enviar');
+                                                        return p;
+                                                    },
+                                                    { replace: true },
+                                                )
+                                            }
+                                            guide={guideFor('email')}
+                                        />
+                                    ) : null}
                                     {card === 'sms' ? <SmsSheet accounts={accounts ?? []} /> : null}
                                     {card === 'meta' || card === 'google' || card === 'tiktok' ? (
                                         <AdsSheet provider={card} info={provider(card)} destination={destinationFor(dest, card)} canSeeDestinations={canSeeDestinations} onPick={setChosen} />
@@ -518,12 +540,12 @@ function EssentialsCard({
  * dato que la identifica (el número, el dominio) y el botón con la acción exacta. Cuáles son esenciales ya lo dice la tarjeta de
  * arriba. En el celular, el estado y el botón bajan.
  */
-function ConnectionRow({ cardKey, status, services, onOpen }: { cardKey: CardKey; status: CardStatus | undefined; services: boolean; onOpen: () => void }) {
+function ConnectionRow({ cardKey, status, services, both, onOpen }: { cardKey: CardKey; status: CardStatus | undefined; services: boolean; both: boolean; onOpen: () => void }) {
     const { t } = useTranslation();
     const action = !status ? 'manage' : status.tone === 'off' ? 'connect' : status.tone === 'attention' ? 'fix' : 'manage';
     const label = t(`connections.hub.actions.${action === 'connect' && cardKey === 'capture' ? 'capture' : action}`);
     const name = t(`connections.hub.cards.${cardKey}.name`);
-    const purpose = t(`connections.hub.cards.${cardKey}.row`);
+    const purpose = t(both ? 'connections.hub.cards.email.rowBoth' : `connections.hub.cards.${cardKey}.row`);
     return (
         <li
             className={cn(

@@ -17,6 +17,8 @@ return [
     'per_minute' => [
         'sms' => (int) env('IGR_HOOKS_SMS_PER_MINUTE', 1800),
         'email' => (int) env('IGR_HOOKS_EMAIL_PER_MINUTE', 6000),
+        // El correo que entra por la otra puerta (0.96.0): uno para toda la instalación. Lo que pasa del tope lo vuelve a mandar quien lo escribió.
+        'mail' => (int) env('IGR_HOOKS_MAIL_PER_MINUTE', 600),
         'twilio' => (int) env('IGR_HOOKS_TWILIO_PER_MINUTE', 3000),
         'zender' => (int) env('IGR_HOOKS_ZENDER_PER_MINUTE', 3000),
         'imagina_whats' => (int) env('IGR_HOOKS_IMAGINA_WHATS_PER_MINUTE', 3000),

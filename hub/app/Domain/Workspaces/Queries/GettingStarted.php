@@ -33,7 +33,7 @@ final class GettingStarted
     public const SERVICES_FLOW = 'service_lead';
 
     /** Origen de los leads que captó la plataforma (MoneyGenerated::LEAD_ORIGINS). */
-    private const PLATFORM_LEAD_ORIGINS = ['form', 'whatsapp', 'web_chat', 'booking', 'quote'];
+    private const PLATFORM_LEAD_ORIGINS = ['form', 'whatsapp', 'web_chat', 'email', 'booking', 'quote'];
 
     /** @return array<string, mixed> */
     public function handle(Workspace $workspace): array
@@ -64,7 +64,7 @@ final class GettingStarted
 
         // 3. Canales activos.
         $channels = DB::table('channel_accounts')->where('workspace_id', $ws)->whereIn('status', ChannelAccount::CONNECTED)
-            ->whereIn('channel', ['whatsapp', 'email'])->distinct()->pluck('channel')->map(fn ($c) => (string) $c)->sort()->values()->all();
+            ->whereIn('channel', ['whatsapp', 'email'])->where('provider', '!=', ChannelAccount::MAILBOX)->distinct()->pluck('channel')->map(fn ($c) => (string) $c)->sort()->values()->all();
 
         // 4. El flujo que recupera ventas.
         $keys = $store && $orders ? self::CART_FLOWS : [self::SERVICES_FLOW];

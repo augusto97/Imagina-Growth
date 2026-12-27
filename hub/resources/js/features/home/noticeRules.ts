@@ -16,8 +16,9 @@ export function noticesFor(level: NoticeLevel, home: Pick<Home, 'alerts' | 'heal
     const urgent = level === 'urgent';
     const aiSaid = home.alerts.some((alert) => alert.key === 'ai_own_error');
     const whatsappSaid = connections.some((c) => c.subject === 'whatsapp' && isUrgent(c));
-    // Con otro asistente contestando el número (0.87.0) nada se cayó, pero tu agente ya no atiende: va arriba, en amarillo.
-    const now = (c: ConnectionAlert) => isUrgent(c) || c.state === 'other_assistant';
+    // Con otro asistente contestando el número (0.87.0) nada se cayó, pero tu agente ya no atiende; y si dejaron de llegar los correos (0.96.0),
+    // hay clientes escribiendo que nadie ve: van arriba, en amarillo.
+    const now = (c: ConnectionAlert) => isUrgent(c) || c.state === 'other_assistant' || c.state === 'mail_quiet';
     return [
         ...(urgent ? home.alerts.filter((alert) => !(alert.key === 'whatsapp_down' && whatsappSaid)).map((alert): HomeNotice => ({ kind: 'home', alert })) : []),
         ...connections.filter((c) => !(aiSaid && c.kind === 'ai') && now(c) === urgent).map((alert): HomeNotice => ({ kind: 'connection', alert })),

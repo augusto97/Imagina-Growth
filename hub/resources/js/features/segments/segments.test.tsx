@@ -383,7 +383,7 @@ describe('grupos según los chats (0.32.0, K5)', () => {
             { key: 'asked_no_purchase', type: 'days', operators: ['days'], values: null },
             { key: 'outcome', type: 'outcome', operators: ['in', 'not_in'], values: null },
         ],
-        chat_channels: ['any', 'whatsapp', 'messenger', 'instagram', 'web'],
+        chat_channels: ['any', 'whatsapp', 'messenger', 'instagram', 'web', 'email'],
         chat_asked_max_days: 90,
         chat_topics: [{ id: 'act_1', name: 'Envíos' }],
         chat_outcomes: [

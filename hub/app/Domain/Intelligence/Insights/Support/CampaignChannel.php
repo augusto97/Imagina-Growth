@@ -17,7 +17,7 @@ final class CampaignChannel
     /** null: el negocio todavía no tiene por dónde enviarla. */
     public static function for(string $workspaceId): ?string
     {
-        $email = ChannelAccount::query()->where('workspace_id', $workspaceId)->where('channel', 'email')->whereIn('status', ChannelAccount::CONNECTED)->exists();
+        $email = ChannelAccount::query()->sends()->where('workspace_id', $workspaceId)->where('channel', 'email')->whereIn('status', ChannelAccount::CONNECTED)->exists();
 
         return $email ? 'email' : CalendarChannel::for($workspaceId)['channel'];
     }

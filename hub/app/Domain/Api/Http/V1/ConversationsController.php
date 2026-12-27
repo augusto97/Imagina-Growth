@@ -41,7 +41,7 @@ final class ConversationsController
     /**
      * Listar conversaciones
      *
-     * Filtros: `contact_id`, `status` (`open`, `pending` o `closed`), `channel` (`whatsapp`, `messenger`, `instagram` o `web`) y
+     * Filtros: `contact_id`, `status` (`open`, `pending` o `closed`), `channel` (`whatsapp`, `messenger`, `instagram`, `web` o `email`) y
      * `updated_since` (con mensajes desde esa hora). Los chats marcados como personales no salen. Requiere `conversations:read`.
      */
     public function index(Request $request): JsonResponse
@@ -49,7 +49,7 @@ final class ConversationsController
         $request->validate([
             'contact_id' => ['sometimes', 'string', 'max:40'],
             'status' => ['sometimes', Rule::in(UpdateConversation::STATUSES)],
-            'channel' => ['sometimes', Rule::in(['whatsapp', 'messenger', 'instagram', 'web'])],
+            'channel' => ['sometimes', Rule::in(['whatsapp', 'messenger', 'instagram', 'web', 'email'])],
             'updated_since' => ['sometimes', 'date'],
             'limit' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);
@@ -206,7 +206,7 @@ final class ConversationsController
         foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->whereIn('message_id', $ids)->get(['actor', 'message_id']) as $e) {
             $authors[(string) $e->getAttribute('message_id')] = $e->actor;
         }
-        $files = MessageAttachment::query()->whereIn('message_id', $messages->modelKeys())->get()->groupBy('message_id');
+        $files = MessageAttachment::query()->whereIn('message_id', $messages->modelKeys())->where('inline', false)->get()->groupBy('message_id');
 
         return array_values($messages->map(fn (Message $m) => Presenters::message($m, $authors[$m->publicId()] ?? null, $files->get($m->id), $pii))->all());
     }

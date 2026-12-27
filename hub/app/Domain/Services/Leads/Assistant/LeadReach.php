@@ -34,7 +34,8 @@ final class LeadReach
 
     /**
      * @param  list<'whatsapp'|'email'>|null  $channels  canales permitidos, en orden (null = todos)
-     * @param  bool  $marketing  un envío comercial (el seguimiento automático): ni Messenger, ni Instagram ni el chat de la web lo permiten
+     * @param  bool  $marketing  un envío comercial (el seguimiento automático): Messenger, Instagram, el chat de la web y un hilo de correo no
+     *                           lo permiten, y se busca otro camino (su WhatsApp, un correo aparte)
      * @return array{mode: 'text'|'template'|'email'|'none', channel: string|null, conversation: Conversation|null, template_id: string|null, reason: string|null}
      */
     public static function for(string $workspaceId, ?Contact $contact, ?array $channels = null, ?CarbonImmutable $at = null, bool $marketing = false): array

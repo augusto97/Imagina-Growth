@@ -55,6 +55,7 @@
             "window_closed": "ventana de 24 h cerrada",
             "unverified_numbers": "cifras sin respaldo",
             "rate_limit": "demasiados mensajes en una hora",
+            "mail_loop": "parecía contestar un programa",
             "optout": "pidió no recibir mensajes",
             "no_text": "mensaje sin texto",
             "refusal": "la IA no respondió",
@@ -347,7 +348,8 @@
                 "whatsapp": "WhatsApp",
                 "messenger": "Messenger",
                 "instagram": "Instagram",
-                "web": "Chat de la web"
+                "web": "Chat de la web",
+                "email": "Correo"
             },
             "enable": "Prender el agente",
             "modeTitle": "¿Cómo quieres que trabaje?",
@@ -834,6 +836,7 @@
                     "label": "Partes de cómo atiende",
                     "personalidad": "Personalidad",
                     "comentarios": "Comentarios en redes",
+                    "correo": "Correo",
                     "horario": "Cuándo responde",
                     "avisos": "Avisos y traspasos",
                     "habilidades": "Habilidades",
@@ -1785,6 +1788,7 @@
                 "max_steps": "Consultas por respuesta",
                 "organize": "Ordenar el chat",
                 "charges": "Cobros",
+                "mail": "Correo",
                 "review": "Revisión de una persona",
                 "learning": "Cómo aprende",
                 "enabled": "Prender el agente",

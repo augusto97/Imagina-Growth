@@ -53,6 +53,8 @@ const A_MANO = [
 const POR_RELOJ = [
     'igr:segments:recompute' => 'entrar a un grupo dispara automatizaciones: los grupos se calculan sin avisar al terminar de traer, y mientras tanto quien acaba de llegar no avisa (`JustBrought`)',
     'igr:flows:date-triggers' => 'cumpleaños, renovación y puntaje: el archivo no llena ninguna de esas fechas y el puntaje entra en cero',
+    'igr:mail:pending' => 'correos que llegaron y no se alcanzaron a leer: la importación no recibe correos',
+    'igr:mail:silence' => 'direcciones a las que dejaron de llegarles correos: la importación no recibe ninguno',
     'igr:flows:watch' => 'lo que espera a que algo no pase: la importación no crea chats, citas, cobros, pedidos ni casos, y un lead traído empieza a contar en su etapa cuando alguien lo mueve aquí (`BroughtLeads::movedHere`)',
     'igr:inbox:incidents' => 'cuenta lo que la gente escribió en la última hora y le avisa al equipo: la importación no crea mensajes',
     'igr:flows:tick' => 'sigue a quien ya está dentro de una automatización: nadie entra por el archivo',
@@ -120,7 +122,7 @@ const SIN_PERSONAS = [
     'growth:updates:check', 'igr:ad-spend:import', 'igr:ads:chat-arrivals', 'igr:agency:alerts', 'igr:agency:charges', 'igr:agency:rollouts', 'igr:agent:apps-check', 'igr:agent:questions', 'igr:ai:prices', 'igr:billing:subscriptions', 'igr:bookings:calendar-changes',
     'igr:calls:sync-hours', 'igr:carts:abandon', 'igr:cases:sweep-uploads', 'igr:channels:repair-splits', 'igr:connections:check', 'igr:connections:pending-alerts', 'igr:flows:health', 'igr:flows:suggest', 'igr:fx:update',
     'igr:imagina-whats:check', 'igr:inbox:queue-watch', 'igr:inbox:recover-media', 'igr:knowledge:embed', 'igr:knowledge:refresh-web', 'igr:lead-ads:linkedin', 'igr:lead-ads:recover', 'igr:linkedin:comments',
-    'igr:mcp:prune-clients', 'igr:payments:check', 'igr:products:refresh', 'igr:queue:sweep', 'igr:reco:build', 'igr:referrals:qualify', 'igr:retention:purge', 'igr:reviews:summaries', 'igr:ses:setup', 'igr:sessions:build',
+    'igr:mail:setup', 'igr:mail:sweep', 'igr:mcp:prune-clients', 'igr:payments:check', 'igr:products:refresh', 'igr:queue:sweep', 'igr:reco:build', 'igr:referrals:qualify', 'igr:retention:purge', 'igr:reviews:summaries', 'igr:ses:setup', 'igr:sessions:build',
     'igr:sites:health', 'igr:sites:purge-held', 'igr:sites:push-config', 'igr:sites:settle-addresses', 'igr:sites:web-line', 'igr:sms:balances', 'igr:subscriptions:fill', 'igr:wa-rates', 'igr:webhooks:prune', 'igr:webhooks:retry', 'igr:workspaces:purge-closed',
 ];
 

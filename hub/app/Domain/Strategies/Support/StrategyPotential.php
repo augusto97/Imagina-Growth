@@ -125,7 +125,7 @@ final class StrategyPotential
         $leads = fn () => DB::table('leads')->where('workspace_id', $ws)->where('created_at', '>=', $since);
         $row = self::sum($leads()->whereNull('won_at')->whereNull('lost_at')->whereNull('first_response_at'), 'value_ws');
         $out['unanswered_leads'] = $this->make('unanswered_leads', $currency, $row['n'], $row['v'] > 0 ? $row['v'] : null);
-        $out['chat_leads'] = $this->make('chat_leads', $currency, $leads()->whereIn('origin', ['whatsapp', 'messenger', 'instagram', 'web_chat'])->count());
+        $out['chat_leads'] = $this->make('chat_leads', $currency, $leads()->whereIn('origin', ['whatsapp', 'messenger', 'instagram', 'web_chat', 'email'])->count());
         $open = self::sum(DB::table('leads')->where('workspace_id', $ws)->whereNull('won_at')->whereNull('lost_at'), 'value_ws');
         $out['open_leads'] = $this->make('open_leads', $currency, $open['n'], $open['v'] > 0 ? $open['v'] : null);
         $lost = self::sum(DB::table('leads')->where('workspace_id', $ws)->whereNotNull('lost_at')

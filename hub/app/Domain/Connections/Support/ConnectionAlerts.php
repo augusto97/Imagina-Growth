@@ -53,6 +53,7 @@ use Throwable;
  *   vez cuando vuelve a servir. Nunca lleva la clave ni el detalle técnico del proveedor.
  * - **Una página de Facebook o una cuenta de LinkedIn que dejó de traer leads** (0.80.0, LeadSourceHealth): el motivo y el
  *   botón a Leads de anuncios.
+ * - **A una dirección de correo dejó de llegarle lo de siempre** (0.96.0, MailSilence): con dónde mirar el reenvío, y otra vez cuando vuelve.
  * - **Queda poco saldo en la cuenta de SMS** (0.80.0, SmsBalance): menos de lo que se gasta en una semana.
  * - **Otro asistente contesta un número de WhatsApp** (0.87.0, OtherAssistant): el agente de IA de Meta, por ejemplo, se quedó
  *   con los chats; y otra vez cuando vuelven a llegar. El número funciona: no es una falla y no toca `alert_state`.
@@ -81,6 +82,14 @@ class ConnectionAlerts
     public const PROBLEM = 'problem';
 
     public const PROBLEM_OK = 'problem_ok';
+
+    /** A una dirección del negocio dejaron de llegarle correos (0.96.0). Es el problema de una cuenta que recibe: las demás son `PROBLEM`. */
+    public const MAIL_QUIET = 'mail_quiet';
+
+    public const MAIL_BACK = 'mail_back';
+
+    /** Dónde se prueba si vuelven a llegar. */
+    private const RECEIVING = 'conexiones?tarjeta=email&correo=recibir';
 
     /** Meta restringió la cuenta de WhatsApp. */
     public const RESTRICTED = 'restricted';
@@ -226,7 +235,7 @@ class ConnectionAlerts
             return;
         }
         $account->forceFill(['alert_state' => self::PROBLEM, 'alert_sent_at' => now()])->save();
-        $this->notifyChannel($account, self::PROBLEM, ChannelFault::message($account, $fault));
+        $this->notifyChannel($account, $account->isMailbox() ? self::MAIL_QUIET : self::PROBLEM, ChannelFault::message($account, $fault));
     }
 
     /** El canal volvió a enviar: se avisa solo si se había avisado del problema. */
@@ -236,7 +245,7 @@ class ConnectionAlerts
             return;
         }
         $account->forceFill(['alert_state' => null, 'alert_sent_at' => null])->save();
-        $this->notifyChannel($account, self::PROBLEM_OK, null);
+        $this->notifyChannel($account, $account->isMailbox() ? self::MAIL_BACK : self::PROBLEM_OK, null);
     }
 
     /** Meta le prohibió algo a la cuenta de WhatsApp, o ya se lo devolvió (`$message` null). */
@@ -263,8 +272,10 @@ class ConnectionAlerts
     {
         $workspace = Workspace::query()->find($account->workspace_id);
         if ($workspace !== null) {
-            // Con la hora: el mismo problema puede volver y es otro aviso.
-            $this->send($workspace, $state, $account->channel->label(), $account->identity ?? $account->display_name, null, $detail, 'conexiones', $account->publicId().':'.now()->getTimestamp(), $agency);
+            $name = $account->identity ?? $account->display_name;
+            // Con la hora: el mismo problema puede volver y es otro aviso. Una dirección que recibe se nombra sola: «correo ventas@…» es la que envía.
+            $this->send($workspace, $state, $account->isMailbox() ? $name : $account->channel->label(), $name, null, $detail, $account->isMailbox() ? self::RECEIVING : 'conexiones',
+                $account->publicId().':'.now()->getTimestamp(), $agency);
         }
     }
 
@@ -354,7 +365,7 @@ class ConnectionAlerts
      */
     public function problems(): array
     {
-        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::PROBLEM => 1, self::RESTRICTED => 1, self::AI_KEY => 1, self::LEADS => 1, self::OTHER_ASSISTANT => 1, self::SHEET => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::LOW_BALANCE => 3, self::EXPIRES_7D => 4];
+        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::PROBLEM => 1, self::MAIL_QUIET => 1, self::RESTRICTED => 1, self::AI_KEY => 1, self::LEADS => 1, self::OTHER_ASSISTANT => 1, self::SHEET => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::LOW_BALANCE => 3, self::EXPIRES_7D => 4];
         $out = [];
         foreach (OAuthConnection::query()->whereIn('status', [OAuthConnection::ACTIVE, OAuthConnection::EXPIRED, OAuthConnection::ERROR])->orderBy('created_at')->get() as $c) {
             $state = self::stateOf($c);
@@ -407,7 +418,7 @@ class ConnectionAlerts
                 'id' => $a->publicId(),
                 'provider' => $a->provider === 'meta_cloud' ? 'meta_whatsapp' : (in_array($a->provider, ['meta_messenger', 'meta_instagram'], true) ? 'meta' : $a->provider),
                 'subject' => $a->channel->value,
-                'state' => $restricted ? self::RESTRICTED : self::PROBLEM,
+                'state' => $restricted ? self::RESTRICTED : ($a->isMailbox() ? self::MAIL_QUIET : self::PROBLEM),
                 'name' => $a->identity ?? $a->display_name,
                 'expires_at' => null,
                 'message' => $restricted ? WhatsAppRestriction::message($a, $timezone) : ChannelFault::message($a, (string) $a->problem),
@@ -518,6 +529,8 @@ class ConnectionAlerts
                 self::RECONNECTING => __('Tu :provider :account todavía no vuelve', $vars),
                 self::PROBLEM => __('Tu :provider :account dejó de enviar', $vars),
                 self::PROBLEM_OK => __('Tu :provider :account ya funciona otra vez', $vars),
+                self::MAIL_QUIET => __('Dejaron de llegar los correos de :account', $vars),
+                self::MAIL_BACK => __('Vuelven a llegar los correos de :account', $vars),
                 self::RESTRICTED => __('Meta restringió tu :provider :account', $vars),
                 self::RESTRICTED_OK => __('Meta quitó la restricción de tu :provider :account', $vars),
                 self::AI_KEY => __('Tu clave de IA de :provider dejó de funcionar', $vars),

@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Cache;
  */
 final class InboxFilterOptions
 {
-    public const CHANNELS = [Channel::WhatsApp, Channel::Messenger, Channel::Instagram, Channel::Web];
+    public const CHANNELS = [Channel::WhatsApp, Channel::Messenger, Channel::Instagram, Channel::Web, Channel::Email];
 
     public const INTENTS = ['purchase', 'support', 'complaint', 'personal', 'other'];
 
@@ -55,7 +55,7 @@ final class InboxFilterOptions
     private function compute(Workspace $workspace): array
     {
         $values = array_map(fn (Channel $c): string => $c->value, self::CHANNELS);
-        $connected = ChannelAccount::query()->whereIn('channel', $values)->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error'])
+        $connected = ChannelAccount::query()->holdsChats()->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error'])
             ->distinct()->pluck('channel')->map(fn ($c): string => $c instanceof Channel ? $c->value : (string) $c)->all();
         $intents = Conversation::query()->whereIn('intent', self::INTENTS)->distinct()->pluck('intent')->map(fn ($i): string => (string) $i)->all();
 

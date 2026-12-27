@@ -46,7 +46,7 @@ final class TriggerKind
         'appointment.' => self::AGENDA, 'package.' => self::AGENDA,
         'lead.' => self::LEADS, 'quote.' => self::LEADS, 'payment_link.' => self::LEADS,
         'case.' => self::CASES,
-        'whatsapp.' => self::CHATS, 'social.' => self::CHATS, 'message.' => self::CHATS,
+        'whatsapp.' => self::CHATS, 'social.' => self::CHATS, 'email.' => self::CHATS, 'message.' => self::CHATS,
         'points.' => self::LOYALTY, 'tier.' => self::LOYALTY, 'wallet.' => self::LOYALTY, 'referral.' => self::LOYALTY,
         'review.' => self::OPINIONS, 'nps.' => self::OPINIONS, 'review.submitted' => self::ORDERS,
         'customer.' => self::ORDERS, 'segment.' => self::PEOPLE, 'consent.' => self::PEOPLE,

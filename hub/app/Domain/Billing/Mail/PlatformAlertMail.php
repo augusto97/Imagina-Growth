@@ -41,6 +41,7 @@ final class PlatformAlertMail extends Mailable
             'ingest' => __('Los datos de los sitios entran al día'),
             'tasks' => __('Las tareas que fallaban ya salen bien'),
             'sheets' => __('Google Sheets ya está activo'),
+            'mail' => __('Los correos de los negocios vuelven a entrar'),
             default => __('Las colas están al día'),
         };
     }

@@ -26,8 +26,9 @@ import { hiddenMediaField, isAiModelField } from './ai-settings-model';
 import { AiModelFields, AiTestPanel } from './AiSettings';
 import { PaymentsPanel } from './PaymentsSettings';
 import { type MailTestResult, useMailTest } from './api';
+import { ReceptionPanel, SuggestedDomain } from './ReceptionSettings';
 import { type SettingField, type SettingsSection, useGenerateVapid, useSaveSettings, useSesSetup } from './settings-api';
-import { type Draft, buildPayload, displayValue, effectiveBool, fieldErrors, initialText, pruneDraft, randomToken } from './settings-model';
+import { type Draft, buildPayload, displayValue, effectiveBool, fieldErrors, hiddenReceptionField, initialText, pruneDraft, randomToken } from './settings-model';
 
 /** Una sección de Plataforma → Ajustes: sus campos, lo que hay que registrar en otras partes y sus botones propios. */
 export function SettingsSectionCard({ section }: { section: SettingsSection }) {
@@ -35,25 +36,34 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
     const save = useSaveSettings();
     const [draft, setDraft] = useState<Draft>({});
     const [errors, setErrors] = useState<Record<string, string>>({});
+    // Guardar algo que afecta a los clientes (0.96.0): el hub lo dice y solo sigue si se confirma.
+    const [asking, setAsking] = useState<string | null>(null);
     const changes = pruneDraft(section.fields, draft);
     const dirty = Object.keys(changes).length > 0;
     const set = (key: string, value: string | boolean | null) => setDraft((d) => ({ ...d, [key]: value }));
 
-    const submit = (e?: SyntheticEvent) => {
+    const submit = (e?: SyntheticEvent, confirmed = false) => {
         e?.preventDefault();
         if (!dirty) {
             toast.info(t('platformSettings.nothingChanged'));
             return;
         }
         save.mutate(
-            { section: section.key, values: buildPayload(section.fields, changes) },
+            { section: section.key, values: buildPayload(section.fields, changes), ...(confirmed ? { confirm: true as const } : {}) },
             {
                 onSuccess: () => {
                     setDraft({});
                     setErrors({});
+                    setAsking(null);
                     toast.success(t('platformSettings.saved'));
                 },
                 onError: (err) => {
+                    if (!confirmed && isApiError(err) && (err.body as { needs_confirm?: boolean } | null)?.needs_confirm === true) {
+                        setErrors({});
+                        setAsking(err.message);
+                        return;
+                    }
+                    setAsking(null);
                     setErrors(isApiError(err) ? fieldErrors(err.fieldErrors) : {});
                     toast.error(t('errors.title'), isApiError(err) ? err.message : undefined);
                 },
@@ -84,8 +94,10 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
                     <CardContent className="igr:space-y-5">
                         <SettingsGuide section={section} focus={guide.focus} />
                         <SectionExtras section={section} dirty={dirty} />
+                        {section.key === 'inbound' ? <SuggestedDomain section={section} draft={draft} onChange={set} /> : null}
                         {section.fields
                             .filter((field) => section.key !== 'ai' || (!isAiModelField(field.key) && !hiddenMediaField(field.key, section.fields, draft)))
+                            .filter((field) => section.key !== 'inbound' || !hiddenReceptionField(field.key, section.fields, draft))
                             .map((field) => (
                                 <FieldRow key={field.key} section={section} field={field} draft={draft} error={errors[field.key]} onChange={set} />
                             ))}
@@ -95,6 +107,7 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
                                 <AiTestPanel section={section} dirty={dirty} />
                             </>
                         ) : null}
+                        {section.key === 'inbound' ? <ReceptionPanel section={section} draft={draft} dirty={dirty} /> : null}
                     </CardContent>
                     <CardFooter className="igr:flex-wrap igr:justify-between">
                         <p className="igr:text-caption igr:text-muted-foreground">{dirty ? t('platformSettings.unsaved') : ''}</p>
@@ -118,6 +131,15 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
                     </CardFooter>
                 </Card>
             </form>
+            <ConfirmDialog
+                open={asking !== null}
+                onOpenChange={(open) => (open ? undefined : setAsking(null))}
+                title={t('platformSettings.confirm.title')}
+                description={asking}
+                confirmLabel={t('platformSettings.confirm.go')}
+                loading={save.isPending}
+                onConfirm={() => submit(undefined, true)}
+            />
         </GuideHelpContext.Provider>
     );
 }

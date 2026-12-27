@@ -59,6 +59,12 @@ class ChannelAccount extends Model
 
     public const IMAGINA_WHATS = 'imagina_whats';
 
+    /**
+     * Una dirección que recibe correos (0.96.0, `Email\Mailbox\Mailboxes`): tiene chats, pero no envía nada. Lo que se responde en ellos
+     * sale por el correo del negocio (`Email\Mailbox\MailReply`).
+     */
+    public const MAILBOX = 'mailbox';
+
     /** WhatsApp no oficial (WhatsApp Web): sin marketing, con topes fijos de la plataforma (cumplimiento.md §5.2). */
     public const UNOFFICIAL = [self::ZENDER, self::IMAGINA_WHATS];
 
@@ -168,6 +174,47 @@ class ChannelAccount extends Model
     public function scopeNotRemoved(Builder $query): Builder
     {
         return $query->where(fn ($q) => $q->where($query->qualifyColumn('status'), '!=', 'disconnected')->orWhereNull($query->qualifyColumn('removed_at')));
+    }
+
+    /**
+     * Las que tienen chats en la bandeja (0.96.0, `holdsChats`): las de los canales que conversan y, de correo, solo las que reciben.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeHoldsChats(Builder $query): Builder
+    {
+        $chats = array_filter(Channel::cases(), fn (Channel $c): bool => $c->isConversational() && $c !== Channel::Email);
+
+        return $query->where(fn ($q) => $q->whereIn($query->qualifyColumn('channel'), array_column($chats, 'value'))
+            ->orWhere($query->qualifyColumn('provider'), self::MAILBOX));
+    }
+
+    /**
+     * Las que envían (0.96.0). Quien busca por dónde mandar un correo la usa siempre: una dirección que solo recibe también es una cuenta
+     * de correo activa.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeSends(Builder $query): Builder
+    {
+        return $query->where($query->qualifyColumn('provider'), '!=', self::MAILBOX);
+    }
+
+    /** ¿Solo recibe correos? */
+    public function isMailbox(): bool
+    {
+        return $this->provider === self::MAILBOX;
+    }
+
+    /**
+     * ¿Sus mensajes son chats de la bandeja? **La** regla desde que el correo conversa (0.96.0): el canal solo no alcanza para saberlo. La
+     * cuenta con la que se mandan las campañas es del mismo canal y no tiene ninguno, y la de la plataforma ni siquiera está guardada.
+     */
+    public function holdsChats(): bool
+    {
+        return $this->channel->isConversational() && ($this->channel !== Channel::Email || $this->isMailbox());
     }
 
     /** Un dato de la configuración cifrada (token, waba_id, dominio…). */
@@ -351,12 +398,12 @@ class ChannelAccount extends Model
     }
 
     /**
-     * La cuenta por defecto del canal en el espacio de trabajo actual: activa o reconectando (lo automático espera a que
+     * La cuenta por defecto del canal en el espacio de trabajo actual, para enviar: activa o reconectando (lo automático espera a que
      * vuelva el número principal en lugar de salir por otro, 0.75.0).
      */
     public static function defaultFor(Channel $channel): ?self
     {
-        return self::query()->where('channel', $channel->value)->whereIn('status', self::CONNECTED)
+        return self::query()->sends()->where('channel', $channel->value)->whereIn('status', self::CONNECTED)
             ->orderByDesc('is_default')->orderBy('created_at')->get()->first(fn (self $a): bool => $a->acceptsSends());
     }
 }

@@ -129,7 +129,7 @@ it('sin región ni tema deja marcado lo que falta', function () {
 it('cada sección con credenciales de un tercero tiene su guía paso a paso en el panel', function () {
     // Las que piden una clave, un secreto o una dirección de otro servicio (no las que la plataforma genera sola).
     $sections = collect(PlatformSettingsRegistry::all())
-        ->filter(fn (SettingDefinition $d) => $d->secret() && $d->generate === null)
+        ->filter(fn (SettingDefinition $d) => $d->secret() && $d->generate === null && ! $d->internal)
         ->map(fn (SettingDefinition $d) => $d->section())->unique()->sort()->values()->all();
     $guides = json_decode((string) file_get_contents(resource_path('js/locales/es-CO/guides.json')), true)['guides']['platform'];
 

@@ -11,6 +11,9 @@ namespace App\Domain\Messaging\Enums;
  * sin plantillas y sin `message.*`.
  * La página de LinkedIn (0.66.0, `LinkedInPageDriver`) solo trae los comentarios de la página a «Comentarios»: no manda
  * mensajes ni tiene conversación.
+ * El correo conversa desde la 0.96.0 (docs/diseno/correo-que-entra.md): lo que un cliente escribe a una dirección del negocio es un chat. Pero
+ * no toda cuenta de correo tiene chats: las que envían no, y las que reciben no envían. Si importa cuál, se le pregunta a la cuenta
+ * (`ChannelAccount::holdsChats`, `scopeSends`) y no al canal.
  */
 enum Channel: string
 {
@@ -44,15 +47,15 @@ enum Channel: string
         };
     }
 
-    /** Canales con conversación en la bandeja (todos con ventana de 24 h menos el chat de la web). */
+    /** Canales con conversación en la bandeja (todos con ventana de 24 h menos el chat de la web y el correo). */
     public function isConversational(): bool
     {
-        return $this === self::WhatsApp || $this->isSocial() || $this === self::Web;
+        return $this === self::WhatsApp || $this->isSocial() || $this === self::Web || $this === self::Email;
     }
 
-    /** Canal sin ventana de atención: el visitante está en la página y se le responde siempre (0.21.0). */
+    /** Canal sin ventana de atención: el visitante está en la página (0.21.0) o escribió un correo (0.96.0), y se le responde siempre. */
     public function hasNoWindow(): bool
     {
-        return $this === self::Web;
+        return $this === self::Web || $this === self::Email;
     }
 }

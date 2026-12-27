@@ -22,6 +22,7 @@ export const POLICY_PROCESSORS = [
     'hosting',
     'meta',
     'amazon_ses',
+    'amazon_in',
     'brevo',
     'mailgun',
     'mailgun_eu',
@@ -45,6 +46,8 @@ export type PolicyProcessor = (typeof POLICY_PROCESSORS)[number];
 export interface PolicyChannels {
     email: PolicyProcessor[] | null;
     sms: PolicyProcessor[] | null;
+    /** Los correos de sus clientes entran a la bandeja (0.96.0) y los recibe Amazon. */
+    receives: boolean;
 }
 
 const ACCOUNT_PROCESSOR: Partial<Record<string, PolicyProcessor>> = {
@@ -58,8 +61,11 @@ const ACCOUNT_PROCESSOR: Partial<Record<string, PolicyProcessor>> = {
     bulkgate: 'bulkgate',
 };
 
-/** Los proveedores de correo y SMS de las cuentas conectadas (las desconectadas no cuentan). */
-export function policyChannels(accounts: readonly Pick<ChannelAccount, 'channel' | 'provider' | 'status' | 'region'>[] | null | undefined): PolicyChannels {
+/** Los proveedores de correo y SMS de las cuentas conectadas (las desconectadas no cuentan), y si recibe correos (`GET mailboxes`). */
+export function policyChannels(
+    accounts: readonly Pick<ChannelAccount, 'channel' | 'provider' | 'status' | 'region'>[] | null | undefined,
+    boxes?: { via: string; data: readonly unknown[] },
+): PolicyChannels {
     const pick = (channel: 'email' | 'sms'): PolicyProcessor[] | null => {
         const list = (accounts ?? []).filter((a) => a.channel === channel && a.status !== 'disconnected');
         if (list.length === 0) return null;
@@ -68,7 +74,7 @@ export function policyChannels(accounts: readonly Pick<ChannelAccount, 'channel'
             return processor ? [processor] : [];
         });
     };
-    return { email: pick('email'), sms: pick('sms') };
+    return { email: pick('email'), sms: pick('sms'), receives: boxes !== undefined && boxes.via === 'amazon' && boxes.data.length > 0 };
 }
 
 /** La ley que se cita: Colombia, México, Venezuela o, para otro país, el estándar de Colombia sin citar leyes. */
@@ -135,6 +141,8 @@ export function policyProcessors(p: PolicyPurposes, calls = false, channels?: Po
             case 'google':
             case 'tiktok':
                 return p.ads;
+            case 'amazon_in':
+                return channels?.receives === true;
             default:
                 return email.has(k) || sms.has(k);
         }

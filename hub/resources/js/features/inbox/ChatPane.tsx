@@ -16,6 +16,7 @@ import {
     Heart,
     ListChecks,
     MailOpen,
+    MailX,
     MessageCircleOff,
     MoreHorizontal,
     Palette,
@@ -80,6 +81,7 @@ import { LaterBar, useRemindDialog } from './Later';
 import { LabelsMenu } from './LabelsMenu';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, heldByOther, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
+import { useNotAChatDialog } from './mail/NotAChat';
 import { isGuest } from './mentions/guest';
 import { GuestBar } from './mentions/GuestBar';
 import { useNamedHere } from './mentions/useNamedHere';
@@ -126,7 +128,7 @@ export const ChatPane = memo(function ChatPane({
     useFollowPerson(workspace.id, query.data);
     const actions = useConversationActions(workspace.id, id);
     const agent = useAgentSettings(workspace.id).data?.settings;
-    const agentOn = Boolean(agent?.enabled && agent.default_mode !== 'off');
+    const chatAgentOn = Boolean(agent?.enabled && agent.default_mode !== 'off');
     const relationshipTypes = useRelationshipTypes(workspace.id).data?.data;
     const [prefsOpen, setPrefsOpen] = useState(false);
     // «Sugerir respuesta» sobre un mensaje del cliente (0.16.0): la sugerencia va sobre el editor con sus fuentes.
@@ -204,13 +206,17 @@ export const ChatPane = memo(function ChatPane({
     }
     const c = query.data;
     const block = accountBlock(c.account);
+    // En un correo manda lo que se eligió para los correos (0.96.0). Si ahí no hace nada, la barra de la IA no sale; pedirle una sugerencia sí se puede.
+    const byMail = c.channel === 'email';
+    const agentOn = byMail ? agent?.enabled === true : chatAgentOn;
+    const mailCalm = byMail && c.ai_mode === 'off' && !c.ai_hold && (c.account?.mail?.ai ?? 'off') === 'off';
     const canSuggest = agentOn && !c.blocked && composerMode(c) === 'free' && block !== 'paused' && block !== 'off';
     // Con una acción en curso (0.79.0), la barra de la IA dice cómo va y deja detenerla, también en un chat personal.
     const task = c.task?.status === 'running' ? c.task : null;
     // La barra de la IA no sale en un chat bloqueado, con una acción en curso o de alguien a quien ella no atiende.
     const personal = Boolean(c.contact?.relationship) && c.contact?.relationship !== 'customer' && hasLimits(c.contact?.relationship, relationshipTypes);
     // Tampoco si lo contesta otro asistente (0.87.0): `OtherAssistantNotice` dice qué pasa y cómo recuperarlo.
-    const showAi = !task && !c.blocked && !heldByOther(c) && (!personal || flagsOf(c.contact?.relationship ?? '', relationshipTypes).ai);
+    const showAi = !task && !c.blocked && !mailCalm && !heldByOther(c) && (!personal || flagsOf(c.contact?.relationship ?? '', relationshipTypes).ai);
     // A quien solo nombraron (0.88.0) se le quita lo que le toca a quien lleva el chat: su barra dice quién es.
     const guest = isGuest(c);
 
@@ -439,6 +445,7 @@ export function ChatMoreMenu({
     const remind = useRemindDialog(c);
     const snooze = useSnoozeDialog(c);
     const blocking = useBlockDialog(c);
+    const notAChat = useNotAChatDialog(c);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const drafting = () => toast.info(t('inbox.calm.drafting'));
     const { unread } = useConversationActions(workspace.id, c.id);
@@ -569,6 +576,15 @@ export function ChatMoreMenu({
                     {c.contact && !c.blocked && !guest ? (
                         <>
                             <DropdownMenuSeparator />
+                            {c.channel === 'email' ? (
+                                <DropdownMenuItem className="igr:items-start" onSelect={notAChat.open}>
+                                    <MailX className="igr:mt-0.5" aria-hidden />
+                                    <span>
+                                        <span className="igr:block">{t('otherMail.not.action')}</span>
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('otherMail.not.actionHelp')}</span>
+                                    </span>
+                                </DropdownMenuItem>
+                            ) : null}
                             <DropdownMenuItem onSelect={blocking.open} className="igr:text-destructive">
                                 <Ban aria-hidden />
                                 {t('inbox.block.action')}
@@ -581,6 +597,7 @@ export function ChatMoreMenu({
             {remind.dialog}
             {snooze.dialog}
             {blocking.dialog}
+            {notAChat.dialog}
         </>
     );
 }
@@ -1101,13 +1118,21 @@ function WindowLine({ c }: { c: ConversationDetail }) {
         );
     }
     // WhatsApp no oficial (Imagina Whats, Zender): no hay ventana de 24 h; se dice por qué número se conversa (0.9.0).
-    // El chat de la web tampoco tiene ventana (0.21.0): se dice por qué sitio llega.
-    if (c.no_window || c.channel === 'web') {
-        const web = c.channel === 'web';
+    // El chat de la web tampoco tiene ventana (0.21.0), ni un correo (0.96.0): se dice por qué sitio o a qué dirección llega.
+    if (c.no_window || c.channel === 'web' || c.channel === 'email') {
+        const about = c.channel === 'web' || c.channel === 'email' ? `_${c.channel}` : '';
         return (
             <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
-                <span className="igr:truncate">{[t(`inbox.channel.${c.channel}`), c.account?.name].filter(Boolean).join(' · ')}</span>
-                <HelpTip content={t(web ? 'inbox.window.noWindowHelp_web' : 'inbox.window.noWindowHelp')} label={t(web ? 'inbox.window.explainLabel_web' : 'inbox.window.explainLabel')} />
+                {/* De un correo, primero de qué es (0.96.0): a qué dirección llegó está en la ayuda si no cabe. */}
+                {c.channel === 'email' ? (
+                    <span className="igr:truncate igr:text-foreground" title={c.subject ?? undefined}>
+                        {c.subject || t('inboxEmail.subject.none')}
+                    </span>
+                ) : null}
+                <span className={cn('igr:truncate', c.channel === 'email' && 'igr:max-w-[45%] igr:shrink-0 igr:@max-2xl:sr-only')}>
+                    {[c.channel === 'email' ? '' : t(`inbox.channel.${c.channel}`), c.account?.name].filter((x) => x !== undefined).join(' · ')}
+                </span>
+                <HelpTip content={t(`inbox.window.noWindowHelp${about}`)} label={t(`inbox.window.explainLabel${about}`)} />
             </p>
         );
     }

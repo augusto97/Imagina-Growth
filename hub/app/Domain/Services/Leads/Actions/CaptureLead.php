@@ -202,7 +202,7 @@ final class CaptureLead implements LeadIntake
         match ($origin) {
             'form', 'quote', 'booking' => $this->scorer->signal($lead, $settings, 'form', ['origin' => $origin]),
             // Escribió por chat: la misma señal que tocar WhatsApp o llamar en el sitio.
-            'whatsapp', 'messenger', 'instagram', 'web_chat' => $this->scorer->signal($lead, $settings, 'whatsapp_click', ['origin' => $origin]),
+            'whatsapp', 'messenger', 'instagram', 'web_chat', 'email' => $this->scorer->signal($lead, $settings, 'whatsapp_click', ['origin' => $origin]),
             default => null,
         };
     }

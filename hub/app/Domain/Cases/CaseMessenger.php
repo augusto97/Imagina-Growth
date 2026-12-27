@@ -127,7 +127,7 @@ final class CaseMessenger
             $account = $accounts->get($chat->channel_account_id);
             // El del caso puede ser de otro contacto: escribió desde otro número con la clave de su página.
             $who = $chat->contact_id === $contact->id ? $contact : Contact::query()->find($chat->contact_id);
-            if ($account === null || $who === null || ! $account->channel->isConversational()) {
+            if ($account === null || $who === null || ! $account->holdsChats()) {
                 continue;
             }
             $can = $this->policy->check(new PolicyRequest($ws, $who, $account->channel, MessageKind::Service, 'inbox', $account, CarbonImmutable::now(), humanAgent: $userId !== null));

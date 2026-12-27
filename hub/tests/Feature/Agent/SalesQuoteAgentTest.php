@@ -53,6 +53,8 @@ beforeEach(function () {
 
         return ($this->in)(fn () => QuoteLink::follow($code)); // el corto lleva su propia clave: no se guarda ni se cuenta el clic
     };
+    /** Hasta cuándo vale lo que se manda hoy: los 15 días de siempre, con el calendario del negocio. */
+    $this->until = now('America/Bogota')->addDays(15)->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY');
     /** Lo que la herramienta le contestó a la IA en el último turno. */
     $this->out = fn (): array => (array) json_decode((string) (collect($this->lastTurn()->tool_calls)->last()['output'] ?? ''), true);
     $this->card = fn (): array => $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$this->chat()->publicId()}")->assertOk()->json('ai_questions.0.approval');
@@ -147,7 +149,7 @@ it('la manda sola hasta el valor que se puso, con su enlace en la respuesta', fu
     ($this->permit)('alone', '500000');
     $ai = ($this->asks)(reply: '¡Listo! Son $454.500 y puedes abrir la cotización aquí.');
     $sent = ($this->quotes)()[0];
-    expect($sent->status)->toBe('sent')->and($sent->number)->toBe(1)->and($sent->owner_id)->toBeNull()->and(($this->out)())->toMatchArray(['ok' => true, 'total' => '$454.500', 'valid_until' => 'viernes 8 de enero de 2027', 'url' => ($this->link)($sent)])
+    expect($sent->status)->toBe('sent')->and($sent->number)->toBe(1)->and($sent->owner_id)->toBeNull()->and(($this->out)())->toMatchArray(['ok' => true, 'total' => '$454.500', 'valid_until' => $this->until, 'url' => ($this->link)($sent)])
         ->and(last($this->received()))->toContain('$454.500')->and(($this->opens)())->toBe(($this->link)($sent))->and(($this->pending)())->toBe(0)
         ->and($ai->requests[0]['request']->system)->not->toContain('la revisa una persona del equipo');
     $this->get((string) parse_url(($this->link)($sent), PHP_URL_PATH))->assertOk();
@@ -229,7 +231,7 @@ it('si la confirma el cliente, le llega con su «Sí»', function () {
     FakeAiGateway::install();
     $this->says('Sí');
     $sent = ($this->quotes)()[0];
-    expect($sent->status)->toBe('sent')->and($sent->owner_id)->toBeNull()->and(last($this->received()))->toContain('Aquí está tu cotización: $454.500. Vale hasta el viernes 8 de enero de 2027.')->and(($this->opens)())->toBe(($this->link)($sent));
+    expect($sent->status)->toBe('sent')->and($sent->owner_id)->toBeNull()->and(last($this->received()))->toContain('Aquí está tu cotización: $454.500. Vale hasta el '.$this->until.'.')->and(($this->opens)())->toBe(($this->link)($sent));
     $this->says('Sí');
     expect(($this->quotes)())->toHaveCount(1)->and(($this->quotes)()[0]->number)->toBe(1);
 });
@@ -387,7 +389,7 @@ it('contesta por las cotizaciones de esa persona con los datos de verdad, y nunc
     FakeAiGateway::install()->callTool('my_quotes', [])->reply('Sigue abierta: son $454.500.');
     $this->says('¿Hasta cuándo vale mi cotización?');
     expect(($this->out)()['quotes'])->toHaveCount(1)->and(($this->out)()['quotes'][0])->toMatchArray(['number' => 1, 'status' => 'open', 'what' => '2 × Vinilo blanco 5 gal, 3 × Rodillo antigota', 'total' => '$454.500',
-        'valid_until' => 'viernes 8 de enero de 2027', 'url' => ($this->link)($mine)])->and($this->told())->not->toContain('Luis')->not->toContain('999');
+        'valid_until' => $this->until, 'url' => ($this->link)($mine)])->and($this->told())->not->toContain('Luis')->not->toContain('999');
     // Con el anticipo pagado y lo que falta.
     ($this->in)(function () use ($mine) {
         app(QuoteDesk::class)->accept($mine, QuoteAcceptance::staff($this->owner->id));

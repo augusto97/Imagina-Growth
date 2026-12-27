@@ -52,5 +52,12 @@ final class OutboundMessage
         public readonly ?CarbonImmutable $writtenAt = null, // 0.88.0: la hora del clic, si esperó unos segundos por si lo deshacían (`HeldSends`); con ella queda en el chat
         public readonly ?string $withoutCoupon = null,
         public readonly bool $chatWhenOpen = false,
+        public readonly ?string $conversationId = null, // 0.96.0: el chat, si no lo dice `sourceId`. Una persona puede tener varios en una dirección de correo: uno por hilo
     ) {}
+
+    /** De qué chat es, si es de uno: lo que manda la bandeja (`inbox`) lleva su ID en `sourceId`. */
+    public function chatId(): ?string
+    {
+        return $this->conversationId ?? ($this->sourceType === 'inbox' ? $this->sourceId : null);
+    }
 }

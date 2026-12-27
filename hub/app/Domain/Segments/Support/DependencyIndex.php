@@ -110,7 +110,7 @@ final class DependencyIndex
                 || (in_array($event, self::PROFILE_EVENTS, true) && in_array('attribute', $kinds, true)),
             in_array($event, self::PROFILE_EVENTS, true) => in_array('attribute', $kinds, true),
             str_starts_with($event, 'consent.') => in_array('consent', $kinds, true),
-            str_starts_with($event, 'message.') || $event === 'whatsapp.inbound' || $event === 'social.inbound' => in_array('messaging', $kinds, true),
+            str_starts_with($event, 'message.') || in_array($event, ['whatsapp.inbound', 'social.inbound', 'email.inbound'], true) => in_array('messaging', $kinds, true),
             str_starts_with($event, 'lead.') => in_array('lead', $kinds, true),
             // Con `package.changed` (0.83.0): ajustar, devolver o cambiarle la fecha a un paquete no es un evento.
             str_starts_with($event, 'appointment.') || str_starts_with($event, 'package.') => in_array('service', $kinds, true),

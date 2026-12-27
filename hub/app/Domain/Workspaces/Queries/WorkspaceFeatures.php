@@ -46,7 +46,7 @@ use Throwable;
  *   conversación (WhatsApp, Messenger, Instagram) desconectado que ya tiene conversaciones también cuenta: como la web
  *   desconectada, su historial sigue y la bandeja se abre con el aviso para reconectarlo.
  * - `connections.payments`: hay una pasarela activa (0.51.0); `connections.charges`: el negocio usa cobros, porque conectó
- *   una pasarela o ya tiene enlaces de pago (0.81.0); `connections.sheets`: la plataforma ya puede conectar cuentas de
+ *   una pasarela, ya tiene enlaces de pago (0.81.0) o recibe los avisos de su banco (0.96.0); `connections.sheets`: la plataforma ya puede conectar cuentas de
  *   Google, así que las listas ofrecen «Guardar en una hoja» (0.90.0); `connections.cases`: ya se abrió un caso, el formulario
  *   público está prendido o el negocio pidió ver «Casos» en el menú (0.91.0), o el agente los abre (0.93.0, `CaseMenu`).
  * - `upgrade_plans`: para cada módulo fuera del plan, el nombre del plan público más barato que lo incluye (del
@@ -117,16 +117,19 @@ final class WorkspaceFeatures
         foreach (DB::table('channel_accounts')->whereIn('workspace_id', $ids)
             ->where(fn ($q) => $q->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error'])
                 // Un canal de conversación que se desconectó conserva su historial: la bandeja se puede abrir (y avisa).
-                ->orWhere(fn ($q) => $q->where('status', 'disconnected')->whereIn('channel', self::CONVERSATION_CHANNELS)
+                ->orWhere(fn ($q) => $q->where('status', 'disconnected')
+                    ->where(fn ($q) => $q->whereIn('channel', self::CONVERSATION_CHANNELS)->orWhere('provider', ChannelAccount::MAILBOX))
                     ->whereExists(fn ($q) => $q->selectRaw('1')->from('conversations')->whereColumn('conversations.channel_account_id', 'channel_accounts.id'))))
-            ->select('workspace_id', 'channel')->distinct()->orderBy('channel')->get() as $row) {
+            // Una dirección que recibe correos (0.96.0) conversa y no envía: no es lo mismo que tener conectado el correo.
+            ->selectRaw('workspace_id, IF(provider = ?, ?, channel) AS channel', [ChannelAccount::MAILBOX, ChannelAccount::MAILBOX])->distinct()->orderBy('channel')->get() as $row) {
             $channels[(string) $row->workspace_id][] = (string) $row->channel;
         }
         // Cobros (0.51.0): con una pasarela activa, «Cobrar» aparece en el chat; con una conectada o algún enlace, «Cobros»
-        // sale en el menú (0.81.0).
+        // sale en el menú (0.81.0). Y con los avisos del banco (0.96.0): quien cobra por transferencia no tiene pasarela.
         $payments = $charges = [];
         foreach (DB::table('payment_accounts')->whereIn('workspace_id', $ids)->selectRaw('DISTINCT workspace_id, status')
-            ->unionAll(DB::table('payment_links')->whereIn('workspace_id', $ids)->selectRaw("DISTINCT workspace_id, 'link'"))->get() as $row) {
+            ->unionAll(DB::table('payment_links')->whereIn('workspace_id', $ids)->selectRaw("DISTINCT workspace_id, 'link'"))
+            ->unionAll(DB::table('inbound_mailboxes')->whereIn('workspace_id', $ids)->where('bank_notices', true)->selectRaw("DISTINCT workspace_id, 'bank'"))->get() as $row) {
             $charges[(string) $row->workspace_id] = true;
             if ($row->status === 'active') {
                 $payments[(string) $row->workspace_id] = true;

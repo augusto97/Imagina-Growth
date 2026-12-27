@@ -124,7 +124,7 @@ describe('elegir mi estado', () => {
         await user.click(within(menu).getByRole('menuitemradio', { name: /^Almuerzo/ }));
         await waitFor(() => expect(hub.sent).toEqual([{ status: 'lunch', minutes: undefined, at: undefined, seen: undefined }]));
         // El menú sigue abierto, dice a qué hora vuelve y ofrece otras.
-        expect(within(menu).getByRole('menuitemradio', { name: /^Almuerzo\s*Vuelves a la/ })).toBeChecked();
+        expect(within(menu).getByRole('menuitemradio', { name: /^Almuerzo\s*Vuelves (mañana )?a la/ })).toBeChecked();
         const until = within(menu).getByRole('group', { name: '¿Hasta cuándo?' });
         expect(within(until).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['15 min', '30 min', '1 hora', 'Otra hora']);
         await user.click(within(until).getByRole('menuitem', { name: '15 minutos' }));
@@ -133,7 +133,7 @@ describe('elegir mi estado', () => {
         await user.click(within(menu).getByRole('menuitemradio', { name: /^Almuerzo/ }));
         expect(hub.sent).toHaveLength(2);
         await user.keyboard('{Escape}');
-        expect(said()).toMatch(/^Tu estado: Almuerzo, vuelves a las? \d/);
+        expect(said()).toMatch(/^Tu estado: Almuerzo, vuelves (mañana )?a las? \d/);
     });
 
     it('se ve enseguida, antes de que conteste el hub, y gana lo último que se tocó', async () => {
@@ -413,7 +413,7 @@ describe('«¿Ya volviste?»', () => {
         await waitFor(() => expect(hub.sent).toHaveLength(1));
         expect(hub.sent[0]).toMatchObject({ status: 'lunch', minutes: 15, seen: 'v1' });
         expect(router.state.location.search).toBe('');
-        await waitFor(() => expect(toasts()[0]).toMatch(/^Almuerzo, vuelves a las? \d/));
+        await waitFor(() => expect(toasts()[0]).toMatch(/^Almuerzo, vuelves (mañana )?a las? \d/));
         cleanup();
         useToasts.setState({ toasts: [] });
         mount('/w/ws_1/bandeja?tab=ahora&accion=volver');
