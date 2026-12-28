@@ -946,6 +946,9 @@ necesita Ubuntu 24.04 o 26.04, igual o más reciente que el de ahora, y nada má
 colas y sesiones de Redis, `.env`, configuración de las copias de seguridad y certificados. No pasan `updater.conf` ni `edge.nft`
 (se rehacen para la máquina nueva; se conservan los ajustes propios) ni un pedido de actualización pendiente.
 
+**Antes de la pausa** comprueba que el servidor de ahora llegue al nuevo por los puertos 80 y 443: si el firewall de red del
+proveedor los bloquea, lo dice y no cambia nada.
+
 **Lo que nunca hace.** Los dos servidores no trabajan a la vez: el nuevo queda apagado, y la app se ensaya sin salida a internet
 (tabla `inet growth_move`), hasta que el de ahora confirma que se detuvo. Antes de esa confirmación, cualquier falla vuelve a
 encender el de ahora, y si el nuevo desaparece, un temporizador (`growth-move-rescate`) lo enciende solo. En el de ahora no se

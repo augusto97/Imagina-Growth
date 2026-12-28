@@ -2,7 +2,7 @@
 # Pruebas rápidas de bin/growth-move, sin red ni servidores: cómo compara los datos, la línea que une los dos servidores, el
 # Caddyfile del servidor de antes y la confianza en su IP. La mudanza entera, con dos servidores de verdad, está en
 # infra/tests/install/e2e-move.sh.
-# shellcheck disable=SC1091,SC2015,SC2016,SC2034  # «A && ok || bad» son las aserciones; varias variables las lee growth-move
+# shellcheck disable=SC1091,SC2015,SC2016,SC2034,SC2317  # «A && ok || bad» son las aserciones; varias variables las lee growth-move
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 PASS=0 FAILS=0 T=""
@@ -58,6 +58,22 @@ eq "$(count_of contacts) $(count_events)" "1000 100000" "contactos y eventos"
 eq "$(count_events)" 0 "sin eventos"
 eq "$(size 0) $(size 640) $(size 337000)" "0 KB 640 KB 329 MB" "tamaños"
 
+T="si el nuevo recibe visitas"
+WEB_PORTS=(18080 18443) # sin ser root, las de verdad no se pueden abrir
+eq "$(act_alcanza 127.0.0.1 | tr '\n' ' ')" "18080 18443 " "las dos cerradas"
+nuevo_antes=$(get nuevo_ip)
+put nuevo_ip 127.0.0.1
+old() { act_"${1#_}" "${@:2}"; }
+(check_ports) >"$W/puertos" 2>&1 && ok || bad "abiertas: $(cat "$W/puertos")"
+old() { printf '443\n'; }
+(check_ports) >"$W/puertos" 2>&1 && bad "siguió con el 443 cerrado" || has "$(cat "$W/puertos")" "por el puerto 443. Suele ser" "una cerrada"
+old() { printf '80\n443\n'; }
+(check_ports) >"$W/puertos" 2>&1 && bad "siguió con las dos cerradas" || has "$(cat "$W/puertos")" "puerto 80 ni el 443" "las dos"
+old() { return 255; }
+(check_ports) >"$W/puertos" 2>&1 && bad "siguió sin poder comprobar" || has "$(cat "$W/puertos")" "no se pudo comprobar" "sin conexión"
+unset -f old
+put nuevo_ip "$nuevo_antes"
+
 T="la línea que une los dos servidores"
 key=AAAAC3NzaC1lZDI1NTE5AAAAIESx+yyRyFzQs1rRnkLq+riQZ1ruOR5DveJ6URIA6aJ/
 put nuevo_ip 203.0.113.9
@@ -110,7 +126,6 @@ T="a dónde llega un dominio"
 put viejo_ip 198.51.100.7
 declare -A DNS4=([viejo.test]=198.51.100.7 [nuevo.test]=203.0.113.9 [v6.test]=203.0.113.9 [nube.test]=173.245.48.9 [nube-vieja.test]=173.245.48.9 [otro.test]=192.0.2.1) DNS6=([v6.test]=2001:db8::1)
 addresses() { [[ $1 == 4 ]] && echo "${DNS4[$2]:-}" || echo "${DNS6[$2]:-}"; }
-# shellcheck disable=SC2317  # la llama where_is
 curl() { [[ ${*: -1} != https://nube-vieja.test/up ]] || printf 'HTTP/2 200\r\nx-growth-mudanza: reenvio\r\n'; }
 for pair in viejo.test:viejo nuevo.test:aqui v6.test:aaaa nube.test:cloudflare nube-vieja.test:viejo otro.test:otro nada.test:nada; do
     eq "$(where_is "${pair%:*}")" "${pair#*:}" "${pair%:*}"

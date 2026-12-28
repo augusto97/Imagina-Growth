@@ -88,6 +88,15 @@ step "Mirar un paso largo mientras systemd se reinicia a sí mismo: no se da por
 on "$NEW" 'systemd-run --quiet --unit=growth-move-paso sleep 12; (sleep 3; systemctl daemon-reexec; sleep 1; systemctl daemon-reexec) & s=$SECONDS; growth-move estado >/dev/null 2>&1; [ $((SECONDS - s)) -ge 11 ]' || fail "dejó de mirar antes de tiempo"
 ok "Sigue hasta el final"
 
+step "Un firewall no deja llegar al nuevo: se dice antes de la pausa"
+on "$OLD" "nft 'add table inet tapa; add chain inet tapa o { type filter hook output priority 0; }; add rule inet tapa o ip daddr $NEW_IP tcp dport 443 drop'"
+move "$NEW" 'growth-move cambiar --si' </dev/null >"$OUT/puertos.log" 2>&1 && fail "cambió sin que lleguen las visitas"
+on "$OLD" 'nft delete table inet tapa'
+grep -q 'por el puerto 443' "$OUT/puertos.log" || { tail -20 "$OUT/puertos.log"; fail "no dijo qué puerto falta"; }
+grep -q 'Empieza la pausa' "$OUT/puertos.log" && fail "hizo la pausa antes de comprobar"
+[ "$(up "$OLD" 127.0.0.1)" = 200 ] || fail "el viejo no atiende"
+ok "Lo dijo, sin pausa"
+
 step "Un cambio que falla: el viejo vuelve a atender solo"
 on "$NEW" "mv /usr/bin/frankenphp /usr/bin/frankenphp.x; printf '#!/bin/sh\nexit 1\n' >/usr/bin/frankenphp; chmod 755 /usr/bin/frankenphp"
 move "$NEW" "sed -i 's/seq 1 90/seq 1 5/' /usr/local/sbin/growth-move; growth-move cambiar --si" </dev/null >"$OUT/falla.log" 2>&1 && fail "dijo que salió bien"

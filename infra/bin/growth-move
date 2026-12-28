@@ -97,6 +97,14 @@ ch_name() {
 # La contraseña va en un archivo que solo ve curl, no en la lista de procesos.
 ch() { curl -sS --fail-with-body -K <(printf 'user = "%s:%s"\n' "$(env_get CLICKHOUSE_USERNAME)" "$(env_get CLICKHOUSE_PASSWORD)") http://127.0.0.1:8123/ --data-binary "$1"; }
 
+# ¿Desde aquí se llega a las puertas de la web de esa dirección? Dice cuáles no abren.
+WEB_PORTS=(80 443)
+act_alcanza() { # act_alcanza <ip>
+    local p
+    valid_ip "$1" || exit 2
+    for p in "${WEB_PORTS[@]}"; do timeout 8 bash -c "exec 3<>/dev/tcp/$1/$p" 2>/dev/null || say "$p"; done
+}
+
 # Una línea por tabla: «m <tabla> <filas>» en MariaDB y «c <tabla> <motor> <filas>» en ClickHouse.
 act_counts() {
     local db
@@ -431,6 +439,9 @@ read_token() { # valida la línea que mostró el servidor de ahora y la guarda
     if [[ $port == 22 ]]; then printf '%s %s %s\n' "$ip" "$ktype" "$key"; else printf '[%s]:%s %s %s\n' "$ip" "$port" "$ktype" "$key"; fi >"$WORK/known_hosts"
 }
 
+# Los dos con el mismo programa, aunque el de allá se haya bajado antes.
+push_self() { "${SSH[@]}" "root@$OLD_IP" "cat >$BIN.nuevo && chmod 0755 $BIN.nuevo && mv -f $BIN.nuevo $BIN" <"$BIN"; }
+
 cmd_preparar() {
     local token="" replace=0 a ip line
     need_root
@@ -471,8 +482,7 @@ cmd_preparar() {
         old_ssh
         line=$(old _hola 2>&1) || die "no se pudo entrar a $OLD_IP: $line"
     fi
-    # Los dos con el mismo programa, aunque el de allá se haya bajado antes.
-    "${SSH[@]}" "root@$OLD_IP" "cat >$BIN.nuevo && chmod 0755 $BIN.nuevo && mv -f $BIN.nuevo $BIN" <"$BIN"
+    push_self
     touch "$WORK/nuevo"
     say "Conectado con el servidor de ahora ($OLD_IP)."
     run_detached _preparar || die "la preparación se detuvo (arriba dice por qué). El servidor de ahora no se tocó: sigue atendiendo. Para seguir donde iba: sudo growth-move preparar"
@@ -501,6 +511,29 @@ freeze_here() {
     systemctl disable --now growth.target "${TIMERS[@]}" caddy.service >/dev/null 2>&1 || true
     for _ in $(seq 1 60); do pgrep -u growth >/dev/null || return 0; sleep 1; done
     pkill -KILL -u growth || true
+}
+
+# Antes de la pausa: el servidor de ahora tiene que llegar a este por 80 y 443. Un firewall del proveedor no se ve desde
+# aquí. Con Caddy apagado, las puertas las abre un momento este programa.
+check_ports() {
+    local pid closed code=0
+    python3 -I -c '
+import socket, sys, time
+doors = []
+for port in map(int, sys.argv[1:]):
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("", port))
+    s.listen(8)
+    doors.append(s)
+time.sleep(60)' "${WEB_PORTS[@]}" &
+    pid=$!
+    sleep 1
+    closed=$(old _alcanza "$(get nuevo_ip)") || code=$?
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    ((code == 0)) || die "no se pudo comprobar desde el servidor de ahora si este recibe visitas."
+    [[ -z $closed ]] || die "desde el servidor de ahora no se llega a este por el puerto $(paste -sd, - <<<"$closed" | sed 's/,/ ni el /'). Suele ser el firewall de red de tu proveedor: abre 80 y 443 (TCP) en su panel y vuelve a correr este comando."
 }
 
 # Mientras la mudanza no esté confirmada, nada de lo que corra aquí puede escribirle a nadie.
@@ -539,6 +572,7 @@ act_preparar() {
     put fase preparando
 
     if [[ $(version_here) != "$(get version)" ]]; then install_app; else freeze_here; fi
+    check_ports
 
     step "Primera copia (el servidor de ahora sigue atendiendo)"
     old _counts >"$WORK/cuentas.alla"
@@ -755,6 +789,7 @@ cmd_cambiar() {
     [[ $(get fase) != hecho ]] || die "la mudanza ya se hizo. Mira cómo va con: sudo growth-move estado"
     [[ $(get fase) == listo ]] || die "falta preparar este servidor. Corre: sudo growth-move preparar"
     old_ssh
+    push_self || die "no se pudo entrar al servidor de ahora ($OLD_IP)."
     [[ $(old _version) == "$(get version)" ]] || die "la app se actualizó en el servidor de ahora después de preparar este. Corre otra vez: sudo growth-move preparar"
     busy=$(old _busy)
     [[ -z $busy ]] || die "en el servidor de ahora hay una copia de seguridad o una actualización en curso ($(tr '\n' ' ' <<<"$busy")). Espera a que termine y vuelve a correr este comando."
@@ -814,6 +849,7 @@ act_cambiar() {
     PHASE=copiando
     step "Adelantando los archivos (la app sigue atendiendo)"
     freeze_here
+    check_ports
     pull_files
     trap undo EXIT
     trap 'exit 143' TERM INT
@@ -1042,7 +1078,7 @@ case $CMD in
     # Órdenes internas: las da un servidor al otro, o growth-move a sí mismo.
     _hola) need_root; [[ -n $(version_here) ]] && say hola ;;
     _version) version_here ;;
-    _info | _busy | _db | _events | _config | _redis | _counts | _parar | _confirmar | _reenviar | _volver | _quitar | _preparar | _cambiar)
+    _info | _busy | _alcanza | _db | _events | _config | _redis | _counts | _parar | _confirmar | _reenviar | _volver | _quitar | _preparar | _cambiar)
         need_root
         "act_${CMD#_}" "$@"
         ;;
