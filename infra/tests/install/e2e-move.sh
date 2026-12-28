@@ -8,7 +8,7 @@
 #   5. el cambio: mismos datos, mismas claves, los servicios en uno solo y el viejo pasándole las visitas al nuevo;
 #   6. «volver» y otro cambio; «terminar» cierra el acceso.
 #
-#   e2e-move.sh --assets DIR --version X.Y.Z [--nuevo 26.04] [--keep] [--reuse]
+#   e2e-move.sh --assets DIR --version X.Y.Z [--viejo 26.04] [--nuevo 26.04] [--keep] [--reuse]
 #
 # DIR tiene growth-X.Y.Z.zip, .sha256, release-X.Y.Z.json (una versión publicada o armada con infra/release/build.sh).
 # shellcheck disable=SC2015,SC2016  # «A && B || fail» son las aserciones; lo que va entre comillas simples lo lee el otro servidor
@@ -17,11 +17,12 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 RUN="$HERE/run.sh"
 REPO=$(cd "$HERE/../../.." && pwd)
 OLD=growth-it-viejo NEW=growth-it-nuevo DOMAIN=growth.localhost
-ASSETS="" VERSION="" NEW_OS=24.04 KEEP=0 REUSE=0
+ASSETS="" VERSION="" OLD_OS=24.04 NEW_OS=24.04 KEEP=0 REUSE=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --assets) ASSETS=$(cd "$2" && pwd); shift 2 ;;
         --version) VERSION=$2; shift 2 ;;
+        --viejo) OLD_OS=$2; shift 2 ;;
         --nuevo) NEW_OS=$2; shift 2 ;;
         --keep) KEEP=1; shift ;;
         --reuse) REUSE=1; shift ;;
@@ -50,7 +51,7 @@ if [ "$REUSE" = 0 ]; then
     step "El servidor que atiende: $VERSION con una tienda de demostración"
     echo "$VERSION" >"$ASSETS/LATEST"
     "$RUN" down --name "$OLD" >/dev/null 2>&1 || true
-    "$RUN" up --name "$OLD" --assets "$ASSETS"
+    GROWTH_IT_UBUNTU=$OLD_OS "$RUN" up --name "$OLD" --assets "$ASSETS"
     "$RUN" install --name "$OLD" -- --domain "$DOMAIN" --email ops@ejemplo.test --version "$VERSION" --releases-api http://127.0.0.1:9999 >"$OUT/viejo.log" 2>&1
     on "$OLD" "cd /opt/growth/current/hub && runuser -u growth -- env HOME=/tmp APP_ENV=local APP_CONFIG_CACHE=/tmp/sin-cache.php growth-php artisan igr:seed-demo --customers=300 --orders=1200 --months=12 --browsing-months=2 --process --validacion" >>"$OUT/viejo.log" 2>&1
 fi
@@ -82,6 +83,10 @@ grep -q 'Todo listo' "$OUT/preparar.log" || fail "no terminó de preparar"
 [ "$(workers "$NEW")" = 0 ] || fail "el nuevo quedó trabajando"
 [ "$(workers "$OLD")" -gt 5 ] || fail "el viejo no está trabajando"
 ok "Preparado en $((($(date +%s) - before) / 60)) min, sin cortes en el viejo"
+
+step "Mirar un paso largo mientras systemd se reinicia a sí mismo: no se da por terminado"
+on "$NEW" 'systemd-run --quiet --unit=growth-move-paso sleep 12; (sleep 3; systemctl daemon-reexec; sleep 1; systemctl daemon-reexec) & s=$SECONDS; growth-move estado >/dev/null 2>&1; [ $((SECONDS - s)) -ge 11 ]' || fail "dejó de mirar antes de tiempo"
+ok "Sigue hasta el final"
 
 step "Un cambio que falla: el viejo vuelve a atender solo"
 on "$NEW" "mv /usr/bin/frankenphp /usr/bin/frankenphp.x; printf '#!/bin/sh\nexit 1\n' >/usr/bin/frankenphp; chmod 755 /usr/bin/frankenphp"

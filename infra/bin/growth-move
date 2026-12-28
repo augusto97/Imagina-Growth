@@ -400,13 +400,23 @@ run_detached() { # run_detached <orden interna>
     follow
 }
 follow() {
-    local unit=growth-move-paso tail_pid result
+    local unit=growth-move-paso tail_pid result="" gone=0
     tail -n +1 -f "$WORK/registro.log" &
     tail_pid=$!
-    while [[ $(systemctl is-active "$unit.service" || true) =~ ^(active|activating|deactivating)$ ]]; do sleep 1; done
-    sleep 1
+    # Al instalar paquetes, systemd se reinicia a sí mismo y por un instante no contesta: eso no es que haya terminado.
+    while ((gone < 3)); do
+        case $(systemctl show -p ActiveState --value "$unit.service" 2>/dev/null || true) in
+            active | activating | deactivating | reloading) gone=0 ;;
+            *) gone=$((gone + 1)) ;;
+        esac
+        sleep 1
+    done
     kill "$tail_pid" 2>/dev/null || true
-    result=$(systemctl show -p Result --value "$unit.service")
+    for _ in 1 2 3; do
+        result=$(systemctl show -p Result --value "$unit.service" 2>/dev/null || true)
+        [[ -z $result ]] || break
+        sleep 1
+    done
     systemctl reset-failed "$unit.service" 2>/dev/null || true
     [[ $result == success ]]
 }
@@ -938,7 +948,14 @@ cmd_estado() {
     case $phase in
         hecho) ;;
         listo) say "Este servidor está listo y apagado; el de siempre ($(get viejo_ip)) sigue atendiendo. Para hacer el cambio: sudo growth-move cambiar"; return 0 ;;
-        *) say "Falta preparar este servidor. Corre: sudo growth-move preparar"; return 0 ;;
+        *)
+            if [[ -s $WORK/registro.log ]]; then
+                say "La última vez llegó hasta aquí:"
+                tail -n 12 "$WORK/registro.log"
+            fi
+            say "Falta preparar este servidor. Para seguir donde iba: sudo growth-move preparar"
+            return 0
+            ;;
     esac
     if active growth.target && curl -fsS --max-time 5 http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
         say "La app está funcionando en este servidor."
