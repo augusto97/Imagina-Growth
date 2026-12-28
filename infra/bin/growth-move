@@ -528,7 +528,7 @@ act_preparar() {
     [[ $(printf '%s\n%s\n' "$(get os)" "$os" | sort -V | head -n1) == "$(get os)" ]] || die "el servidor de ahora tiene Ubuntu $(get os) y este tiene uno anterior ($os). Reinstala este con Ubuntu $(get os) desde el panel de tu proveedor."
     put modo "$mode"
     info "App: versión $(get version) en $(get domain) · Ubuntu $(get os) allá y $os aquí"
-    info "Datos: base $(($(get db_kb) / 1024)) MB · eventos $(($(get ch_kb) / 1024)) MB · archivos $(($(get files_kb) / 1024)) MB"
+    info "Datos: base $(size "$(get db_kb)") · eventos $(size "$(get ch_kb)") · archivos $(size "$(get files_kb)")"
     need=$((($(get db_kb) * 5 + $(get ch_kb) * 5) / 2 + $(get files_kb)))
     [[ -n $(version_here) ]] || need=$((need + 8 * 1024 * 1024))
     free=$(df --output=avail -k /var/lib | tail -n1 | tr -d ' ')
@@ -549,7 +549,7 @@ act_preparar() {
     put copia_segundos $((SECONDS - start))
     act_counts >"$WORK/cuentas.aqui"
     compare "$WORK/cuentas.alla" "$WORK/cuentas.aqui" ensayo || die "la copia no coincide con el servidor de ahora."
-    info "Los datos coinciden: $(count_of contacts) contactos, $(count_of orders) pedidos y $(count_of messages) mensajes."
+    info "Los datos coinciden: $(count_of contacts) contactos, $(count_of orders) pedidos, $(count_of messages) mensajes y $(count_events) eventos."
 
     step "Ensayo: la app con la copia, sin salida a internet"
     close_net
@@ -692,7 +692,9 @@ pull_redis() {
     done
 }
 
+size() { if (($1 < 1024)); then echo "$1 KB"; else echo "$(($1 / 1024)) MB"; fi; }
 count_of() { awk -v t="$1" '$1 == "m" && $2 == t {print $3}' "$WORK/cuentas.aqui"; }
+count_events() { awk '$1 == "c" && $2 == "events" {n = $4} END {print n + 0}' "$WORK/cuentas.aqui"; }
 
 # Deja cada cosa en su sitio y aplica lo que depende de esta máquina (memoria, procesos).
 apply_config() {
@@ -826,7 +828,7 @@ act_cambiar() {
     pull_files
     act_counts >"$WORK/cuentas.aqui"
     compare "$WORK/cuentas.alla" "$WORK/cuentas.aqui" exacto || die "los datos no quedaron iguales."
-    info "Iguales, tabla por tabla: $(count_of contacts) contactos, $(count_of orders) pedidos y $(count_of messages) mensajes."
+    info "Iguales, tabla por tabla: $(count_of contacts) contactos, $(count_of orders) pedidos, $(count_of messages) mensajes y $(count_events) eventos."
     pull_redis
     step "Comprobando la app en este servidor"
     close_net

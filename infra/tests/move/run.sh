@@ -51,6 +51,13 @@ diff_as 's/contacts 1000/contacts 700/' ensayo mal "contacts"
 : >"$W/aqui"
 compare "$W/alla" "$W/aqui" exacto >/dev/null && bad "aceptó un servidor vacío" || ok
 
+T="lo que se le cuenta a la persona"
+cp "$W/alla" "$WORK/cuentas.aqui"
+eq "$(count_of contacts) $(count_events)" "1000 100000" "contactos y eventos"
+: >"$WORK/cuentas.aqui"
+eq "$(count_events)" 0 "sin eventos"
+eq "$(size 0) $(size 640) $(size 337000)" "0 KB 640 KB 329 MB" "tamaños"
+
 T="la línea que une los dos servidores"
 key=AAAAC3NzaC1lZDI1NTE5AAAAIESx+yyRyFzQs1rRnkLq+riQZ1ruOR5DveJ6URIA6aJ/
 put nuevo_ip 203.0.113.9
