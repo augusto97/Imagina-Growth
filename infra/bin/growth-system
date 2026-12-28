@@ -292,7 +292,8 @@ if [[ -z $MEM_MB ]]; then
     [[ $CG_MB =~ ^[0-9]+$ && $CG_MB -gt 0 && $CG_MB -lt ${MEM_MB:-0} ]] && MEM_MB=$CG_MB
 fi
 [[ $MEM_MB =~ ^[0-9]+$ && $MEM_MB -gt 0 ]] || { echo "No se pudo leer la memoria del servidor." >&2; exit 1; }
-if ((MEM_MB < 3500)); then PROFILE=small; else PROFILE=standard; fi
+# Con 4 GB el estándar no cabe (0.96.2): el kernel apagaba ClickHouse, Horizon y el ML una y otra vez.
+if ((MEM_MB < 6000)); then PROFILE=small; else PROFILE=standard; fi
 MEM_BYTES=$((MEM_MB * 1024 * 1024))
 VERSION=$({ tr -d '[:space:]' <"$ROOT/VERSION"; } 2>/dev/null || echo dev)
 SELF_SUM=$(cat "$0" "$ROOT"/config/mariadb/* "$ROOT"/config/clickhouse/* "$ROOT"/config/redis/* "$ROOT"/systemd/redis-server@.service "$ROOT"/caddy/Caddyfile 2>/dev/null | sha256sum | cut -c1-16)
@@ -371,16 +372,18 @@ UNITS_CHANGED=0
 # ── .env: perfil de procesos (Horizon, hilos de PHP, ML) y procesos de la IA ─────────
 
 # Procesos de la IA que contesta en el chat (0.72.0, docs/rendimiento.md §9): cada uno espera al modelo unos segundos,
-# así que el límite es la memoria (~80 MB cada uno), no la CPU. Un 12 % de la RAM: 6 con 4 GB, 12 con 8 GB, 24 con 16 GB
-# y 49 con 32 GB. En el perfil pequeño, 2 (1 con menos de 2 GB). Lo que puede esperar (`ai`) lleva la cuarta parte.
+# así que el límite es la memoria (~80 MB cada uno), no la CPU. Un 12 % de la RAM: 12 con 8 GB, 24 con 16 GB
+# y 49 con 32 GB. En el perfil pequeño, 3 con 4 GB, 2 con menos de 3,5 GB y 1 con menos de 2 GB. Lo que puede esperar (`ai`) lleva la cuarta parte.
 # GROWTH_AI_LIVE_PROCESSES en /etc/growth/updater.conf lo fija a mano.
 AI_LIVE=$(conf_get GROWTH_AI_LIVE_PROCESSES)
 if [[ $AI_LIVE =~ ^[1-9][0-9]?$ ]]; then
     :
 elif ((MEM_MB < 2000)); then
     AI_LIVE=1
-elif [[ $PROFILE == small ]]; then
+elif ((MEM_MB < 3500)); then
     AI_LIVE=2
+elif [[ $PROFILE == small ]]; then
+    AI_LIVE=3
 else
     AI_LIVE=$((MEM_MB * 12 / 100 / 80))
     ((AI_LIVE < 4)) && AI_LIVE=4

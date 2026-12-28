@@ -93,7 +93,7 @@ case "$OS_ID $OS_VERSION_ID" in
         MARIADB_SERIES=11.4 REDIS_PIN='6:7.4.*'
         ;;
 esac
-# Memoria y perfil de procesos (docs/despliegue.md §7). Con menos de ~3,5 GB se usa el perfil pequeño: ClickHouse y
+# Memoria y perfil de procesos (docs/despliegue.md §7). Con menos de ~6 GB se usa el perfil pequeño: ClickHouse y
 # MariaDB con menos memoria, un solo worker de ingesta para todos los shards y Horizon con 3 procesos de trabajo.
 # GROWTH_MEMORY_MB solo sirve para las pruebas (un contenedor ve la RAM de la máquina anfitriona).
 MEM_MB=${GROWTH_MEMORY_MB:-$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)}
@@ -112,7 +112,7 @@ fi
 if [ "$MEM_MB" -lt 1400 ]; then
     die "Este servidor tiene $MEM_MB MB de RAM; Imagina Growth necesita al menos 1,5 GB (2 GB o más para trabajar cómodo)."
 fi
-if [ "$MEM_MB" -lt 3500 ]; then PROFILE=small; else PROFILE=standard; fi
+if [ "$MEM_MB" -lt 6000 ]; then PROFILE=small; else PROFILE=standard; fi
 if [ "$VERSION" != latest ] && ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     die "Versión inválida: $VERSION (formato X.Y.Z)."
 fi
@@ -245,6 +245,29 @@ fetch_release() {
         info "Versión $REL_VERSION descargada; sha256 válido (sin firma)."
     fi
 }
+
+# ── Memoria de respaldo ─────────────────────────────────────────────────
+
+# Con poca RAM y sin swap (así vienen muchos VPS), un pico hace que el kernel apague ClickHouse, Horizon o el ML. No se
+# toca un servidor que ya tiene swap, y si el sistema no deja (LXC), se sigue sin ella.
+make_swap() {
+    local file=${GROWTH_SWAPFILE:-/swapfile} free
+    [ "$MEM_MB" -lt 7500 ] || return 0
+    [ -z "$(swapon --show --noheadings 2>/dev/null)" ] && [ ! -e "$file" ] || return 0
+    ! systemd-detect-virt --container --quiet 2>/dev/null || return 0
+    free=$(df --output=avail -m "$(dirname "$file")" | tail -n1 | tr -d ' ')
+    [ "$free" -gt 16384 ] || { warn "Sin memoria de respaldo: quedan $free MB en el disco y hacen falta 16 GB libres para crearla."; return 0; }
+    if fallocate -l 4G "$file" && chmod 0600 "$file" && mkswap "$file" >/dev/null && swapon "$file"; then
+        printf '%s none swap sw 0 0\n' "$file" >>"${GROWTH_FSTAB:-/etc/fstab}"
+        printf '# Imagina Growth: el disco solo como respaldo.\nvm.swappiness = 10\n' >"${GROWTH_SYSCTL_DIR:-/etc/sysctl.d}/90-growth-swap.conf"
+        sysctl -q -w vm.swappiness=10 || true
+        info "Memoria de respaldo: 4 GB en $file."
+    else
+        rm -f "$file"
+        warn "No se pudo crear la memoria de respaldo ($file)."
+    fi
+}
+make_swap
 
 # ── 2. Paquetes base y repositorios oficiales ───────────────────────────
 
@@ -512,7 +535,7 @@ else
     info "Sin cambios."
 fi
 if [ "$PROFILE" = small ]; then
-    info "Perfil de procesos: pequeño ($MEM_MB MB de RAM). Con 4 GB o más, volver a correr el instalador pasa al estándar."
+    info "Perfil de procesos: pequeño ($MEM_MB MB de RAM). Con 8 GB o más pasa solo al estándar al reiniciar el servidor."
 else
     info "Perfil de procesos: estándar ($MEM_MB MB de RAM)."
 fi

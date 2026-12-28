@@ -431,7 +431,7 @@ llegar; antes esperaban a que terminara. El costo es un script de Lua por operac
 
 ### 9.3 La IA que contesta en el chat
 `ai:live` tiene sus procesos: cada uno atiende un mensaje en unos 7 s, así que **N procesos contestan unos N × 510 mensajes
-por hora**. Los pone `growth-system` según la RAM (docs/despliegue.md §7): 6 con 4 GB, 12 con 8 GB, 24 con 16 GB, 49 con
+por hora**. Los pone `growth-system` según la RAM (docs/despliegue.md §7): 3 con 4 GB, 12 con 8 GB, 24 con 16 GB, 49 con
 32 GB. Con menos de 2 GB hay uno solo: dos personas que escriben a la vez esperan una detrás de la otra.
 
 ### 9.4 El chat de la web y el panel

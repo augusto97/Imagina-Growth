@@ -190,6 +190,13 @@ hasnt "$GROWTH_CH_CONF_DIR/growth-memory.xml" "uncompressed_cache_size" "sin rec
 has "$GROWTH_ETC/updater.conf" 'GROWTH_INGEST_WORKERS="1 2 3 4"' "cuatro workers"
 eq "$(grep -c '^GROWTH_INGEST_WORKERS=' "$GROWTH_ETC/updater.conf")" 1 "una sola línea de workers"
 
+# 4a. Con 4 GB el estándar no cabe: el kernel apaga lo que puede. Con 8 GB, sí.
+eq "$(GROWTH_MEMORY_MB=3814 run status)" 0 "status con 4 GB"
+has "$W/out.log" "small (3814 MB" "4 GB: perfil pequeño"
+has "$W/out.log" "procesos de la IA del chat: 3" "4 GB: tres procesos de IA"
+eq "$(GROWTH_MEMORY_MB=7700 run status)" 0 "status con 8 GB"
+has "$W/out.log" "standard (7700 MB" "8 GB: perfil estándar"
+
 # 4b. ClickHouse no arranca con la configuración nueva: se restaura la anterior y no se sella.
 cp "$GROWTH_CH_CONF_DIR/growth-memory.xml" "$W/memoria-buena.xml"
 rm -f "$GROWTH_SYSTEM_STATE/applied"
@@ -715,6 +722,30 @@ for bad_answer in "" "<html>error</html>" "$OLD_KEY"; do
     eq "$(cat "$GROWTH_REDIS_KEYRING")" "$OLD_KEY" "no la cambia por algo que no es una llave"
     has "$W/out.log" "no se pudo bajar la nueva" "y avisa"
 done
+
+# La memoria de respaldo que crea el instalador (0.96.2): solo la función, con programas de mentira.
+world "memoria de respaldo al instalar"
+swap_case() { # swap_case <MB de RAM> [HAY=…|CONT=0|LIBRE=…|MAL=1]: corre make_swap dos veces y dice cómo quedó
+    rm -f "$W/swapfile" "$W/90-growth-swap.conf"
+    : >"$W/fstab"
+    env MEM_MB="$1" "${@:2}" GROWTH_SWAPFILE="$W/swapfile" GROWTH_FSTAB="$W/fstab" GROWTH_SYSCTL_DIR="$W" bash -euo pipefail -c '
+        warn() { echo "AVISO $*"; }; info() { :; }; sysctl() { :; }; mkswap() { :; }
+        fallocate() { : >"$3"; }
+        swapon() { if [ "$1" = --show ]; then printf %s "${HAY:-}"; else return "${MAL:-0}"; fi; }
+        systemd-detect-virt() { return "${CONT:-1}"; }
+        df() { printf "Avail\n%s\n" "${LIBRE:-33000}"; }
+        eval "$(sed -n "/^make_swap() {/,/^}/p" "$0")"
+        make_swap; make_swap' "$REPO/infra/install.sh" >"$W/out.log" 2>&1 || echo "falló"
+    if [[ -e $W/swapfile ]]; then echo "creada $(wc -l <"$W/fstab")"; else echo "no $(wc -l <"$W/fstab")"; fi
+}
+eq "$(swap_case 3814)" "creada 1" "4 GB sin swap: se crea, y una sola vez"
+has "$W/90-growth-swap.conf" "vm.swappiness = 10" "solo como respaldo"
+eq "$(swap_case 7700)" "no 0" "8 GB: no hace falta"
+eq "$(swap_case 3814 HAY=/dev/sda2)" "no 0" "ya tenía: no se toca"
+eq "$(swap_case 3814 CONT=0)" "no 0" "en un contenedor no se puede"
+eq "$(swap_case 3814 LIBRE=9000)" "no 0" "sin espacio en el disco"
+has "$W/out.log" "hacen falta 16 GB" "dice por qué"
+eq "$(swap_case 3814 MAL=1)" "no 0" "si el sistema no deja, no queda nada a medias"
 rm -rf "$W"
 
 printf '\ngrowth-system: %d comprobaciones bien, %d mal.\n' "$PASS" "$FAILS"

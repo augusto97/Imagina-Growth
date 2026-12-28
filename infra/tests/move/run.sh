@@ -64,6 +64,12 @@ eq "$(count_of contacts) $(count_events)" "1000 100000" "contactos y eventos"
 eq "$(count_events)" 0 "sin eventos"
 eq "$(size 0) $(size 640) $(size 337000)" "0 KB 640 KB 329 MB" "tamaños"
 
+T="la memoria de los dos"
+has "$(memory_help 1900 3814 2>&1)" "Memoria: 2 GB allá · 4 GB aquí" "se ve"
+has "$(memory_help 1900 3814 2>&1)" "poca memoria" "4 GB es poco"
+has "$(memory_help 15900 7700 2>&1)" "menos memoria que el de ahora" "más pequeño que el de ahora"
+[[ $(memory_help 3814 7700 2>&1) != *Aviso* ]] && ok || bad "avisó sin motivo"
+
 T="si el nuevo recibe visitas"
 WEB_PORTS=(18080 18443) # sin ser root, las de verdad no se pueden abrir
 eq "$(act_alcanza 127.0.0.1 | tr '\n' ' ')" "18080 18443 " "las dos cerradas"

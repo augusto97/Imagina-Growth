@@ -195,11 +195,14 @@ cmd_permitir() {
     printf '\n\033[1mListo. Copia esta línea y pégala en el servidor nuevo:\033[0m\n\n%s\n\nLa app sigue atendiendo aquí como siempre.\n' "$token"
 }
 
+mem_mb() { awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo; }
+
 act_info() {
     local files=0 d
     for d in "$SHARED/storage/app" "$SHARED/models"; do [[ ! -d $d ]] || files=$((files + $(du -sk "$d" | cut -f1))); done
     say "version=$(version_here)"
     say "os=$(os_version)"
+    say "mem_mb=$(mem_mb)"
     say "mariadb=$(sql 'SELECT VERSION()' | grep -oE '^[0-9]+\.[0-9]+')"
     say "domain=$(host_of "$(env_get APP_URL)")"
     say "email=$(sed -nE 's/^[[:space:]]*email[[:space:]]+([^[:space:]]+).*/\1/p' "$CADDYFILE" | head -n1)"
@@ -499,7 +502,7 @@ load_info() {
             repo) [[ $v =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || v=augusto97/Imagina-Growth ;;
             api) [[ $v =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || v=https://api.github.com ;;
             email) [[ $v =~ ^[A-Za-z0-9._%+@-]*$ ]] || v="" ;;
-            *_kb | epoch) [[ $v =~ ^[0-9]+$ ]] || v=0 ;;
+            *_kb | mem_mb | epoch) [[ $v =~ ^[0-9]+$ ]] || v=0 ;;
             *) continue ;;
         esac
         put "$k" "$v"
@@ -551,6 +554,15 @@ NFT
 }
 open_net() { nft delete table inet growth_move 2>/dev/null || true; }
 
+memory_help() { # memory_help <MB allá> <MB aquí>
+    info "Memoria: $(((${1:-0} + 512) / 1024)) GB allá · $((($2 + 512) / 1024)) GB aquí"
+    if ((${1:-0} > $2 + 512)); then
+        warn "este servidor tiene menos memoria que el de ahora: la app puede ir más lenta o quedarse corta."
+    elif (($2 < 6000)); then
+        warn "este servidor tiene poca memoria para varios negocios. Alcanza para empezar; con 8 GB va cómodo."
+    fi
+}
+
 act_preparar() {
     local mode start free need drift os
     old_ssh
@@ -562,6 +574,7 @@ act_preparar() {
     put modo "$mode"
     info "App: versión $(get version) en $(get domain) · Ubuntu $(get os) allá y $os aquí"
     info "Datos: base $(size "$(get db_kb)") · eventos $(size "$(get ch_kb)") · archivos $(size "$(get files_kb)")"
+    memory_help "$(get mem_mb)" "$(mem_mb)"
     need=$((($(get db_kb) * 5 + $(get ch_kb) * 5) / 2 + $(get files_kb)))
     [[ -n $(version_here) ]] || need=$((need + 8 * 1024 * 1024))
     free=$(df --output=avail -k /var/lib | tail -n1 | tr -d ' ')
