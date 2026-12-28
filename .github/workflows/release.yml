@@ -277,6 +277,7 @@ jobs:
             "dist/growth-$VERSION.zip.sha256"
             "dist/release.json"
             "dist/install.sh"
+            "dist/growth-move"
             "dist/imagina-growth-connector.zip"
           )
           assets+=(dist/imagina-growth-connector-*.zip)

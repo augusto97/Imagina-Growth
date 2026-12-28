@@ -1,0 +1,1031 @@
+#!/usr/bin/env bash
+# growth-move — pasa la app entera a otro servidor (0.96.1, docs/despliegue.md §10.2): bases de datos, archivos, colas,
+# sesiones, claves, certificados y copias de seguridad, con la misma versión y el mismo dominio. Nada se reconecta.
+#
+# En el servidor NUEVO (un Ubuntu limpio):
+#   growth-move preparar          instala la app, trae una copia y la ensaya. El servidor de ahora sigue atendiendo.
+#   growth-move cambiar           la pausa: detiene el de ahora, trae lo último, comprueba y enciende el nuevo.
+#   growth-move estado            en qué va, y qué dominios faltan por apuntar al nuevo.
+#   growth-move volver            vuelve al servidor de antes.
+#   growth-move terminar          cuando el DNS ya cambió: cierra el acceso al servidor de antes.
+# En el servidor DE AHORA:
+#   growth-move permitir …        deja entrar al nuevo (el comando completo lo muestra «preparar»).
+#   growth-move volver            si el nuevo no responde, vuelve a encender este.
+#
+# Reglas que no cambian:
+#   - Nunca trabajan los dos a la vez: los clientes recibirían todo dos veces. El nuevo tiene los servicios apagados y sin
+#     salida a internet hasta que el de ahora confirma que se detuvo.
+#   - Nada se borra en el servidor de ahora. Si algo falla antes de esa confirmación, vuelve a atender solo; y si el nuevo
+#     desaparece a mitad de camino, el de ahora se enciende por su cuenta (growth-move-rescate).
+#   - Ninguna contraseña se escribe, se muestra ni queda en el registro. El nuevo entra con una llave propia que solo sirve
+#     desde su IP, vence sola y se quita al terminar.
+# shellcheck disable=SC2015  # «A && B || die» es a propósito: si B falla, también se detiene
+set -Eeuo pipefail
+umask 022
+export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+
+GROWTH_ROOT=/opt/growth
+SHARED=$GROWTH_ROOT/shared
+ENV_FILE=$SHARED/.env
+ETC_DIR=/etc/growth
+CADDYFILE=/etc/caddy/Caddyfile
+CADDY_DATA=/var/lib/caddy/.local/share/caddy
+SYSTEM_STATE=/var/lib/growth-system
+CH_BACKUPS=/var/lib/growth-backups/clickhouse
+WORK=/var/lib/growth-move
+BIN=/usr/local/sbin/growth-move
+URL=${GROWTH_MOVE_URL:-https://github.com/augusto97/Imagina-Growth/releases/latest/download/growth-move}
+# El instalador es siempre el de la última versión (trae los arreglos de los repositorios); instala la versión que se le pida.
+INSTALLER_URL=${GROWTH_MOVE_INSTALLER_URL:-https://github.com/augusto97/Imagina-Growth/releases/latest/download/install.sh}
+# Solo para las pruebas (un contenedor sin firewall, un certificado propio).
+INSTALL_EXTRA=${GROWTH_MOVE_INSTALL_ARGS:-}
+CURL_EXTRA=${GROWTH_MOVE_CURL_ARGS:-}
+# Lo que se enciende además de growth.target. En el servidor de ahora se guarda cuáles estaban encendidos.
+TIMERS=(growth-monitor.timer growth-backup-mariadb.timer growth-backup-clickhouse.timer growth-backup-verify.timer growth-backup.path growth-update.path)
+
+say() { printf '%s\n' "$*"; }
+step() { printf '\n\033[1m[%s] %s\033[0m\n' "$(date +%H:%M:%S)" "$*"; }
+info() { printf '    %s\n' "$*"; }
+warn() { printf '\033[33m    Aviso: %s\033[0m\n' "$*"; }
+die() {
+    printf '\n\033[31mNo se pudo: %s\033[0m\n' "$*" >&2
+    exit 1
+}
+# Un fallo que nadie esperaba también se cuenta: sin esto, el programa se cerraría en silencio.
+trap 'printf "\n\033[31mSe detuvo por un error en la línea %s.\033[0m\n" "$LINENO" >&2' ERR
+need_root() { [[ $(id -u) -eq 0 ]] || die "corre el comando con sudo delante."; }
+valid_ip() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
+os_version() { sed -nE 's/^VERSION_ID="?([0-9.]+)"?$/\1/p' /etc/os-release; }
+# La IP pública de este servidor: en OVH, netcup o Hetzner está en la propia máquina.
+my_ip() { ip -4 route get 1.1.1.1 2>/dev/null | sed -nE 's/.* src ([0-9.]+).*/\1/p' | head -n1; }
+env_get() { /usr/local/bin/growth-php "$GROWTH_ROOT/current/bin/growth-env" get "$1" "${2:-$ENV_FILE}"; }
+active() { systemctl is-active --quiet "$1"; }
+version_here() { [[ -L $GROWTH_ROOT/current ]] && basename "$(readlink -f "$GROWTH_ROOT/current")" || true; }
+host_of() { sed -E 's#^[a-z]+://##; s#[:/].*$##' <<<"$1"; }
+minutes() { echo $((($1 + 59) / 60)); }
+
+install_self() {
+    local src=${BASH_SOURCE[0]:-}
+    [[ -f $src ]] || die "baja primero el programa como archivo: curl -fsSL $URL -o growth-move"
+    install -d -m 0700 "$WORK"
+    [[ $(readlink -f "$src") == "$BIN" ]] || install -m 0755 "$src" "$BIN"
+}
+
+# Lo que se sabe de la mudanza, en líneas NOMBRE=valor (nunca con «source»).
+get() { sed -nE "s/^$1=(.*)\$/\1/p" "$WORK/datos" 2>/dev/null | tail -n1; }
+put() {
+    touch "$WORK/datos"
+    sed -i "/^$1=/d" "$WORK/datos"
+    printf '%s=%s\n' "$1" "$2" >>"$WORK/datos"
+}
+
+# ── Las bases de datos, en cualquiera de los dos servidores ──────────────────────────
+
+sql() { mariadb --batch --skip-column-names -e "$1"; }
+db_name() {
+    local db
+    db=$(env_get DB_DATABASE)
+    [[ $db =~ ^[A-Za-z0-9_]+$ ]] || die "el nombre de la base en el .env no es válido."
+    echo "$db"
+}
+ch_name() {
+    local db
+    db=$(env_get CLICKHOUSE_DATABASE)
+    [[ $db =~ ^[A-Za-z0-9_]+$ ]] || die "el nombre de la base de eventos en el .env no es válido."
+    echo "$db"
+}
+# La contraseña va en un archivo que solo ve curl, no en la lista de procesos.
+ch() { curl -sS --fail-with-body -K <(printf 'user = "%s:%s"\n' "$(env_get CLICKHOUSE_USERNAME)" "$(env_get CLICKHOUSE_PASSWORD)") http://127.0.0.1:8123/ --data-binary "$1"; }
+
+# Una línea por tabla: «m <tabla> <filas>» en MariaDB y «c <tabla> <motor> <filas>» en ClickHouse.
+act_counts() {
+    local db
+    db=$(db_name)
+    sql "SELECT CONCAT('SELECT ''m'',''', table_name, ''',COUNT(*) FROM \`$db\`.\`', table_name, '\`;') FROM information_schema.tables
+         WHERE table_schema = '$db' AND table_type = 'BASE TABLE' ORDER BY table_name" | mariadb --batch --skip-column-names | tr '\t' ' '
+    ch "SELECT 'c', name, engine, total_rows FROM system.tables WHERE database = '$(ch_name)' AND total_rows IS NOT NULL ORDER BY name FORMAT TSV" | tr '\t' ' '
+}
+
+# compare <antes> <aquí> <exacto|ensayo>: imprime las diferencias y falla si hay alguna que no se explica.
+# Con el servidor de ahora detenido, MariaDB tiene que ser idéntica. En el ensayo sigue atendiendo: solo se miran las tablas
+# que cuentan el negocio, con un margen por lo que entró mientras se copiaba. ClickHouse junta y vence filas solo, cuando
+# quiere: puede tener unas pocas menos, nunca más ni quedar vacío.
+compare() {
+    awk -v mode="$3" '
+        NR == FNR { if ($1 == "m") m[$2] = $3; else { c[$2] = $4 }; next }
+        $1 == "m" { seen["m" $2] = 1
+            if (!($2 in m)) { print "sobra la tabla " $2; bad = 1; next }
+            if (mode == "exacto") { if (m[$2] != $3) { print $2 ": " m[$2] " allá, " $3 " aquí"; bad = 1 } }
+            else if ($2 ~ /^(workspaces|users|sites|contacts|orders|leads|messages)$/) {
+                d = m[$2] - $3; if (d < 0) d = -d
+                if (d > 20 + m[$2] * 0.01) { print $2 ": " m[$2] " allá, " $3 " aquí"; bad = 1 } }
+            next }
+        $1 == "c" { seen["c" $2] = 1; slack = (mode == "exacto") ? 0 : 20 + c[$2] * 0.05
+            if (!($2 in c)) { print "sobra la tabla de eventos " $2; bad = 1; next }
+            if ($4 > c[$2] + slack || $4 < c[$2] * 0.95 - 20) { print "eventos en " $2 ": " c[$2] " allá, " $4 " aquí"; bad = 1 } }
+        END {
+            for (t in m) if (!(("m" t) in seen)) { print "falta la tabla " t; bad = 1 }
+            for (t in c) if (!(("c" t) in seen)) { print "falta la tabla de eventos " t; bad = 1 }
+            exit bad
+        }' "$1" "$2"
+}
+
+wait_site() { # wait_site <ip> <dominio>
+    for _ in $(seq 1 30); do
+        # shellcheck disable=SC2086
+        [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 8 $CURL_EXTRA --resolve "$2:443:$1" "https://$2/up" || true) != 200 ]] || return 0
+        sleep 2
+    done
+    return 1
+}
+
+# ═══ El servidor de ahora ═══════════════════════════════════════════════════════════════
+
+sshd_lets_root_in() {
+    local conf
+    install -d -m 0755 /run/sshd
+    conf=$(sshd -T -C "user=root,host=$1,addr=$1" 2>/dev/null) || return 1
+    grep -qxE 'permitrootlogin (yes|prohibit-password|without-password)' <<<"$conf" && grep -qx 'pubkeyauthentication yes' <<<"$conf" \
+        && grep -qE '^authorizedkeysfile .*\.ssh/authorized_keys' <<<"$conf"
+}
+
+cmd_permitir() {
+    local key=${1:-} new_ip=${2:-} ip port conf hostkey token
+    need_root
+    [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/]{60,100}={0,2}$ ]] && valid_ip "$new_ip" || die "copia el comando completo, tal como lo mostró el servidor nuevo."
+    [[ -n $(version_here) ]] || die "este servidor no tiene la app. El comando va en el servidor que está atendiendo ahora."
+    ip=${GROWTH_MOVE_IP:-$(my_ip)}
+    valid_ip "$ip" || die "no se encontró la IP de este servidor."
+    [[ $ip != "$new_ip" ]] || die "este es el servidor nuevo. El comando va en el que está atendiendo ahora."
+    install_self
+    command -v rsync >/dev/null || { apt-get -y -q -o DPkg::Lock::Timeout=300 update && apt-get -y -q -o DPkg::Lock::Timeout=300 install rsync; } >/dev/null
+
+    # La llave del nuevo: solo desde su IP, sin terminal ni reenvíos, y vence sola en 30 días.
+    install -d -m 0700 /root/.ssh
+    touch /root/.ssh/authorized_keys
+    chmod 0600 /root/.ssh/authorized_keys
+    sed -i '/ growth-move$/d' /root/.ssh/authorized_keys
+    [[ -z $(tail -c1 /root/.ssh/authorized_keys) ]] || echo >>/root/.ssh/authorized_keys
+    printf 'restrict,from="%s",expiry-time="%s" %s growth-move\n' "$new_ip" "$(date -d '+30 days' +%Y%m%d)" "$key" >>/root/.ssh/authorized_keys
+    if ! sshd_lets_root_in "$new_ip"; then
+        conf=/etc/ssh/sshd_config.d/05-growth-move.conf
+        install -d -m 0755 /etc/ssh/sshd_config.d
+        printf '# Lo escribió growth-move para la mudanza; «growth-move terminar» lo quita.\nMatch User root Address %s\n    PermitRootLogin prohibit-password\n    PubkeyAuthentication yes\n' "$new_ip" >"$conf"
+        if ! sshd -t 2>/dev/null || ! sshd_lets_root_in "$new_ip"; then
+            rm -f "$conf"
+            die "la configuración de SSH de este servidor no deja entrar al nuevo. Escríbeme lo que dice este comando: sudo sshd -T | grep -E 'permitroot|pubkey|allow|deny'"
+        fi
+        systemctl reload ssh.service 2>/dev/null || systemctl reload sshd.service 2>/dev/null || true
+    fi
+    port=$(sshd -T 2>/dev/null | awk '$1 == "port" && !n++ {print $2}')
+    if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
+        ufw insert 1 allow from "$new_ip" to any port "$port" proto tcp >/dev/null 2>&1 || ufw allow from "$new_ip" to any port "$port" proto tcp >/dev/null
+        printf '%s %s\n' "$new_ip" "$port" >"$WORK/ufw"
+    fi
+    hostkey=$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub 2>/dev/null) || die "este servidor no tiene la llave de SSH ed25519 (sudo ssh-keygen -A la crea)."
+    token=$(printf '1 %s %s %s %s' "$ip" "$port" "$hostkey" "$new_ip" | base64 -w0)
+    printf '\n\033[1mListo. Copia esta línea y pégala en el servidor nuevo:\033[0m\n\n%s\n\nLa app sigue atendiendo aquí como siempre.\n' "$token"
+}
+
+act_info() {
+    local files=0 d
+    for d in "$SHARED/storage/app" "$SHARED/models"; do [[ ! -d $d ]] || files=$((files + $(du -sk "$d" | cut -f1))); done
+    say "version=$(version_here)"
+    say "os=$(os_version)"
+    say "mariadb=$(sql 'SELECT VERSION()' | grep -oE '^[0-9]+\.[0-9]+')"
+    say "domain=$(host_of "$(env_get APP_URL)")"
+    say "email=$(sed -nE 's/^[[:space:]]*email[[:space:]]+([^[:space:]]+).*/\1/p' "$CADDYFILE" | head -n1)"
+    say "repo=$(sed -nE 's/^GROWTH_UPDATE_REPO=//p' "$ETC_DIR/updater.conf" | head -n1)"
+    say "api=$(sed -nE 's/^GROWTH_UPDATE_API=//p' "$ETC_DIR/updater.conf" | head -n1)"
+    say "db_kb=$(sql "SELECT COALESCE(ROUND(SUM(data_length + index_length) / 1024), 0) FROM information_schema.tables WHERE table_schema = '$(db_name)'")"
+    say "ch_kb=$(ch "SELECT toUInt64(sum(bytes_on_disk) / 1024) FROM system.parts WHERE active AND database = '$(ch_name)'")"
+    say "files_kb=$files"
+    say "free_kb=$(df --output=avail -k "$CH_BACKUPS" | tail -n1 | tr -d ' ')"
+    say "epoch=$(date +%s)"
+}
+
+# Una copia de seguridad o una actualización a medias no se interrumpe.
+act_busy() {
+    local u
+    for u in growth-update-dispatch growth-backup-dispatch growth-backup-mariadb growth-backup-clickhouse growth-backup-verify; do
+        [[ $(systemctl is-active "$u.service" || true) =~ ^(active|activating)$ ]] && say "$u"
+    done
+    return 0
+}
+
+act_db() {
+    local log=$WORK/base.log code=0
+    if [[ $1 == fisica ]]; then
+        rm -rf "$WORK/base" && install -d -m 0700 "$WORK/base"
+        mariadb-backup --backup --user=root --stream=mbstream --target-dir="$WORK/base" 2>"$log" | zstd -q -T0 -3 || code=$?
+        rm -rf "$WORK/base"
+    else
+        mariadb-dump --single-transaction --quick --routines --triggers --events --hex-blob --default-character-set=utf8mb4 --max-allowed-packet=1G "$(db_name)" 2>"$log" \
+            | zstd -q -T0 -3 || code=$?
+    fi
+    [[ $code -eq 0 ]] || { tail -n 5 "$log" >&2; exit 1; }
+}
+
+act_events() {
+    local name=mudanza.zip
+    rm -f "$CH_BACKUPS/$name"
+    trap 'rm -f "$CH_BACKUPS/mudanza.zip"' EXIT
+    ch "BACKUP DATABASE \`$(ch_name)\` TO Disk('backups', '$name')" >&2
+    cat "$CH_BACKUPS/$name"
+}
+
+# La configuración: el .env, las copias de seguridad (destino, frase y llave), los certificados y el Caddyfile.
+act_config() {
+    local list=(opt/growth/shared/.env) f
+    for f in etc/growth/backup.conf etc/growth/backup-rclone.conf etc/growth/backup-ssh etc/growth/release-signing.pub.pem etc/growth/updater.conf \
+        etc/caddy "${CADDY_DATA#/}" "${SYSTEM_STATE#/}/caddyfile.sha256" opt/growth/shared/storage/oauth-private.key opt/growth/shared/storage/oauth-public.key; do
+        [[ ! -e /$f ]] || list+=("$f")
+    done
+    tar -C / --exclude='*.sock' --exclude='*.lock' --exclude='*/locks' -cf - "${list[@]}"
+}
+
+act_redis() {
+    local code=0
+    systemctl stop redis-server@queue.service redis-server@sessions.service
+    tar -C /var/lib -cf - redis-queue redis-sessions | zstd -q -3 || code=$?
+    # Se vuelven a encender enseguida: así este servidor queda listo por si hay que volver.
+    systemctl start redis-server@queue.service redis-server@sessions.service
+    return "$code"
+}
+
+# Los nombres con certificado: el panel y los dominios de los clientes.
+hosts_here() {
+    {
+        host_of "$(env_get APP_URL)"
+        find "$CADDY_DATA/certificates" -mindepth 3 -maxdepth 3 -name '*.crt' 2>/dev/null | while IFS= read -r crt; do
+            openssl x509 -in "$crt" -noout -checkend 0 >/dev/null 2>&1 && basename "$crt" .crt
+        done
+    } | grep -E '^[A-Za-z0-9.-]+$' | sort -u
+}
+
+# El Caddyfile de este servidor mientras dura la pausa (un aviso) y después (le pasa todo al nuevo, con la IP de cada visitante).
+old_caddyfile() { # old_caddyfile pausa|reenvio [ip]
+    local admin ranges host
+    admin=$(sed -nE 's/^[[:space:]]*(admin .*)$/\1/p' "$CADDYFILE" | head -n1)
+    ranges=$(sed -nE 's/^[[:space:]]*trusted_proxies static (.*)$/\1/p' "$CADDYFILE" | head -n1)
+    say "# Lo escribió growth-move (docs/despliegue.md §10.2). El de siempre está en $CADDYFILE.growth-move."
+    say "{"
+    [[ -z $admin ]] || say "	$admin"
+    [[ -z $ranges ]] || printf '\tservers {\n\t\ttrusted_proxies static %s\n\t\ttrusted_proxies_strict\n\t\tclient_ip_headers CF-Connecting-IP\n\t}\n' "$ranges"
+    say "}"
+    if [[ $1 == pausa ]]; then
+        cat <<'CADDY'
+(mudanza) {
+	header Retry-After 120
+	header Cache-Control no-store
+	header Content-Type "text/html; charset=utf-8"
+	respond 503 {
+		body "<!doctype html><html lang=es><meta name=viewport content='width=device-width'><title>Volvemos en unos minutos</title><body style='font-family:system-ui;max-width:32rem;margin:20vh auto;padding:0 1.5rem;color:#1f2937'><h1 style='font-size:1.4rem'>Volvemos en unos minutos</h1><p>Estamos pasando la plataforma a un servidor más grande. No tienes que hacer nada: actualiza la página en un momento.</p>"
+	}
+}
+CADDY
+    else
+        say "(mudanza) {"
+        if [[ -n $ranges ]]; then
+            printf '\t@ajeno not remote_ip %s\n' "$ranges"
+            for host in Cf-Ipcountry Cf-Ipcity Cf-Connecting-Ip True-Client-Ip; do printf '\trequest_header @ajeno -%s\n' "$host"; done
+        fi
+        printf '\theader X-Growth-Mudanza reenvio\n\treverse_proxy https://%s:443 {\n\t\theader_up Host {host}\n\t\theader_up CF-Connecting-IP {client_ip}\n\t\ttransport http {\n\t\t\ttls_server_name {args[0]}\n\t\t}\n\t}\n}\n' "$2"
+    fi
+    while IFS= read -r host; do printf '%s {\n\timport mudanza %s\n}\n' "$host" "$host"; done < <(hosts_here)
+}
+load_caddy() { # load_caddy <archivo>: lo aplica sin reiniciar Caddy
+    caddy validate --adapter caddyfile --config "$1" >/dev/null 2>&1 && timeout 60 caddy reload --config "$1" --adapter caddyfile --force >/dev/null 2>&1
+}
+
+act_parar() {
+    local u i
+    exec 8>"$WORK/candado"
+    flock -w 60 8 || die "hay otra orden de la mudanza en curso."
+    [[ ! -f $WORK/parado ]] || die "este servidor ya estaba detenido para la mudanza."
+    # Si nadie confirma a tiempo (el nuevo se cayó, se cortó la red), este servidor se enciende solo.
+    systemctl stop growth-move-rescate.timer 2>/dev/null || true
+    systemctl reset-failed growth-move-rescate.service 2>/dev/null || true
+    systemd-run --quiet --collect --unit=growth-move-rescate --on-active="$1min" --timer-property=AccuracySec=1s "$BIN" _volver rescate
+    rm -f "$WORK/confirmado"
+    : >"$WORK/encendidos"
+    for u in "${TIMERS[@]}"; do ! systemctl is-enabled --quiet "$u" 2>/dev/null || echo "$u" >>"$WORK/encendidos"; done
+    date -u +%FT%TZ >"$WORK/parado"
+    while IFS= read -r u; do systemctl stop "$u"; done <"$WORK/encendidos"
+    (umask 077 && old_caddyfile pausa >"$WORK/Caddyfile.pausa")
+    load_caddy "$WORK/Caddyfile.pausa" || true
+    systemctl stop growth.target
+    # Lo que ya empezó termina: cortarlo a la mitad podría repetir un envío.
+    for i in $(seq 1 300); do
+        pgrep -u growth -f 'artisan (horizon|queue|schedule|ingest)' >/dev/null || return 0
+        ((i % 15)) || echo "    Esperando a que terminen los trabajos en curso…" >&2
+        sleep 2
+    done
+    die "hay un trabajo largo que no termina. Prueba en otro momento."
+}
+
+act_confirmar() {
+    local u
+    exec 8>"$WORK/candado"
+    flock -w 60 8
+    [[ -f $WORK/parado ]] && ! active growth.target || die "el servidor de ahora volvió a encenderse: el cambio no se hace."
+    systemctl stop growth-move-rescate.timer 2>/dev/null || true
+    date -u +%FT%TZ >"$WORK/confirmado"
+    systemctl disable growth.target >/dev/null 2>&1
+    while IFS= read -r u; do systemctl disable --now "$u" >/dev/null 2>&1; done <"$WORK/encendidos"
+    say confirmado
+}
+
+act_reenviar() {
+    valid_ip "$1" || exit 2
+    (umask 022 && old_caddyfile reenvio "$1" >"$WORK/Caddyfile.reenvio")
+    [[ -f $CADDYFILE.growth-move ]] || cp -p "$CADDYFILE" "$CADDYFILE.growth-move"
+    load_caddy "$WORK/Caddyfile.reenvio" || { cp -p "$CADDYFILE.growth-move" "$CADDYFILE"; rm -f "$CADDYFILE.growth-move"; exit 1; }
+    install -m 0644 "$WORK/Caddyfile.reenvio" "$CADDYFILE"
+    wait_site 127.0.0.1 "$(host_of "$(env_get APP_URL)")"
+}
+
+act_volver() {
+    local u
+    exec 8>"$WORK/candado"
+    flock -w 60 8
+    [[ ${1:-} != rescate || ! -f $WORK/confirmado ]] || exit 0
+    [[ -f $WORK/parado ]] || exit 0
+    systemctl stop growth-move-rescate.timer 2>/dev/null || true
+    [[ ! -f $CADDYFILE.growth-move ]] || mv -f "$CADDYFILE.growth-move" "$CADDYFILE"
+    load_caddy "$CADDYFILE" || systemctl restart caddy
+    systemctl start mariadb clickhouse-server redis-server@queue redis-server@cache redis-server@sessions
+    systemctl enable growth.target >/dev/null 2>&1
+    systemctl start growth.target
+    while IFS= read -r u; do systemctl enable --now "$u" >/dev/null 2>&1; done <"$WORK/encendidos"
+    rm -f "$WORK/parado" "$WORK/confirmado"
+}
+
+act_quitar() {
+    local ip port
+    sed -i '/ growth-move$/d' /root/.ssh/authorized_keys
+    if [[ -f $WORK/ufw ]]; then
+        read -r ip port <"$WORK/ufw"
+        ufw delete allow from "$ip" to any port "$port" proto tcp >/dev/null 2>&1 || true
+        rm -f "$WORK/ufw"
+    fi
+    if [[ -f /etc/ssh/sshd_config.d/05-growth-move.conf ]]; then
+        rm -f /etc/ssh/sshd_config.d/05-growth-move.conf
+        systemctl reload ssh.service 2>/dev/null || true
+    fi
+}
+
+# ═══ El servidor nuevo ══════════════════════════════════════════════════════════════════
+
+old_ssh() {
+    OLD_IP=$(get viejo_ip)
+    SSH=(ssh -i "$WORK/llave" -p "$(get viejo_puerto)" -o BatchMode=yes -o IdentitiesOnly=yes -o UserKnownHostsFile="$WORK/known_hosts" -o StrictHostKeyChecking=yes
+        -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 -o ControlMaster=auto -o ControlPath="$WORK/ssh-%C" -o ControlPersist=60 -o LogLevel=ERROR)
+}
+old() { "${SSH[@]}" "root@$OLD_IP" "$BIN" "$@" </dev/null; }
+
+is_new() { [[ -f $WORK/nuevo ]]; }
+need_new() { is_new || die "este comando va en el servidor nuevo, después de «growth-move preparar»."; }
+
+# Corre un paso largo aparte de esta ventana: si se cierra la conexión, sigue solo.
+run_detached() { # run_detached <orden interna>
+    local log=$WORK/registro.log unit=growth-move-paso v args=()
+    ! active "$unit.service" || die "ya hay un paso en curso. Míralo con: sudo growth-move estado"
+    for v in "${!GROWTH_MOVE_@}" GROWTH_MEMORY_MB HTTPS_PROXY https_proxy NO_PROXY no_proxy; do [[ -z ${!v:-} ]] || args+=("--setenv=$v=${!v}"); done
+    [[ ! -f $log ]] || mv -f "$log" "$log.antes"
+    (umask 077 && : >"$log")
+    systemctl reset-failed "$unit.service" 2>/dev/null || true
+    systemd-run --quiet --unit="$unit" --property=StandardOutput="append:$log" --property=StandardError="append:$log" "${args[@]}" "$BIN" "$1"
+    say "Si se cierra esta ventana, el trabajo sigue solo. Para volver a verlo: sudo growth-move estado"
+    follow
+}
+follow() {
+    local unit=growth-move-paso tail_pid result
+    tail -n +1 -f "$WORK/registro.log" &
+    tail_pid=$!
+    while [[ $(systemctl is-active "$unit.service" || true) =~ ^(active|activating|deactivating)$ ]]; do sleep 1; done
+    sleep 1
+    kill "$tail_pid" 2>/dev/null || true
+    result=$(systemctl show -p Result --value "$unit.service")
+    systemctl reset-failed "$unit.service" 2>/dev/null || true
+    [[ $result == success ]]
+}
+
+read_token() { # valida la línea que mostró el servidor de ahora y la guarda
+    local v ip port ktype key mine
+    read -r v ip port ktype key mine <<<"$(base64 -d <<<"$1" 2>/dev/null | tr -cd '[:print:]' || true)"
+    [[ $v == 1 && $port =~ ^[0-9]{1,5}$ && $ktype == ssh-ed25519 && $key =~ ^[A-Za-z0-9+/=]{60,100}$ ]] && valid_ip "$ip" || return 1
+    [[ $mine == "$(get nuevo_ip)" ]] || return 1
+    put viejo_ip "$ip"
+    put viejo_puerto "$port"
+    if [[ $port == 22 ]]; then printf '%s %s %s\n' "$ip" "$ktype" "$key"; else printf '[%s]:%s %s %s\n' "$ip" "$port" "$ktype" "$key"; fi >"$WORK/known_hosts"
+}
+
+cmd_preparar() {
+    local token="" replace=0 a ip line
+    need_root
+    for a in "$@"; do case $a in --reemplazar) replace=1 ;; *) token=$a ;; esac; done
+    [[ -d /run/systemd/system ]] || die "este servidor no usa systemd."
+    [[ $(os_version) == 24.04 || $(os_version) == 26.04 ]] || die "hace falta Ubuntu 24.04 o 26.04 y este servidor tiene $(sed -nE 's/^PRETTY_NAME="?([^"]*)"?$/\1/p' /etc/os-release)."
+    if ! is_new && [[ -n $(version_here) && $replace == 0 ]]; then
+        die "este servidor ya tiene la app instalada. Si es el que atiende ahora, este comando no va aquí. Si es el nuevo y no hay nada que conservar en él, corre: sudo bash growth-move preparar --reemplazar"
+    fi
+    install_self
+    [[ $(get fase) != hecho ]] || die "la mudanza ya se hizo. Mira cómo va con: sudo growth-move estado"
+    ip=${GROWTH_MOVE_IP:-$(my_ip)}
+    valid_ip "$ip" || die "no se encontró la IP pública de este servidor."
+    [[ ! $ip =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) || -n ${GROWTH_MOVE_IP:-} ]] || die "este servidor solo muestra una IP privada ($ip). Corre: sudo GROWTH_MOVE_IP=la.ip.publica bash growth-move"
+    put nuevo_ip "$ip"
+    [[ -f $WORK/llave ]] || ssh-keygen -q -t ed25519 -N '' -C growth-move -f "$WORK/llave"
+    if [[ -z $token && -n $(get viejo_ip) ]]; then
+        old_ssh
+        old _hola >/dev/null 2>&1 || put viejo_ip ""
+    fi
+    if [[ -n $token || -z $(get viejo_ip) ]]; then
+        if [[ -z $token ]]; then
+            printf '\n\033[1mPaso 1. Entra al servidor que atiende ahora y pega este comando:\033[0m\n\n'
+            printf "curl -fsSL %s -o growth-move && sudo bash growth-move permitir '%s' %s\n" "$URL" "$(cut -d' ' -f1,2 "$WORK/llave.pub")" "$ip"
+            printf '\n\033[1mPaso 2. Copia la línea que te muestre, pégala aquí y presiona Enter:\033[0m\n\n'
+            { exec 3</dev/tty; } 2>/dev/null || die "abre una terminal, o corre: sudo growth-move preparar LA-LÍNEA"
+            while :; do
+                IFS= read -r line <&3 || die "no llegó la línea."
+                line=${line//[[:space:]]/}
+                [[ -n $line ]] || continue
+                read_token "$line" && break
+                say "Esa línea no está completa. Cópiala otra vez entera, sin cambiarle nada, y pégala:"
+            done
+            exec 3<&-
+        else
+            read_token "$token" || die "esa línea no está completa o es de otro servidor nuevo."
+        fi
+        old_ssh
+        line=$(old _hola 2>&1) || die "no se pudo entrar a $OLD_IP: $line"
+    fi
+    # Los dos con el mismo programa, aunque el de allá se haya bajado antes.
+    "${SSH[@]}" "root@$OLD_IP" "cat >$BIN.nuevo && chmod 0755 $BIN.nuevo && mv -f $BIN.nuevo $BIN" <"$BIN"
+    touch "$WORK/nuevo"
+    say "Conectado con el servidor de ahora ($OLD_IP)."
+    run_detached _preparar || die "la preparación se detuvo (arriba dice por qué). El servidor de ahora no se tocó: sigue atendiendo. Para seguir donde iba: sudo growth-move preparar"
+}
+
+load_info() {
+    local text k v
+    text=$(old _info)
+    while IFS='=' read -r k v; do
+        case $k in
+            version) [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "no se pudo leer la versión del servidor de ahora." ;;
+            domain) [[ $v =~ ^[A-Za-z0-9.-]+$ ]] || die "no se pudo leer el dominio." ;;
+            os | mariadb) [[ $v =~ ^[0-9]+\.[0-9]+$ ]] || die "no se pudo leer la versión del sistema del servidor de ahora." ;;
+            repo) [[ $v =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || v=augusto97/Imagina-Growth ;;
+            api) [[ $v =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || v=https://api.github.com ;;
+            email) [[ $v =~ ^[A-Za-z0-9._%+@-]*$ ]] || v="" ;;
+            *_kb | epoch) [[ $v =~ ^[0-9]+$ ]] || v=0 ;;
+            *) continue ;;
+        esac
+        put "$k" "$v"
+    done <<<"$text"
+    [[ -n $(get version) && -n $(get domain) ]] || die "el servidor de ahora no contestó completo."
+}
+
+freeze_here() {
+    systemctl disable --now growth.target "${TIMERS[@]}" caddy.service >/dev/null 2>&1 || true
+    for _ in $(seq 1 60); do pgrep -u growth >/dev/null || return 0; sleep 1; done
+    pkill -KILL -u growth || true
+}
+
+# Mientras la mudanza no esté confirmada, nada de lo que corra aquí puede escribirle a nadie.
+close_net() {
+    nft -f - <<'NFT' || die "no se pudo cerrar la salida a internet de la app en este servidor; sin eso no se ensaya."
+table inet growth_move
+delete table inet growth_move
+table inet growth_move {
+	chain salida {
+		type filter hook output priority 0; policy accept;
+		meta skuid growth oifname != "lo" reject
+	}
+}
+NFT
+}
+open_net() { nft delete table inet growth_move 2>/dev/null || true; }
+
+act_preparar() {
+    local mode start free need drift os
+    old_ssh
+    step "Revisando los dos servidores"
+    load_info
+    mode=dump os=$(os_version)
+    [[ $(get os) != "$os" ]] || mode=fisica
+    [[ $(printf '%s\n%s\n' "$(get os)" "$os" | sort -V | head -n1) == "$(get os)" ]] || die "el servidor de ahora tiene Ubuntu $(get os) y este tiene uno anterior ($os). Reinstala este con Ubuntu $(get os) desde el panel de tu proveedor."
+    put modo "$mode"
+    info "App: versión $(get version) en $(get domain) · Ubuntu $(get os) allá y $os aquí"
+    info "Datos: base $(($(get db_kb) / 1024)) MB · eventos $(($(get ch_kb) / 1024)) MB · archivos $(($(get files_kb) / 1024)) MB"
+    need=$((($(get db_kb) * 5 + $(get ch_kb) * 5) / 2 + $(get files_kb)))
+    [[ -n $(version_here) ]] || need=$((need + 8 * 1024 * 1024))
+    free=$(df --output=avail -k /var/lib | tail -n1 | tr -d ' ')
+    ((free > need)) || die "a este servidor le falta disco: tiene $((free / 1048576)) GB libres y hacen falta $((need / 1048576 + 1)) GB."
+    (($(get free_kb) > $(get ch_kb) * 6 / 5 + 512 * 1024)) || die "al servidor de ahora le quedan $(($(get free_kb) / 1024)) MB libres y hace falta más para sacar la copia de los eventos. Libera espacio allá."
+    drift=$(($(date +%s) - $(get epoch)))
+    ((drift < 60 && drift > -60)) || warn "los relojes de los dos servidores no coinciden (${drift#-} segundos). Revisa que tengan la hora al día: timedatectl"
+    put fase preparando
+
+    if [[ $(version_here) != "$(get version)" ]]; then install_app; else freeze_here; fi
+
+    step "Primera copia (el servidor de ahora sigue atendiendo)"
+    old _counts >"$WORK/cuentas.alla"
+    pull_files
+    pull_config
+    start=$SECONDS
+    pull_databases
+    put copia_segundos $((SECONDS - start))
+    act_counts >"$WORK/cuentas.aqui"
+    compare "$WORK/cuentas.alla" "$WORK/cuentas.aqui" ensayo || die "la copia no coincide con el servidor de ahora."
+    info "Los datos coinciden: $(count_of contacts) contactos, $(count_of orders) pedidos y $(count_of messages) mensajes."
+
+    step "Ensayo: la app con la copia, sin salida a internet"
+    close_net
+    apply_config
+    check_app
+    systemctl stop growth-app.service
+    open_net
+
+    start=$(minutes $(($(get copia_segundos) + 90)))
+    put pausa "$start"
+    put fase listo
+    step "Todo listo"
+    cat <<TXT
+    Este servidor ya tiene la app con una copia de tus datos, y está apagada. Tus clientes siguen en el de siempre.
+
+    Cuando sea la hora (mejor de madrugada), corre aquí:
+
+        sudo growth-move cambiar
+
+    La pausa será de unos $start minutos. Hasta entonces, no actualices la app en el servidor de ahora.
+TXT
+}
+
+install_app() {
+    local args=() f timers=(apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service)
+    step "Instalando la versión $(get version) en este servidor (tarda unos minutos)"
+    # Un servidor recién creado suele estar actualizándose solo: se espera su turno en vez de fallar.
+    printf 'DPkg::Lock::Timeout "900";\n' >/etc/apt/apt.conf.d/99growth-move
+    trap 'rm -f /etc/apt/apt.conf.d/99growth-move' EXIT
+    systemctl stop "${timers[@]}" 2>/dev/null || true
+    { apt-get -y -q update && apt-get -y -q install ca-certificates curl gnupg rsync zstd openssl nftables; } >"$WORK/paquetes.log" 2>&1 || {
+        tail -n 5 "$WORK/paquetes.log"
+        die "no se pudieron instalar los paquetes del sistema."
+    }
+    # El .env de siempre, antes de instalar: las mismas llaves y contraseñas desde el principio.
+    pull_config
+    install -d -m 0755 "$GROWTH_ROOT" "$SHARED"
+    id growth >/dev/null 2>&1 && install -m 0640 -o root -g growth "$WORK/config/opt/growth/shared/.env" "$ENV_FILE" \
+        || install -m 0600 "$WORK/config/opt/growth/shared/.env" "$ENV_FILE"
+    curl -fsSL --retry 3 "$INSTALLER_URL" -o "$WORK/install.sh" || die "no se pudo bajar el instalador ($INSTALLER_URL)."
+    args=(--domain "$(get domain)" --version "$(get version)" --repo "$(get repo)" --releases-api "$(get api)")
+    [[ -z $(get email) ]] || args+=(--email "$(get email)")
+    f=$WORK/config/etc/growth/release-signing.pub.pem
+    [[ ! -f $f ]] || args+=(--pubkey "$f")
+    rm -f "$GROWTH_ROOT/current"
+    # shellcheck disable=SC2086  # son varias opciones a propósito
+    bash "$WORK/install.sh" "${args[@]}" $INSTALL_EXTRA >"$WORK/instalador.log" 2>&1 </dev/null || {
+        freeze_here
+        tail -n 12 "$WORK/instalador.log"
+        die "el instalador se detuvo. El registro completo está en $WORK/instalador.log"
+    }
+    freeze_here
+    systemctl start "${timers[@]}" 2>/dev/null || true
+    rm -f /etc/apt/apt.conf.d/99growth-move
+    trap - EXIT
+    [[ $(version_here) == "$(get version)" ]] || die "la versión instalada no es la del servidor de ahora."
+    info "Instalada y apagada."
+}
+
+pull_files() {
+    local rsh d
+    printf -v rsh '%q ' "${SSH[@]}"
+    for d in storage/app models; do
+        rsync -aH --delete --ignore-missing-args -e "$rsh" "root@$OLD_IP:$SHARED/$d" "$SHARED/$(dirname "$d")/"
+    done
+    # El historial de versiones y de copias que muestra el panel (nunca un pedido pendiente: lo ejecutaría).
+    rsync -a -e "$rsh" --include='update-history.jsonl' --include='update-status.json' --include='backup-status.json' --include='backup-job-*.json' --exclude='*' \
+        "root@$OLD_IP:$SHARED/state/" "$SHARED/state/"
+}
+
+pull_config() {
+    rm -rf "$WORK/config"
+    install -d -m 0700 "$WORK/config"
+    old _config | tar -C "$WORK/config" -xf -
+    [[ -s $WORK/config/opt/growth/shared/.env ]] || die "no llegó la configuración."
+}
+
+pull_databases() {
+    local pid
+    # Las dos a la vez: la pausa dura lo que tarde la más grande.
+    pull_events >"$WORK/eventos.log" 2>&1 &
+    pid=$!
+    pull_db || { wait "$pid" || true; die "no se pudo copiar la base de datos."; }
+    wait "$pid" || { tail -n 5 "$WORK/eventos.log"; die "no se pudieron copiar los eventos."; }
+}
+
+pull_events() {
+    local zip=$CH_BACKUPS/mudanza.zip db
+    db=$(ch_name)
+    old _events >"$zip"
+    chown clickhouse:clickhouse "$zip"
+    ch "DROP DATABASE IF EXISTS \`$db\` SYNC"
+    ch "RESTORE DATABASE \`$db\` FROM Disk('backups', 'mudanza.zip')"
+    rm -f "$zip"
+}
+
+pull_db() {
+    local tmp=/var/lib/mysql.mudanza db pass
+    is_new && ! ip -4 -o addr show | grep -qF " $OLD_IP/" || die "este no es el servidor nuevo."
+    if [[ $(get modo) == fisica ]]; then
+        rm -rf "$tmp" && install -d -m 0700 "$tmp" || return 1
+        old _db fisica | zstd -dq | mbstream -x -C "$tmp" || return 1
+        mariadb-backup --prepare --target-dir="$tmp" >"$WORK/base.log" 2>&1 || { tail -n 5 "$WORK/base.log"; return 1; }
+        systemctl stop mariadb || return 1
+        find /var/lib/mysql -mindepth 1 -maxdepth 1 ! -name 'debian-*.flag' -exec rm -rf {} + || return 1
+        mv "$tmp"/* /var/lib/mysql/ && rm -rf "$tmp" && chown -R mysql:mysql /var/lib/mysql || return 1
+        systemctl start mariadb || return 1
+    else
+        # Otra versión de MariaDB: los datos pasan como texto y se cargan en la base recién instalada.
+        db=$(db_name) pass=$(env_get DB_PASSWORD)
+        [[ $pass =~ ^[A-Za-z0-9]{16,128}$ ]] || { info "La contraseña de la base en el .env tiene caracteres que no se esperaban."; return 1; }
+        sql "DROP DATABASE IF EXISTS \`$db\`; CREATE DATABASE \`$db\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci" || return 1
+        old _db dump | { echo 'SET SESSION sql_log_bin = 0;'; zstd -dq; } | mariadb --default-character-set=utf8mb4 --max-allowed-packet=1G "$db" || return 1
+        mariadb <<<"ALTER USER 'igr'@'localhost' IDENTIFIED BY '$pass'; ALTER USER 'igr'@'127.0.0.1' IDENTIFIED BY '$pass';" || return 1
+    fi
+    for _ in $(seq 1 60); do mariadb-admin ping >/dev/null 2>&1 && return 0; sleep 1; done
+    return 1
+}
+
+pull_redis() {
+    local tmp=$WORK/redis u pass port
+    rm -rf "$tmp" && install -d -m 0700 "$tmp"
+    old _redis | zstd -dq | tar -C "$tmp" -xf -
+    systemctl stop redis-server@queue redis-server@sessions
+    for u in queue sessions; do
+        [[ -d $tmp/redis-$u ]] || die "no llegaron las colas."
+        find "/var/lib/redis-$u" -mindepth 1 -delete
+        cp -a "$tmp/redis-$u/." "/var/lib/redis-$u/"
+        chown -R redis:redis "/var/lib/redis-$u"
+    done
+    rm -rf "$tmp"
+    systemctl start redis-server@queue redis-server@sessions
+    pass=$(env_get REDIS_PASSWORD)
+    for port in 6379 6381; do
+        for u in $(seq 1 120); do
+            [[ $(REDISCLI_AUTH=$pass redis-cli -p "$port" ping 2>/dev/null) != PONG ]] || continue 2
+            sleep 1
+        done
+        die "las colas no cargaron en este servidor."
+    done
+}
+
+count_of() { awk -v t="$1" '$1 == "m" && $2 == t {print $3}' "$WORK/cuentas.aqui"; }
+
+# Deja cada cosa en su sitio y aplica lo que depende de esta máquina (memoria, procesos).
+apply_config() {
+    local c=$WORK/config k v
+    install -m 0640 -o root -g growth "$c/opt/growth/shared/.env" "$ENV_FILE"
+    for k in private public; do
+        [[ ! -f $c/opt/growth/shared/storage/oauth-$k.key ]] || install -m 0600 -o growth -g growth "$c/opt/growth/shared/storage/oauth-$k.key" "$SHARED/storage/"
+    done
+    for k in backup.conf backup-rclone.conf release-signing.pub.pem; do [[ ! -f $c/etc/growth/$k ]] || cp -p "$c/etc/growth/$k" "$ETC_DIR/$k"; done
+    [[ ! -d $c/etc/growth/backup-ssh ]] || { rm -rf "$ETC_DIR/backup-ssh"; cp -a "$c/etc/growth/backup-ssh" "$ETC_DIR/"; }
+    for k in GROWTH_CLOUDFLARE_ONLY GROWTH_EDGE_LIMITS GROWTH_HEALTH_TIMEOUT GROWTH_AI_LIVE_PROCESSES; do
+        v=$(sed -nE "s/^$k=([A-Za-z0-9.-]+)\$/\1/p" "$c/etc/growth/updater.conf" | head -n1)
+        [[ -n $v ]] || continue
+        sed -i "/^$k=/d" "$ETC_DIR/updater.conf"
+        printf '%s=%s\n' "$k" "$v" >>"$ETC_DIR/updater.conf"
+    done
+    chown -R root:root "$ETC_DIR"
+    # Los certificados de siempre: el candado del navegador funciona desde el primer segundo.
+    if [[ -d $c$CADDY_DATA ]]; then
+        rm -rf "$CADDY_DATA"
+        install -d -m 0700 -o caddy -g caddy /var/lib/caddy/.local /var/lib/caddy/.local/share
+        cp -a "$c$CADDY_DATA" "$CADDY_DATA"
+        chown -R caddy:caddy "$CADDY_DATA"
+    fi
+    cp -a "$c/etc/caddy/." /etc/caddy/
+    rm -f /etc/caddy/Caddyfile.growth-move
+    [[ ! -f $c$SYSTEM_STATE/caddyfile.sha256 ]] || { install -d -m 0755 "$SYSTEM_STATE"; cp "$c$SYSTEM_STATE/caddyfile.sha256" "$SYSTEM_STATE/"; }
+    caddy validate --adapter caddyfile --config "$CADDYFILE" >/dev/null 2>&1 || die "la configuración web del servidor de ahora no funciona en este. Está en $c/etc/caddy/Caddyfile"
+    chown -R caddy:caddy /var/lib/caddy
+    info "$(GROWTH_SYSTEM_FORCE=1 GROWTH_SYSTEM_REBUILD=1 bash "$GROWTH_ROOT/current/bin/growth-system" apply --update 2>&1)"
+    for k in APP_KEY IGR_BLIND_INDEX_KEY; do
+        [[ -n $(env_get "$k") && $(env_get "$k") == "$(env_get "$k" "$c/opt/growth/shared/.env")" ]] || die "las llaves de los datos no quedaron iguales."
+    done
+}
+
+# Solo la app (sin colas, tareas ni envíos): contesta, con su versión y con todas las bases.
+check_app() {
+    local body=""
+    systemctl start growth-app.service || true
+    for _ in $(seq 1 90); do
+        body=$(curl -sS --max-time 5 http://127.0.0.1:8080/health/ready 2>&1 || true)
+        if grep -q '"status":"ok"' <<<"$body" && grep -qF "\"version\":\"$(get version)\"" <<<"$body"; then
+            info "La app contesta bien con la copia."
+            return 0
+        fi
+        sleep 2
+    done
+    systemctl stop growth-app.service || true
+    info "Lo último que dijo: $body"
+    journalctl -u growth-app -n 10 --no-pager -o cat 2>/dev/null || true
+    die "la app no arrancó bien en este servidor."
+}
+
+cmd_cambiar() {
+    local busy ok=0
+    need_root
+    need_new
+    [[ $(get fase) != hecho ]] || die "la mudanza ya se hizo. Mira cómo va con: sudo growth-move estado"
+    [[ $(get fase) == listo ]] || die "falta preparar este servidor. Corre: sudo growth-move preparar"
+    old_ssh
+    [[ $(old _version) == "$(get version)" ]] || die "la app se actualizó en el servidor de ahora después de preparar este. Corre otra vez: sudo growth-move preparar"
+    busy=$(old _busy)
+    [[ -z $busy ]] || die "en el servidor de ahora hay una copia de seguridad o una actualización en curso ($(tr '\n' ' ' <<<"$busy")). Espera a que termine y vuelve a correr este comando."
+    if [[ ${1:-} != --si ]]; then
+        printf '\nVoy a detener la app unos %s minutos, traer lo último y encenderla aquí.\nSi algo falla, el servidor de ahora vuelve a atender solo.\n\nEscribe CAMBIAR y presiona Enter: ' "$(get pausa)"
+        IFS= read -r ok </dev/tty || die "abre una terminal para confirmar."
+        [[ ${ok^^} == CAMBIAR ]] || die "no se confirmó. No se hizo nada."
+    fi
+    run_detached _cambiar && return 0
+    [[ $(get fase) != hecho ]] || die "la app ya está en este servidor, pero falta algo (arriba dice qué). Mira: sudo growth-move estado"
+    die "el cambio no se hizo (arriba dice por qué y en qué quedó)."
+}
+
+undo() { # sale con error antes de confirmar: aquí se apaga todo y el de ahora vuelve a atender
+    local code=$?
+    [[ $code -ne 0 ]] || return 0
+    [[ $PHASE != confirmado ]] || {
+        printf '\n\033[31mEl nuevo ya es el que manda, pero un paso final falló. La app no se devuelve sola para no perder lo que entre.\033[0m\n'
+        say "Mira cómo está con: sudo growth-move estado"
+        exit "$code"
+    }
+    printf '\n\033[33m[%s] Algo falló: vuelvo a encender el servidor de ahora.\033[0m\n' "$(date +%H:%M:%S)"
+    freeze_here
+    open_net
+    put fase listo
+    for _ in $(seq 1 20); do
+        if old _volver; then
+            say "    El servidor de ahora está atendiendo otra vez, con todo lo que tenía. No se perdió nada."
+            exit "$code"
+        fi
+        sleep 15
+    done
+    say "    No hay conexión con $OLD_IP. Entra a ese servidor y corre: sudo growth-move volver"
+    [[ $PHASE == confirmando ]] || say "    Si no puedes entrar, se enciende solo en máximo $RESCUE minutos."
+    exit "$code"
+}
+
+# Pedirlo dos veces no cambia nada: si se corta la conexión justo aquí, se vuelve a preguntar hasta saber quién manda.
+confirm_old() {
+    local out code
+    for _ in $(seq 1 30); do
+        code=0
+        out=$(old _confirmar) || code=$?
+        [[ $out != confirmado ]] || return 0
+        [[ $code -eq 255 ]] || break
+        sleep 10
+    done
+    die "el servidor de ahora no confirmó que está detenido."
+}
+
+act_cambiar() {
+    local start took domain
+    old_ssh
+    domain=$(get domain)
+    RESCUE=$(($(get pausa) * 3))
+    ((RESCUE >= 30)) || RESCUE=30
+    PHASE=copiando
+    step "Adelantando los archivos (la app sigue atendiendo)"
+    freeze_here
+    pull_files
+    trap undo EXIT
+    trap 'exit 143' TERM INT
+    start=$SECONDS
+    step "Empieza la pausa: deteniendo el servidor de ahora"
+    old _parar "$RESCUE"
+    step "Trayendo lo último"
+    old _counts >"$WORK/cuentas.alla"
+    pull_config
+    install -m 0640 -o root -g growth "$WORK/config/opt/growth/shared/.env" "$ENV_FILE"
+    pull_databases
+    pull_files
+    act_counts >"$WORK/cuentas.aqui"
+    compare "$WORK/cuentas.alla" "$WORK/cuentas.aqui" exacto || die "los datos no quedaron iguales."
+    info "Iguales, tabla por tabla: $(count_of contacts) contactos, $(count_of orders) pedidos y $(count_of messages) mensajes."
+    pull_redis
+    step "Comprobando la app en este servidor"
+    close_net
+    apply_config
+    check_app
+    ((SECONDS - start < RESCUE * 60 - 180)) || die "tardó más de lo previsto."
+
+    # Desde aquí manda el nuevo. El de ahora solo acepta si sigue detenido.
+    PHASE=confirmando
+    confirm_old
+    PHASE=confirmado
+    put fase hecho
+    open_net
+    step "Encendiendo este servidor"
+    systemctl enable growth.target >/dev/null 2>&1
+    systemctl start growth.target
+    systemctl enable --now "${TIMERS[@]}" >/dev/null 2>&1 || warn "alguna de las tareas programadas no arrancó."
+    trust_old add
+    systemctl enable caddy >/dev/null 2>&1
+    systemctl restart caddy
+    wait_site 127.0.0.1 "$domain" || warn "la app está encendida, pero https://$domain todavía no abre desde este servidor. Mira: sudo journalctl -u caddy -n 20"
+    took=$((SECONDS - start))
+    if old _reenviar "$(get nuevo_ip)"; then
+        info "El servidor de antes ya le pasa todas las visitas a este."
+    else
+        warn "el servidor de antes no pudo pasar las visitas a este: cambia el DNS ya (abajo dice cómo)."
+    fi
+    step "Listo: la app está en este servidor. La pausa fue de $((took / 60)) min $((took % 60)) s"
+    dns_help
+    # Una copia de seguridad desde el primer día: aquí todavía no hay ninguna.
+    if grep -qE '^GROWTH_BACKUP_REMOTE=.+' "$ETC_DIR/backup.conf" 2>/dev/null; then
+        systemctl start --no-block growth-backup-mariadb.service growth-backup-clickhouse.service || true
+        info "Empezó una copia de seguridad en tu destino de siempre. Mírala en Plataforma → Copias de seguridad."
+    fi
+}
+
+# Mientras el DNS se reparte, el servidor de antes reenvía las visitas: su IP cuenta como un intermediario de confianza (dice
+# de quién es cada una) y no tiene tope. Se quita con «terminar»; la próxima actualización también la quita.
+trust_old() { # trust_old add|del
+    local edge=$ETC_DIR/edge.nft ip=${OLD_IP//./\\.}
+    sed -i -E "/trusted_proxies static|@not_cloudflare(_peer)? not remote_ip/ s/ $ip\/32( |\$)/\1/" "$CADDYFILE"
+    [[ ! -f $edge ]] || sed -i -E "s/elements = \{ $ip, /elements = { /" "$edge"
+    if [[ $1 == add ]]; then
+        sed -i -E "/trusted_proxies static|@not_cloudflare(_peer)? not remote_ip/ s/[[:space:]]*\$/ $OLD_IP\/32/" "$CADDYFILE"
+        [[ ! -f $edge ]] || sed -i -E "/set cloudflare4/,/\}/ s/elements = \{ /elements = { $OLD_IP, /" "$edge"
+    fi
+    [[ ! -f $edge ]] || nft -f "$edge" 2>/dev/null || true
+    ! active caddy || timeout 60 systemctl reload caddy || true
+}
+
+addresses() { { getent "ahostsv$1" "$2" 2>/dev/null || true; } | awk '{print $1}' | { [[ $1 == 4 ]] && cat || grep -v '^::ffff:' || true; } | sort -u; }
+panel_hosts() {
+    { hosts_here; host_of "$(env_get IGR_INGEST_URL)"; host_of "$(env_get IGR_LINKS_URL)"; } | grep -E '^[A-Za-z0-9.-]+$' | sort -u
+}
+# ¿Esa dirección es de Cloudflare? Ahí el DNS público no dice a qué servidor llega.
+is_cloudflare() {
+    python3 -I - "$1" "$(sed -nE 's/^[[:space:]]*trusted_proxies static (.*)$/\1/p' "$CADDYFILE" | head -n1)" <<'PY'
+import ipaddress, sys
+ip = ipaddress.ip_address(sys.argv[1])
+own = lambda net: net.prefixlen == net.max_prefixlen
+nets = [ipaddress.ip_network(n) for n in sys.argv[2].split()]
+sys.exit(0 if any(ip in n for n in nets if n.version == ip.version and not own(n)) else 1)
+PY
+}
+# Una visita de verdad, por el DNS público: el servidor de antes le pone su cabecera a lo que reenvía.
+relayed() {
+    # shellcheck disable=SC2086
+    { curl -s -o /dev/null -D - --max-time 10 $CURL_EXTRA "https://$1/up" 2>/dev/null || true; } | grep -qi '^x-growth-mudanza:'
+}
+# A dónde llega un dominio: viejo | aaaa | aqui | cloudflare | nada | otro
+where_is() {
+    local a4 a6
+    a4=$(addresses 4 "$1") a6=$(addresses 6 "$1" | head -n1)
+    if grep -qxF "$(get viejo_ip)" <<<"$a4" || relayed "$1"; then echo viejo
+    elif grep -qxF "$(get nuevo_ip)" <<<"$a4"; then [[ -n $a6 ]] && echo aaaa || echo aqui
+    elif [[ -z $a4 ]]; then echo nada
+    elif is_cloudflare "$(head -n1 <<<"$a4")"; then echo cloudflare
+    else echo otro; fi
+}
+
+dns_help() {
+    local domain a4 v6
+    domain=$(get domain)
+    a4=$(addresses 4 "$domain" | head -n1) v6=$(addresses 6 "$domain" | head -n1)
+    cat <<TXT
+
+    Falta un paso tuyo, donde manejas el DNS de $domain:
+
+        cambia el registro A de $domain
+        de    $(get viejo_ip)
+        a     $(get nuevo_ip)
+TXT
+    if [[ -n $a4 ]] && is_cloudflare "$a4"; then
+        printf '\n    Ese dominio pasa por Cloudflare: el cambio se hace allá, dejando la nube como está.\n'
+    elif [[ -n $v6 ]]; then
+        printf '\n        y borra su registro AAAA (%s)\n' "$v6"
+    fi
+    cat <<TXT
+
+    No corre prisa: mientras tanto, el servidor de antes le pasa las visitas a este. No lo canceles todavía.
+    Unas horas después, corre aquí «sudo growth-move estado»: dice si algún dominio falta.
+TXT
+}
+
+cmd_estado() {
+    local h pending=0 phase
+    need_root
+    if ! is_new; then
+        if [[ -f $WORK/confirmado ]]; then say "Este es el servidor de antes: está apagado desde $(cat "$WORK/confirmado") y le pasa las visitas al nuevo."
+        elif [[ -f $WORK/parado ]]; then say "Este servidor está detenido por la mudanza desde $(cat "$WORK/parado")."
+        else say "Este servidor está atendiendo. Aquí no hay una mudanza en curso."; fi
+        return 0
+    fi
+    if active growth-move-paso.service; then
+        follow || true
+        return 0
+    fi
+    phase=$(get fase)
+    case $phase in
+        hecho) ;;
+        listo) say "Este servidor está listo y apagado; el de siempre ($(get viejo_ip)) sigue atendiendo. Para hacer el cambio: sudo growth-move cambiar"; return 0 ;;
+        *) say "Falta preparar este servidor. Corre: sudo growth-move preparar"; return 0 ;;
+    esac
+    if active growth.target && curl -fsS --max-time 5 http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
+        say "La app está funcionando en este servidor."
+    else
+        say "La app no contesta en este servidor. Mira: sudo systemctl status growth-app"
+    fi
+    say ""
+    while IFS= read -r h; do
+        case $(where_is "$h") in
+            viejo) say "  ✗ $h todavía llega al servidor de antes ($(get viejo_ip)): cambia su registro A a $(get nuevo_ip)"; pending=1 ;;
+            aaaa) say "  ! $h ya llega aquí, pero tiene también un registro AAAA: bórralo"; pending=1 ;;
+            aqui) say "  ✓ $h" ;;
+            cloudflare) say "  ✓ $h (pasa por Cloudflare)" ;;
+            nada) say "  · $h no existe en el DNS" ;;
+            otro) say "  · $h apunta a otro lado: ya no usa la app" ;;
+        esac
+    done < <(panel_hosts)
+    say ""
+    if ((pending)); then
+        say "Lo que está con ✗ sigue funcionando porque el servidor de antes le pasa las visitas a este. No lo canceles mientras falte alguno."
+    elif [[ $(get cerrado) == 1 ]]; then
+        say "Todo llega a este servidor y el acceso al de antes está cerrado. Ya lo puedes cancelar."
+    else
+        say "Todo llega a este servidor. Deja el de antes encendido uno o dos días más y después corre: sudo growth-move terminar"
+    fi
+}
+
+cmd_terminar() {
+    local h pending=""
+    need_root
+    need_new
+    [[ $(get fase) == hecho ]] || die "todavía no se ha hecho el cambio."
+    old_ssh
+    if [[ ${1:-} != --igual ]]; then
+        while IFS= read -r h; do [[ $(where_is "$h") != viejo ]] || pending+=" $h"; done < <(panel_hosts)
+        [[ -z $pending ]] || die "todavía llega al servidor de antes:$pending. Cambia primero su DNS (o corre: sudo growth-move terminar --igual)."
+    fi
+    old _quitar || warn "no se pudo entrar al servidor de antes para quitar la llave. Si lo vas a cancelar, no importa."
+    "${SSH[@]}" -O exit "root@$OLD_IP" 2>/dev/null || true
+    trust_old del
+    rm -rf "$WORK/config" "$WORK/llave" "$WORK/llave.pub"
+    put cerrado 1
+    say "Listo. Este servidor ya no depende del de antes. Cuando compruebes que las copias de seguridad de aquí salen bien, puedes cancelarlo."
+}
+
+cmd_volver() {
+    local ok
+    need_root
+    if ! is_new; then
+        [[ -f $WORK/parado ]] || die "este servidor no está detenido por una mudanza."
+        if [[ -f $WORK/confirmado ]]; then
+            printf 'El servidor nuevo es el que atiende ahora. Si enciendes este sin apagar el otro, tus clientes recibirán los mensajes dos veces,\ny lo que entró en el nuevo no estará aquí.\n\nSi el nuevo ya está apagado, escribe VOLVER y presiona Enter: '
+            IFS= read -r ok </dev/tty || die "abre una terminal para confirmar."
+            [[ ${ok^^} == VOLVER ]] || die "no se confirmó. No se hizo nada."
+        fi
+        act_volver mano
+        say "Este servidor está atendiendo otra vez."
+        return 0
+    fi
+    [[ $(get fase) == hecho ]] || die "el cambio no se ha hecho: el servidor de siempre es el que atiende."
+    old_ssh
+    if [[ ${1:-} != --si ]]; then
+        printf 'Esto apaga este servidor y enciende el de antes, como estaba en el momento del cambio.\nLo que entró aquí desde entonces (mensajes, pedidos, pagos) no pasa al otro.\n\nEscribe VOLVER y presiona Enter: '
+        IFS= read -r ok </dev/tty || die "abre una terminal para confirmar."
+        [[ ${ok^^} == VOLVER ]] || die "no se confirmó. No se hizo nada."
+    fi
+    old _hola >/dev/null || die "no hay conexión con el servidor de antes ($OLD_IP): no se apaga este."
+    freeze_here
+    old _volver || die "el servidor de antes no encendió. Entra a él y corre: sudo growth-move volver"
+    put fase listo
+    say "El servidor de antes está atendiendo otra vez. Si ya cambiaste el DNS, devuélvelo a $OLD_IP."
+}
+
+PHASE="" RESCUE=30
+# Las pruebas (infra/tests/move/run.sh) cargan las funciones sin dar ninguna orden.
+if [[ -n ${BASH_SOURCE[0]:-} && ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
+CMD=${1:-preparar}
+[[ $# -eq 0 ]] || shift
+case $CMD in
+    preparar | cambiar | estado | volver | terminar | permitir) "cmd_$CMD" "$@" ;;
+    --reemplazar) cmd_preparar --reemplazar "$@" ;;
+    # Órdenes internas: las da un servidor al otro, o growth-move a sí mismo.
+    _hola) need_root; [[ -n $(version_here) ]] && say hola ;;
+    _version) version_here ;;
+    _info | _busy | _db | _events | _config | _redis | _counts | _parar | _confirmar | _reenviar | _volver | _quitar | _preparar | _cambiar)
+        need_root
+        "act_${CMD#_}" "$@"
+        ;;
+    *) sed -nE '2,/^# Reglas/{/^# Reglas/d; s/^# ?//p}' "$BIN" 2>/dev/null || true; exit 2 ;;
+esac

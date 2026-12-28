@@ -195,6 +195,8 @@ rm -f "$OUT/$NAME.zip" "$OUT/$NAME.zip.sha256" "$OUT/$NAME.zip.sha256.sig"
 (cd "$OUT" && sha256sum "$NAME.zip" > "$NAME.zip.sha256")
 cp "$STAGE/release.json" "$OUT/release.json"
 [ -f "$STAGE/install.sh" ] && cp "$STAGE/install.sh" "$OUT/install.sh"
+# Suelto: el servidor nuevo de una mudanza todavía no tiene la app (docs/despliegue.md §10.2).
+cp "$STAGE/bin/growth-move" "$OUT/growth-move"
 [ -f "$STAGE/release-signing.pub.pem" ] && cp "$STAGE/release-signing.pub.pem" "$OUT/release-signing.pub.pem"
 
 say "Listo: $OUT/$NAME.zip ($(du -h "$OUT/$NAME.zip" | cut -f1), $FILES archivos)"

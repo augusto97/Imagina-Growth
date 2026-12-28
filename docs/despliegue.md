@@ -930,11 +930,39 @@ En un servidor instalado antes de la 0.72.0, si va a haber más de ~800 pestaña
 (root): `apt-get install -y php-zts-uv && systemctl restart growth-reverb`.
 
 ### 10.2 Pasar a otro servidor
-Si el proveedor no puede ampliarlo: instalar el nuevo con `install.sh` y el `.env` original (la misma `APP_KEY` y la misma
-`IGR_BLIND_INDEX_KEY`), restaurar la última copia (`infra/backup/RESTAURACION.md`) y apuntar el DNS al nuevo. Para no perder
-nada de lo que llega durante la mudanza: baja el TTL del DNS el día antes, para la app del viejo (`systemctl stop
-growth.target` y espera a que terminen los trabajos en curso: `infra/backup/RESTAURACION.md` §1), haz la última copia,
-restaura y cambia el DNS. Los sitios y Meta reintentan lo de esos minutos.
+Si el proveedor no puede ampliarlo, o para cambiar de proveedor: `growth-move` (0.96.1) pasa la app entera a un servidor nuevo
+con el mismo dominio y las mismas llaves, así que **nada se reconecta** (WhatsApp, Instagram, tiendas, pagos, correo). El nuevo
+necesita Ubuntu 24.04 o 26.04, igual o más reciente que el de ahora, y nada más instalado.
+
+| Dónde | Orden | Qué hace |
+|---|---|---|
+| Nuevo | `curl -fsSL https://github.com/augusto97/Imagina-Growth/releases/latest/download/growth-move -o growth-move && sudo bash growth-move` | Muestra el comando para el servidor de ahora, pide la línea que ese devuelve, instala la misma versión, trae una copia, la compara y la ensaya. **Sin pausa**: el de ahora sigue atendiendo. Al final dice de cuántos minutos será la pausa |
+| Nuevo | `sudo growth-move cambiar` | La pausa: detiene el de ahora, trae lo último, compara tabla por tabla, comprueba la app y enciende el nuevo |
+| Nuevo | `sudo growth-move estado` | En qué va, y qué dominios (el panel y los de los clientes) todavía apuntan al de antes |
+| Nuevo | `sudo growth-move terminar` | Cuando el DNS ya cambió: quita el acceso al de antes |
+| Cualquiera | `sudo growth-move volver` | Vuelve al de antes, como estaba al momento del cambio |
+
+**Qué pasa.** Bases de datos (con la misma versión de MariaDB, copia física; entre 11.4 y 11.8, como texto), eventos, archivos,
+colas y sesiones de Redis, `.env`, configuración de las copias de seguridad y certificados. No pasan `updater.conf` ni `edge.nft`
+(se rehacen para la máquina nueva; se conservan los ajustes propios) ni un pedido de actualización pendiente.
+
+**Lo que nunca hace.** Los dos servidores no trabajan a la vez: el nuevo queda apagado, y la app se ensaya sin salida a internet
+(tabla `inet growth_move`), hasta que el de ahora confirma que se detuvo. Antes de esa confirmación, cualquier falla vuelve a
+encender el de ahora, y si el nuevo desaparece, un temporizador (`growth-move-rescate`) lo enciende solo. En el de ahora no se
+borra nada. Ninguna contraseña se muestra ni queda en el registro (`/var/lib/growth-move/registro.log`).
+
+**Durante la pausa** el panel, el chat de la web y los popups muestran un aviso (503) y unas visitas quedan sin contar; los pedidos
+los guarda cada tienda y los mensajes de WhatsApp los reintenta Meta: entran solos después. **Al terminar**, el Caddy del servidor
+de antes le pasa las visitas al nuevo con la IP de cada una, así que el DNS se cambia con calma y no hace falta bajar el TTL.
+
+**Lo que queda para la persona:** cambiar el registro A del panel (y borrar el AAAA si había); avisar la IP nueva a quien permitió
+la de antes en su firewall; en Plataforma → Ajustes → Páginas legales, el proveedor y el país del servidor; y dejar el de antes
+encendido uno o dos días. Las copias (snapshots) del proveedor sirven como complemento de las de la app, no las reemplazan.
+
+**El acceso entre los dos** es una llave SSH creada para la mudanza: solo desde la IP del nuevo, sin terminal ni reenvíos, y vence a
+los 30 días. Pruebas: `infra/tests/move/run.sh` (rápida) e `infra/tests/install/e2e-move.sh` (dos servidores de verdad).
+
+A mano sigue siendo posible: `install.sh` con el `.env` original y `infra/backup/RESTAURACION.md`.
 
 ### 10.3 Separar la base de datos (desde unos 1.000 negocios)
 La app ya lee del `.env` dónde están MariaDB (`DB_HOST`), ClickHouse (`CLICKHOUSE_URL`) y cada Redis (`REDIS_*_HOST`), y no
