@@ -1,5 +1,31 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-28 — Versión 0.96.1: pasar la app a otro servidor sin reconectar nada
+
+Cambiar de servidor era un trabajo a mano: instalar, restaurar copias, mover archivos y cruzar los dedos. Ahora lo hace un programa que
+copia todo, comprueba que los datos sean los mismos y hace el cambio, con una pausa corta que tú decides cuándo.
+
+**Pasar la app a otro servidor (`growth-move`)**
+- **Nada se reconecta.** Van las mismas llaves, el mismo dominio, los certificados, los chats, los archivos y los trabajos en cola:
+  WhatsApp, Instagram, las tiendas, los pagos y el correo siguen como estaban.
+- **Primero ensaya, sin pausa.** El servidor nuevo queda con una copia, la app se prueba en él sin salida a internet y te dice de
+  cuántos minutos será la pausa. Tus clientes siguen en el de siempre.
+- **El cambio, a la hora que digas.** Detiene uno, trae lo último, compara tabla por tabla y enciende el otro. Los dos nunca trabajan a
+  la vez: nadie recibe un mensaje dos veces.
+- **Si algo falla, vuelve solo.** El servidor de siempre se enciende otra vez con todo lo que tenía, incluso si el nuevo desaparece a
+  mitad de camino.
+- **El DNS, con calma.** Mientras lo cambias, el servidor de antes le pasa las visitas al nuevo, y «estado» te dice qué dominios faltan,
+  también si pasas por Cloudflare.
+- **Sirve a otra versión de Ubuntu:** de 24.04 a 26.04, o a la misma. Los pasos están en `docs/despliegue.md` §10.2.
+
+**Paquetes del servidor**
+- **Redis cambió la llave con la que firma sus paquetes,** porque la de antes fue robada. Los servidores que ya funcionan reciben la nueva
+  al actualizar, y el instalador vuelve a servir en un servidor limpio (se detenía al buscar la llave anulada).
+
+**Inicio**
+- **En pantallas medianas, el botón para prender una estrategia ya no se sale de la tarjeta,** y los tres puntos de «Conecta tu WhatsApp» no
+  se montan uno sobre otro.
+
 ## 2026-12-27 — Versión 0.96.0: los correos de tus clientes en la bandeja y los avisos del banco
 
 Tus clientes también te escriben por correo, y muchos te pagan por transferencia. Las dos cosas se quedaban por fuera: había que mirar otro
