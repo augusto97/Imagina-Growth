@@ -72,6 +72,7 @@ export function ConnectWhatsAppHero({ base, setupOpen, canManage }: { base: stri
             title={t('home.connect.title')}
             description={t('home.connect.body')}
             illustration="conversations"
+            asideWhenRoom
             actions={
                 canManage ? (
                     <Button asChild variant="brand">
@@ -85,14 +86,17 @@ export function ConnectWhatsAppHero({ base, setupOpen, canManage }: { base: stri
                 )
             }
         >
-            <ul className="igr:grid igr:gap-1.5 igr:text-support igr:text-foreground igr:sm:grid-cols-3">
-                {(['answers', 'sells', 'hands'] as const).map((k) => (
-                    <li key={k} className="igr:flex igr:items-start igr:gap-2">
-                        <CheckCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
-                        {t(`home.connect.points.${k}`)}
-                    </li>
-                ))}
-            </ul>
+            {/* En columnas solo si la tarjeta tiene ancho: desde 1.024 px ocupa media pantalla (0.96.1). */}
+            <div className="igr:@container">
+                <ul className="igr:grid igr:gap-1.5 igr:text-support igr:text-foreground igr:@xl:grid-cols-3 igr:@xl:gap-x-4">
+                    {(['answers', 'sells', 'hands'] as const).map((k) => (
+                        <li key={k} className="igr:flex igr:items-start igr:gap-2">
+                            <CheckCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
+                            <span className="igr:min-w-0">{t(`home.connect.points.${k}`)}</span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
         </HeroCard>
     );
 }

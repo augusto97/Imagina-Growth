@@ -169,7 +169,8 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                 actions={
                     <>
                         {canStrategies ? (
-                            <Button asChild variant="brand">
+                            // El nombre de la estrategia puede ser largo: el botón baja de línea en vez de salirse de la tarjeta.
+                            <Button asChild variant="brand" className="igr:h-auto igr:min-h-9 igr:max-w-full igr:py-1.5 igr:text-center igr:whitespace-normal">
                                 <Link to={`${base}/estrategias/${p.strategy}`}>
                                     {t(p.status === 'paused' ? 'home.potential.resume' : 'home.potential.cta', { name: p.name })}
                                     <ArrowRight aria-hidden />
