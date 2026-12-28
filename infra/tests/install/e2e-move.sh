@@ -110,7 +110,8 @@ step "El nuevo desaparece a mitad de camino: el viejo se enciende por su cuenta"
 on "$OLD" 'growth-move _parar 1 >/dev/null 2>&1'
 [ "$(up "$OLD" 127.0.0.1)" = 503 ] || fail "durante la pausa no se ve el aviso"
 [ "$(workers "$OLD")" = 0 ] || fail "el viejo siguió trabajando durante la pausa"
-for _ in $(seq 1 60); do sleep 3; [ "$(up "$OLD" 127.0.0.1)" != 200 ] || break; done
+# La web abre unos segundos antes de que Horizon levante a todos sus procesos.
+for _ in $(seq 1 60); do sleep 3; { [ "$(up "$OLD" 127.0.0.1)" = 200 ] && [ "$(workers "$OLD")" -gt 5 ]; } && break; done
 [ "$(up "$OLD" 127.0.0.1)" = 200 ] && [ "$(workers "$OLD")" -gt 5 ] || fail "el rescate no lo encendió"
 ok "Rescatado"
 
