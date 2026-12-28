@@ -52,6 +52,12 @@ diff_as 's/contacts 1000/contacts 700/' ensayo mal "contacts"
 compare "$W/alla" "$W/aqui" exacto >/dev/null && bad "aceptó un servidor vacío" || ok
 
 T="lo que se le cuenta a la persona"
+addresses() { :; }
+put domain panel.ejemplo.com
+has "$(dns_help 1)" "No corre prisa" "con las visitas pasando"
+out=$(dns_help 0)
+has "$out" "Hazlo ya:" "sin las visitas pasando"
+[[ $out != *"No corre prisa"* ]] && ok || bad "dijo que no corre prisa"
 cp "$W/alla" "$WORK/cuentas.aqui"
 eq "$(count_of contacts) $(count_events)" "1000 100000" "contactos y eventos"
 : >"$WORK/cuentas.aqui"

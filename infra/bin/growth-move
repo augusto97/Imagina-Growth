@@ -841,7 +841,7 @@ confirm_old() {
 }
 
 act_cambiar() {
-    local start took domain
+    local start took domain relay=0
     old_ssh
     domain=$(get domain)
     RESCUE=$(($(get pausa) * 3))
@@ -888,12 +888,13 @@ act_cambiar() {
     wait_site 127.0.0.1 "$domain" || warn "la app está encendida, pero https://$domain todavía no abre desde este servidor. Mira: sudo journalctl -u caddy -n 20"
     took=$((SECONDS - start))
     if old _reenviar "$(get nuevo_ip)"; then
+        relay=1
         info "El servidor de antes ya le pasa todas las visitas a este."
     else
         warn "el servidor de antes no pudo pasar las visitas a este: cambia el DNS ya (abajo dice cómo)."
     fi
     step "Listo: la app está en este servidor. La pausa fue de $((took / 60)) min $((took % 60)) s"
-    dns_help
+    dns_help "$relay"
     # Una copia de seguridad desde el primer día: aquí todavía no hay ninguna.
     if grep -qE '^GROWTH_BACKUP_REMOTE=.+' "$ETC_DIR/backup.conf" 2>/dev/null; then
         systemctl start --no-block growth-backup-mariadb.service growth-backup-clickhouse.service || true
@@ -945,7 +946,7 @@ where_is() {
     else echo otro; fi
 }
 
-dns_help() {
+dns_help() { # dns_help <1 si el de antes ya pasa las visitas>
     local domain a4 v6
     domain=$(get domain)
     a4=$(addresses 4 "$domain" | head -n1) v6=$(addresses 6 "$domain" | head -n1)
@@ -962,9 +963,12 @@ TXT
     elif [[ -n $v6 ]]; then
         printf '\n        y borra su registro AAAA (%s)\n' "$v6"
     fi
+    if [[ $1 == 1 ]]; then
+        printf '\n    No corre prisa: mientras tanto, el servidor de antes le pasa las visitas a este. No lo canceles todavía.\n'
+    else
+        printf '\n    \033[1mHazlo ya:\033[0m hasta que el DNS cambie, las visitas no llegan. No canceles todavía el servidor de antes.\n'
+    fi
     cat <<TXT
-
-    No corre prisa: mientras tanto, el servidor de antes le pasa las visitas a este. No lo canceles todavía.
     Unas horas después, corre aquí «sudo growth-move estado»: dice si algún dominio falta.
 TXT
 }
