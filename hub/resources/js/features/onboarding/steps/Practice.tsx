@@ -33,7 +33,7 @@ function replyText(result: SandboxResult, t: TFunction): { text: string; failed:
     if (result.status === 'failed') {
         return { text: t('onboarding.wizard.try.practice.failed', { message: result.error?.message || t('onboarding.wizard.try.practice.failedGeneric') }), failed: true };
     }
-    return { text: t('onboarding.wizard.try.practice.handoff'), failed: false };
+    return { text: t(result.status === 'skipped' ? 'onboarding.wizard.try.practice.silent' : 'onboarding.wizard.try.practice.handoff'), failed: false };
 }
 
 function Review({ line, question }: { line: Line & { turn: string }; question: string }) {

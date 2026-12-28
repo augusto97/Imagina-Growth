@@ -202,7 +202,7 @@ describe('el cliente confirma', function () {
 
     it('si de verdad es otra cosa, abre otro; y a la tercera del día pasa a una persona', function () {
         foreach (['El color no es el que pidió.', 'Falta una pieza en la caja.', 'La caja llegó abierta.'] as $i => $what) {
-            ($this->asks)(['what' => $what, 'different' => $i > 0]);
+            ($this->asks)(['what' => $what, 'different' => $i > 0], says: $what);
             ($this->yes)();
         }
         expect(($this->cases)())->toHaveCount(3);

@@ -316,6 +316,8 @@ $config['agent'] = [
     'no_reply_seconds' => 45,
     // Y pasado este, un aviso al equipo (`conversation.no_reply`, una vez por mensaje); 0 lo apaga.
     'no_reply_notice_seconds' => (int) env('IGR_AGENT_NO_REPLY_NOTICE_SECONDS', 90),
+    // Cuántas veces le contesta la IA a un mismo chat en 24 horas (0.96.2); después sigue una persona. 0 lo apaga.
+    'replies_per_day' => (int) env('IGR_AGENT_REPLIES_PER_DAY', 60),
     // Los correos (0.96.0, `MailTraffic`): cuánto espera por si llega otro (más si es largo o trae varios archivos), cuántos le contesta a una
     // misma persona y desde cuándo una respuesta fue demasiado rápida para ser de alguien.
     'mail' => ['wait_seconds' => 90, 'long_wait_seconds' => 300, 'long_letters' => 1500, 'per_hour' => 4, 'per_day' => 12, 'echo_seconds' => 30],

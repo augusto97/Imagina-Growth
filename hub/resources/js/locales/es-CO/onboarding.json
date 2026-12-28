@@ -430,7 +430,8 @@
                     "typing": "Tu agente está escribiendo…",
                     "failed": "No pudo responder esta vez: {{message}}",
                     "failedGeneric": "vuelve a intentarlo en un momento.",
-                    "handoff": "Aquí le pasaría el chat a tu equipo."
+                    "handoff": "Aquí le pasaría el chat a tu equipo.",
+                    "silent": "Aquí no respondería: la conversación ya terminó."
                 },
                 "review": {
                     "ok": "Así está bien",

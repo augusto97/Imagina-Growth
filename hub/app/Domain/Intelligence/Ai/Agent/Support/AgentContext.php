@@ -11,6 +11,7 @@ use App\Domain\Commerce\Support\ProductPage;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
+use App\Domain\Intelligence\Ai\Agent\Silence\NoReply;
 use App\Domain\Intelligence\Ai\Support\UntrustedText;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Message;
@@ -117,6 +118,8 @@ final class AgentContext
         if ($channel === Channel::Email) {
             array_push($lines, ...MailContext::lines($run));
         }
+        // Saber cuándo parar (0.96.2): si ya terminó o si del otro lado hay una máquina.
+        array_push($lines, ...NoReply::lines($run));
         // Otro asistente conectado al número (0.87.0): la persona lo leyó, pero no lo dijo el negocio.
         if ($run->otherAssistant) {
             $lines[] = 'En este chat también respondió otro asistente que no es del negocio: es lo que va entre corchetes como «'.OtherAssistantWords::SPEAKER.' le respondió». '

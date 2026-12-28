@@ -187,6 +187,7 @@
                 "ai_failed": "la IA no pudo terminar su respuesta",
                 "rate_limit": "la conversación tuvo demasiados mensajes seguidos",
                 "mail_loop": "parece que del otro lado contesta un programa",
+                "bot_loop": "parece que del otro lado contesta otra IA o un bot",
                 "qualified_owner": "el cliente ya está calificado",
                 "qualified_seller": "el cliente ya está calificado",
                 "review_timeout": "nadie aprobó a tiempo una respuesta en un tema delicado",
@@ -1202,6 +1203,8 @@
             "followUpOff": "{{name}} detuvo el seguimiento automático",
             "followUpFinished": "La IA no hará más seguimiento: la conversación ya terminó",
             "followUpStopped": "El seguimiento automático se detuvo",
+            "aiQuiet": "La IA no respondió: la conversación ya terminó",
+            "aiQuietAuto": "La IA no respondió: parece un mensaje automático o de un bot",
             "followUpOn": "{{name}} retomó el seguimiento automático",
             "reopened": "{{name}} volvió a abrir el chat",
             "backToOpen": "{{name}} lo pasó a «Abiertas»"

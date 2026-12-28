@@ -1,5 +1,28 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-28 — Versión 0.96.2: la IA sabe cuándo parar
+
+La IA contestaba todo lo que llegaba. Un «gracias» traía otro «con gusto», un sticker también, y si del otro lado había otra IA se quedaban
+conversando sin parar, gastando mensajes y consumo.
+
+**Conversaciones**
+- **Se despide una sola vez.** Si la persona ya dijo «gracias», «chao», «ok» o mandó un emoji, un sticker o un meme y no hay nada más que
+  resolver, la IA no contesta. El chat dice «La IA no respondió: la conversación ya terminó», y a tu equipo no le llega un aviso por eso.
+- **Si hay algo pendiente, contesta como siempre:** una pregunta, un «sí» o un «listo» que responde lo que se le preguntó, alguien molesto
+  o algo que quedó por decirle.
+- **No conversa con otros bots.** Reconoce los mensajes automáticos, los que se repiten y a quien contesta más rápido de lo que se puede
+  escribir. Si el bot insiste, la IA deja el chat, te avisa por qué y no le escribe nada más.
+- **Un tope por día.** Después de 60 respuestas de la IA en un mismo chat en 24 horas, sigue una persona.
+- **No repite «no alcancé a ver lo que enviaste».** Lo pide una vez; si vuelve a llegar algo que no puede leer, lo mira una persona.
+- **«Pruébalo» también lo muestra:** «(No le respondería: la conversación ya terminó)».
+
+**Servidor**
+- **Con 4 GB de memoria la app ya no se queda corta.** Usa un perfil más liviano hasta los 6 GB, y el instalador agrega una reserva en disco
+  (4 GB) para los momentos de más trabajo. Antes ese perfil era solo para servidores de menos de 3,5 GB.
+- **La mudanza avisa si el servidor nuevo tiene menos memoria** que el de siempre, o muy poca, antes de empezar.
+- **La mudanza comprueba que las visitas lleguen al servidor nuevo antes de la pausa,** dice con claridad si el DNS es urgente y ya no se
+  corta la pantalla cuando Ubuntu reinicia sus servicios.
+
 ## 2026-12-28 — Versión 0.96.1: pasar la app a otro servidor sin reconectar nada
 
 Cambiar de servidor era un trabajo a mano: instalar, restaurar copias, mover archivos y cruzar los dedos. Ahora lo hace un programa que

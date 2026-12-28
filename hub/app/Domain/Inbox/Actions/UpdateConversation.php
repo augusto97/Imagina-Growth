@@ -436,6 +436,7 @@ final class UpdateConversation
             'ai_unavailable' => __('la IA no está respondiendo ahora'),
             'ai_failed' => __('la IA no pudo terminar su respuesta'),
             'mail_loop' => __('parece que del otro lado contesta un programa'),
+            'bot_loop' => __('parece que del otro lado contesta otra IA o un bot'),
             'manipulation' => __('el cliente intentó varias veces darle órdenes a la IA'),
             'no_team_answer' => __('nadie contestó a tiempo lo que la IA le preguntó al equipo'),
             'answer_not_sent' => __('la respuesta del equipo está lista y falta enviársela'),

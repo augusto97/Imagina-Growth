@@ -292,6 +292,8 @@ const HANDOFF_REASONS = [
     'rate_limit',
     // 0.96.0: en el correo, del otro lado parece contestar un programa.
     'mail_loop',
+    // 0.96.2: en el chat, del otro lado contesta otra IA o un bot.
+    'bot_loop',
     'qualified_owner',
     'qualified_seller',
     'intent:complaint',
@@ -531,6 +533,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'follow_up_off':
             if (e.actor.kind === 'user') return { key: 'inbox.timeline.followUpOff', values: { name: who } };
             return { key: e.data.reason === 'finished' ? 'inbox.timeline.followUpFinished' : 'inbox.timeline.followUpStopped', values: {} };
+        // Saber cuándo parar (0.96.2): la IA leyó el mensaje y no lo contestó.
+        case 'ai_quiet':
+            return { key: e.data.reason === 'auto_message' ? 'inbox.timeline.aiQuietAuto' : 'inbox.timeline.aiQuiet', values: {} };
         case 'follow_up_on':
             return { key: 'inbox.timeline.followUpOn', values: { name: who } };
         // Confirmar pago (0.32.0, C4): quién lo dio por pagado y de qué pedido.

@@ -143,6 +143,8 @@ export function sandboxFallbackText(result: SandboxResult, t: TFunction, reasonT
     if (result.status === 'failed') {
         return t('agent.sandbox.failedReply', { message: result.error?.message || t('agent.sandbox.failedGeneric') });
     }
+    // Saber cuándo parar (0.96.2): en el chat no saldría nada.
+    if (result.status === 'skipped') return t('agent.sandbox.silentReply', { reason: reasonText });
     if (result.status === 'blocked' && reasonText === '') return t('agent.sandbox.blockedReply');
     return reasonText === '' ? t('agent.sandbox.handoffNoReason') : t('agent.sandbox.handoffReply', { reason: reasonText });
 }
@@ -182,6 +184,10 @@ const REASONS = [
     'unverified_numbers',
     'rate_limit',
     'mail_loop',
+    // 0.96.2: ya no hacía falta responder, o del otro lado hay una máquina.
+    'chat_over',
+    'auto_message',
+    'bot_loop',
     'optout',
     'no_text',
     'refusal',
@@ -230,7 +236,7 @@ export { chatPieces, type ChatPiece } from './chatText';
  * nada que verificar (`null`); si la validación falló o se marcó, «sin respaldo».
  */
 export function sandboxVerdict(result: Pick<SandboxResult, 'status' | 'validation' | 'flagged'>): 'verified' | 'unverified' | null {
-    if (result.status === 'failed') return null;
+    if (result.status === 'failed' || result.status === 'skipped') return null;
     return result.validation?.ok === false || result.flagged ? 'unverified' : 'verified';
 }
 

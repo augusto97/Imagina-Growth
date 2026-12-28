@@ -818,6 +818,7 @@ export interface ChatEvent {
         | 'follow_up'
         | 'follow_up_off'
         | 'follow_up_on'
+        | 'ai_quiet'
         | 'contact_field'
         // Chat de la web (0.26.0): el visitante calificó la atención con 1 a 5 caras al cerrarse el chat.
         | 'visitor_rating'

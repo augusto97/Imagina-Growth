@@ -54,6 +54,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\TeamQuestion;
 use App\Domain\Intelligence\Ai\Agent\Moments\AgentMoments;
 use App\Domain\Intelligence\Ai\Agent\Orders\OrderChecks;
 use App\Domain\Intelligence\Ai\Agent\Products\StaleCatalog;
+use App\Domain\Intelligence\Ai\Agent\Silence\NoReply;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfigView;
@@ -114,6 +115,7 @@ use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Messaging\WebChat\ChatStore;
+use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\SalesQuotes\Chat\QuoteButtonReply;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
@@ -258,7 +260,35 @@ final class SalesAgent implements ConversationAgent
 
             return;
         }
+        // Lo evidente (0.96.2): se despidió y ya se le contestó, o del otro lado hay una máquina. Los correos tienen lo suyo, arriba.
+        if ($mode === 'auto' && ! $conversation->isMail() && ($stop = NoReply::before($conversation, $inbound)) !== null) {
+            $turn = AgentTurn::query()->create(['workspace_id' => $conversation->workspace_id, 'conversation_id' => $conversation->id, 'inbound_message_id' => $inbound->id,
+                'mode' => $mode, 'is_test' => false, 'status' => 'skipped', 'ai_agent_id' => $conversation->ai_agent_id, 'latency_ms' => 0]);
+            $turn->forceFill(['status' => $this->staySilent($conversation, $turn, $stop)])->save();
+
+            return;
+        }
         $this->turn($conversation, $inbound, $mode, $settings, true, true);
+    }
+
+    /**
+     * No le contesta (0.96.2, `NoReply`) y el chat deja de esperar: el equipo no recibe un aviso por un «gracias». Con un bot que insiste, le queda a
+     * una persona sin escribirle nada más. Devuelve en qué queda el turno.
+     */
+    private function staySilent(Conversation $conversation, AgentTurn $turn, string $reason): string
+    {
+        $turn->forceFill(['handoff_reason' => $reason]);
+        if ($reason === NoReply::LOOP) {
+            $this->update->handoff($conversation, $reason, 'ai');
+
+            return 'handoff';
+        }
+        WebChatPresence::stopTyping($conversation->workspace_id, $conversation->id);
+        $conversation->forceFill(['awaiting_since' => null])->save();
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'ai_quiet', 'ai', ['reason' => $reason]);
+        event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'ai_quiet', $conversation->assignee_id));
+
+        return 'skipped';
     }
 
     /** No le contesta a ese correo (`MailTraffic`): si atendía sola, le queda a una persona y no le escribe nada más; con borradores, no hay borrador. */
@@ -550,6 +580,8 @@ final class SalesAgent implements ConversationAgent
         $current = $inbound !== null ? SharedContent::forAi((array) $inbound->payload) : null;
         $last = $current ?? ($history !== [] ? (string) end($history)['content'] : '');
         $customerTexts = array_values(array_map(fn (array $m) => (string) $m['content'], array_filter($history, fn (array $m) => $m['role'] === 'user')));
+        // Todo lo que escribió desde lo último que dijo el negocio: «¿cuánto vale?» y enseguida «gracias» sigue siendo una pregunta (0.96.2).
+        $asked = $history !== [] && end($history)['role'] === 'user' ? (string) end($history)['content'] : $last;
         // Lo que contestó otro asistente (0.87.0) no lo dijo ella: ni sus cifras ni sus enlaces respaldan nada.
         $run->otherAssistant = OtherAssistantWords::in($customerTexts) || ($run->quoted['from'] ?? null) === 'other';
         $customerTexts = array_map(OtherAssistantWords::without(...), $customerTexts);
@@ -623,6 +655,7 @@ final class SalesAgent implements ConversationAgent
         $customerTexts = [...$customerTexts, ...array_map(fn (TeamQuestion $q) => $q->question, $run->teamQuestions)];
         $tools = $this->toolbox->for($run);
         $alreadyTalking = $run->otherAssistant || collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
+        $run->mayStaySilent = $alreadyTalking && ! $followUp && $run->news === null && $channel !== Channel::Email && ($mode === 'auto' || $run->isTest);
         $lessons = AgentLessons::active($run->workspace->id);
         // Varios agentes (0.23.0): la función del agente y a quién puede pasar el chat; sin agentes, null (el mismo system).
         $team = $run->multiAgent ? ['name' => $run->agent?->name, 'description' => $run->agent?->description, 'targets' => $run->transferTargets] : null;
@@ -635,7 +668,7 @@ final class SalesAgent implements ConversationAgent
         // Un correo (0.96.0) tiene su propio largo y sale sin la firma que haya escrito: la pone el envío.
         $byMail = $channel === Channel::Email;
         $maxChars = $byMail ? AgentMail::LENGTHS[$run->settings->mailRules()['length']] : ReplyStyle::maxChars($run->settings->personalityRules()['length']);
-        $format = fn (string $text): string => $byMail ? MailContext::unsigned($run, ReplyStyle::format($text, $channel)) : ReplyStyle::format($text, $channel);
+        $format = fn (string $text): string => $byMail ? MailContext::unsigned($run, ReplyStyle::format($text, $channel)) : ReplyStyle::format($followUp ? $text : NoReply::strip($text), $channel);
         try {
             $result = $this->ai->withTools($request, $tools, $steps);
             [$calls, $model] = [$result->toolCalls, $result->model];
@@ -659,6 +692,33 @@ final class SalesAgent implements ConversationAgent
                 return $this->finish($turn, $started, $this->transfer($run, $turn, $mode, $inbound));
             }
             $run->transferRequest = null;
+            // Decidió que ya no hace falta contestar o que le escribe un bot (0.96.2). Si la persona sí esperaba algo, se le pide la respuesta.
+            $silence = $run->mayStaySilent && $run->handoffReason === null && ! $result->refused() ? NoReply::read($result->text) : null;
+            if ($silence !== null) {
+                $ended = NoReply::valid($silence, $run, $asked);
+                if ($ended) {
+                    $turn->forceFill(['tool_calls' => self::summarize($calls), 'model' => $model, 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'],
+                        'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost']]);
+                    if ($run->conversation === null) {
+                        $turn->forceFill(['handoff_reason' => $silence]);
+
+                        return $this->finish($turn, $started, 'skipped');
+                    }
+                    // Escribió otra vez mientras tanto: ese mensaje tiene su propio turno, que lo lee todo.
+                    if ($seenUntil !== null && self::newerInbound($run->conversation, $seenUntil)) {
+                        $turn->forceFill(['handoff_reason' => 'superseded']);
+
+                        return $this->finish($turn, $started, 'superseded');
+                    }
+                    $this->organized($run, $turn, true);
+
+                    return $this->finish($turn, $started, $this->staySilent($run->conversation, $turn,
+                        $silence === NoReply::AUTOMATIC && NoReply::insists($run->conversation, $turn) ? NoReply::LOOP : $silence));
+                }
+                $result = $this->ai->withTools($request->followUp($result->text, NoReply::ANSWER_IT), $tools, $steps);
+                $calls = [...$calls, ...$result->toolCalls];
+                $usage = self::add($usage, $result);
+            }
             // Lo que consultaron los agentes que pasaron este mensaje también respalda las cifras (0.23.0).
             // Y lo que contestó una persona del equipo o lo que la tienda ya sabe de un pedido (0.87.0).
             $prior = [...$run->transferCalls, ...TeamQuestions::facts($run), ...OrderChecks::facts($run)];
@@ -1025,7 +1085,7 @@ final class SalesAgent implements ConversationAgent
                 ->where(fn ($q) => $q->whereNull('handoff_reason')->orWhere('handoff_reason', '!=', self::UNAVAILABLE))
                 ->where('created_at', '>=', now()->subHour())->limit(self::MAX_ATTEMPTS_PER_HOUR)->get(['status', 'reply_message_id']);
             $replies = $recent->filter(fn (AgentTurn $t) => $t->reply_message_id !== null || $t->status === 'suggested')->count();
-            if ($replies >= self::MAX_TURNS_PER_HOUR || $recent->count() >= self::MAX_ATTEMPTS_PER_HOUR || self::webRepliesExhausted($run->conversation)) {
+            if ($replies >= self::MAX_TURNS_PER_HOUR || $recent->count() >= self::MAX_ATTEMPTS_PER_HOUR || self::webRepliesExhausted($run->conversation) || self::talkedAllDay($run->conversation)) {
                 return $this->handoff($run, $turn, $mode, 'rate_limit');
             }
         }
@@ -1062,6 +1122,11 @@ final class SalesAgent implements ConversationAgent
     private function unreadable(AgentRun $run, AgentTurn $turn, string $mode, string $what): ?string
     {
         if (($run->settings->handoffRules()['unreadable_media'] ?? 'ask') === 'handoff') {
+            return $this->handoff($run, $turn, $mode, 'unreadable_media');
+        }
+        // Ya se le pidió que lo escribiera y volvió a mandar algo que no se alcanza a leer (0.96.2): repetírselo cada vez no lleva a nada.
+        if ($mode === 'auto' && $run->conversation !== null && str_starts_with((string) AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('is_test', false)
+            ->whereNotNull('reply_message_id')->where('created_at', '>=', now()->subDay())->orderByDesc('id')->value('handoff_reason'), 'unreadable_')) {
             return $this->handoff($run, $turn, $mode, 'unreadable_media');
         }
         $turn->forceFill(['handoff_reason' => 'unreadable_'.$what]);
@@ -1868,6 +1933,18 @@ final class SalesAgent implements ConversationAgent
 
         return ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'message')->where('actor', 'ai')
             ->where('created_at', '>=', now()->subHour())->count() >= self::MAX_WEB_REPLIES_PER_HOUR;
+    }
+
+    /**
+     * Demasiadas respuestas de la IA en un día en el mismo chat (0.96.2): un ida y vuelta lento no llega al tope de la hora, y sin este no paraba. Una
+     * venta larga no se acerca.
+     */
+    private static function talkedAllDay(Conversation $conversation): bool
+    {
+        $max = (int) config('igr-ai.agent.replies_per_day', 60);
+
+        return $max > 0 && AgentTurn::query()->where('conversation_id', $conversation->id)->where('is_test', false)->whereNotNull('reply_message_id')
+            ->where('created_at', '>=', now()->subDay())->count() >= $max;
     }
 
     /** Se puede escribir libre: ventana de 24 h abierta, o un canal sin ventana (WhatsApp no oficial, 0.9.0; chat de la web, 0.21.0). */

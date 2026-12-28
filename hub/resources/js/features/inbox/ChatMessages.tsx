@@ -1238,6 +1238,7 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'team_question' || e.kind === 'team_answered') return <MessageCircleQuestion className={cn(cls, 'igr:text-ai-icon')} aria-hidden />;
     if (e.kind === 'team_question_expired') return <MessageCircleQuestion className={cn(cls, 'igr:text-warning-icon')} aria-hidden />;
     if (e.kind === 'follow_up' || e.kind === 'follow_up_on') return <Repeat className={cls} aria-hidden />;
+    if (e.kind === 'ai_quiet') return <Bot className={cls} aria-hidden />;
     if (e.kind === 'follow_up_off') return <Repeat className={cls} aria-hidden />;
     if (e.kind === 'scheduled' || e.kind === 'scheduled_cancelled') return <Clock className={cls} aria-hidden />;
     if (e.kind === 'scheduled_failed') return <AlertCircle className={cn(cls, 'igr:text-destructive-icon')} aria-hidden />;

@@ -58,6 +58,7 @@ describe('agente de ventas', () => {
         expect(sandboxFallbackText({ ...base, status: 'handoff' }, t, 'pidió una persona')).toBe('(Pasaría la conversación a una persona: pidió una persona)');
         expect(sandboxFallbackText({ ...base, status: 'handoff' }, t, '')).toBe('(Pasaría la conversación a una persona)');
         expect(sandboxFallbackText({ ...base, status: 'blocked' }, t, '')).toBe('(No respondería este mensaje)');
+        expect(sandboxFallbackText({ ...base, status: 'skipped' }, t, reasonLabel(t, 'chat_over'))).toBe('(No le respondería: la conversación ya terminó)');
     });
 
     it('guarda el nombre del asesor sin espacios y vacío como null (0.6.0)', () => {
@@ -110,6 +111,7 @@ describe('agente de ventas', () => {
             'team_first', 'superseded', 'follow_up_skipped', 'follow_up_unverified', 'follow_up_denied', 'agent_loop', 'review_timeout', 'action_failed', 'ai_failed',
             'unreadable_media', 'unreadable_audio', 'unreadable_image', 'unreadable_document', 'agent:cobranza', 'intent:complaint', 'pide_humano', 'discount',
             'no_team_answer', 'answer_not_sent', 'identity_answer', 'promise_pending', 'manipulation',
+            'chat_over', 'auto_message', 'bot_loop',
         ];
         for (const code of codes) {
             const text = reasonLabel(t, code);
