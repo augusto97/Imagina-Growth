@@ -282,7 +282,12 @@ Pin: version 25.8.*
 Pin-Priority: 1001
 EOF
 # Redis (repositorio oficial de Redis), fijado por sistema: 7.4.* en 24.04; 8.* en 26.04, donde no hay Redis 7.
-add_key https://packages.redis.io/gpg /etc/apt/keyrings/redis.gpg 1
+# La llave de antes (packages.redis.io/gpg) fue robada y Redis la anuló el 16 de diciembre de 2026: un servidor que ya la
+# tenga recibe la nueva; con la vieja, apt rechaza el repositorio. La dirección es la de su documentación.
+if gpg --show-keys --with-colons /etc/apt/keyrings/redis.gpg 2>/dev/null | grep -q 5F4349D6BF53AA0C; then
+    rm -f /etc/apt/keyrings/redis.gpg
+fi
+add_key https://packages.redis.io/keys/deb /etc/apt/keyrings/redis.gpg 1
 put_content /etc/apt/sources.list.d/redis.list <<EOF || true
 deb [signed-by=/etc/apt/keyrings/redis.gpg] https://packages.redis.io/deb ${OS_CODENAME:-noble} main
 EOF

@@ -64,7 +64,7 @@ setup_debian() {
     [ -s /etc/apt/keyrings/clickhouse.gpg ] || curl -fsSL https://packages.clickhouse.com/rpm/lts/repodata/repomd.xml.key | gpg --dearmor -o /etc/apt/keyrings/clickhouse.gpg
     echo "deb [signed-by=/etc/apt/keyrings/clickhouse.gpg arch=$arch] https://packages.clickhouse.com/deb stable main" >/etc/apt/sources.list.d/clickhouse.list
     printf 'Package: clickhouse-server clickhouse-client clickhouse-common-static\nPin: version 25.8.*\nPin-Priority: 1001\n' >/etc/apt/preferences.d/growth-clickhouse
-    [ -s /etc/apt/keyrings/redis.gpg ] || curl -fsSL https://packages.redis.io/gpg | gpg --dearmor -o /etc/apt/keyrings/redis.gpg
+    [ -s /etc/apt/keyrings/redis.gpg ] || curl -fsSL https://packages.redis.io/keys/deb | gpg --dearmor -o /etc/apt/keyrings/redis.gpg
     echo "deb [signed-by=/etc/apt/keyrings/redis.gpg] https://packages.redis.io/deb $codename main" >/etc/apt/sources.list.d/redis.list
     printf 'Package: redis redis-server redis-tools\nPin: version 6:7.4.*\nPin-Priority: 1001\n' >/etc/apt/preferences.d/growth-redis
     apt-get update -q >/dev/null

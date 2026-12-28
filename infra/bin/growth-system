@@ -43,6 +43,7 @@ SSHD_CONF_DIR=${GROWTH_SSHD_CONF_DIR:-/etc/ssh/sshd_config.d}
 SSHD=${SSHD:-sshd}
 FAIL2BAN_DIR=${GROWTH_FAIL2BAN_DIR:-/etc/fail2ban}
 APT_CONF_DIR=${GROWTH_APT_CONF_DIR:-/etc/apt/apt.conf.d}
+REDIS_KEYRING=${GROWTH_REDIS_KEYRING:-/etc/apt/keyrings/redis.gpg}
 SYSCTL_DIR=${GROWTH_SYSCTL_DIR:-/etc/sysctl.d}
 PHP_CONF_DIR=${GROWTH_PHP_CONF_DIR:-/etc/php-zts/conf.d}
 JOURNALD_DIR=${GROWTH_JOURNALD_DIR:-/etc/systemd/journald.conf.d}
@@ -655,6 +656,30 @@ if [[ -f $ROOT/config/apt/52growth-unattended && -d $APT_CONF_DIR ]]; then
     put "$APT_CONF_DIR/52growth-unattended" 0644 root:root <"$ROOT/config/apt/52growth-unattended" \
         && note "actualizaciones automáticas de seguridad también para Caddy"
 fi
+
+# La llave con la que se firman los paquetes de Redis (0.96.1). La de antes fue robada y Redis la anuló el 16 de diciembre
+# de 2026: con ella el servidor confiaría en paquetes ajenos y ya no recibiría los de verdad. La nueva reemplaza a la vieja
+# solo si llegó bien; si no hay red, queda para la próxima.
+REDIS_OLD_KEY=5F4349D6BF53AA0C
+redis_key_ids() { gpg --homedir "$1" --show-keys --with-colons "$2" 2>/dev/null | awk -F: '$1 == "pub" { print $5 }'; }
+redis_keyring() {
+    local tmp ids
+    [[ $CMD != status && -s $REDIS_KEYRING ]] && command -v gpg >/dev/null 2>&1 || return 0
+    tmp=$(mktemp -d)
+    if redis_key_ids "$tmp" "$REDIS_KEYRING" | grep -qx "$REDIS_OLD_KEY"; then
+        ids=""
+        if "$CURL" -fsSL --max-time 20 -o "$tmp/nueva.asc" https://packages.redis.io/keys/deb 2>/dev/null; then
+            ids=$(redis_key_ids "$tmp" "$tmp/nueva.asc")
+        fi
+        if [[ -n $ids ]] && ! grep -qx "$REDIS_OLD_KEY" <<<"$ids" && gpg --homedir "$tmp" --dearmor -o "$tmp/nueva.gpg" "$tmp/nueva.asc" 2>/dev/null; then
+            put "$REDIS_KEYRING" 0644 root:root <"$tmp/nueva.gpg" && note "Redis: llave nueva de sus paquetes (la de antes fue anulada)"
+        else
+            warn "Redis anuló la llave de sus paquetes y no se pudo bajar la nueva: se intenta en la próxima actualización."
+        fi
+    fi
+    rm -rf "$tmp"
+}
+redis_keyring
 
 # ── Kernel y diario de systemd (F16, F22) ───────────────────────────────────────────
 

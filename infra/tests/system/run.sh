@@ -85,6 +85,7 @@ EOF
     chmod 0755 "$W/fake/ch-ping"
     export GROWTH_CH_PING="$W/fake/ch-ping" GROWTH_CH_WAIT=1
     # Caddy: sin binario (las pruebas de Caddy lo activan con CADDY=$FAKE/caddy).
+    export GROWTH_REDIS_KEYRING="$W/etc/apt/keyrings/redis.gpg"
     export GROWTH_CADDYFILE="$W/etc/caddy/Caddyfile" CADDY="$W/fake/sin-caddy" CURL="$W/fake/curl" GROWTH_CF_IPS_URL=https://cf.test
     export GROWTH_LOCK_FILE="$W/run/growth-update.lock"
     GROWTH_USER=$(id -un)
@@ -679,6 +680,41 @@ rm -f "$GROWTH_ROOT/shared/.env"
 : >"$FAKE/calls.log"
 eq "$(GROWTH_MEMORY_MB=8000 run reload-env)" 1 "sin .env no toca nada"
 hasnt "$FAKE/calls.log" "restart" "ni reinicia"
+rm -rf "$W"
+
+# La llave de los paquetes de Redis (0.96.1): la de antes fue anulada. Llaves de prueba, sin red; gpg falso con los números
+# de las de verdad (el archivo dice cuál es).
+redis_world() { # redis_world <nombre> <llave instalada> <lo que entrega Redis>
+    world "$1"
+    mkdir -p "$W/etc/apt/keyrings"
+    printf '%s\n' "$2" >"$GROWTH_REDIS_KEYRING"
+    printf '%s\n' "$3" >"$W/fake/redis-key"
+    cat >"$W/fake/gpg" <<'EOF'
+#!/usr/bin/env bash
+f=${*: -1}
+case " $* " in
+    *" --show-keys "*) grep -q '^llave ' "$f" && printf 'pub:-:4096:1:%s:0:::-:::scSC:\n' "$(cut -d' ' -f2 "$f")" ;;
+    *" --dearmor "*) cp "$f" "${*: -2:1}" ;;
+esac
+EOF
+    printf '#!/usr/bin/env bash\n[[ -s $FAKE/redis-key ]] || exit 22\nout=""; prev=""\nfor a in "$@"; do [[ $prev == -o ]] && out=$a; prev=$a; done\n[[ ${*: -1} == https://packages.redis.io/keys/deb ]] && cp "$FAKE/redis-key" "$out"\n' >"$W/fake/curl"
+    chmod 0755 "$W/fake/gpg" "$W/fake/curl"
+}
+OLD_KEY="llave 5F4349D6BF53AA0C" NEW_KEY="llave 1DAFBC586C45B649"
+redis_world "llave de Redis anulada" "$OLD_KEY" "$NEW_KEY"
+eq "$(PATH="$W/fake:$PATH" GROWTH_MEMORY_MB=8000 run apply --update)" 0 "código de salida"
+eq "$(cat "$GROWTH_REDIS_KEYRING")" "$NEW_KEY" "queda la nueva"
+has "$W/out.log" "llave nueva de sus paquetes" "y lo cuenta"
+redis_world "llave de Redis al día" "$NEW_KEY" "otra cosa"
+eq "$(PATH="$W/fake:$PATH" GROWTH_MEMORY_MB=8000 run apply --update)" 0 "código de salida"
+eq "$(cat "$GROWTH_REDIS_KEYRING")" "$NEW_KEY" "no se toca"
+for bad_answer in "" "<html>error</html>" "$OLD_KEY"; do
+    redis_world "llave de Redis: respuesta «$bad_answer»" "$OLD_KEY" "$bad_answer"
+    [[ -n $bad_answer ]] || : >"$W/fake/redis-key"
+    eq "$(PATH="$W/fake:$PATH" GROWTH_MEMORY_MB=8000 run apply --update)" 0 "la actualización sigue"
+    eq "$(cat "$GROWTH_REDIS_KEYRING")" "$OLD_KEY" "no la cambia por algo que no es una llave"
+    has "$W/out.log" "no se pudo bajar la nueva" "y avisa"
+done
 rm -rf "$W"
 
 printf '\ngrowth-system: %d comprobaciones bien, %d mal.\n' "$PASS" "$FAILS"
