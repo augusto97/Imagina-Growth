@@ -10,6 +10,7 @@ use App\Domain\Inbox\Console\InboxFinishInboundCommand;
 use App\Domain\Inbox\Console\InboxIdleCommand;
 use App\Domain\Inbox\Console\InboxLaterCommand;
 use App\Domain\Inbox\Console\InboxRecoverMediaCommand;
+use App\Domain\Inbox\Console\InboxSettleCommand;
 use App\Domain\Inbox\Console\ReleaseHeldSendsCommand;
 use App\Domain\Inbox\Console\VapidKeysCommand;
 use App\Domain\Inbox\Console\WatchQueueCommand;
@@ -79,7 +80,7 @@ final class ModuleServiceProvider extends ServiceProvider
             }
         });
         if ($this->app->runningInConsole()) {
-            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class, InboxFinishInboundCommand::class, WatchQueueCommand::class,
+            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class, InboxFinishInboundCommand::class, InboxSettleCommand::class, WatchQueueCommand::class,
                 ReleaseHeldSendsCommand::class, ScorePeopleCommand::class, WatchIncidentsCommand::class]);
         }
         // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
@@ -93,6 +94,8 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:inbox:recover-media')->hourlyAt(27)->withoutOverlapping()->onOneServer();
             // Mensajes que se guardaron y se cortaron antes de quedar en la bandeja (0.84.0, `UnfinishedInbound`).
             $schedule->command('igr:inbox:finish-inbound')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // Los que «esperan» y solo se despidieron (0.96.3, `NothingToAnswer`), sin IA.
+            $schedule->command('igr:inbox:settle')->everyTenMinutes()->withoutOverlapping()->onOneServer();
             // «Avísame» de la pestaña «Ahora» (0.88.0, `WatchQueue`): solo los negocios donde alguien lo pidió.
             $schedule->command('igr:inbox:queue-watch')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // «Deshacer un envío» (0.88.0, `HeldSends`): lo que nadie soltó a su hora.

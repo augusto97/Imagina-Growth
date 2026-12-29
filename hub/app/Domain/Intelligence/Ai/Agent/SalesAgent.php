@@ -28,6 +28,7 @@ use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
+use App\Domain\Inbox\Support\NothingToAnswer;
 use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Inbox\Support\ReadReceipts;
 use App\Domain\Inbox\Support\ResponseClock;
@@ -635,6 +636,8 @@ final class SalesAgent implements ConversationAgent
             $run->proceduresLoaded = true;
         }
         // Ordenar el chat (0.24.0): solo cuando atiende solo o en «Pruébalo», nunca en una sugerencia ni en un seguimiento.
+        // Con un «gracias», pasar el chat se piensa dos veces (0.96.3, `handoff_to_human`).
+        $run->saidBye = $inbound !== null && $run->conversation !== null && $mode === 'auto' && ! $followUp && NothingToAnswer::settled($run->conversation, $inbound);
         $run->organizing = ($mode === 'auto' && ! $followUp && $run->news === null) || $run->isTest;
         // Mandar archivos (0.87.0): también en una sugerencia, donde los manda la persona; en un seguimiento nadie los pidió.
         $run->sendsFiles = ! $followUp;
@@ -1329,8 +1332,12 @@ final class SalesAgent implements ConversationAgent
         if (self::teamSteppedIn($run, $turn, $mode, $turn->inbound_message_id ?? $run->seenUntil)) {
             return 'superseded';
         }
-        $turn->forceFill(['handoff_reason' => mb_substr($reason, 0, 64)]);
         $byMail = $run->conversation?->isMail() === true;
+        // Se despidió y no quedó nada por decirle (0.96.3): que la IA falle o llegue a su tope no deja un «gracias» esperando a una persona.
+        if ($run->conversation !== null && $mode === 'auto' && ! $byMail && in_array($reason, NothingToAnswer::FAILURES, true) && self::saidBye($run, $turn)) {
+            return $this->staySilent($run->conversation, $turn, NoReply::OVER);
+        }
+        $turn->forceFill(['handoff_reason' => mb_substr($reason, 0, 64)]);
         // El borrador de un correo (0.96.0): el chat ya espera a una persona, así que no hay a quién pasarlo. Si la IA alcanzó a escribir algo, queda
         // como borrador; si no, no hay.
         if ($byMail && $mode === 'assist') {
@@ -1394,6 +1401,14 @@ final class SalesAgent implements ConversationAgent
             $run->multiAgent ? $run->agentKey() : null, $keepAi);
 
         return 'handoff';
+    }
+
+    /** ¿Lo que tenía que contestar era solo una despedida? Si quedó algo por decirle, no. */
+    private static function saidBye(AgentRun $run, AgentTurn $turn): bool
+    {
+        $inbound = $run->conversation !== null && $run->news === null && $turn->inbound_message_id !== null ? Message::query()->find($turn->inbound_message_id) : null;
+
+        return $inbound !== null && $run->conversation->ai_hold !== 'handoff' && NoReply::valid(NoReply::OVER, $run, '') && NothingToAnswer::settled($run->conversation, $inbound);
     }
 
     /**

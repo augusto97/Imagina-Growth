@@ -24,6 +24,7 @@ use App\Domain\Inbox\Support\AgentWake;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
+use App\Domain\Inbox\Support\NothingToAnswer;
 use App\Domain\Inbox\Support\PersonalTalk;
 use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
@@ -48,6 +49,9 @@ use App\Support\Tenancy\CurrentWorkspace;
  *
  * Atención medible (0.47.0): la respuesta a la encuesta de satisfacción se guarda y no reabre el chat (`ChatRating`), y
  * el primer mensaje sin respuesta programa la revisión del tiempo de respuesta (`WatchResponseTime`).
+ *
+ * Un «gracias» no pone a nadie a esperar (0.96.3, `NothingToAnswer`): no entra a «Necesitan a una persona», no sale la ausencia
+ * y un chat cerrado sigue cerrado.
  *
  * Corre dentro del webhook de Meta, así que la intención sale de las palabras
  * clave (`HeuristicInboundClassifier`, sin llamar al modelo): sirve para las reglas
@@ -112,7 +116,14 @@ final class OnInboundMessage
                 : $this->classifier->classify($workspace->id, $text, ClassificationContext::for($conversation, $contact, $message->id));
             $intent = $event->optedOutByKeyword ? 'optout' : $classified?->intent;
             $settings = AgentSettings::current($workspace->id);
-            if (! $counted) {
+            // Solo se despidió o dio las gracias (0.96.3): no pone a nadie a esperar y, si el chat estaba cerrado, sigue cerrado.
+            $bye = ! $event->optedOutByKeyword && ! $standby && NothingToAnswer::arrives($conversation, $message);
+            $staysClosed = $bye && ! $wasOpen && $conversation->resolved_at !== null;
+            if ($staysClosed) {
+                $conversation->forceFill(['status' => 'closed', 'last_message_at' => $counted ? $conversation->last_message_at : now()]);
+                NothingToAnswer::stopWaiting($conversation);
+                $conversation->save();
+            } elseif (! $counted) {
                 $this->count($workspace, $conversation, $contact, $settings, $event->optedOutByKeyword, $intent, $wasOpen, $payload);
             }
             $busy = $conversation->ai_hold === 'task';
@@ -146,20 +157,25 @@ final class OnInboundMessage
                 event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
             }
             // Un chat que vuelve (estaba cerrado) puede repartirse otra vez si su persona no está (0.39.0, `reopen_offline`).
-            $assignee = $relation['alerts'] ? $this->assign->auto($conversation, [], ! $wasOpen, mayWait: true) : null;
+            $assignee = $relation['alerts'] && ! $staysClosed ? $this->assign->auto($conversation, [], ! $wasOpen, mayWait: true) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
-            if ($relation['alerts'] && ! $quiet && ! $busy) {
+            $personal = PersonalTalk::sure($classified);
+            $aiMay = $relation['ai'] && ! $noAi && ! $held && $intent !== 'optout' && ! $personal && ! $staysClosed;
+            // Con la IA contestando sola, ella decide si se despide (0.96.2, `NoReply`). Si no es su turno, nadie tiene que contestar.
+            $settled = $bye && ! ($aiMay && AgentAttention::answersNow($conversation, $settings, $workspace));
+            if ($settled && ! $staysClosed) {
+                NothingToAnswer::stopWaiting($conversation);
+            }
+            if ($relation['alerts'] && ! $quiet && ! $busy && ! $staysClosed) {
                 PushInboundMessage::dispatch($workspace->id, $conversation->id)->afterCommit();
                 // Tiempo de respuesta (0.47.0, `ServiceLevel`): desde el primer mensaje sin respuesta.
                 if (! $wasAwaiting && ! $standby && ! $held) {
                     WatchResponseTime::schedule($workspace, $conversation, $settings);
                 }
             }
-            $personal = PersonalTalk::sure($classified);
-            $aiMay = $relation['ai'] && ! $noAi && ! $held && $intent !== 'optout' && ! $personal;
-            $delay = $aiMay ? AgentWake::for($workspace, $conversation, $message, $settings, $relation['alerts']) : null;
+            $delay = $aiMay && ! $settled ? AgentWake::for($workspace, $conversation, $message, $settings, $relation['alerts']) : null;
             // Bienvenida y ausencia sin IA (0.32.0, C10): si la IA no va a responder, el cliente sabe cuándo le responden.
-            if ($relation['alerts'] && ! $busy && ! $wasAwaiting && ! $standby && ($account === null || $account->isActive()) && $intent !== 'optout' && ! $personal) {
+            if ($relation['alerts'] && ! $busy && ! $settled && ! $wasAwaiting && ! $standby && ($account === null || $account->isActive()) && $intent !== 'optout' && ! $personal) {
                 $kind = AutoReply::due($workspace, $conversation, $settings, $delay);
                 if ($kind !== null) {
                     // Si suena a familia, espera a que se lea con contexto: la bienvenida no le llega a la mamá.

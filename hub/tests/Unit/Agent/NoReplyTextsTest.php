@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Domain\Intelligence\Ai\Agent\Silence\ChatRound;
 use App\Domain\Intelligence\Ai\Agent\Silence\Farewell;
 use App\Domain\Intelligence\Ai\Agent\Silence\MachineTalk;
 use App\Domain\Intelligence\Ai\Agent\Silence\NoReply;
+use App\Domain\Messaging\Models\Message;
 
 // Lo que decide el código sin preguntarle a la IA (0.96.2): ante la duda, null, y lo lee ella.
 
@@ -43,4 +45,27 @@ test('lo que el modelo decide se lee aunque lo adorne, y nunca le llega a una pe
 })->with([
     ['SIN_RESPUESTA', NoReply::OVER, ''], ['«SIN_RESPUESTA».', NoReply::OVER, ''], ['ES_UN_BOT', NoReply::AUTOMATIC, ''], ['¡Con gusto! SIN_RESPUESTA', NoReply::OVER, '¡Con gusto!'],
     ['Nos quedamos sin respuesta de la transportadora.', null, 'Nos quedamos sin respuesta de la transportadora.'],
+]);
+
+/*
+ * 0.96.3: si una persona del equipo tiene que contestarlo. `$who`: `person`, `ai` o `auto` (una campaña o una automatización).
+ */
+test('sabe cuándo lo que llegó no le deja nada por hacer a nadie', function (string $who, string $said, string $now, bool $settled) {
+    $message = function (string $direction, string $text, array $more = []): Message {
+        $m = new Message;
+        $m->forceFill(['direction' => $direction, 'source_type' => 'inbox', 'payload' => ['type' => 'text', 'text' => $text], 'created_at' => now(), ...$more]);
+
+        return $m;
+    };
+    $out = $message('out', $said, ['person' => [], 'ai' => ['idempotency_key' => 'agent:1'], 'auto' => ['source_type' => 'flow']][$who]);
+
+    expect(Farewell::settled([new ChatRound([$message('in', $now)], [$out])]))->toBe($settled);
+})->with([
+    ['person', 'Tu pedido sale mañana.', 'Gracias', true], ['person', 'Tu pedido sale mañana.', 'Ok, gracias', true], ['person', 'Tu pedido sale mañana.', 'Listo mil gracias, bendiciones', true],
+    ['person', 'Tu pedido sale mañana.', 'Ok', false], ['ai', 'Tu pedido sale mañana.', 'Ok', true], ['auto', 'Tu pedido va en camino.', '👍', true], ['auto', 'Te avisamos cuando llegue.', 'Gracias', true],
+    ['person', 'Ya te confirmo.', 'Gracias', false], ['person', 'Un momento por favor', 'ok gracias', false], ['person', 'Voy a revisar en bodega', 'Gracias', false], ['ai', 'Te envío la lista en un rato.', 'Gracias', false],
+    ['person', 'Listo. Cualquier cosa te confirmo por aquí.', 'Gracias', true], ['person', 'Si quieres te lo mando hoy', 'Listo, gracias', false], ['person', 'Escríbeme «listo» cuando pagues.', 'Listo, gracias', false],
+    ['person', '¿Te lo envío hoy?', 'Gracias', false], ['ai', '¿Te lo envío hoy?', 'Dale', false], ['person', '¿Tienes alguna otra duda?', 'No, gracias', true], ['person', '¿Algo más?', 'no', true],
+    ['person', '¿Algo más?', 'Sí, el azul', false], ['person', '¿Algo más?', 'no, pero me falta el recibo', false], ['person', '¿Quieres algo más económico?', 'no', false], ['person', '¿Te sirve? ¿Algo más?', 'Gracias', false],
+    ['person', 'Tu pedido sale mañana.', 'Gracias, espero el dato', false], ['person', 'Tu pedido sale mañana.', 'Gracias por nada 😡', false], ['person', '¡Que descanses!', 'Buenas noches', false], ['person', '¡Feliz noche!', 'Buenas noches', true],
 ]);

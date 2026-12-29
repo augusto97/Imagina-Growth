@@ -866,6 +866,12 @@ final class AgentToolbox
                 'summary' => ['type' => 'string', 'description' => 'Para el equipo, en 1 a 3 frases: qué quiere el cliente, qué ya le dijiste y qué falta. Sin datos que el cliente no haya escrito.'],
             ]),
             function (array $in) use ($run): array {
+                if ($run->saidBye) {
+                    $run->saidBye = false;
+
+                    return ['ok' => false, 'note' => 'No se pasó: la persona solo se despidió o dio las gracias, y eso no necesita a nadie. Si en la conversación quedó algo que debe hacer el equipo '
+                        .'y todavía no lo sabe, usa otra vez esta herramienta y dilo en summary; si no, termina sin pasarla.'];
+                }
                 $reason = (string) ($in['reason'] ?? '');
                 $run->handoffReason = in_array($reason, self::HANDOFF_REASONS, true) ? $reason : 'needs_person';
                 $summary = trim((string) ($in['summary'] ?? ''));

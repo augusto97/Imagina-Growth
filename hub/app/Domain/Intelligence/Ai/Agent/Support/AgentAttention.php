@@ -130,6 +130,14 @@ final class AgentAttention
         return BusinessHours::closing($workspace, self::teamHours($workspace, $settings), $now);
     }
 
+    /** ¿La IA le contesta sola y ya, sin esperar al equipo ni al cierre (0.96.3)? */
+    public static function answersNow(Conversation $conversation, AgentSettings $settings, Workspace $workspace): bool
+    {
+        $delay = $conversation->ai_mode === 'auto' ? self::delay($conversation, $settings, $workspace) : null;
+
+        return $delay !== null && $delay <= max(0, (int) config('igr-ai.agent.debounce_seconds', 5));
+    }
+
     /**
      * Para la bandeja: si la IA va a responder un chat que espera y a qué hora, o si ahora atiende el equipo.
      *

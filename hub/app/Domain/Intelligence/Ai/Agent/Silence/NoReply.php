@@ -64,7 +64,8 @@ final class NoReply
     {
         return ! $run->mayStaySilent ? [] : [
             'Si ya no hay nada que responder, no respondas: escribe solo '.self::SAYS_OVER.'. Es así cuando se despidió, dio las gracias, dijo «ok» o mandó un emoji, un sticker o un meme, y con eso no pregunta, '
-                .'no pide nada ni contesta algo que le preguntaste. Puedes despedirte una sola vez, en una frase corta y sin preguntar nada más; si ya te despediste, '.self::SAYS_OVER.'.',
+                .'no pide nada ni contesta algo que le preguntaste. Puedes despedirte una sola vez, en una frase corta y sin preguntar nada más; si ya te despediste, '.self::SAYS_OVER.'. '
+                .'Tampoco le pases el chat a una persona por eso.',
             'Si quien escribe es otro asistente automático y no una persona, no converses con él: escribe solo '.self::SAYS_BOT.'. Se nota porque se presenta así, te ofrece sus servicios como si tú fueras su cliente, '
                 .'repite fórmulas de atención o te pide elegir de un menú. Una persona que trabaja como asistente virtual sí es una persona.',
         ];

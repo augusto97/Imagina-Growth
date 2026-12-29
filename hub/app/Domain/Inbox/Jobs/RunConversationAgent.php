@@ -9,6 +9,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\HeldSends;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
+use App\Domain\Inbox\Support\NothingToAnswer;
 use App\Domain\Inbox\Support\PersonalTalk;
 use App\Domain\Inbox\Support\TeamStepsIn;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
@@ -152,6 +153,9 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
                 || OtherAssistant::holds($conversation) || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || self::attended($latest)) {
                 return;
             }
+            if (NothingToAnswer::onFailure($conversation, $latest)) {
+                return; // solo se despidió (0.96.3): no hay nada que pasarle a nadie
+            }
             app(UpdateConversation::class)->handoff($conversation, self::GAVE_UP, 'ai', keepAi: true);
         });
     }
@@ -173,6 +177,10 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         $latest = $this->latest($conversation);
         // Un intento anterior se cayó a mitad (0.77.0): si su respuesta alcanzó a salir, se cierra; si no, se vuelve a responder.
         if ($latest === null || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || self::attended($latest)) {
+            return null;
+        }
+        // Solo se despidió y el chat ya no espera (0.96.3): a la IA le tocaba más tarde y no hay nada que contestar.
+        if (NothingToAnswer::told($conversation)) {
             return null;
         }
         // Alguien del equipo ya escribió y todavía lo puede deshacer (0.88.0): si sale, contestó él; si lo deshace, le toca a la IA.

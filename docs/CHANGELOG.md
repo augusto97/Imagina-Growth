@@ -1,5 +1,22 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-29 — Versión 0.96.3: una despedida no deja a nadie en espera
+
+Si alguien del equipo ya había atendido un chat, la IA quedaba en pausa ahí y cualquier mensaje del cliente, también un «gracias», lo devolvía a
+«Necesitan a una persona». Y a veces la IA pasaba el chat justo cuando la persona se despedía.
+
+**Conversaciones**
+- **Un «gracias», un «chao» o un sticker ya no ponen el chat en espera,** si no queda nada por contestar. El chat dice «No quedó en espera: el
+  cliente se despidió o dio las gracias» y sigue sin leer hasta que alguien lo abra.
+- **Las despedidas con más palabras también se reconocen.** La IA que ya lee cada mensaje dice además si la persona espera algo.
+- **Ante la duda, sigue en espera:** si pregunta o pide algo, contesta lo que se le preguntó o se le ofreció, dice que queda atenta, se queja o
+  manda una foto, y también si tu equipo quedó de confirmarle algo («ya te confirmo»).
+- **Un chat cerrado sigue cerrado** si solo dan las gracias. Se abre cuando piden algo.
+- **No sale la bienvenida ni el mensaje de ausencia** para contestar una despedida.
+- **La IA no le pasa a tu equipo un chat que ya terminó,** ni cuando falla o llega a su tope. Si le quedó algo por resolver, tiene que decir qué.
+- **Los que ya estaban en la lista por eso salen solos** en unos minutos, si llegaron en los últimos 7 días. Un chat donde ya le dijeron al
+  cliente que lo atiende una persona se queda, aunque responda «ok, gracias».
+
 ## 2026-12-28 — Versión 0.96.2: la IA sabe cuándo parar
 
 La IA contestaba todo lo que llegaba. Un «gracias» traía otro «con gusto», un sticker también, y si del otro lado había otra IA se quedaban

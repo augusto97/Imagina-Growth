@@ -1205,6 +1205,7 @@
             "followUpStopped": "El seguimiento automático se detuvo",
             "aiQuiet": "La IA no respondió: la conversación ya terminó",
             "aiQuietAuto": "La IA no respondió: parece un mensaje automático o de un bot",
+            "aiQuietSettled": "No quedó en espera: el cliente se despidió o dio las gracias",
             "followUpOn": "{{name}} retomó el seguimiento automático",
             "reopened": "{{name}} volvió a abrir el chat",
             "backToOpen": "{{name}} lo pasó a «Abiertas»"

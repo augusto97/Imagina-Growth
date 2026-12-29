@@ -263,3 +263,52 @@ it('si vuelve a mandar algo que no se alcanza a leer, no le repite lo mismo: lo 
     ($this->run)(($this->say)('in', $photo));
     expect(($this->last)()->status)->toBe('handoff')->and(($this->last)()->handoff_reason)->toBe('unreadable_media');
 });
+
+// 0.96.3: chats que quedaban en «Necesitan a una persona» justo cuando la persona se despedía.
+
+it('si falla o llega a su tope con una despedida, no le deja el chat a una persona', function (Closure $breaks) {
+    ($this->say)('in', '¿Tienen talla M?');
+    ($this->say)('ai', 'Sí, en negro y en blanco.');
+    $bye = ($this->say)('in', 'Muchas gracias');
+    $breaks($this);
+
+    ($this->run)($bye);
+
+    expect($this->dispatcher->dispatched)->toBe([])->and(($this->last)()->status)->toBe('skipped')->and(($this->last)()->handoff_reason)->toBe(NoReply::OVER);
+    ($this->in)(function () {
+        $chat = $this->conversation->fresh();
+        expect($chat->awaiting_since)->toBeNull()->and($chat->ai_hold)->toBeNull()->and($chat->ai_mode)->toBe('auto');
+    });
+})->with([
+    'responde vacío' => [fn () => FakeAiGateway::install()->reply('')->reply('')],
+    'no contesta' => [fn () => FakeAiGateway::install()->failWith('provider')],
+    'llegó a su tope' => [function ($test) {
+        FakeAiGateway::install();
+        config(['igr-ai.agent.replies_per_day' => 1]);
+        ($test->in)(fn () => AgentTurn::query()->create(['workspace_id' => $test->ws->id, 'conversation_id' => $test->conversation->id, 'mode' => 'auto', 'is_test' => false, 'status' => 'replied',
+            'reply_message_id' => Message::query()->where('direction', 'out')->latest('id')->value('id'), 'model' => 'm']));
+    }],
+]);
+
+it('si falla con una pregunta, el chat sí pasa a una persona', function () {
+    ($this->say)('in', '¿Tienen talla M?');
+    ($this->say)('ai', 'Sí, en negro y en blanco.');
+    $asks = ($this->say)('in', 'Gracias, ¿y cuánto vale?');
+    FakeAiGateway::install()->reply('')->reply('');
+
+    ($this->run)($asks);
+
+    expect(($this->last)()->status)->toBe('handoff')->and(($this->in)(fn () => $this->conversation->fresh()->ai_hold))->toBe('handoff');
+});
+
+it('para pasar el chat por un «gracias», la IA tiene que decir qué falta', function (bool $insists) {
+    ($this->say)('in', '¿Tienen talla M?');
+    ($this->say)('ai', 'Sí, en negro y en blanco.');
+    $bye = ($this->say)('in', 'Gracias');
+    $ai = FakeAiGateway::install()->callTool('handoff_to_human', ['reason' => 'needs_person', 'summary' => 'Se despidió.']);
+    $insists ? $ai->callTool('handoff_to_human', ['reason' => 'needs_person', 'summary' => 'Falta confirmarle la bodega.'])->reply('Ya le digo a alguien del equipo que te confirme.') : $ai->reply('¡Con gusto, Laura!');
+
+    ($this->run)($bye);
+
+    expect(($this->last)()->status)->toBe($insists ? 'handoff' : 'replied')->and(($this->in)(fn () => $this->conversation->fresh()->ai_hold))->toBe($insists ? 'handoff' : null);
+})->with(['no falta nada' => [false], 'sí falta algo' => [true]]);

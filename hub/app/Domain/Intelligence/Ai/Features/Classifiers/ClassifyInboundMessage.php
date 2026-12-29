@@ -12,6 +12,7 @@ use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\LostSales\LostSales;
 use App\Domain\Inbox\Support\AgentWake;
 use App\Domain\Inbox\Support\ChatRating;
+use App\Domain\Inbox\Support\NothingToAnswer;
 use App\Domain\Inbox\Support\PersonalTalk;
 use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -43,7 +44,8 @@ use Throwable;
  * revise una persona (etiqueta `revisar_baja`). Una nota de voz se clasifica por su
  * transcripción (0.16.0, `TranscribeVoiceNote` la vuelve a pasar por aquí) y una baja
  * leída de una transcripción tampoco revoca: también queda para revisar. Si corrige un chat que estaba leído como
- * personal (0.84.0), la IA y el vigilante que habían callado arrancan (`AgentWake`).
+ * personal (0.84.0), la IA y el vigilante que habían callado arrancan (`AgentWake`). Dice además si la persona espera algo
+ * (0.96.3, `NothingToAnswer`): un «gracias» no deja el chat en «Necesitan a una persona».
  */
 final class ClassifyInboundMessage implements ShouldQueue
 {
@@ -113,6 +115,10 @@ final class ClassifyInboundMessage implements ShouldQueue
             // vigilante que callaron arrancan ahora.
             if ($wasPersonal && ! $result->optOut() && ! PersonalTalk::inChat($conversation)) {
                 $this->wake($workspace, $conversation, $contact, $message);
+            }
+            // Se despidió o dio las gracias y no espera nada (0.96.3): sale de los que necesitan a una persona.
+            if ($conversation !== null && ! $result->optOut()) {
+                NothingToAnswer::read($workspace, $conversation, $contact, $message, $result);
             }
             // La intención (y la etiqueta) del chat cambian los grupos según los chats (0.32.0, K5).
             SegmentSignals::chatChanged($workspace->id, $message->contact_id);

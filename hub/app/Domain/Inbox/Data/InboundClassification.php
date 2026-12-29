@@ -15,12 +15,14 @@ final class InboundClassification
      * @param  'purchase'|'support'|'complaint'|'optout'|'personal'|'other'  $intent
      * @param  'positive'|'neutral'|'negative'  $sentiment
      * @param  'heuristic'|'ai'  $source
+     * @param  bool|null  $waits  si la persona espera que le respondan o hagan algo (0.96.3, `NothingToAnswer`); null si no se sabe
      */
     public function __construct(
         public readonly string $intent,
         public readonly string $sentiment,
         public readonly float $confidence,
         public readonly string $source,
+        public readonly ?bool $waits = null,
     ) {}
 
     public function optOut(): bool
@@ -28,9 +30,9 @@ final class InboundClassification
         return $this->intent === 'optout';
     }
 
-    /** @return array{intent: string, sentiment: string, confidence: float, source: string} */
+    /** @return array{intent: string, sentiment: string, confidence: float, source: string, waits: bool|null} */
     public function toArray(): array
     {
-        return ['intent' => $this->intent, 'sentiment' => $this->sentiment, 'confidence' => $this->confidence, 'source' => $this->source];
+        return ['intent' => $this->intent, 'sentiment' => $this->sentiment, 'confidence' => $this->confidence, 'source' => $this->source, 'waits' => $this->waits];
     }
 }

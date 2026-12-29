@@ -61,6 +61,9 @@ final class AgentRun
     /** ¿Puede decidir que no hace falta contestar? (0.96.2, `NoReply`): atendiendo sola un chat que ya venía, o en «Pruébalo». */
     public bool $mayStaySilent = false;
 
+    /** Lo que llegó es solo una despedida (0.96.3): la primera vez que quiera pasar el chat, se le pregunta si de verdad falta algo. */
+    public bool $saidBye = false;
+
     /** El enlace de cobro que va en la respuesta (0.80.0, `send_charge`): la burbuja dice si ya se pagó. */
     public ?PaymentLink $charge = null;
 

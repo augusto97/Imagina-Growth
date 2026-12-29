@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Silence;
 
+use App\Domain\Inbox\Says\Phrase;
+use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -19,6 +22,10 @@ final class ChatRound
 
     private const MESSAGES = 60;
 
+    /** «¿Te ayudo con algo más?», «¿Tienes otra duda?»: la pregunta de quien ya terminó, sin tildes. */
+    private const MORE = '/\b((algo|nada|alguna cosa) mas( (en|que|con|por|para|hoy)\b.*)?$|en que mas\b|mas (dudas?|preguntas?|cosas?)\b|otras? (cosas?|dudas?|preguntas?|inquietud(es)?|consultas?)\b'
+        .'|(alguna|tienes|tiene|queda|quedo|hay) (dudas?|preguntas?|inquietud(es)?|consultas?)\b)/';
+
     /**
      * @param  list<Message>  $in  lo que escribió la persona, del más viejo al más nuevo
      * @param  list<Message>  $out  lo que el negocio le había dicho justo antes; vacío si empezó ella
@@ -29,6 +36,8 @@ final class ChatRound
     public static function of(Conversation $chat, Message $inbound): array
     {
         $rows = Undelivered::said(Message::query()->where('conversation_id', $chat->id))->where('created_at', '>=', now()->subDays(self::DAYS))
+            // «¿Cómo te atendimos?» sale sola al cerrar (0.96.3): un «gracias» después contesta lo que se habló, no la encuesta.
+            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere('idempotency_key', 'not like', ChatRating::KEY_PREFIX.'%'))
             ->where(fn ($q) => $q->where('created_at', '<', $inbound->created_at)->orWhere(fn ($w) => $w->where('created_at', $inbound->created_at)->where('id', '<=', $inbound->id)))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::MESSAGES)->get();
         [$rounds, $in, $out] = [[], [], []];
@@ -65,6 +74,20 @@ final class ChatRound
         return $this->out !== [] && str_starts_with((string) $this->out[count($this->out) - 1]->idempotency_key, 'agent:');
     }
 
+    /** ¿Lo último que dijo el negocio salió solo: una campaña, una automatización, la bienvenida (0.96.3)? */
+    public function automatic(): bool
+    {
+        $last = $this->out !== [] ? $this->out[count($this->out) - 1] : null;
+
+        return $last !== null && ! $this->afterAi() && ($last->source_type !== 'inbox' || str_starts_with((string) $last->idempotency_key, AutoReply::KEY_PREFIX));
+    }
+
+    /** ¿Lo escribió alguien del equipo (0.96.3)? */
+    public function afterPerson(): bool
+    {
+        return $this->out !== [] && ! $this->afterAi() && ! $this->automatic();
+    }
+
     /** Segundos entre lo último que dijo el negocio y lo primero que contestó la persona; null si empezó ella. */
     public function seconds(): ?int
     {
@@ -84,6 +107,24 @@ final class ChatRound
         }
 
         return str_contains($this->said(), '?');
+    }
+
+    /** Lo único que preguntó el negocio es si se le ofrece algo más (0.96.3): un «no, gracias» no contesta nada pendiente. */
+    public function offersMore(): bool
+    {
+        foreach ($this->out as $m) {
+            if (is_array(((array) $m->payload)['interactive'] ?? null)) {
+                return false;
+            }
+        }
+        preg_match_all('/[^?¿.!\n]+\?/u', $this->said(), $questions);
+        foreach ($questions[0] as $question) {
+            if (preg_match(self::MORE, Phrase::fold($question)) !== 1) {
+                return false;
+            }
+        }
+
+        return $questions[0] !== [];
     }
 
     /** @param  list<Message>  $messages */

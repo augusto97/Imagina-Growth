@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Silence;
 
 use App\Domain\Inbox\Says\Phrase;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\SharedContent;
 
 /**
  * La conversación ya terminó y lo que llegó no pide nada (0.96.2): «gracias», «chao», un emoji, un sticker. Se decide aquí, sin gastar una llamada a
@@ -67,6 +68,24 @@ final class Farewell
     private const EXPECTS = '/\b((avisa|escribe|confirma|envia|manda|di|cuenta|responde|indica|comparte|pasa|deja|regala|digame|avise|escriba|confirme|envie|mande|cuente|responda|indique|comparta|pase)(me|nos)?'
         .'|(me|nos) (avisas?|escribes?|confirmas?|envias?|mandas?|cuentas?|dices?|indicas?|pasas?|compartes?|regalas?)|atent[oa]s? a (tu|tus|su|sus|la|el|que)|en cuanto|apenas|necesit(o|amos)|falta(n|ria)?)\b/';
 
+    /** Dice que no, cuando le ofrecen algo más. */
+    private const DECLINES = '/\b(no|nada|ningun[oa]?|eso (es|era|seria) todo|(solo|nada mas) eso|por (ahora|el momento))\b/';
+
+    private const DECLINE_WORDS = ['nada', 'ninguna', 'ninguno', 'mas', 'eso', 'es', 'era', 'seria', 'momento', 'el', 'solo', 'solamente', 'tranquilo', 'tranquila', 'asi', 'estoy', 'con', 'cosa', 'duda'];
+
+    /** «Gracias, quedo atenta»: da las gracias y espera algo. */
+    private const AWAITS = '/\b(quedo|quedamos|atent[oa]s?|pendientes?|esper(o|amos|ando)|aguardo)\b/';
+
+    /** El negocio quedó de hacer algo y todavía no lo ha hecho: «ya te confirmo», «déjame revisar». */
+    private const PROMISES = '/\b((te|le|les) (lo |la |los |las )?(confirm(o|amos|are)|averigu(o|amos)|avis(o|amos|are)|revis(o|amos)|escrib(o|imos|ire)|cuento|contamos|llam(o|amos|are)|cotiz(o|amos)|consult(o|amos)'
+        .'|envi(o|amos|are)|mand(o|amos|are)|pas(o|amos|are)|respond(o|emos)|comunic(o|amos))|(dejame|dejeme|dejanos|permiteme|permitame|dame|deme|danos|regalame) (un|unos|y|revis|confirm|consult|averigu|pregunt|valid|verific)\w*'
+        .'|un (momento|momentico|momentito|segundo|minuto)|(ya|ahorita|enseguida|ahora) (te|le|les)|enseguida|(voy|vamos) a (revis|confirm|averigu|consult|pregunt|valid|verific|cotiz|busc)\w+'
+        .'|(estoy|estamos) (revis|confirm|averigu|consult|pregunt|valid|verific|cotiz|busc)\w+)\b/';
+
+    /** El negocio ofreció algo sin preguntarlo: «te lo puedo separar». Un «listo» lo acepta. */
+    private const OFFERS = '/\b(puedo|podemos|podria|podriamos|separo|separamos|aparto|apartamos|reservo|reservamos|agendo|agendamos|si (quieres|quiere|quieren|gustas|gusta|deseas|desea|te|le|les|prefieres|prefiere)'
+        .'|cuando (quieras|quiera|gustes|guste))\b/';
+
     /** @param  list<ChatRound>  $rounds */
     public static function over(array $rounds): bool
     {
@@ -88,6 +107,47 @@ final class Farewell
         $before = $rounds[1] ?? null;
 
         return $closed || ($before !== null && $before->out !== [] && self::courteous($before) && ! self::greets($before));
+    }
+
+    /**
+     * ¿Lo que llegó no le deja nada por hacer a nadie (0.96.3)? `over` dice si la IA ya ni se despide; esto, si una persona del equipo tiene que
+     * contestarlo. Un «gracias» a lo que alguien del equipo ya respondió no pone el chat a esperar. Solo lo evidente: si el negocio preguntó algo, quedó
+     * de hacerlo o lo ofreció, o si la persona dice que queda atenta, sigue esperando.
+     *
+     * @param  list<ChatRound>  $rounds
+     */
+    public static function settled(array $rounds): bool
+    {
+        $now = $rounds[0] ?? null;
+        if ($now === null || $now->out === []) {
+            return false;
+        }
+        $more = $now->offersMore();
+        $signs = [];
+        foreach ($now->in as $m) {
+            $found = self::signs($m) ?? ($more && self::declines($m) ? [self::BYE] : null);
+            if ($found === null) {
+                return false;
+            }
+            $signs = [...$signs, ...$found];
+        }
+        $said = $now->said();
+        if (preg_match(self::AWAITS, Phrase::fold($now->answered())) === 1 || ($now->asked() && ! $more) || (! $now->automatic() && self::promised($said))) {
+            return false;
+        }
+        [$bye, $ack] = [in_array(self::BYE, $signs, true), in_array(self::ACK, $signs, true)];
+        if (! $bye && in_array(self::GREETING, $signs, true)) {
+            return self::closes($said) && ($now->seconds() ?? PHP_INT_MAX) < self::GREETING_MINUTES * 60;
+        }
+
+        // «Ok» a lo que escribió una persona puede aceptar algo que ella no puso como pregunta: eso lo lee la IA, con todo el chat.
+        return $ack ? ($bye || ! $now->afterPerson()) && ! self::expects($said) && ! self::offered($said) : $bye;
+    }
+
+    /** ¿Vale la pena mirar el chat? Casi ningún mensaje es solo cortesía, y con esto no se consulta nada. */
+    public static function maybe(Message $m): bool
+    {
+        return self::signs($m) !== null || self::declines($m);
     }
 
     /** ¿Un texto se despide? Con una pregunta, no: espera algo. */
@@ -117,6 +177,41 @@ final class Farewell
         return false;
     }
 
+    /** Lo del cierre no promete nada: «cualquier cosa, te confirmo por aquí» se despide. */
+    private static function promised(string $text): bool
+    {
+        return self::inSentence(self::PROMISES, $text);
+    }
+
+    private static function offered(string $text): bool
+    {
+        return self::inSentence(self::OFFERS, $text);
+    }
+
+    /** Las preguntas van aparte (`ChatRound::asked`). */
+    private static function inSentence(string $pattern, string $text): bool
+    {
+        foreach (preg_split('/[.!\n;]+/u', (string) preg_replace('/¿?[^?¿.!\n]*\?/u', '.', $text)) ?: [] as $sentence) {
+            $fold = Phrase::fold($sentence);
+            if (preg_match($pattern, $fold) === 1 && preg_match('/\bcualquier (cosa|duda|inquietud|pregunta)\b/', $fold) !== 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** «No, eso es todo», «nada más, gracias». */
+    private static function declines(Message $m): bool
+    {
+        $text = self::written($m);
+        $fold = $text === null || preg_match('/[?¿@\d]|https?:/u', $text) === 1 ? '' : Phrase::fold($text);
+        $words = array_filter(explode(' ', $fold));
+
+        return preg_match(self::DECLINES, $fold) === 1 && array_intersect(['si', 'sip', 'yes', 'pero'], $words) === []
+            && array_diff($words, self::DECLINE_WORDS, self::FILL, self::BYE_WORDS, self::ACK_WORDS) === [];
+    }
+
     private static function greets(ChatRound $round): bool
     {
         return in_array(self::GREETING, array_map(self::kind(...), $round->in), true);
@@ -138,20 +233,49 @@ final class Farewell
 
     private static function kind(Message $m): ?string
     {
-        $payload = (array) $m->payload;
-        $type = $payload['type'] ?? 'text';
-        if ($type === 'sticker') {
-            return self::BYE;
+        return self::main(self::signs($m));
+    }
+
+    /** @return list<string>|null todo lo que dice un mensaje: «ok, gracias» confirma y agradece. Null si dice algo más. */
+    private static function signs(Message $m): ?array
+    {
+        if ((((array) $m->payload)['type'] ?? null) === 'sticker') {
+            return [self::BYE];
         }
-        if ($type !== 'text' || isset($payload['button_payload']) || ($payload['optout_doubt'] ?? false) === true) {
+        $text = self::written($m);
+
+        return $text === null ? null : self::read($text);
+    }
+
+    /** Lo que escribió o dijo en una nota de voz; null si es otra cosa (una foto, un botón) o pidió que no le escriban. */
+    private static function written(Message $m): ?string
+    {
+        $payload = (array) $m->payload;
+        if (isset($payload['button_payload']) || ($payload['optout_doubt'] ?? false) === true) {
             return null;
         }
 
-        return self::of(is_string($payload['text'] ?? null) ? $payload['text'] : '');
+        return match ($payload['type'] ?? 'text') {
+            'text' => is_string($payload['text'] ?? null) ? $payload['text'] : '',
+            'audio' => SharedContent::heard($payload),
+            default => null,
+        };
     }
 
     /** Qué es un texto: `bye`, `ack`, `greeting`, o null si dice algo. */
     public static function of(string $text): ?string
+    {
+        return self::main(self::read($text));
+    }
+
+    /** @param  list<string>|null  $signs */
+    private static function main(?array $signs): ?string
+    {
+        return $signs === null ? null : (array_values(array_intersect([self::ACK, self::BYE, self::GREETING], $signs))[0] ?? null);
+    }
+
+    /** @return list<string>|null */
+    private static function read(string $text): ?array
     {
         if (trim($text) === '' || preg_match('/[?¿@\d]|https?:/u', $text) === 1) {
             return null;
@@ -163,7 +287,7 @@ final class Farewell
         [$yes, $emoji] = [$has(self::YES), preg_match('/\p{Extended_Pictographic}/u', $text) === 1];
         $left = Phrase::fold((string) preg_replace('/[\p{Extended_Pictographic}\x{FE0F}\x{200D}\x{1F3FB}-\x{1F3FF}]/u', ' ', $text));
         if ($left === '') {
-            return $yes ? self::ACK : ($emoji ? self::BYE : null);
+            return $yes ? [self::ACK] : ($emoji ? [self::BYE] : null);
         }
         // «Graciassss» y «okkk» son lo mismo.
         $left = (string) preg_replace('/([a-z])\1+\b/', '$1', $left);
@@ -186,6 +310,8 @@ final class Farewell
             return null;
         }
 
-        return $ack ? self::ACK : ($bye ? self::BYE : ($greeting ? self::GREETING : null));
+        $signs = array_keys(array_filter([self::ACK => $ack, self::BYE => $bye, self::GREETING => $greeting]));
+
+        return $signs === [] ? null : $signs;
     }
 }

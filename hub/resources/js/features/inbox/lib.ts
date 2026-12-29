@@ -533,8 +533,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'follow_up_off':
             if (e.actor.kind === 'user') return { key: 'inbox.timeline.followUpOff', values: { name: who } };
             return { key: e.data.reason === 'finished' ? 'inbox.timeline.followUpFinished' : 'inbox.timeline.followUpStopped', values: {} };
-        // Saber cuándo parar (0.96.2): la IA leyó el mensaje y no lo contestó.
+        // Saber cuándo parar (0.96.2): la IA leyó el mensaje y no lo contestó. Sin la IA (0.96.3), un «gracias» no pone a nadie a esperar.
         case 'ai_quiet':
+            if (e.data.reason === 'settled') return { key: 'inbox.timeline.aiQuietSettled', values: {} };
             return { key: e.data.reason === 'auto_message' ? 'inbox.timeline.aiQuietAuto' : 'inbox.timeline.aiQuiet', values: {} };
         case 'follow_up_on':
             return { key: 'inbox.timeline.followUpOn', values: { name: who } };

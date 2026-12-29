@@ -41,7 +41,7 @@ final class AiInboundClassifier implements InboundClassifier
         $key = RedisKey::for($workspaceId, 'ai:inbound:'.md5($text).($context !== null ? ':'.$context->fingerprint() : ''));
         $cached = Cache::get($key);
         if (is_array($cached) && isset($cached['intent'], $cached['sentiment'], $cached['confidence'])) {
-            return new InboundClassification($cached['intent'], $cached['sentiment'], (float) $cached['confidence'], 'ai');
+            return new InboundClassification($cached['intent'], $cached['sentiment'], (float) $cached['confidence'], 'ai', self::flag($cached['waits'] ?? null));
         }
         try {
             $result = $this->ai->generate(AiRequest::ask($workspaceId, 'inbound_classifier', self::system(), self::prompt($text, $context), self::schema()));
@@ -58,7 +58,7 @@ final class AiInboundClassifier implements InboundClassifier
             }
             /** @var 'purchase'|'support'|'complaint'|'optout'|'personal'|'other' $intent */
             /** @var 'positive'|'neutral'|'negative' $sentiment */
-            $classification = new InboundClassification($intent, $sentiment, max(0.0, min(1.0, (float) ($json['confidence'] ?? 0))), 'ai');
+            $classification = new InboundClassification($intent, $sentiment, max(0.0, min(1.0, (float) ($json['confidence'] ?? 0))), 'ai', self::flag($json['waits'] ?? null));
             Cache::put($key, $classification->toArray(), now()->addMinutes(10));
 
             return $classification;
@@ -80,7 +80,15 @@ final class AiInboundClassifier implements InboundClassifier
             .'Un saludo solo («hola», «buenas», «¿cómo estás?») de alguien sin historia es other, no purchase ni personal. Nombrar a un familiar o un día '
             .'no la hace personal: «busco un regalo para mi mamá», «la cita es para mi hermana» o «¿atienden el sábado?» son de un cliente. Un «¿cuánto vale?» dentro de una charla familiar sobre algo '
             .'que no vende el negocio es personal. Si el contacto ya compró o pidió una cotización y vuelve a preguntar por algo del negocio, es purchase o support. '
-            .'sentiment: positive, neutral o negative. confidence: de 0 a 1, qué tan seguro estás de la intención; usa menos de 0,7 si es ambiguo.';
+            .'sentiment: positive, neutral o negative. confidence: de 0 a 1, qué tan seguro estás de la intención; usa menos de 0,7 si es ambiguo. '
+            .'waits: true si la persona espera que el negocio le responda o haga algo: preguntó o pidió algo, contestó lo que le preguntaron, aceptó lo que le ofrecieron, mandó un dato, '
+            .'se queja, dice que queda atenta, o el negocio quedó de confirmarle o enviarle algo y todavía no lo hizo; cuenta también lo que escribió antes y sigue sin respuesta. '
+            .'false solo si se despide, da las gracias, dice que recibió o entendió, o cuenta que ya lo resolvió, y no queda nada por decirle ni por hacer. Ante la duda, true.';
+    }
+
+    private static function flag(mixed $value): ?bool
+    {
+        return is_bool($value) ? $value : null;
     }
 
     /** El mensaje con su contexto, sin nombres, correos ni teléfonos. */
@@ -107,8 +115,9 @@ final class AiInboundClassifier implements InboundClassifier
                 'intent' => ['type' => 'string', 'enum' => InboundClassification::INTENTS],
                 'sentiment' => ['type' => 'string', 'enum' => InboundClassification::SENTIMENTS],
                 'confidence' => ['type' => 'number'],
+                'waits' => ['type' => 'boolean'],
             ],
-            'required' => ['intent', 'sentiment', 'confidence'],
+            'required' => ['intent', 'sentiment', 'confidence', 'waits'],
             'additionalProperties' => false,
         ];
     }

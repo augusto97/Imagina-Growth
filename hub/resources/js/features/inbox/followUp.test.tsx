@@ -51,6 +51,7 @@ describe('la barra del seguimiento', () => {
         // Saber cuándo parar (0.96.2).
         expect(eventLine(event('ai_quiet', ai, { reason: 'chat_over' }))?.key).toBe('inbox.timeline.aiQuiet');
         expect(eventLine(event('ai_quiet', ai, { reason: 'auto_message' }))?.key).toBe('inbox.timeline.aiQuietAuto');
+        expect(eventLine(event('ai_quiet', { kind: 'system', name: null }, { reason: 'settled' }))?.key).toBe('inbox.timeline.aiQuietSettled');
         expect(eventLine(event('follow_up_on', laura))).toEqual({ key: 'inbox.timeline.followUpOn', values: { name: 'Laura' } });
     });
 
