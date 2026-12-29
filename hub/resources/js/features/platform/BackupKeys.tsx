@@ -64,7 +64,8 @@ export function KeysHelp({ data, when }: { data: BackupsPayload; when: When }) {
     );
 }
 
-function CommandLine({ command }: { command: string }) {
+/** Un comando de la consola del servidor, listo para copiar. */
+export function CommandLine({ command }: { command: string }) {
     const { t } = useTranslation();
     return (
         <div className="igr:mt-2 igr:flex igr:max-w-2xl igr:items-start igr:gap-2">

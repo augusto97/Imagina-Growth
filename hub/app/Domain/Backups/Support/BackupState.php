@@ -17,6 +17,8 @@ use RuntimeException;
  * - `backup-status.json`: lo que publica el despachador (destino, llave pública, último pedido y última prueba).
  *   Nunca trae secretos: de cada uno solo dice si está.
  * - `backup-job-{mariadb,clickhouse,verify}.json`: el resultado de cada copia y de la prueba de restauración.
+ * - `backup-copies.json` (0.97.0): las copias que hay en el destino, para «Restaurar».
+ * - `backup-restore.json` (0.97.0): a qué copia se volvió con `growth-restore` y si todavía se puede deshacer.
  *
  * El panel solo escribe el pedido, de forma atómica (temporal + rename); lo demás lo escribe root.
  */
@@ -27,6 +29,10 @@ final class BackupState
     public const STATUS = 'backup-status.json';
 
     public const JOBS = ['mariadb', 'clickhouse', 'verify'];
+
+    public const COPIES = 'backup-copies.json';
+
+    public const RESTORE = 'backup-restore.json';
 
     public function __construct(private readonly UpdateState $files) {}
 
@@ -45,6 +51,18 @@ final class BackupState
     public function job(string $job): ?array
     {
         return in_array($job, self::JOBS, true) ? $this->files->read("backup-job-{$job}.json") : null;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function copies(): ?array
+    {
+        return $this->files->read(self::COPIES);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function restore(): ?array
+    {
+        return $this->files->read(self::RESTORE);
     }
 
     /**

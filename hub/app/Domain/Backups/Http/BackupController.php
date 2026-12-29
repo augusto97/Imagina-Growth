@@ -13,6 +13,7 @@ use App\Domain\Connections\Support\GoogleProject;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Net\SafeUrl;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -229,6 +230,24 @@ final class BackupController
         return response()->json($this->payload(), 202);
     }
 
+    /** POST /api/platform/backups/copies: que root lea el destino y publique las copias que hay (0.97.0). Solo lee. */
+    public function copies(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            return response()->json(['error' => 'forbidden'], 403);
+        }
+        if (! (bool) ($this->state->status()['configured'] ?? false)) {
+            return response()->json(['error' => 'not_configured', 'message' => __('Primero guarda el destino de las copias.')], 422);
+        }
+        if ($this->state->busy()) {
+            return $this->busyResponse();
+        }
+        $this->state->send($user, 'list_copies');
+
+        return response()->json($this->payload(), 202);
+    }
+
     /** POST /api/platform/backups/install-key {password, current_password}: la contraseña del servidor SFTP, una vez. */
     public function installKey(Request $request, RecordAuditLog $audit): JsonResponse
     {
@@ -367,6 +386,9 @@ final class BackupController
             'jobs' => $jobs,
             // ¿Viajan las llaves que abren los datos y se comprobó que la copia se puede leer? (0.84.0). Nunca trae una llave.
             'keys' => $this->health->keys(),
+            // Las copias que se pueden restaurar y, si se restauró una, cómo quedó (0.97.0). El panel no restaura: muestra el comando.
+            'copies' => $this->copyList($this->state->copies()),
+            'restored' => $this->restored($this->state->restore()),
             'schedule' => $this->schedule->next(),
             'pending' => $this->state->pending(),
             'busy' => $this->state->busy(),
@@ -394,6 +416,55 @@ final class BackupController
                 'keep_days' => $keep,
             ],
         };
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $c
+     * @return array{updated_at: string|null, items: list<array{stamp: string, at: string, size_bytes: int|null, keys: bool, events: bool}>|null, error: array<string, string|null>|null}|null
+     */
+    private function copyList(?array $c): ?array
+    {
+        if ($c === null) {
+            return null;
+        }
+        $items = null;
+        if (is_array($c['copies'] ?? null)) {
+            $items = [];
+            foreach ($c['copies'] as $copy) {
+                // El nombre va dentro de un comando de consola: solo pasa si es exactamente el de una copia.
+                if (! is_array($copy) || ! is_string($copy['stamp'] ?? null) || preg_match('/^\d{8}T\d{6}Z$/D', $copy['stamp']) !== 1) {
+                    continue;
+                }
+                $at = CarbonImmutable::createFromFormat('!Ymd\THis\Z', $copy['stamp'], 'UTC');
+                if ($at === null) {
+                    continue;
+                }
+                $items[] = [
+                    'stamp' => $copy['stamp'],
+                    'at' => $at->toIso8601String(),
+                    'size_bytes' => is_int($copy['size_bytes'] ?? null) ? $copy['size_bytes'] : null,
+                    'keys' => (bool) ($copy['keys'] ?? false),
+                    'events' => is_string($copy['events'] ?? null),
+                ];
+            }
+        }
+
+        return ['updated_at' => $this->str($c['updated_at'] ?? null), 'items' => $items, 'error' => $this->pick($c['error'] ?? null, ['code', 'message', 'at'])];
+    }
+
+    /**
+     * Una restauración sin cerrar: lo de antes sigue guardado en el servidor y ocupa espacio.
+     *
+     * @param  array<string, mixed>|null  $r
+     * @return array{stamp: string, at: string|null}|null
+     */
+    private function restored(?array $r): ?array
+    {
+        if (($r['state'] ?? null) !== 'restored' || ! is_string($r['stamp'] ?? null) || preg_match('/^\d{8}T\d{6}Z$/D', $r['stamp']) !== 1) {
+            return null;
+        }
+
+        return ['stamp' => $r['stamp'], 'at' => $this->str($r['at'] ?? null)];
     }
 
     /** @return array<string, mixed>|null */

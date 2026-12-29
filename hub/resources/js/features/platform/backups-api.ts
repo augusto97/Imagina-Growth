@@ -8,7 +8,7 @@ const base = '/api/platform/backups';
 
 export type BackupJobKey = 'mariadb' | 'clickhouse' | 'verify';
 export type BackupJobState = 'queued' | 'running' | 'succeeded' | 'failed';
-export type BackupAction = 'configure' | 'test' | 'backup_now' | 'install_key' | 'connect_drive' | 'refresh';
+export type BackupAction = 'configure' | 'test' | 'backup_now' | 'install_key' | 'connect_drive' | 'refresh' | 'list_copies';
 /** A dónde van las copias (0.80.0). */
 export type BackupType = 'sftp' | 's3' | 'drive';
 export type S3Provider = 'aws' | 'r2' | 'b2' | 'wasabi' | 'spaces' | 'hetzner' | 'gcs' | 'other';
@@ -33,6 +33,17 @@ export interface BackupKeys {
     readable_at: string | null;
     /** La última prueba no pudo abrir los datos. */
     mismatch: boolean;
+}
+
+/** Una copia que se puede restaurar (0.97.0): `stamp` es su nombre, el que va en el comando. */
+export interface BackupCopy {
+    stamp: string;
+    at: string;
+    size_bytes: number | null;
+    /** Trae las llaves que abren sus datos: sirve también en un servidor nuevo. */
+    keys: boolean;
+    /** Hay una copia de la actividad de los sitios de esos días. */
+    events: boolean;
 }
 
 interface DestinationBase {
@@ -77,6 +88,10 @@ export interface BackupsPayload {
     jobs: Record<BackupJobKey, BackupJob | null>;
     /** null sin copias configuradas; falta mientras el servidor corre una versión anterior. */
     keys?: BackupKeys | null;
+    /** Las copias del destino; null (o falta, con una versión anterior) si todavía no se buscaron (0.97.0). */
+    copies?: { updated_at: string | null; items: BackupCopy[] | null; error: { code: string | null; message: string | null; at: string | null } | null } | null;
+    /** Se restauró una copia y lo de antes sigue guardado en el servidor (0.97.0). */
+    restored?: { stamp: string; at: string | null } | null;
     schedule: Partial<Record<BackupJobKey, string | null>>;
     pending: { id: string | null; action: BackupAction | null; requested_at: string | null; stale: boolean } | null;
     busy: boolean;
@@ -129,6 +144,11 @@ export function useRunBackupNow() {
 
 export function useRefreshBackups() {
     return useBackupMutation(() => api.post<BackupsPayload>(`${base}/refresh`));
+}
+
+/** Que el servidor lea el destino y diga qué copias hay (0.97.0). */
+export function useListBackupCopies() {
+    return useBackupMutation(() => api.post<BackupsPayload>(`${base}/copies`));
 }
 
 export function useInstallBackupKey() {

@@ -34,6 +34,7 @@ import {
 import { DestinationCard, type DriveFailure, Field, Notice } from './BackupDestination';
 import { FixHelp } from './BackupHelp';
 import { KeysHelp, KeysStatus } from './BackupKeys';
+import { RestoreCard } from './BackupRestore';
 import { BACKUP_JOBS, DRIVE_REASONS, driveRequestId, driveReturn, errorKey, finishedRequest, fixFor, formatBytes, jobTone, placeKey } from './backups-model';
 
 /**
@@ -110,6 +111,7 @@ export function BackupsTab() {
             {data.configured && !data.managed ? <Notice tone="info" title={t('platform.backups.manual', { remote: data.manual_remote ?? '—' })} /> : null}
             <KeysHelp data={data} when={(iso) => formatDateTime(iso, workspace.locale, workspace.timezone)} />
             <StatusCard data={data} onSent={sent} onError={onError} hideDrive={onDrive} />
+            <RestoreCard data={data} onSent={sent} onError={onError} place={placeOf(t, data).place} explain={(code, message) => describeError(t, data, code, message)} />
             {/* Cuando root publica un destino nuevo, el formulario vuelve a empezar con lo guardado. */}
             <DestinationCard key={JSON.stringify(data.destination)} data={data} type={chosen} onType={setType} onSent={sent} failure={driveFailure} />
             {(chosen ?? data.destination?.type) === 'sftp' ? <KeyCard data={data} onSent={sent} /> : null}

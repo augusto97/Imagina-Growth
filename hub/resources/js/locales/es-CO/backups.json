@@ -12,7 +12,8 @@
                 "backup_now": "Copia iniciada: primero la base de datos principal y después la de eventos.",
                 "install_key": "Llave instalada y probada. La contraseña no se guardó.",
                 "refresh": "Estado al día.",
-                "connect_drive": "Google Drive quedó conectado."
+                "connect_drive": "Google Drive quedó conectado.",
+                "list_copies": "Lista de copias al día."
             },
             "working": {
                 "configure": "El servidor está guardando el destino y probando la conexión…",
@@ -20,7 +21,8 @@
                 "backup_now": "Iniciando la copia…",
                 "install_key": "Instalando la llave en {{place}}…",
                 "refresh": "Consultando al servidor…",
-                "connect_drive": "Guardando el permiso de Google Drive…"
+                "connect_drive": "Guardando el permiso de Google Drive…",
+                "list_copies": "Buscando las copias en {{place}}…"
             },
             "lastFailed": {
                 "configure": "No se pudo guardar el destino:",
@@ -515,6 +517,46 @@
                     ]
                 },
                 "copy": "Copiar el comando"
+            },
+            "restore": {
+                "title": "Volver a una copia",
+                "description": "Deja toda la plataforma, con todos sus clientes, como estaba el día que elijas. Se hace con un comando en el servidor y no con un botón, para que nadie borre por error lo que tus clientes hicieron desde entonces.",
+                "show": "Ver las copias",
+                "update": "Actualizar la lista",
+                "ask": "Con «Ver las copias» el servidor busca las que hay y las muestra por fecha.",
+                "none": "Todavía no hay copias en {{place}}. Si las hiciste desde otro servidor, revisa abajo que la carpeta y la frase de cifrado sean las mismas: con otra frase, las copias no se ven.",
+                "lostServer": "¿Perdiste el servidor y este es nuevo? Elige abajo el mismo destino, la misma carpeta y la misma frase de cifrado que tenías. Si era Google Drive, conecta también la misma cuenta y la misma app de Google. Al guardar, aquí aparecen tus copias.",
+                "failed": "No se pudieron leer las copias de {{place}}",
+                "pick": "¿A cuál quieres volver?",
+                "more_one": "Ver {{count}} más",
+                "more_other": "Ver {{count}} más",
+                "updated": "Lista del {{date}}.",
+                "noKeys": "Sin las llaves de los datos: solo sirve en este mismo servidor.",
+                "noEvents": "Sin la actividad de los sitios de esos días.",
+                "to": "Volver al {{date}}",
+                "lost": {
+                    "title": "Se pierde",
+                    "items": [
+                        "Lo que se hizo en la app después de esa hora: clientes, citas, ventas anotadas, equipo y ajustes, de todos los negocios.",
+                        "Las contraseñas cambiadas después: vuelven a ser las de ese día."
+                    ]
+                },
+                "kept": {
+                    "title": "Se conserva",
+                    "items": [
+                        "Los mensajes que ya salieron y lo que escribió la gente que está en la copia. A nadie le vuelve a llegar lo mismo.",
+                        "Las bajas y las conexiones de WhatsApp, correo y demás canales.",
+                        "Los pedidos de WooCommerce: cada tienda los manda otra vez."
+                    ]
+                },
+                "how": "Entra a la consola del servidor y pega este comando:",
+                "utc": "El servidor usa la hora UTC: en la consola vas a ver esta copia como {{date}}.",
+                "what": "Primero baja la copia y comprueba que está completa, con la app funcionando. Después te pide escribir RESTAURAR y hace una pausa de unos minutos. Lo de hoy queda guardado: si algo no te gusta, se deshace con otro comando.",
+                "open": {
+                    "title": "La plataforma volvió a la copia del {{date}}",
+                    "good": "Lo que había antes sigue guardado en el servidor y ocupa espacio. Si todo quedó bien, bórralo con este comando:",
+                    "bad": "Si algo no quedó bien, este deja todo como estaba antes de restaurar:"
+                }
             }
         }
     }
