@@ -12,7 +12,8 @@
         "origin": {
             "panel": "Desde el panel",
             "wordpress": "Desde el sitio",
-            "public_form": "Formulario público"
+            "public_form": "Formulario público",
+            "restored": "Volvió con una copia de seguridad"
         },
         "requests": {
             "emptyTitle": "Sin solicitudes",

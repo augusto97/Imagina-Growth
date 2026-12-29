@@ -34,6 +34,7 @@ GROWTH_ROOT=${GROWTH_ROOT:-/opt/growth}
 ENV_FILE=${GROWTH_ENV_FILE:-$GROWTH_ROOT/shared/.env}
 ETC_DIR=${GROWTH_ETC:-/etc/growth}
 LIB_DIR=${GROWTH_LIB_DIR:-/usr/local/lib/growth}
+SBIN_DIR=${GROWTH_SBIN_DIR:-/usr/local/sbin}
 STATE=${GROWTH_SYSTEM_STATE:-/var/lib/growth-system}
 UNIT_DIR=${SYSTEMD_UNIT_DIR:-/etc/systemd/system}
 MARIADB_CONF_DIR=${GROWTH_MARIADB_CONF_DIR:-/etc/mysql/mariadb.conf.d}
@@ -964,6 +965,11 @@ backup_bridge() {
             rm -f "$tmp"
         done
         note "copias: despachador del panel instalado"
+    fi
+    # «sudo growth-restore» (0.97.0): el programa llega a $LIB_DIR/backup con los demás scripts de root, cuando la versión
+    # nueva ya respondió bien; aquí solo queda su nombre corto.
+    if [[ -f $src/growth-restore && -d $LIB_DIR/backup && $(readlink "$SBIN_DIR/growth-restore" 2>/dev/null || true) != "$LIB_DIR/backup/growth-restore" ]]; then
+        if [[ ! -e $SBIN_DIR/growth-restore || -L $SBIN_DIR/growth-restore ]]; then ln -sfn "$LIB_DIR/backup/growth-restore" "$SBIN_DIR/growth-restore" || warn "No se pudo crear $SBIN_DIR/growth-restore."; fi
     fi
     [[ -f $UNIT_DIR/growth-backup.path && -x $LIB_DIR/backup/growth-backup-dispatch ]] || return 0
     if [[ $("$SYSTEMCTL" is-enabled growth-backup.path 2>/dev/null || true) != enabled ]]; then

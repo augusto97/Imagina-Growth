@@ -1,0 +1,774 @@
+#!/usr/bin/env bash
+# growth-restore — vuelve toda la plataforma a una copia de seguridad (0.97.0, docs/despliegue.md §6.2).
+#
+#   sudo growth-restore lista               las copias que hay en el destino
+#   sudo growth-restore restaurar COPIA     vuelve a esa copia (sin nombre, la pregunta)
+#   sudo growth-restore estado              en qué va, y qué quedó guardado
+#   sudo growth-restore volver              deshace la restauración: deja todo como estaba antes
+#   sudo growth-restore terminar            todo quedó bien: borra lo que se guardó para poder volver
+#
+# Reglas que no cambian:
+#   - La copia se baja y se comprueba entera con la app atendiendo: que abre, que está completa y que las llaves abren sus
+#     datos. Si algo no cuadra, no se toca nada.
+#   - Lo de hoy no se borra: queda guardado al lado. Si algo falla en la pausa, vuelve solo a como estaba.
+#   - Lo que ya pasó por fuera no se repite: lo enviado, lo que la gente escribió, las bajas y las conexiones se conservan
+#     (igr:restore:keep), y lo que quedó pendiente se ordena antes de encender los envíos (igr:restore:settle).
+#   - Nada de lo que hay en el destino cambia: solo se lee.
+#   - Ninguna contraseña ni llave se escribe, se muestra ni queda en el registro.
+# shellcheck disable=SC2015  # «A && B || die» es a propósito: si B falla, también se detiene
+set -Eeuo pipefail
+umask 022
+export LC_ALL=C.UTF-8
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=growth-backup-lib.sh
+. "$(dirname "$SELF")/growth-backup-lib.sh"
+
+GROWTH_ROOT=${GROWTH_ROOT:-/opt/growth}
+WORK=${GROWTH_RESTORE_DIR:-/var/lib/growth-restore}
+OLD=$WORK/antes
+LOG=$WORK/registro.log
+MYSQL_DIR=${GROWTH_MYSQL_DIR:-/var/lib/mysql}
+REDIS_DIR=${GROWTH_REDIS_QUEUE_DIR:-/var/lib/redis-queue}
+CADDYFILE=${GROWTH_CADDYFILE:-/etc/caddy/Caddyfile}
+CADDY_DATA=${GROWTH_CADDY_DATA:-/var/lib/caddy/.local/share/caddy}
+UPDATE_LOCK=${GROWTH_LOCK_FILE:-/run/lock/growth-update.lock}
+PHP=${PHP:-/usr/local/bin/growth-php}
+ENV_TOOL=${GROWTH_ENV_TOOL:-$(dirname "$SELF")/../bin/growth-env}
+READY_URL=${GROWTH_READY_URL:-http://127.0.0.1:8080/health/ready}
+MYSQL_USER=${GROWTH_MYSQL_USER:-mysql}
+CH_OWNER=${GROWTH_CLICKHOUSE_OWNER:-clickhouse}
+APP_OWNER=${GROWTH_APP_USER:-growth}
+PORT=${GROWTH_VERIFY_PORT:-3307}
+CDB=$GROWTH_BACKUP_DIR/clickhouse
+UNIT=growth-restore-paso
+SOCK=$WORK/copia.sock
+TIMERS=(growth-monitor.timer growth-backup-mariadb.timer growth-backup-clickhouse.timer growth-backup-verify.timer growth-backup.path growth-update.path)
+# Se comparan al final con la copia: lo que nada de aquí toca.
+SAME_TABLES=(workspaces users contacts orders leads)
+MPID=""
+
+say() { printf '%s\n' "$*"; }
+step() { printf '\n\033[1m[%s] %s\033[0m\n' "$(date +%H:%M:%S)" "$*"; }
+info() { printf '    %s\n' "$*"; }
+warn() { printf '\033[33m    Aviso: %s\033[0m\n' "$*"; }
+die() {
+    printf '\n\033[31mNo se pudo: %s\033[0m\n' "$*" >&2
+    exit 1
+}
+die_code() { shift; die "$@"; }
+need_root() { [[ $(id -u) -eq 0 || -n ${GROWTH_RESTORE_TEST:-} ]] || die "corre el comando con sudo delante."; }
+active() { systemctl is-active --quiet "$1"; }
+version_here() { [[ -L $GROWTH_ROOT/current ]] && basename "$(readlink -f "$GROWTH_ROOT/current")" || true; }
+env_get() { "$PHP" "$ENV_TOOL" get "$1" "${2:-$GROWTH_ENV_FILE}" 2>/dev/null || true; }
+size() { if (($1 < 1048576)); then echo "$(($1 / 1024 + 1)) KB"; elif (($1 < 1073741824)); then echo "$(($1 / 1048576)) MB"; else awk -v b="$1" 'BEGIN {printf "%.1f GB", b / 1073741824}'; fi; }
+# 2026-12-28 03:15:00 → «28 de diciembre de 2026, 03:15 UTC»
+human() {
+    local months=(enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre)
+    echo "$((10#${1:8:2})) de ${months[$((10#${1:5:2} - 1))]} de ${1:0:4}, ${1:11:5} UTC"
+}
+
+# Lo que se sabe de la restauración, en líneas NOMBRE=valor (nunca con «source»).
+get() { sed -nE "s/^$1=(.*)\$/\1/p" "$WORK/datos" 2>/dev/null | tail -n1; }
+put() {
+    touch "$WORK/datos"
+    sed -i "/^$1=/d" "$WORK/datos"
+    printf '%s=%s\n' "$1" "$2" >>"$WORK/datos"
+}
+
+sql() { mariadb --batch --skip-column-names -e "$1"; }
+csql() { mariadb --socket="$SOCK" --batch --skip-column-names -e "$1"; }
+db_name() { local db; db=$(appenv DB_DATABASE igr); [[ $db =~ ^[A-Za-z0-9_]+$ ]] || die "el nombre de la base en el .env no es válido."; echo "$db"; }
+ch_name() { local db; db=$(appenv CLICKHOUSE_DATABASE igr); [[ $db =~ ^[A-Za-z0-9_]+$ ]] || die "el nombre de la base de eventos en el .env no es válido."; echo "$db"; }
+# La contraseña va en un archivo que solo ve curl, no en la lista de procesos.
+ch() { curl -sS --fail-with-body -K <(printf 'user = "%s:%s"\n' "$(appenv CLICKHOUSE_USERNAME default)" "$(appenv CLICKHOUSE_PASSWORD)") "$(appenv CLICKHOUSE_URL http://127.0.0.1:8123)/" --data-binary "$1"; }
+ch_has() { [[ $(ch "SELECT count() FROM system.databases WHERE name = '$1'" 2>/dev/null || echo 0) == 1 ]]; }
+artisan() { (cd "$GROWTH_ROOT/current/hub" && runuser -u "$APP_OWNER" -- env HOME=/tmp "$PHP" artisan "$@" --no-interaction); }
+manifest_value() { sed -n 's/.*"'"$2"'":{\([^}]*\)}.*/\1/p' "$1" | tr ',' '\n' | sed -n 's/^"'"$3"'":\([0-9][0-9]*\)$/\1/p' | head -n 1; }
+
+busy() {
+    local u
+    for u in growth-update-dispatch growth-backup-dispatch growth-backup-mariadb growth-backup-clickhouse growth-backup-verify growth-move-paso; do
+        [[ $(systemctl is-active "$u.service" 2>/dev/null || true) =~ ^(active|activating)$ ]] && echo "$u"
+    done
+    return 0
+}
+
+# Para el panel (Plataforma → Copias de seguridad): a qué copia se volvió y si todavía se puede deshacer.
+#   panel ESTADO       restored | undone | closed
+panel() {
+    local tmp file=$GROWTH_STATE_DIR/backup-restore.json
+    [[ -d $GROWTH_STATE_DIR ]] || return 0
+    tmp=$(mktemp "$GROWTH_STATE_DIR/.tmp.XXXXXX") || return 0
+    jq -n --arg state "$1" --arg stamp "$(get copia)" --arg at "$(date -u +%FT%TZ)" '{version: 1, state: $state, stamp: $stamp, at: $at}' >"$tmp" && chmod 0644 "$tmp" && mv -fT "$tmp" "$file" || rm -f "$tmp"
+}
+
+# ── El destino y sus copias ──────────────────────────────────────────────────────────────
+
+REMOTE=""
+need_remote() {
+    REMOTE=$(conf GROWTH_BACKUP_REMOTE)
+    load_destination
+    [[ -n $REMOTE ]] && remote_exists "$REMOTE" || die "este servidor todavía no sabe dónde están las copias. En el panel, abre Plataforma → Copias de seguridad y pon el mismo destino, la misma carpeta y la misma frase de cifrado de antes. Después vuelve a correr este comando."
+}
+COPIES=""
+load_copies() {
+    local err
+    err=$(mktemp)
+    if ! COPIES=$(copies_json "$REMOTE" "$err"); then
+        explain_error "$err" read
+        rm -f "$err"
+        die "no se pudieron leer las copias. $ERR_MSG"
+    fi
+    rm -f "$err"
+    [[ $COPIES != '[]' ]] || die "no hay copias en $(dest_label). Si las hiciste desde otro servidor, revisa en el panel que la carpeta y la frase de cifrado sean las mismas: con otra frase, las copias no se ven."
+}
+copy_field() { jq -r --arg s "$1" --arg f "$2" '.[] | select(.stamp == $s) | .[$f] // empty' <<<"$COPIES"; }
+
+cmd_lista() {
+    local stamp bytes keys events note
+    need_root
+    need_remote
+    load_copies
+    say "Copias en $(dest_label), de la más nueva a la más vieja:"
+    say ""
+    while IFS=$'\t' read -r stamp bytes keys events; do
+        note=""
+        [[ $keys == true ]] || note+=" · sin las llaves: solo sirve con las de este servidor"
+        [[ -n $events ]] || note+=" · sin la actividad de los sitios"
+        printf '    %s   %s, %s%s\n' "$stamp" "$(human "$(stamp_time "$stamp")")" "$(size "$bytes")" "$note"
+    done < <(jq -r '.[] | [.stamp, .size_bytes, .keys, (.events // "")] | @tsv' <<<"$COPIES")
+    say ""
+    say "Para volver a una:  sudo growth-restore restaurar $(jq -r '.[0].stamp' <<<"$COPIES")"
+}
+
+ask() { # ask <palabra>
+    local answer=""
+    if [[ $YES == 1 ]]; then return 0; fi
+    { : </dev/tty; } 2>/dev/null || die "este comando necesita que escribas en la ventana. Córrelo desde una consola."
+    printf '\nEscribe %s para seguir (o cualquier otra cosa para dejar todo como está): ' "$1"
+    read -r answer </dev/tty || true
+    [[ ${answer^^} == "$1" ]] || { say "No se cambió nada."; exit 0; }
+}
+
+cmd_restaurar() {
+    local stamp=${1:-} at
+    need_root
+    [[ ! -d $OLD ]] || die "ya hay una restauración sin cerrar (copia $(get copia)). Si quedó bien: sudo growth-restore terminar. Si no: sudo growth-restore volver"
+    ! running || die "ya hay una en curso. Mírala con: sudo growth-restore estado"
+    [[ -n $(version_here) ]] || die "la app no está instalada en este servidor. Instálala primero con el mismo dominio (docs/despliegue.md §2)."
+    [[ -z $(busy) ]] || die "hay una actualización o una copia en curso. Prueba cuando termine."
+    [[ -z $stamp || $stamp == ultima ]] || stamp_time "$stamp" >/dev/null || die "«$stamp» no es el nombre de una copia. Míralas con: sudo growth-restore lista"
+    need_remote
+    load_copies
+    if [[ $stamp == ultima ]]; then stamp=$(jq -r '.[0].stamp' <<<"$COPIES"); fi
+    if [[ -z $stamp ]]; then
+        [[ $YES == 0 ]] || die "falta decir a cuál copia. Míralas con: sudo growth-restore lista"
+        cmd_lista
+        printf '\n¿A cuál quieres volver? Copia su nombre: '
+        read -r stamp </dev/tty || true
+        stamp_time "$stamp" >/dev/null || die "«$stamp» no es el nombre de una copia."
+    fi
+    [[ -n $(copy_field "$stamp" stamp) ]] || die "la copia $stamp no está en $(dest_label). Míralas con: sudo growth-restore lista"
+    at=$(stamp_time "$stamp")
+
+    say ""
+    say "Vas a volver TODA la plataforma, con todos sus clientes, a como estaba el $(human "$at")."
+    say ""
+    say "  Se pierde lo que se hizo en la app después de esa hora: clientes, citas, ventas anotadas, equipo, ajustes y"
+    say "  contraseñas cambiadas. No se puede volver solo un cliente."
+    say "  Se conserva lo que ya pasó por fuera: los mensajes que ya salieron y los que escribió la gente que está en la copia,"
+    say "  las bajas y las conexiones. A nadie le vuelve a llegar lo mismo."
+    say "  Las tiendas de WooCommerce mandan otra vez sus pedidos desde ese día."
+    say ""
+    say "Primero se baja y se comprueba la copia, con la app atendiendo. Después hay una pausa de unos minutos: quien entre ve un"
+    say "aviso, y los mensajes que lleguen se reciben al volver. Lo de hoy queda guardado por si quieres deshacerlo."
+    ask RESTAURAR
+    install -d -m 0711 "$WORK"
+    rm -f "$WORK/datos"
+    put copia "$stamp"
+    put desde "$at"
+    run_detached _restaurar
+}
+
+# Corre fuera de esta ventana: si se cierra la consola o se corta la red, el trabajo sigue hasta el final.
+run_detached() {
+    local v args=()
+    if [[ -n ${GROWTH_RESTORE_INLINE:-} ]]; then "$SELF" "$1"; return; fi
+    for v in HTTPS_PROXY https_proxy NO_PROXY no_proxy; do [[ -z ${!v:-} ]] || args+=("--setenv=$v=${!v}"); done
+    [[ ! -f $LOG ]] || mv -f "$LOG" "$LOG.antes"
+    (umask 077 && : >"$LOG")
+    systemctl reset-failed "$UNIT.service" 2>/dev/null || true
+    systemd-run --quiet --unit="$UNIT" --property=StandardOutput="append:$LOG" --property=StandardError="append:$LOG" "${args[@]}" "$SELF" "$1"
+    say ""
+    say "Si se cierra esta ventana, el trabajo sigue solo. Para volver a verlo: sudo growth-restore estado"
+    follow
+}
+# Cómo va el trabajo. Si systemd no contesta (un servidor muy cargado), se le vuelve a preguntar: no es lo mismo que haber terminado.
+unit_show() {
+    local i value=""
+    for ((i = 0; i < 60; i++)); do
+        value=$(systemctl show -p "$1" --value "$UNIT.service" 2>/dev/null) || value=""
+        [[ -z $value ]] || break
+        sleep 1
+    done
+    printf '%s' "$value"
+}
+running() { [[ $(unit_show ActiveState) =~ ^(active|activating|deactivating|reloading)$ ]]; }
+# Muestra el registro a medida que crece y, al final, lo que falte: ahí está si salió bien y qué hacer.
+follow() {
+    local shown=0 size on=1 result
+    while [[ $on == 1 ]]; do
+        running || on=0
+        size=$(stat -c %s "$LOG" 2>/dev/null || echo 0)
+        if ((size > shown)); then tail -c "+$((shown + 1))" "$LOG" | head -c "$((size - shown))" || true; shown=$size; fi
+        [[ $on == 0 ]] || sleep 1
+    done
+    result=$(unit_show Result)
+    systemctl reset-failed "$UNIT.service" 2>/dev/null || true
+    [[ $result == success ]]
+}
+
+# ── Bajar y comprobar, con la app atendiendo ───────────────────────────────────────────────
+
+fetch() { # fetch <ruta en el destino> <archivo>
+    local err code=0
+    err=$(mktemp)
+    rclone copyto "$REMOTE/$1" "$2" 2>"$err" || code=$?
+    if [[ $code -ne 0 ]]; then
+        explain_error "$err" read
+        rm -f "$err"
+        die "no se pudo bajar la copia. $ERR_MSG"
+    fi
+    rm -f "$err"
+}
+stop_copy() {
+    [[ -n $MPID ]] || return 0
+    mariadb-admin --socket="$SOCK" shutdown >/dev/null 2>&1 || kill "$MPID" 2>/dev/null || true
+    for _ in $(seq 1 120); do kill -0 "$MPID" 2>/dev/null || break; sleep 1; done
+    if kill -0 "$MPID" 2>/dev/null; then kill -9 "$MPID" 2>/dev/null || true; fi
+    MPID=""
+}
+
+check_space() {
+    local bytes=$1 current need free
+    current=$(du -sb "$MYSQL_DIR" 2>/dev/null | cut -f1)
+    # Lo comprimido, la base abierta (al menos como la de hoy) y la actividad, con 2 GB de margen para seguir trabajando.
+    need=$((bytes + (bytes * 6 > ${current:-0} ? bytes * 6 : ${current:-0}) + $(ch "SELECT coalesce(sum(bytes_on_disk), 0) FROM system.parts WHERE active AND database = '$(ch_name)'" 2>/dev/null || echo 0) + 2147483648))
+    free=$(df --output=avail -B1 "$(dirname "$WORK")" | tail -n1 | tr -d ' ')
+    [[ $free -ge $need ]] || die "no hay espacio para tener las dos a la vez: hacen falta unos $(size "$need") libres y hay $(size "$free"). Libera espacio o pasa a un servidor con más disco."
+}
+
+# Las filas que dicen si unas llaves abren los datos (las mismas de la prueba de los domingos).
+encrypted_rows() {
+    local db=$1
+    csql "SELECT 'email', workspace_id, email, email_bidx FROM \`$db\`.contacts WHERE email IS NOT NULL AND email_bidx IS NOT NULL ORDER BY id DESC LIMIT 20" 2>/dev/null || true
+    csql "SELECT 'phone', workspace_id, phone, phone_bidx FROM \`$db\`.contacts WHERE phone IS NOT NULL AND phone_bidx IS NOT NULL ORDER BY id DESC LIMIT 20" 2>/dev/null || true
+    csql "SELECT 'secret', '', two_factor_secret, NULL FROM \`$db\`.users WHERE two_factor_secret IS NOT NULL LIMIT 5" 2>/dev/null || true
+}
+opens() { encrypted_rows "$1" | "$PHP" "$ENV_TOOL" check-data "$2" 2>/dev/null || true; }
+
+# ¿Con cuáles llaves? Las de este servidor si abren la copia (lo normal) o las que viajaron con ella (un servidor nuevo).
+pick_keys() {
+    local db=$1 copy=$WORK/llaves/$2/env here there="" k same=1
+    here=$(opens "$db" "$GROWTH_ENV_FILE")
+    if [[ -f $copy ]]; then
+        there=$(opens "$db" "$copy")
+        for k in APP_KEY IGR_BLIND_INDEX_KEY; do [[ $(env_get "$k") == "$(env_get "$k" "$copy")" ]] || same=0; done
+    fi
+    if [[ $here == ok || ($here == empty && (-z $there || $same == 1)) ]]; then
+        put llaves servidor
+    elif [[ $there == ok || $there == empty ]]; then
+        [[ $(sed -E 's#^[a-z]+://##; s#[:/].*$##' <<<"$(env_get APP_URL)") == "$(sed -E 's#^[a-z]+://##; s#[:/].*$##' <<<"$(env_get APP_URL "$copy")")" ]] ||
+            die "esta copia es de $(env_get APP_URL "$copy") y este servidor se instaló con $(env_get APP_URL). Instala la app con el mismo dominio y vuelve a intentarlo."
+        put llaves copia
+    else
+        die "las llaves de este servidor no abren los datos de esa copia$([[ -f $copy ]] || echo ", y la copia no trae las suyas"). Si las tienes guardadas, ponlas en $GROWTH_ENV_FILE (APP_KEY e IGR_BLIND_INDEX_KEY) y vuelve a intentarlo."
+    fi
+}
+
+# La app instalada tiene que conocer todo lo que trae la copia: una copia más nueva que la app no se puede abrir.
+check_version() {
+    local db=$1 unknown
+    unknown=$(comm -23 <(csql "SELECT migration FROM \`$db\`.migrations" | sort -u) <(find "$GROWTH_ROOT/current/hub/database" "$GROWTH_ROOT/current/hub/app" -path '*migrations*' -name '*.php' -printf '%f\n' | sed 's/\.php$//' | sort -u) | head -n 3)
+    [[ -z $unknown ]] || die "esa copia es de una versión más nueva que la $(version_here), la de este servidor. Actualiza la app y vuelve a intentarlo."
+}
+
+open_copy() {
+    local db=$1 manifest=$2 key n before after args wrong=()
+    if [[ $MYSQL_USER != - ]]; then chown -R "$MYSQL_USER:$MYSQL_USER" "$WORK/mysql"; fi
+    rm -f "$WORK/copia.err" "$SOCK"
+    install -m 0600 /dev/null "$WORK/copia.err"
+    # El socket va dentro de una carpeta donde solo entra la base; root se conecta por él, como siempre.
+    install -d -m 0700 "$WORK/socket"
+    if [[ $MYSQL_USER != - ]]; then chown "$MYSQL_USER:$MYSQL_USER" "$WORK/copia.err" "$WORK/socket"; fi
+    SOCK=$WORK/socket/copia.sock
+    args=(--no-defaults --datadir="$WORK/mysql" --socket="$SOCK" --pid-file="$WORK/socket/mariadbd.pid" --port="$PORT"
+        --bind-address=127.0.0.1 --skip-log-bin --innodb-buffer-pool-size=256M --log-error="$WORK/copia.err")
+    if [[ $MYSQL_USER != - ]]; then args+=(--user="$MYSQL_USER"); fi
+    "${MARIADBD:-mariadbd}" "${args[@]}" >/dev/null 2>&1 &
+    MPID=$!
+    for _ in $(seq 1 180); do
+        if mariadb-admin --socket="$SOCK" ping >/dev/null 2>&1; then break; fi
+        kill -0 "$MPID" 2>/dev/null || break
+        sleep 1
+    done
+    if ! mariadb-admin --socket="$SOCK" ping >/dev/null 2>&1; then
+        tail -n 15 "$WORK/copia.err" >&2 || true
+        die "la base de esa copia no abre en este servidor. Prueba con otra copia."
+    fi
+    for key in tables workspaces users sites contacts orders leads messages; do
+        before=$(manifest_value "$manifest" before "$key") after=$(manifest_value "$manifest" after "$key")
+        [[ -n $before && -n $after ]] || continue
+        if [[ $key == tables ]]; then
+            n=$(int_or_empty "$(csql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$db'")")
+        else
+            n=$(int_or_empty "$(csql "SELECT COUNT(*) FROM \`$db\`.\`$key\`" 2>/dev/null || true)")
+        fi
+        if [[ -z $n ]] || ! in_range "$n" "$before" "$after"; then wrong+=("$key: ${n:-ninguno}, y se copiaron $before"); fi
+    done
+    [[ ${#wrong[@]} -eq 0 ]] || die "esa copia no está completa ($(printf '%s; ' "${wrong[@]}" | sed 's/; $//')). Prueba con otra."
+    info "$(csql "SELECT CONCAT('Negocios: ', (SELECT COUNT(*) FROM \`$db\`.workspaces), ' · contactos: ', (SELECT COUNT(*) FROM \`$db\`.contacts), ' · mensajes: ', (SELECT COUNT(*) FROM \`$db\`.messages))")."
+}
+
+# La contraseña con la que entra la app es la de este servidor, no la del día de la copia.
+set_password() {
+    local db=$1 user pass host
+    user=$(env_get DB_USERNAME) pass=$(env_get DB_PASSWORD)
+    [[ $user =~ ^[A-Za-z0-9_]+$ && $pass =~ ^[A-Za-z0-9._~+/=-]{8,128}$ ]] || die "el usuario o la contraseña de la base en $GROWTH_ENV_FILE tienen caracteres que no se esperaban."
+    csql "SELECT Host FROM mysql.user WHERE User = '$user'" >"$WORK/entradas"
+    [[ -s $WORK/entradas ]] || die "esa copia no trae el usuario de la app («$user»)."
+    while IFS= read -r host; do
+        [[ $host =~ ^[A-Za-z0-9.%_-]+$ ]] || continue
+        printf "ALTER USER '%s'@'%s' IDENTIFIED BY '%s';\n" "$user" "$host" "$pass"
+    done <"$WORK/entradas" | mariadb --socket="$SOCK"
+    rm -f "$WORK/entradas"
+    [[ $(csql "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '$db'") == 1 ]] || die "la base de esa copia no se llama «$db», como la de este servidor."
+}
+
+fetch_events() { # la copia de la actividad y su base, si es una incremental
+    local name=$1 base f
+    install -d "$CDB"
+    for f in "${name%.zip}.manifest.json" "$name"; do [[ -f $CDB/$f ]] || { echo "$CDB/$f" >>"$WORK/bajados"; fetch "clickhouse/$f" "$CDB/$f"; }; done
+    base=$(sed -n 's/.*"base":"\([^"]*\)".*/\1/p' "$CDB/${name%.zip}.manifest.json")
+    if [[ $base =~ ^full-[0-9-]+\.zip$ && ! -f $CDB/$base ]]; then echo "$CDB/$base" >>"$WORK/bajados"; fetch "clickhouse/$base" "$CDB/$base"; fi
+    if [[ $CH_OWNER != - && -f $WORK/bajados ]]; then while IFS= read -r f; do chown "$CH_OWNER:$CH_OWNER" "$f"; done <"$WORK/bajados"; fi
+}
+open_events() { # la deja al lado de la de hoy, comprobada: en la pausa solo cambian de nombre
+    local name=$1 db copy manifest from n before after
+    db=$(ch_name) copy=${db}_copia manifest=$CDB/${name%.zip}.manifest.json
+    from=$(sed -n 's/.*"database":"\([A-Za-z0-9_]*\)".*/\1/p' "$manifest")
+    ch "DROP DATABASE IF EXISTS \`$copy\` SYNC" >/dev/null
+    ch "RESTORE DATABASE \`${from:-$db}\` AS \`$copy\` FROM Disk('backups', '$name')" >"$WORK/actividad.log" 2>&1 || { cut -c1-600 "$WORK/actividad.log" >&2; die "la actividad de los sitios de esa copia no abre en este servidor."; }
+    before=$(manifest_value "$manifest" before events) after=$(manifest_value "$manifest" after events)
+    n=$(ch "SELECT count() FROM \`$copy\`.events")
+    if [[ -n $before && -n $after ]] && ! in_range "$n" "$before" "$after"; then die "la actividad de los sitios de esa copia no está completa ($n, y se copiaron $before)."; fi
+    info "$n registros de actividad."
+}
+drop_downloads() { if [[ -f $WORK/bajados ]]; then while IFS= read -r f; do [[ $f != "$CDB"/* ]] || rm -f -- "$f"; done <"$WORK/bajados"; rm -f "$WORK/bajados"; fi; }
+
+# Fotos, documentos y PDF: se traen los que faltan. Nada de lo que hay aquí se cambia ni se borra, así que se puede hacer con la
+# app atendiendo. Lo que se borró después de la copia está en files/deleted/<copia>.
+bring_files() {
+    local stamp=$1 d before after dirs args=(--ignore-existing --exclude '/private/imports/**' --exclude '/private/exports/**')
+    install -d "$GROWTH_FILES_DIR"
+    before=$(find "$GROWTH_FILES_DIR" -type f | wc -l)
+    dirs=$(rclone lsf --dirs-only "$REMOTE/files/deleted" 2>/dev/null | tr -d / | sort) || dirs=""
+    while IFS= read -r d; do
+        [[ $d =~ ^[0-9]{8}T[0-9]{6}Z$ && $d > $stamp ]] || continue
+        rclone copy "$REMOTE/files/deleted/$d" "$GROWTH_FILES_DIR" "${args[@]}" 2>"$WORK/archivos.log" || { tail -n 3 "$WORK/archivos.log" >&2; die "no se pudieron bajar los archivos (fotos y documentos)."; }
+    done <<<"$dirs"
+    if rclone lsf --dirs-only "$REMOTE/files" 2>/dev/null | grep -x 'current/' >/dev/null; then
+        rclone copy "$REMOTE/files/current" "$GROWTH_FILES_DIR" "${args[@]}" 2>"$WORK/archivos.log" || { tail -n 3 "$WORK/archivos.log" >&2; die "no se pudieron bajar los archivos (fotos y documentos)."; }
+    fi
+    if [[ $APP_OWNER != - ]]; then chown -R "$APP_OWNER:$APP_OWNER" "$GROWTH_FILES_DIR"; fi
+    after=$(find "$GROWTH_FILES_DIR" -type f | wc -l)
+    info "Archivos que faltaban: $((after - before))."
+}
+
+# ── La pausa ────────────────────────────────────────────────────────────────────────────
+
+caddy_pause() {
+    local host admin ranges
+    admin=$(sed -nE 's/^[[:space:]]*(admin .*)$/\1/p' "$CADDYFILE" | head -n1)
+    ranges=$(sed -nE 's/^[[:space:]]*trusted_proxies static (.*)$/\1/p' "$CADDYFILE" | head -n1)
+    say "{"
+    [[ -z $admin ]] || say "	$admin"
+    [[ -z $ranges ]] || printf '\tservers {\n\t\ttrusted_proxies static %s\n\t\ttrusted_proxies_strict\n\t\tclient_ip_headers CF-Connecting-IP\n\t}\n' "$ranges"
+    say "}"
+    cat <<'CADDY'
+(pausa) {
+	header Retry-After 120
+	header Cache-Control no-store
+	header Content-Type "text/html; charset=utf-8"
+	respond 503 {
+		body "<!doctype html><html lang=es><meta name=viewport content='width=device-width'><title>Volvemos en unos minutos</title><body style='font-family:system-ui;max-width:32rem;margin:20vh auto;padding:0 1.5rem;color:#1f2937'><h1 style='font-size:1.4rem'>Volvemos en unos minutos</h1><p>Estamos poniendo la plataforma al d&iacute;a. No tienes que hacer nada: actualiza la p&aacute;gina en un momento.</p>"
+	}
+}
+CADDY
+    {
+        sed -E 's#^[a-z]+://##; s#[:/].*$##' <<<"$(env_get APP_URL)"
+        find "$CADDY_DATA/certificates" -mindepth 3 -maxdepth 3 -name '*.crt' -printf '%f\n' 2>/dev/null | sed 's/\.crt$//'
+    } | grep -E '^[A-Za-z0-9.-]+$' | sort -u | while IFS= read -r host; do printf '%s {\n\timport pausa\n}\n' "$host"; done
+}
+load_caddy() { caddy validate --adapter caddyfile --config "$1" >/dev/null 2>&1 && timeout 60 caddy reload --config "$1" --adapter caddyfile --force >/dev/null 2>&1; }
+
+pause() {
+    local u i
+    if [[ ! -f $WORK/encendidos ]]; then
+        : >"$WORK/encendidos.nuevo"
+        for u in "${TIMERS[@]}"; do ! systemctl is-enabled --quiet "$u" 2>/dev/null || echo "$u" >>"$WORK/encendidos.nuevo"; done
+        mv -f "$WORK/encendidos.nuevo" "$WORK/encendidos"
+    fi
+    # Si el servidor se reinicia a la mitad, ni la app ni las copias se encienden solas con una base a medias.
+    while IFS= read -r u; do systemctl disable --now "$u" >/dev/null 2>&1; done <"$WORK/encendidos"
+    systemctl disable growth.target >/dev/null 2>&1 || true
+    (umask 077 && caddy_pause >"$WORK/Caddyfile.pausa")
+    load_caddy "$WORK/Caddyfile.pausa" || warn "no se pudo poner el aviso de «volvemos en unos minutos»: mientras tanto la página no abre."
+    systemctl stop growth.target
+    # Lo que ya empezó termina: cortarlo a la mitad podría repetir un envío.
+    for i in $(seq 1 300); do
+        pgrep -u "$APP_OWNER" -f 'artisan (horizon|queue|schedule|ingest)' >/dev/null || return 0
+        ((i % 15)) || info "Esperando a que terminen los trabajos en curso…"
+        sleep 2
+    done
+    die "hay un trabajo largo que no termina. Prueba en otro momento."
+}
+resume() {
+    local u
+    systemctl enable growth.target >/dev/null 2>&1
+    systemctl start growth.target
+    load_caddy "$CADDYFILE" || systemctl restart caddy
+    if [[ -f $WORK/encendidos ]]; then while IFS= read -r u; do systemctl enable --now "$u" >/dev/null 2>&1; done <"$WORK/encendidos"; fi
+    rm -f "$WORK/encendidos" "$WORK/Caddyfile.pausa"
+}
+
+start_db() {
+    systemctl start mariadb || return 1
+    for _ in $(seq 1 90); do if mariadb-admin ping >/dev/null 2>&1; then return 0; fi; sleep 1; done
+    return 1
+}
+binlog_number() { sql "SHOW MASTER STATUS" 2>/dev/null | sed -nE '1s/^[^[:space:]]*\.([0-9]+)[[:space:]].*$/\1/p'; }
+
+# Lo que ya pasó por fuera, de la base de hoy (docs/despliegue.md §6.2).
+save_kept() {
+    local db since table where
+    db=$(db_name) since=$(get desde)
+    (umask 077 && : >"$WORK/conservar.sql")
+    artisan igr:restore:keep "$since" >"$WORK/conservar.txt"
+    while IFS=$'\t' read -r table where; do
+        [[ $table =~ ^[a-z_]+$ && -n $where ]] || continue
+        mariadb-dump --no-create-info --replace --complete-insert --skip-triggers --single-transaction --quick --hex-blob --no-tablespaces \
+            --skip-add-locks --default-character-set=utf8mb4 --max-allowed-packet=1G --where="$where" "$db" "$table" >>"$WORK/conservar.sql"
+    done <"$WORK/conservar.txt"
+}
+
+swap_db() {
+    local n f
+    n=$(binlog_number)
+    put binlog "${n:-0}"
+    systemctl stop mariadb
+    mv "$MYSQL_DIR" "$OLD/mysql"
+    mv "$WORK/mysql" "$MYSQL_DIR"
+    for f in "$OLD"/mysql/debian-*.flag; do [[ ! -f $f ]] || cp -p "$f" "$MYSQL_DIR/"; done
+    chmod --reference="$OLD/mysql" "$MYSQL_DIR"
+    if [[ $MYSQL_USER != - ]]; then chown -R "$MYSQL_USER:$MYSQL_USER" "$MYSQL_DIR"; fi
+    start_db || die "la base de la copia no arrancó."
+    mariadb-upgrade >"$WORK/upgrade.log" 2>&1 || { tail -n 5 "$WORK/upgrade.log" >&2; die "la base de la copia es de otra versión de MariaDB y no se pudo pasar a la de este servidor."; }
+    # Los binlogs siguen la cuenta: si volvieran a empezar, pisarían los que ya están en las copias.
+    if [[ -n $n ]]; then sql "RESET MASTER TO $((10#$n + 1))" >/dev/null 2>&1 || warn "los binlogs empezaron de nuevo: hasta la próxima copia no se puede volver a una hora exacta."; fi
+}
+swap_events() {
+    local db
+    db=$(ch_name)
+    ch_has "${db}_copia" || return 0
+    ch "RENAME DATABASE \`$db\` TO \`${db}_antes\`" >/dev/null
+    ch "RENAME DATABASE \`${db}_copia\` TO \`$db\`" >/dev/null
+}
+# Las llaves de la copia sobre las de este servidor, sin tocar lo propio de esta máquina (las contraseñas de sus servicios).
+LOCAL_KEYS='^(DB_|REDIS_|CLICKHOUSE_|IGR_ML_|REVERB_SERVER_)[A-Z0-9_]*='
+swap_keys() {
+    local copy k
+    copy=$WORK/llaves/$(get copia)
+    cp -p "$GROWTH_ENV_FILE" "$OLD/env.parcial"
+    mv "$OLD/env.parcial" "$OLD/env"
+    {
+        grep -vE "$LOCAL_KEYS" "$copy/env" || true
+        grep -E "$LOCAL_KEYS" "$OLD/env" || true
+    } >"$GROWTH_ENV_FILE.nuevo"
+    chmod --reference="$OLD/env" "$GROWTH_ENV_FILE.nuevo"
+    chown --reference="$OLD/env" "$GROWTH_ENV_FILE.nuevo"
+    mv -f "$GROWTH_ENV_FILE.nuevo" "$GROWTH_ENV_FILE"
+    for k in oauth-private.key oauth-public.key; do
+        [[ -f $copy/$k ]] || continue
+        [[ ! -f $GROWTH_STORAGE_DIR/$k ]] || { cp -p "$GROWTH_STORAGE_DIR/$k" "$OLD/$k.parcial" && mv "$OLD/$k.parcial" "$OLD/$k"; }
+        install -m 0600 -o "$APP_OWNER" -g "$APP_OWNER" "$copy/$k" "$GROWTH_STORAGE_DIR/$k"
+    done
+    apply_env
+}
+apply_env() { GROWTH_SYSTEM_FORCE=1 GROWTH_SYSTEM_REBUILD=1 bash "$GROWTH_ROOT/current/bin/growth-system" apply --update >"$WORK/aplicar.log" 2>&1 || { tail -n 5 "$WORK/aplicar.log" >&2; return 1; }; }
+
+check_app() {
+    local body=""
+    systemctl start growth-app.service || true
+    for _ in $(seq 1 "${GROWTH_READY_TRIES:-90}"); do
+        body=$(curl -sS --max-time 5 "$READY_URL" 2>&1 || true)
+        if grep -q '"status":"ok"' <<<"$body"; then return 0; fi
+        sleep 2
+    done
+    info "Lo último que dijo la app: $(cut -c1-400 <<<"$body")"
+    journalctl -u growth-app -n 10 --no-pager -o cat 2>/dev/null || true
+    return 1
+}
+check_counts() {
+    local manifest=$1 db key n before after wrong=()
+    db=$(db_name)
+    for key in "${SAME_TABLES[@]}"; do
+        before=$(manifest_value "$manifest" before "$key") after=$(manifest_value "$manifest" after "$key")
+        [[ -n $before && -n $after ]] || continue
+        n=$(int_or_empty "$(sql "SELECT COUNT(*) FROM \`$db\`.\`$key\`")")
+        if [[ -z $n ]] || ! in_range "$n" "$before" "$after"; then wrong+=("$key: ${n:-ninguno}, y en la copia hay $before"); fi
+    done
+    [[ ${#wrong[@]} -eq 0 ]] || die "los datos no quedaron como en la copia ($(printf '%s; ' "${wrong[@]}" | sed 's/; $//'))."
+}
+
+# Deja todo como estaba antes. Se puede correr desde cualquier punto, y otra vez si se cortó: cada paso mira si le toca.
+put_back() {
+    local db n f k env_back=0
+    set +e
+    db=$(ch_name)
+    systemctl stop growth.target growth-app.service 2>/dev/null
+    if [[ -d $OLD/mysql ]]; then
+        systemctl stop mariadb
+        rm -rf "$MYSQL_DIR"
+        mv "$OLD/mysql" "$MYSQL_DIR" || { say "La base de antes está en $OLD/mysql."; return 1; }
+        n=$(get binlog)
+        # Los binlogs de la base que se quita: la de antes sigue desde su número.
+        if [[ $n =~ ^[0-9]+$ && $((10#$n)) -gt 0 ]]; then
+            for f in "$GROWTH_BACKUP_DIR"/mariadb/binlogs/*; do [[ $f =~ \.([0-9]+)$ && $((10#${BASH_REMATCH[1]})) -gt $((10#$n)) ]] && rm -f "$f"; done
+        fi
+    fi
+    start_db || { say "MariaDB no arranca: mira por qué con «journalctl -u mariadb»."; return 1; }
+    if ch_has "${db}_antes"; then
+        ch "DROP DATABASE IF EXISTS \`$db\` SYNC" >/dev/null
+        ch "RENAME DATABASE \`${db}_antes\` TO \`$db\`" >/dev/null || return 1
+    fi
+    if [[ -d $OLD/redis-queue ]]; then
+        systemctl stop redis-server@queue
+        rm -rf "$REDIS_DIR" && mv "$OLD/redis-queue" "$REDIS_DIR" || return 1
+    fi
+    systemctl start redis-server@queue || return 1
+    for k in oauth-private.key oauth-public.key; do [[ ! -f $OLD/$k ]] || mv -f "$OLD/$k" "$GROWTH_STORAGE_DIR/$k"; done
+    if [[ -f $OLD/env ]]; then mv -f "$OLD/env" "$GROWTH_ENV_FILE"; env_back=1; fi
+    if [[ $env_back == 1 ]]; then apply_env || return 1; fi
+    artisan cache:clear >/dev/null 2>&1
+    return 0
+}
+
+clean_work() {
+    rm -rf "$WORK/mysql" "$WORK/llaves" "$WORK/socket" "$WORK/bajada" "$WORK/conservar.sql" "$WORK/conservar.txt"
+    drop_downloads
+}
+FAILED_AT=""
+on_exit() { # sale con error antes de terminar: se limpia y, si ya había pausa, se vuelve a como estaba
+    local code=$?
+    trap - EXIT ERR
+    stop_copy || true
+    if [[ $code -ne 0 ]]; then
+        if [[ $FAILED_AT == pausa ]]; then
+            step "Algo falló: se vuelve a como estaba"
+            if put_back && resume && check_app; then
+                rm -rf "$OLD"
+                say ""
+                say "La app está atendiendo otra vez, como antes de empezar. No se perdió nada."
+            else
+                say ""
+                say "No se pudo volver solo. Lo de antes está completo en $OLD. Corre: sudo growth-restore volver"
+            fi
+        else
+            say ""
+            say "La app no se tocó: sigue atendiendo como siempre."
+            rm -rf "$OLD"
+        fi
+        ch "DROP DATABASE IF EXISTS \`$(ch_name)_copia\` SYNC" >/dev/null 2>&1 || true
+    fi
+    clean_work
+    exit "$code"
+}
+
+act_restaurar() {
+    local stamp since db events manifest kept=1 before_v archive bytes
+    exec 9>"$UPDATE_LOCK"
+    flock -n 9 || die "hay una actualización en curso. Prueba cuando termine."
+    [[ ! -d $OLD ]] || die "ya hay una restauración sin cerrar."
+    trap on_exit EXIT
+    trap 'printf "\n\033[31mSe detuvo por un error en la línea %s.\033[0m\n" "$LINENO" >&2' ERR
+    stamp=$(get copia) since=$(get desde)
+    stamp_time "$stamp" >/dev/null || die "no se sabe a cuál copia volver."
+    db=$(db_name) before_v=$(version_here)
+    need_remote
+    load_copies
+    events=$(copy_field "$stamp" events) bytes=$(copy_field "$stamp" size_bytes)
+    rm -rf "$WORK/mysql" "$WORK/llaves" "$WORK/bajada" "$WORK/socket"
+
+    step "1 de 5 · Bajar la copia del $(human "$since") ($(size "$bytes"))"
+    [[ -d $MYSQL_DIR ]] && ! mountpoint -q "$MYSQL_DIR" && [[ $(stat -c %d "$MYSQL_DIR") == "$(stat -c %d "$WORK")" ]] || die "la base de este servidor está en un disco aparte. Hazlo a mano con la guía infra/backup/RESTAURACION.md."
+    check_space "$bytes"
+    install -d -m 0700 "$WORK/bajada" "$WORK/llaves"
+    install -d -m 0700 "$WORK/mysql"
+    archive=$GROWTH_BACKUP_DIR/mariadb/$stamp.tar.zst
+    if [[ ! -f $archive || $(stat -c %s "$archive") != "$bytes" ]]; then
+        archive=$WORK/bajada/$stamp.tar.zst
+        fetch "mariadb/$stamp.tar.zst" "$archive"
+    fi
+    manifest=$WORK/manifiesto.json
+    fetch "mariadb/$stamp.manifest.json" "$manifest"
+    if [[ $(copy_field "$stamp" keys) == true ]]; then
+        fetch "config/$stamp.tar.zst" "$WORK/bajada/llaves.tar.zst"
+        tar -C "$WORK/llaves" -I zstd --no-same-owner -xf "$WORK/bajada/llaves.tar.zst"
+    fi
+    if [[ -n $events ]]; then fetch_events "$events"; else warn "no hay una copia de la actividad de los sitios de esos días: se queda la de hoy."; fi
+    info "Listo."
+
+    step "2 de 5 · Comprobar que está completa y se puede leer"
+    tar -C "$WORK/mysql" --strip-components=1 -I zstd -xf "$archive" || die "el archivo de esa copia está dañado. Prueba con otra."
+    rm -rf "$WORK/bajada"
+    open_copy "$db" "$manifest"
+    pick_keys "$db" "$stamp"
+    check_version "$db"
+    set_password "$db"
+    stop_copy
+    info "Las llaves abren sus datos."
+    if [[ -n $events ]]; then open_events "$events"; fi
+
+    step "3 de 5 · Fotos y documentos"
+    bring_files "$stamp"
+
+    step "4 de 5 · La pausa: desde aquí nadie entra"
+    [[ $(version_here) == "$before_v" && -z $(busy) ]] || die "empezó una actualización o una copia mientras se comprobaba. Prueba cuando termine."
+    install -d -m 0700 "$OLD"
+    FAILED_AT=pausa
+    put fase pausa
+    pause
+    # Con otras llaves, lo de esta base es de otra app (la recién instalada): no hay nada que conservar.
+    if [[ $(get llaves) == copia ]] || ! sql "SELECT 1 FROM \`$db\`.workspaces LIMIT 1" >/dev/null 2>&1; then kept=0; fi
+    if [[ $kept == 1 ]]; then save_kept; info "Se apartó lo que ya se envió, los chats, las bajas y las conexiones."; fi
+    swap_db
+    swap_events
+    systemctl stop redis-server@queue
+    cp -a "$REDIS_DIR" "$OLD/redis-queue.parcial"
+    mv "$OLD/redis-queue.parcial" "$OLD/redis-queue"
+    systemctl start redis-server@queue
+    if [[ $(get llaves) == copia ]]; then swap_keys || die "no se pudieron poner las llaves de la copia."; fi
+    artisan migrate --force >"$WORK/migrar.log" 2>&1 || { tail -n 8 "$WORK/migrar.log" >&2; die "la base de la copia no se pudo poner al día con la versión instalada."; }
+    artisan igr:clickhouse:migrate >"$WORK/migrar.log" 2>&1 || { tail -n 8 "$WORK/migrar.log" >&2; die "la actividad de la copia no se pudo poner al día con la versión instalada."; }
+    if [[ $kept == 1 ]]; then
+        { echo 'SET SESSION FOREIGN_KEY_CHECKS = 0, SESSION UNIQUE_CHECKS = 1;'; cat "$WORK/conservar.sql"; } | mariadb --default-character-set=utf8mb4 --max-allowed-packet=1G "$db" ||
+            die "no se pudo poner encima lo que ya se envió: seguir así repetiría mensajes."
+    fi
+    info "La base es la de la copia."
+    if [[ $kept == 1 ]]; then artisan igr:restore:settle "$since" --stamp="$stamp" --kept; else artisan igr:restore:settle "$since" --stamp="$stamp"; fi
+
+    step "5 de 5 · Comprobar y encender"
+    check_app || die "la app no arrancó bien con la copia."
+    check_counts "$manifest"
+    resume
+    put fase lista
+    put hecho "$(date -u '+%Y-%m-%d %H:%M:%S')"
+    FAILED_AT=""
+    panel restored
+    say ""
+    say "Listo: la plataforma volvió a la copia del $(human "$since")."
+    say ""
+    say "  Entra al panel y revisa. Las contraseñas son las de ese día."
+    [[ $kept == 1 ]] || say "  Este servidor no sabía qué se envió después de la copia: se detuvo lo que ya tenía que haber salido."
+    say "  Si algo no está bien:       sudo growth-restore volver"
+    say "  Cuando todo esté en orden:  sudo growth-restore terminar  (borra lo de antes y libera $(size "$(du -sb "$OLD" | cut -f1)"))"
+}
+
+# ── Deshacer, cerrar y mirar ──────────────────────────────────────────────────────────────
+
+cmd_volver() {
+    need_root
+    [[ -d $OLD ]] || die "no hay ninguna restauración para deshacer."
+    ! running || die "todavía está en curso. Mírala con: sudo growth-restore estado"
+    say ""
+    say "La plataforma vuelve a como estaba justo antes de restaurar la copia $(get copia)."
+    if [[ $(get fase) == lista ]]; then say "Se pierde lo que se hizo en la app después de restaurar ($(human "$(get hecho)"))."; fi
+    ask VOLVER
+    run_detached _volver
+}
+act_volver() {
+    exec 9>"$UPDATE_LOCK"
+    flock -n 9 || die "hay una actualización en curso. Prueba cuando termine."
+    [[ -d $OLD ]] || die "no hay nada que deshacer."
+    step "La pausa"
+    pause
+    step "Poner otra vez lo de antes"
+    put_back || die "quedó a medias. Lo de antes sigue en $OLD: corre otra vez sudo growth-restore volver"
+    resume
+    check_app || die "lo de antes ya está en su sitio, pero la app no contesta. Mira por qué con: journalctl -u growth-app"
+    rm -rf "$OLD"
+    # Si se cortó a la mitad (un reinicio), aquí quedan la copia bajada y sus llaves.
+    ch "DROP DATABASE IF EXISTS \`$(ch_name)_copia\` SYNC" >/dev/null 2>&1 || true
+    clean_work
+    put fase deshecha
+    panel undone
+    say ""
+    say "Listo: la plataforma está como antes de restaurar."
+}
+
+cmd_terminar() {
+    local bytes
+    need_root
+    [[ -d $OLD ]] || die "no hay ninguna restauración sin cerrar."
+    ! running || die "todavía está en curso. Mírala con: sudo growth-restore estado"
+    [[ $(get fase) == lista ]] || die "la restauración no terminó. Para dejar todo como estaba: sudo growth-restore volver"
+    bytes=$(du -sb "$OLD" | cut -f1)
+    say "Se borra lo que se guardó antes de restaurar ($(size "$bytes")). Después ya no se puede deshacer."
+    ask TERMINAR
+    ch "DROP DATABASE IF EXISTS \`$(ch_name)_antes\` SYNC" >/dev/null || die "ClickHouse no contesta. Prueba otra vez en un momento."
+    rm -rf "$OLD"
+    put fase cerrada
+    panel closed
+    say "Listo: quedaron libres $(size "$bytes")."
+}
+
+cmd_estado() {
+    need_root
+    if running; then follow; return; fi
+    if [[ ! -f $WORK/datos ]]; then say "En este servidor no se ha restaurado ninguna copia."; return 0; fi
+    if [[ ! -d $OLD ]]; then
+        case $(get fase) in
+            deshecha) say "La última restauración (copia $(get copia)) se deshizo: todo está como antes." ;;
+            cerrada) say "La plataforma volvió a la copia $(get copia) y se cerró." ;;
+            *) say "La última restauración (copia $(get copia)) no se hizo. La app no cambió." ;;
+        esac
+        return 0
+    fi
+    if [[ $(get fase) == lista ]]; then
+        say "La plataforma volvió a la copia $(get copia)."
+        say "  Lo de antes sigue guardado: ocupa $(size "$(du -sb "$OLD" | cut -f1)")."
+        say "  Si algo no está bien:       sudo growth-restore volver"
+        say "  Cuando todo esté en orden:  sudo growth-restore terminar"
+    else
+        say "La restauración de la copia $(get copia) quedó a medias (¿se reinició el servidor?)."
+        say "  Lo de antes está completo. Para volver a encender todo como estaba: sudo growth-restore volver"
+        return 1
+    fi
+}
+
+# Las pruebas cargan el archivo para probar sus partes.
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
+
+YES=0
+ARGS=()
+for a in "$@"; do if [[ $a == --si ]]; then YES=1; else ARGS+=("$a"); fi; done
+set -- "${ARGS[@]+"${ARGS[@]}"}"
+CMD=${1:-ayuda}
+[[ $# -eq 0 ]] || shift
+case $CMD in
+    lista | restaurar | volver | terminar | estado) "cmd_$CMD" "$@" ;;
+    _restaurar | _volver) need_root; "act_${CMD#_}" ;;
+    *) sed -nE '2,/^# Reglas/{/^# Reglas/d; s/^# ?//p}' "$SELF"; [[ $CMD == ayuda ]] || exit 2 ;;
+esac

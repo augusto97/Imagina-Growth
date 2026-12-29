@@ -67,6 +67,7 @@ case ${args[0]} in
   deletefile) rm -f "$(map "${args[1]}")" ;;
   cat) p=$(map "${args[1]}"); [ -f "$p" ] || { echo "ERROR : object not found" >&2; exit 3; }; cat "$p" ;;
   lsf) ls "$(map "${args[1]}")" 2>/dev/null; true ;;
+  lsjson) p=$(map "${args[1]}"); [ -d "$p" ] || { echo "ERROR : : error listing: directory not found" >&2; exit 3; }; echo '[]' ;;
   about) echo '{"total":1099511627776,"used":1000,"free":1099511626776}' ;;
 esac
 SH
@@ -386,6 +387,22 @@ echo activating >"$FAKE_STATE/active-growth-backup-mariadb.service"
 request '{"id":"bkp_R1u2n3n4","action":"backup_now","requested_by":"usr_1"}'
 dispatch >/dev/null
 check "con una copia en curso: no arranca otra" '[ "$(st .last_request.code)" = already_running ] && ! called "systemctl start"'
+teardown
+
+# ── Qué copias hay (0.97.0) ─────────────────────────────────────────────────────
+setup "La lista de copias para restaurar"
+request '{"id":"bkp_C1o2p3i4","action":"list_copies","requested_by":"usr_1"}'
+dispatch >/dev/null
+check "sin destino: lo dice" '[ "$(st .last_request.code)" = not_configured ] && [ ! -e "$STATE/backup-copies.json" ]'
+request "$(configure_json key)"
+dispatch >/dev/null
+check "al conectar el destino, la lista ya queda publicada" '[ "$(jq -c "[.copies, .error]" "$STATE/backup-copies.json")" = "[[],null]" ]'
+request '{"id":"bkp_C1o2p3i4","action":"list_copies","requested_by":"usr_1"}'
+dispatch >/dev/null
+check "la actualiza y lo dice" '[ "$(st .last_request.state)" = succeeded ] && [ "$(st .last_request.action)" = list_copies ] && [ "$(mode "$STATE/backup-copies.json")" = 644 ]'
+request '{"id":"bkp_C1o2p3i4","action":"list_copies","requested_by":"usr_1"}'
+FAKE_RCLONE_ERR="ssh: handshake failed: unable to authenticate" FAKE_RCLONE_ERR_CMD=lsjson dispatch >/dev/null
+check "si el destino no contesta, el pedido falla con el motivo" '[ "$(st .last_request.state)" = failed ] && [ "$(st .last_request.code)" != null ] && [ "$(jq -r .error.code "$STATE/backup-copies.json")" = "$(st .last_request.code)" ]'
 teardown
 
 # ── Instalar la llave con la contraseña ──────────────────────────────────────────

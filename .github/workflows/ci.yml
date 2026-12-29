@@ -324,7 +324,7 @@ jobs:
           for i in 1 2 3; do sudo apt-get update -q && break; sleep $((i * 10)); done
           sudo apt-get install -y -q jq zstd zip unzip shellcheck php-cli
       - name: shellcheck de los scripts del servidor y del arnés
-        run: shellcheck -x infra/bin/growth-update infra/bin/growth-update-dispatch infra/bin/growth-system infra/bin/growth-move infra/bin/growth-web infra/tests/updater/run.sh infra/tests/updater/lib.sh infra/tests/updater/fakes/* infra/tests/system/run.sh infra/tests/move/run.sh infra/tests/install/e2e-move.sh
+        run: shellcheck -x infra/bin/growth-update infra/bin/growth-update-dispatch infra/bin/growth-system infra/bin/growth-move infra/bin/growth-web infra/tests/updater/run.sh infra/tests/updater/lib.sh infra/tests/updater/fakes/* infra/tests/system/run.sh infra/tests/move/run.sh infra/tests/install/e2e-move.sh infra/tests/install/e2e-restore.sh
       - name: growth-env (sintaxis de PHP)
         run: php -l infra/bin/growth-env
       - name: Escenarios del actualizador (actualiza, vuelve atrás, sin espacio, zip roto, candado, despacho, .env)
@@ -342,9 +342,11 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck -x infra/backup/growth-backup-* infra/tests/backup/*.sh
+        run: shellcheck -x infra/backup/growth-backup-* infra/backup/growth-restore infra/tests/backup/*.sh infra/tests/restore/run.sh
       - name: Copias y restauración con comandos falsos
         run: bash infra/tests/backup/run.sh
+      - name: Volver a una copia con comandos falsos (growth-restore)
+        run: bash infra/tests/restore/run.sh
 
   tracker:
     name: Tracker · TypeScript, Vitest, tamaño (≤ 6 KB gzip) y paquetes

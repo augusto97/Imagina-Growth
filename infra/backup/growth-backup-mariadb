@@ -152,6 +152,9 @@ else
     log "Sin archivos de la app: no existe $GROWTH_FILES_DIR."
 fi
 
+# La lista de copias que muestra el panel en «Restaurar» (0.97.0).
+copies_publish "$REMOTE"
+
 if [ "$JOB_KEYS" = failed ]; then
     load_destination
     die_code keys_failed "La base y los archivos se copiaron, pero no se pudieron guardar en $(dest_label) las llaves que abren los datos. Sin ellas, esa copia no se puede leer en otro servidor."

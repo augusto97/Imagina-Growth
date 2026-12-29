@@ -354,6 +354,14 @@ connection_test() {
     fi
     rm -f "$WORK/probe.out"
     record_test "$ok"
+    # Recién conectado, el panel ya puede mostrar qué copias hay (un servidor nuevo con el destino de antes).
+    if [[ $ok == true ]]; then publish_copies; fi
+}
+
+# La lista de copias del destino, para «Restaurar» (0.97.0). Solo lee; su resultado queda en backup-copies.json.
+publish_copies() {
+    use_rclone_config
+    copies_publish "$(bconf GROWTH_BACKUP_REMOTE)"
 }
 
 record_test() { # record_test true|false
@@ -762,6 +770,21 @@ action_backup_now() {
     done_request "Copia iniciada: primero MariaDB y después ClickHouse."
 }
 
+action_list_copies() {
+    local file=$GROWTH_STATE_DIR/backup-copies.json code
+    if [[ $(destination_state) == none ]]; then
+        fail_request not_configured "Primero guarda el destino de las copias."
+        return 0
+    fi
+    publish_copies
+    code=$(jq -r 'if type == "object" and .error == null then "" else .error.code // "unknown" end' "$file" 2>/dev/null) || code=unknown
+    if [[ -z $code ]]; then
+        done_request "Lista de copias al día."
+    else
+        fail_request "$code" "$(jq -r '.error.message // empty' "$file" 2>/dev/null || true)"
+    fi
+}
+
 action_install_key() {
     local pw tmpcfg pass_obs existing keyline
     load_destination
@@ -852,7 +875,7 @@ process_one() {
     by=$(jstr '["requested_by"]') || by=""
     [[ $id =~ $RE_ID ]] && REQ_ID=$id
     [[ $by =~ $RE_BY ]] && REQ_BY=$by
-    case $action in configure | test | backup_now | install_key | connect_drive | refresh) REQ_ACTION=$action ;; esac
+    case $action in configure | test | backup_now | install_key | connect_drive | refresh | list_copies) REQ_ACTION=$action ;; esac
     if [[ -z $REQ_ID ]]; then JSON=""; fail_request invalid_request "El pedido no trae un identificador válido."; return 0; fi
     if [[ -z $REQ_ACTION ]]; then JSON=""; fail_request invalid_request "Acción desconocida."; return 0; fi
     if [[ -z $REQ_BY ]]; then JSON=""; fail_request invalid_request "El pedido no dice quién lo hizo."; return 0; fi
@@ -879,6 +902,7 @@ process_one() {
         install_key) action_install_key ;;
         connect_drive) action_connect_drive ;;
         refresh) done_request "Estado al día." ;;
+        list_copies) action_list_copies ;;
     esac
     JSON=""
 }

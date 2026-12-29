@@ -1276,6 +1276,7 @@
                 "order_closed": "El pedido se canceló o se borró",
                 "quote_closed": "La cotización ya tuvo respuesta o venció",
                 "replaced": "Sigue con la cotización que le mandaste",
+                "restored": "La plataforma volvió a una copia de seguridad",
                 "not_needed": "Ya no hacía falta",
                 "failed": "Error",
                 "unsubscribed": "Se dio de baja",

@@ -4,6 +4,19 @@
 > restaura la última copia en una instancia temporal y compara los conteos; además, **cada mes** se hace un
 > simulacro completo en un servidor aparte y se deja constancia en la tabla del final.
 
+**Para volver a una copia, lo normal es un solo comando** (0.97.0, `docs/despliegue.md` §6.2):
+
+```bash
+sudo growth-restore lista                          # qué copias hay
+sudo growth-restore restaurar 20261228T031500Z     # vuelve a esa (el panel da el comando listo para copiar)
+sudo growth-restore volver                         # la deshace
+sudo growth-restore terminar                       # todo quedó bien: borra lo de antes
+```
+
+Sirve en el mismo servidor y en uno nuevo: instala la app con el mismo dominio (§1), pon en Plataforma → Copias de seguridad el mismo
+destino, la misma carpeta y la misma frase de cifrado, y corre el comando. Lo que sigue es cómo se hace **a mano**: para el simulacro
+de cada mes, para volver a un momento exacto con los binlogs, o si la base está en un disco aparte (ahí `growth-restore` se niega).
+
 Todo es nativo (systemd), sin Docker. Rutas y nombres: `docs/despliegue.md`. Las copias están en el remoto de
 rclone de `/etc/growth/backup.conf` (`GROWTH_BACKUP_REMOTE`: `growth-backup:growth` si se configuró desde el panel,
 con la configuración de rclone en `/etc/growth/backup-rclone.conf`; a mano, p. ej. `storagebox-crypt:growth`).

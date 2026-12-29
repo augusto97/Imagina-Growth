@@ -403,7 +403,7 @@ install_root_scripts() { # carpeta de origen (raíz del repo infra/ o del zip ve
         n=$((n + 1))
     done
     if [ -d "$src/backup" ]; then
-        for f in "$src"/backup/growth-backup-*; do
+        for f in "$src"/backup/growth-backup-* "$src"/backup/growth-restore; do
             [ -f "$f" ] || continue
             put_file "$f" "$LIB_DIR/backup/$(basename "$f")" 0755 root:root || true
         done

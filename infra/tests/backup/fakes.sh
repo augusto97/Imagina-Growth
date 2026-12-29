@@ -119,7 +119,7 @@ SH
 echo "rclone $*" >>"$CALLS"
 map() { case $1 in remote:*) echo "$FAKE_REMOTE/${1#remote:}" ;; *) echo "$1" ;; esac; }
 cmd=$1; shift
-args=(); includes=(); excludes=(); minage=""; backupdir=""; dirsonly=0; filesonly=0
+args=(); includes=(); excludes=(); minage=""; backupdir=""; dirsonly=0; filesonly=0; ignore=0
 while [ $# -gt 0 ]; do
   case $1 in
     --include) includes+=("$2"); shift ;;
@@ -128,6 +128,7 @@ while [ $# -gt 0 ]; do
     --backup-dir) backupdir=$2; shift ;;
     --dirs-only) dirsonly=1 ;;
     --files-only) filesonly=1 ;;
+    --ignore-existing) ignore=1 ;;
     --*) ;;
     *) args+=("$1") ;;
   esac
@@ -157,8 +158,14 @@ case $cmd in
   copy)
     src=$(map "${args[0]}"); dst=$(map "${args[1]}"); mkdir -p "$dst"
     (cd "$src" && find . -type f | sed 's|^\./||') | while IFS= read -r f; do
+      excluded "$f" && continue
+      [ $ignore = 1 ] && [ -e "$dst/$f" ] && continue
       if matches "$f"; then mkdir -p "$dst/$(dirname "$f")"; cp -p "$src/$f" "$dst/$f"; fi
     done ;;
+  lsjson)
+    # Como el de verdad: sin la carpeta, falla y lo dice.
+    dir=$(map "${args[0]}"); [ -d "$dir" ] || { echo "ERROR : : error listing: directory not found" >&2; exit 3; }
+    (cd "$dir" && find . -maxdepth 1 -type f -printf '%P\t%s\t%TY-%Tm-%TdT%TH:%TM:%TSZ\n') | jq -Rcs 'split("\n") | map(select(. != "") | split("\t") | {Path: .[0], Name: .[0], Size: (.[1] | tonumber), ModTime: .[2], IsDir: false})' ;;
   copyto)
     src=$(map "${args[0]}"); dst=$(map "${args[1]}"); mkdir -p "$(dirname "$dst")"; cp -p "$src" "$dst" ;;
   lsf)

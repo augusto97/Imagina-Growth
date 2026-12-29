@@ -93,7 +93,7 @@ EOF
     GROWTH_REDIS_GROUP=$GROWTH_CH_GROUP
     export PHP=${GROWTH_TEST_PHP:-php} GROWTH_USER GROWTH_CH_GROUP GROWTH_REDIS_GROUP
     # Scripts de root y carpeta del despachador de copias, dentro del mundo falso (sin backup/: no se instala nada).
-    export GROWTH_LIB_DIR="$W/usr/local/lib/growth" GROWTH_BACKUP_WORK="$W/var/lib/growth-backup"
+    export GROWTH_LIB_DIR="$W/usr/local/lib/growth" GROWTH_BACKUP_WORK="$W/var/lib/growth-backup" GROWTH_SBIN_DIR="$W/usr/local/sbin"
     unset GROWTH_SYSTEM_FORCE
 }
 run() { "$REPO/infra/bin/growth-system" "$@" >"$W/out.log" 2>&1; echo $?; }
@@ -446,7 +446,7 @@ rm -rf "$W"
 
 # 7. Copias desde el panel: un servidor de una versión anterior (sin despachador) lo recibe con la actualización.
 world "despachador de copias en una actualización"
-mkdir -p "$GROWTH_LIB_DIR/backup"
+mkdir -p "$GROWTH_LIB_DIR/backup" "$GROWTH_SBIN_DIR"
 echo "# librería vieja" >"$GROWTH_LIB_DIR/backup/growth-backup-lib.sh"
 cp "$REPO/infra/systemd/growth-backup.path" "$REPO/infra/systemd/growth-backup-dispatch.service" "$SYSTEMD_UNIT_DIR/"
 eq "$(GROWTH_MEMORY_MB=1638 run apply --update)" 0 "código de salida"
@@ -456,6 +456,7 @@ eq "$(stat -c %a "$GROWTH_LIB_DIR/backup/growth-backup-dispatch")" 755 "permisos
 has "$FAKE/calls.log" "systemctl enable growth-backup.path" "habilita la unidad .path"
 has "$FAKE/calls.log" "systemctl start growth-backup.path" "y la arranca"
 has "$W/out.log" "el panel ya puede configurarlas" "resumen"
+eq "$(readlink "$GROWTH_SBIN_DIR/growth-restore")" "$GROWTH_LIB_DIR/backup/growth-restore" "«sudo growth-restore» queda a mano (0.97.0)"
 [[ -f $GROWTH_ROOT/shared/state/backup-status.json ]] && ok || bad "publica el primer estado para el panel"
 eq "$(jq -r '.configured' "$GROWTH_ROOT/shared/state/backup-status.json" 2>/dev/null)" false "sin destino todavía"
 # Ya habilitada y con el despachador: no se reinstala ni se vuelve a habilitar; uno instalado nunca se reemplaza.

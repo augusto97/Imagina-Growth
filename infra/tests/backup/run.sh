@@ -151,7 +151,7 @@ code=$?
 STAMP=$(find "$FAKE_REMOTE/growth/mariadb" -maxdepth 1 -name '*.tar.zst' -printf '%f\n' | head -n 1)
 check "termina bien" '[ $code -eq 0 ]'
 check "la copia comprimida llegó al remoto" '[ -n "$STAMP" ]'
-check "la copia trae el datadir preparado" 'tar -I zstd -tf "$FAKE_REMOTE/growth/mariadb/$STAMP" | grep -q "/prepared$"'
+check "la copia trae el datadir preparado" 'tar -I zstd -tf "$FAKE_REMOTE/growth/mariadb/$STAMP" | grep "/prepared$" >/dev/null'
 check "el manifiesto llegó con los conteos de antes y después" 'grep -q "\"before\":{\"tables\":120,\"workspaces\":10,\"users\":10,\"contacts\":10,\"orders\":10}" "$FAKE_REMOTE/growth/mariadb/${STAMP%.tar.zst}.manifest.json"'
 check "binlogs cerrados copiados y subidos, sin el activo" '[ -f "$FAKE_REMOTE/growth/mariadb/binlogs/mariadb-bin.000001" ] && [ -f "$FAKE_REMOTE/growth/mariadb/binlogs/mariadb-bin.000002" ] && [ ! -e "$FAKE_REMOTE/growth/mariadb/binlogs/mariadb-bin.000003" ]'
 check "no queda el datadir de trabajo" '[ -z "$(find "$GROWTH_BACKUP_DIR/mariadb" -mindepth 1 -maxdepth 1 -type d ! -name binlogs)" ]'
@@ -373,7 +373,7 @@ plain() { # plain NOMBRE: la copia sale bien, pero sin las llaves, y lo dice
     "$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
     code=$?
     check "$1: la copia sale bien" '[ $code -eq 0 ] && [ "$(jq -r .state "$J")" = succeeded ]'
-    check "$1: las llaves no salen del servidor" '[ -z "$(find "$TMPROOT/remote" "$TMPROOT/disco" -path "*config*" 2>/dev/null)" ] && ! called "/config"'
+    check "$1: las llaves no salen del servidor" '[ -z "$(find "$TMPROOT/remote" "$TMPROOT/disco" -path "*config*" 2>/dev/null)" ] && ! grep -F "/config" "$CALLS" | grep -vF "rclone lsjson" >/dev/null'
     check "$1: lo dice en el registro y al panel" 'grep -q "no va cifrado" "$TMPROOT/out.log" && [ "$(jq -r .keys.state "$J")" = not_encrypted ] && no_keys_in "$TMPROOT/out.log" "$CALLS" "$J"'
 }
 setup "Si el destino no va cifrado, las llaves no se suben"

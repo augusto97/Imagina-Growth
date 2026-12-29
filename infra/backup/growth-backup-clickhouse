@@ -104,6 +104,9 @@ find "$BASE" -maxdepth 1 -type f \( -name 'full-*.zip' -o -name 'full-*.manifest
 rclone_job delete "$REMOTE/clickhouse" --min-age "${KEEP_DAYS}d" --include 'incr-*'
 rclone_job delete "$REMOTE/clickhouse" --min-age "$((KEEP_DAYS + 7))d" --include 'full-*'
 
+# La lista de copias que muestra el panel en «Restaurar» (0.97.0): ya con la actividad de esta noche.
+copies_publish "$REMOTE"
+
 job_status succeeded "" "" "$NAME" "$SIZE"
 heartbeat "$HEARTBEAT"
 log "ClickHouse: copia $NAME lista."

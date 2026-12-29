@@ -631,3 +631,68 @@ job_failed() {
     fi
     job_status failed "$code" "$message"
 }
+
+# ── Las copias que se pueden restaurar (0.97.0) ────────────────────────────────────────────
+
+# La hora de una copia, de su nombre: 20261228T031500Z → 2026-12-28 03:15:00 (UTC). Falla si no es uno.
+#   stamp_time NOMBRE
+stamp_time() {
+    [[ $1 =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z$ ]] || return 1
+    date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}" '+%Y-%m-%d %H:%M:%S' 2>/dev/null
+}
+
+# Las copias del destino, de la más nueva a la más vieja, en JSON: {stamp, at, size_bytes, keys, events}. `keys`: con ella
+# están las llaves que abren sus datos. `events`: la copia de la actividad (ClickHouse) más cercana, si hay una a menos de dos
+# días. Una copia sin manifiesto no terminó de subir y no cuenta. Falla si no se pudo leer el destino (el error, en ARCHIVO).
+#   copies_json REMOTO [ARCHIVO DE ERRORES]
+copies_json() {
+    local remote=$1 err=${2:-/dev/null} base keys events
+    if ! base=$(TZ=UTC "${RCLONE:-rclone}" lsjson --files-only --no-mimetype "$remote/mariadb" 2>"$err"); then
+        # Un destino recién puesto todavía no tiene la carpeta: no hay copias, no es un error.
+        grep -qi 'directory not found' "$err" 2>/dev/null || return 1
+        base='[]'
+    fi
+    # Sin cifrar no hay llaves, y al principio puede no haber actividad: que falte la carpeta no es un error.
+    keys=$(TZ=UTC "${RCLONE:-rclone}" lsjson --files-only --no-mimetype --no-modtime "$remote/config" 2>/dev/null) || keys='[]'
+    events=$(TZ=UTC "${RCLONE:-rclone}" lsjson --files-only --no-mimetype "$remote/clickhouse" 2>/dev/null) || events='[]'
+    jq -cn --argjson base "${base:-[]}" --argjson keys "${keys:-[]}" --argjson events "${events:-[]}" '
+        def when: sub("\\.[0-9]+"; "") | try fromdateiso8601 catch null;
+        ([$base[].Name | select(endswith(".manifest.json"))]) as $manifests
+        | ([$events[] | select(.Name | endswith(".manifest.json")) | .Name | sub("\\.manifest\\.json$"; ".zip")]) as $whole
+        | [$events[] | select(.Name | test("^(full|incr)-[0-9-]+\\.zip$")) | select(.Name | IN($whole[])) | {name: .Name, at: (.ModTime | when)} | select(.at != null)] as $ch
+        | [$base[] | select(.Name | test("^[0-9]{8}T[0-9]{6}Z\\.tar\\.zst$"))
+            | (.Name | sub("\\.tar\\.zst$"; "")) as $stamp
+            | select(($stamp + ".manifest.json") | IN($manifests[]))
+            | ($stamp | capture("^(?<y>....)(?<m>..)(?<d>..)T(?<h>..)(?<i>..)(?<s>..)Z$") | "\(.y)-\(.m)-\(.d)T\(.h):\(.i):\(.s)Z") as $at
+            | ($at | when) as $t
+            | select($t != null)
+            | {stamp: $stamp, at: $at, size_bytes: .Size, keys: (($stamp + ".tar.zst") | IN($keys[].Name)),
+               events: ([$ch[] | . + {far: ((.at - $t) | if . < 0 then -. else . end)} | select(.far <= 172800)] | min_by(.far) | .name // null)}]
+        | sort_by(.stamp) | reverse'
+}
+
+# Publica esa lista para el panel (shared/state/backup-copies.json). Nunca hace fallar a quien la llama; si no se pudo leer el
+# destino, deja la que había y dice por qué.
+#   copies_publish REMOTO
+copies_publish() {
+    local remote=$1 file=$GROWTH_STATE_DIR/backup-copies.json err tmp list code="" message="" prev=null at
+    [ -d "$GROWTH_STATE_DIR" ] && command -v jq >/dev/null 2>&1 || return 0
+    err=$(mktemp) || return 0
+    at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    if ! list=$(copies_json "$remote" "$err"); then
+        load_destination
+        explain_error "$err" read
+        code=${ERR_CODE:-unknown} message=$ERR_MSG list='null'
+        if [ -f "$file" ] && [ ! -L "$file" ] && [ -O "$file" ]; then prev=$(jq -c 'if type == "object" then {at: .updated_at, copies: .copies} else null end' "$file" 2>/dev/null) || prev=null; fi
+    fi
+    rm -f "$err"
+    tmp=$(mktemp "$GROWTH_STATE_DIR/.tmp.XXXXXX" 2>/dev/null) || return 0
+    if jq -n --arg at "$at" --arg code "$code" --arg msg "$message" --argjson list "$list" --argjson prev "${prev:-null}" '
+        if $list != null then {version: 1, updated_at: $at, copies: ($list | .[:400]), error: null}
+        else {version: 1, updated_at: ($prev.at // null), copies: ($prev.copies // null), error: {code: $code, message: $msg, at: $at}} end' \
+        >"$tmp" 2>/dev/null && chmod 0644 "$tmp" && mv -fT "$tmp" "$file" 2>/dev/null; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 0
+}

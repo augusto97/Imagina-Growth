@@ -9,6 +9,9 @@ Contrato: `docs/despliegue.md` §6. Todo corre con systemd en el servidor, sin D
 | Prueba de restauración | `growth-backup-verify.timer` | domingos 05:00 UTC | baja la última copia, la restaura en una instancia temporal de MariaDB (127.0.0.1:3307) y en la base temporal `growth_restore_check` de ClickHouse, compara con el manifiesto, abre un dato cifrado con las llaves de esa copia (0.84.0) y borra todo |
 | Vigilancia | `growth-monitor.timer` | cada minuto | `growth:monitor --ping`: salud, atraso de los streams de Redis, Horizon y colas; avisa a Better Stack solo de lo que está bien |
 
+**Volver a una copia:** `sudo growth-restore restaurar <COPIA>`; el panel (Plataforma → Copias de seguridad → «Volver a una copia») muestra
+cuáles hay y da el comando listo. Guarda lo de antes para poder deshacerlo (`docs/despliegue.md` §6.2, `RESTAURACION.md`).
+
 Los scripts (`growth-backup-mariadb`, `growth-backup-clickhouse`, `growth-backup-verify`, el despachador del
 panel `growth-backup-dispatch` y su librería `growth-backup-lib.sh`) se instalan como root en
 `/usr/local/lib/growth/backup/`. La configuración está en `/etc/growth/backup.conf` (la escribe el panel; plantilla:
