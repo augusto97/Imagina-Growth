@@ -1,5 +1,25 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-29 — Versión 0.97.0: volver a una copia de seguridad
+
+Las copias se hacían y se probaban solas, pero para restaurar una había que seguir a mano una guía larga.
+
+**Plataforma → Copias de seguridad**
+- **«Volver a una copia» muestra las que hay,** por fecha, con su tamaño y si traen las llaves de los datos. Al elegir una, dice qué se pierde y qué se
+  conserva, y da el comando listo para copiar. La lista se actualiza después de cada copia, o con un botón.
+- **No restaura con un clic, a propósito:** cambia los datos de todos los clientes a la vez.
+
+**En el servidor: `growth-restore`**
+- **Comprueba primero.** Baja la copia y la revisa con la app atendiendo; si no está completa, no se puede leer o es de una versión más nueva, no
+  toca nada. Después hay una pausa de unos minutos, con un aviso para quien entre.
+- **Si algo falla, vuelve solo a como estaba,** también si el servidor se reinicia a la mitad.
+- **Se puede deshacer** con `growth-restore volver`, hasta que se cierre con `growth-restore terminar`.
+- **A nadie le llega lo mismo dos veces.** Se conservan los mensajes que ya salieron, los que llegaron, las bajas y las conexiones. Las campañas que estaban
+  por salir quedan en borrador y las que iban saliendo, en pausa.
+- **También sirve para un servidor nuevo,** con el mismo dominio, el mismo destino y la misma frase de cifrado.
+
+Guía: `docs/despliegue.md` §6.2 e `infra/backup/RESTAURACION.md`.
+
 ## 2026-12-29 — Versión 0.96.3: una despedida no deja a nadie en espera
 
 Si alguien del equipo ya había atendido un chat, la IA quedaba en pausa ahí y cualquier mensaje del cliente, también un «gracias», lo devolvía a

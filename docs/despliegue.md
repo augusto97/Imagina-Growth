@@ -472,6 +472,7 @@ servidor. Además: días a conservar y los tres heartbeats de Better Stack de la
      anota el espacio libre si el destino lo dice;
    - `backup_now`: si no hay una copia corriendo, deja las dos «en cola» y `systemctl start --no-block
      growth-backup-mariadb.service growth-backup-clickhouse.service`;
+   - `list_copies` (0.97.0): lee el destino y publica qué copias hay (§6.2);
    - `install_key`: con la contraseña (de un solo uso, en una configuración temporal 0600 que se borra) agrega la
      llave pública a `.ssh/authorized_keys` del Storage Box sin borrar las otras y prueba con la llave;
    - los secretos nunca van en la línea de comandos (`rclone obscure -` los lee de la entrada) ni en los logs.
@@ -521,6 +522,51 @@ Una configuración hecha a mano (remoto en `/root/.config/rclone/rclone.conf`) s
 la prueba y lanza copias con ella; guardar un destino en el panel la reemplaza. Para restaurar en otro servidor hacen
 falta el mismo destino con su carpeta y la frase de cifrado (las llaves de los datos vienen adentro de la copia, 0.84.0), y con
 Google Drive también la misma app de Google (`infra/backup/RESTAURACION.md`).
+
+### 6.2 Volver a una copia (`growth-restore`, 0.97.0)
+
+El panel (Plataforma → Copias de seguridad → «Volver a una copia») muestra las copias por fecha y, al elegir una, el comando:
+`sudo growth-restore restaurar <COPIA>`. **No hay un botón que restaure, a propósito:** cambia los datos de todos los clientes a la vez y un
+clic por error borraría lo que hicieron desde entonces. Se corre en la consola y pide escribir RESTAURAR.
+
+**La lista.** `shared/state/backup-copies.json` (root, 0644): `updated_at`, `copies` (`stamp`, `at`, `size_bytes`, `keys` —si trae las llaves de los
+datos— y `events` —la copia de la actividad más cercana, a menos de dos días—) y `error` (`code`, `message`, `at`). La escribe `copies_publish`
+(`growth-backup-lib.sh`) al terminar cada copia, cuando la prueba de conexión sale bien y con el pedido `list_copies` (`POST
+/api/platform/backups/copies`). Una copia sin manifiesto no terminó de subir y no sale. Si el destino no contesta, se queda la lista que había con el
+motivo. La app solo deja pasar nombres con la forma exacta de una copia: van dentro de un comando.
+
+**Qué hace** (`infra/backup/growth-restore`, en `/usr/local/lib/growth/backup` con su nombre corto en `/usr/local/sbin`; corre como unidad de systemd
+aparte, así que cerrar la consola no lo corta):
+
+1. **Con la app atendiendo:** baja la copia, la abre en un MariaDB temporal, compara los conteos con su manifiesto, revisa que las llaves abran los datos y
+   que la versión instalada conozca todas sus migraciones; restaura la actividad al lado (`igr_copia`) y trae los archivos que falten
+   (`files/deleted/<copias siguientes>` y `files/current`, sin cambiar ni borrar ninguno). Si algo no cuadra, se detiene sin tocar nada. Tampoco empieza
+   con una actualización o una copia en curso, sin espacio para tener las dos bases, o con `/var/lib/mysql` en un disco aparte.
+2. **La pausa:** aviso «Volvemos en unos minutos» en Caddy, espera a que terminen los trabajos en curso y apaga todo (`growth.target` y los horarios quedan
+   deshabilitados: un reinicio a la mitad no enciende la app con datos a medias). Aparta lo que ya pasó por fuera, cambia las carpetas de
+   MariaDB, renombra las bases de ClickHouse, corre las migraciones, pone encima lo apartado y ordena lo pendiente.
+3. **Comprueba** `/health/ready` y los conteos, y recién ahí enciende los servicios, los horarios y la página. **Si algo falla, vuelve solo** a lo de antes.
+
+**Lo que no retrocede** (`App\Domain\Backups\Restore\KeptTables`, comando `igr:restore:keep`): solo en el mismo servidor. Los mensajes enviados o
+recibidos desde la hora de la copia, los chats, los destinatarios de las campañas, los pasos de las automatizaciones, los programados, las solicitudes de
+reseña y encuesta, los consentimientos y las bajas, las conexiones y el registro de auditoría. Sin eso, la app volvería a mandar lo que ya mandó.
+Después `igr:restore:settle` quita lo que quedó sin dueño (un chat de alguien que no está en la copia), vacía las colas, deja en borrador las campañas que
+estaban por salir y en pausa las que iban saliendo —con un aviso al equipo—, vuelve a abrir las solicitudes de borrado de datos que la copia deshizo y le
+pide a cada tienda sus pedidos desde ese día. En un servidor nuevo no hay nada que conservar: se detiene lo que ya tenía que haber salido.
+
+**Las llaves.** Si las de este servidor abren la copia, el `.env` no se toca. Si no (un servidor nuevo), se usan `APP_KEY`, `IGR_BLIND_INDEX_KEY` y lo demás
+del `.env` de la copia, menos lo propio de la máquina (`DB_*`, `REDIS_*`, `CLICKHOUSE_*`, `IGR_ML_*`, `REVERB_SERVER_*`), y las llaves de OAuth. El dominio tiene que ser el mismo.
+
+**Deshacer y cerrar.** Lo de antes queda en `/var/lib/growth-restore/antes` y en la base `igr_antes` hasta `growth-restore terminar`; mientras tanto,
+`growth-restore volver` deja todo como estaba (y se pierde lo hecho desde la restauración). `estado` dice en qué va, también después de un
+reinicio. El panel lo recuerda (`shared/state/backup-restore.json`).
+
+**Lo que hay que saber antes:** se pierde lo hecho en la app después de la copia —contactos y leads nuevos, citas, ventas anotadas, cobros en línea de ese
+rato, equipo, ajustes y contraseñas— y no se puede volver solo un negocio. Los pagos en línea hechos después de la copia hay que revisarlos en la
+pasarela. El equipo puede recibir otra vez un aviso o un resumen de ese día.
+
+Pruebas: `infra/tests/restore/run.sh` (comandos falsos, en el CI), `infra/tests/install/e2e-restore.sh` (servidores de verdad en contenedores) y
+`hub/tests/Feature/Backups/{RestoreSettleTest,BackupCopiesTest}.php`.
 
 ## 7. Instalación (`install.sh`)
 
