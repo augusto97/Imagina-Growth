@@ -93,13 +93,15 @@ export function together(main: Product, ps: Product[], currency: string, click: 
     const sync = (): void => {
         let sum = 0;
         let n = 0;
+        let plus = false;
         items.forEach((p, i) => {
             if (on[i]) {
                 sum += Number(p.price) || 0;
+                plus ||= !!p.plus_tax;
                 n++;
             }
         });
-        total.textContent = money(sum, currency);
+        total.textContent = money(sum, currency, plus);
         btn.textContent = n > 1 ? 'Agregar los ' + n + ' al carrito' : 'Agregar al carrito';
         btn.disabled = !n;
     };
@@ -111,7 +113,7 @@ export function together(main: Product, ps: Product[], currency: string, click: 
             sync();
         });
         const img = safeUrl(p.image);
-        return h('label', { class: 'bi' }, cb, img ? h('img', { src: img, alt: '', loading: 'lazy', width: 44, height: 44 }) : h('span', { class: 'pi' }), h('span', { class: 'bm' }, i ? p.name : 'Este producto: ' + p.name), h('b', null, money(p.price, p.currency || currency)));
+        return h('label', { class: 'bi' }, cb, img ? h('img', { src: img, alt: '', loading: 'lazy', width: 44, height: 44 }) : h('span', { class: 'pi' }), h('span', { class: 'bm' }, i ? p.name : 'Este producto: ' + p.name), h('b', null, money(p.price, p.currency || currency, p.plus_tax)));
     });
     btn.addEventListener('click', () => {
         btn.disabled = true;

@@ -3,7 +3,7 @@ Contributors: imaginalaweb
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.1.32
+Stable tag: 0.1.33
 License: Propietaria
 
 Conecta tu sitio WordPress o tu tienda WooCommerce con Imagina Growth: datos de clientes, analítica, mensajería y fidelización, sin poner lento tu sitio.
@@ -15,6 +15,11 @@ El plugin envía a Imagina Growth lo que pasa en tu sitio (pedidos, carritos, cl
 La conexión se hace desde Ajustes → Imagina Growth con el código que te da la plataforma.
 
 == Changelog ==
+
+= 0.1.33 =
+Precios con IVA (Imagina Growth 0.98.0). Funciona también con una plataforma anterior.
+
+* Los productos y servicios que marques con IVA en la plataforma se muestran con «+ IVA» al final en las recomendaciones, el quiz, «Llévalos juntos», la calculadora y el chat de tu tienda. No cambia ningún precio de WooCommerce ni lo que se cobra.
 
 = 0.1.32 =
 La ayuda y los reclamos, en tu tienda (Imagina Growth 0.91.0). Funciona también con una plataforma anterior.

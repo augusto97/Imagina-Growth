@@ -69,12 +69,12 @@ export function loc(): string {
     return /^es[-_]./i.test(l) ? l.replace('_', '-') : 'es-' + (c.country || (c.currency || 'CO').slice(0, 2));
 }
 
-/** Monto en la moneda de la tienda, sin decimales si no los tiene («$ 150.000»). */
-export function money(v: string | number | null | undefined, currency: string): string {
+/** Monto en la moneda de la tienda, sin decimales si no los tiene («$ 150.000»), y «+ IVA» si el precio lo lleva (`plus`, 0.98.0). */
+export function money(v: string | number | null | undefined, currency: string, plus?: boolean): string {
     const n = Number(v);
     if (v == null || v === '' || !isFinite(n)) return '';
     try {
-        return new Intl.NumberFormat(loc(), { style: 'currency', currency: currency || 'COP', minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
+        return new Intl.NumberFormat(loc(), { style: 'currency', currency: currency || 'COP', minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n) + (plus && n ? ' + IVA' : '');
     } catch {
         return String(v);
     }
@@ -155,12 +155,13 @@ export function linkUrl(u: unknown): string | null {
 
 /** Tarjeta de producto (recomendaciones y quiz); `add`: el botón «Agregar al carrito» (W8), si aplica. */
 export function productCard(
-    p: { name: string; url: string; image?: string | null; price?: string; regular_price?: string | null; sale_price?: string | null; currency?: string; rating_avg?: number | null; rating_count?: number | null },
+    p: { name: string; url: string; image?: string | null; price?: string; regular_price?: string | null; sale_price?: string | null; plus_tax?: boolean; currency?: string; rating_avg?: number | null; rating_count?: number | null },
     currency: string,
     add?: Node | null,
 ): HTMLElement {
     const cur = p.currency || currency;
     const sale = p.sale_price && p.regular_price && Number(p.sale_price) < Number(p.regular_price);
+    const now = money(sale ? p.sale_price : p.price, cur, p.plus_tax);
     return h(
         'li',
         { class: 'pc' },
@@ -176,7 +177,7 @@ export function productCard(
             { class: 'pp' },
             sale ? h('del', null, h('span', { class: 'sr' }, 'Antes '), money(p.regular_price, cur)) : null,
             sale ? ' ' : null,
-            sale ? h('ins', null, h('span', { class: 'sr' }, 'Ahora '), money(p.sale_price, cur)) : money(p.price, cur),
+            sale ? h('ins', null, h('span', { class: 'sr' }, 'Ahora '), now) : now,
         ),
         add,
     );

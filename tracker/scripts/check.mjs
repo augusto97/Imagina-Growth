@@ -23,7 +23,8 @@ const wordpress = {
     'igr-w-wheel.js': 8448,
     // 0.34.0 (W12): +256 por la barra de progreso (con el camino más largo de las ramas), las opciones con imagen y el
     // resultado en rejilla; solo carga donde hay un quiz.
-    'igr-w-quiz.js': 7424,
+    // 0.98.0 (plugin 0.1.33): +64 por el «+ IVA» de los productos del resultado.
+    'igr-w-quiz.js': 7488,
     // 0.59.0 (plugin 0.1.21): +640 por el botón a la medida compartido con el chat (lib/launcher.ts: forma, tamaño, sombra,
     // separación y lado en el celular como variables del hub, la animación para llamar la atención y aparecer a los N
     // segundos o al bajar el N %). Solo carga en sitios con el botón de WhatsApp y después de la página.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { loc, money } from '../widgets/lib/dom';
+import { loc, money, productCard } from '../widgets/lib/dom';
 import { fmt } from '../widgets/wallet';
 import { reset } from './helpers';
 
@@ -34,5 +34,17 @@ describe('el país de los precios', () => {
         expect(loc()).toBe('es-MX');
         page('es-VE', { currency: 'USD' });
         expect(loc()).toBe('es-VE');
+    });
+
+    it('«+ IVA» va al final solo si el precio lo lleva, sin cambiar el valor', () => {
+        page('es-CO', { currency: 'COP' });
+        expect(plain(money(80000, 'COP', true))).toBe('$ 80.000 + IVA');
+        expect(plain(money(80000, 'COP', false))).toBe('$ 80.000');
+        expect(plain(money(0, 'COP', true))).toBe('$ 0');
+        expect(money('', 'COP', true)).toBe('');
+        // La tarjeta de un producto en oferta: en el precio de ahora, no en el tachado.
+        const card = productCard({ name: 'Rodillo', url: 'https://tienda.co/p/91', price: '25000', regular_price: '30000', sale_price: '25000', currency: 'COP', plus_tax: true }, 'COP');
+        expect(plain(card.querySelector('ins')?.textContent ?? '')).toBe('Ahora $ 25.000 + IVA');
+        expect(card.querySelector('del')?.textContent).not.toContain('IVA');
     });
 });

@@ -38,6 +38,7 @@ interface Card {
     image?: string;
     price?: string;
     regular_price?: string;
+    plus_tax?: boolean;
     currency?: string;
     out_of_stock?: boolean;
 }
@@ -484,7 +485,7 @@ register({
                               k.image && /^https:\/\//i.test(k.image) ? h('img', { src: k.image, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'ph' }),
                               k.out_of_stock ? h('span', { class: 'ag' }, 'Agotado') : null,
                               h('b', null, k.title || ''),
-                              h('span', { class: 'pr' }, money(k.price, cur), k.regular_price ? h('del', null, h('span', { class: 'sr' }, 'Antes '), money(k.regular_price, cur)) : null),
+                              h('span', { class: 'pr' }, money(k.price, cur, k.plus_tax), k.regular_price ? h('del', null, h('span', { class: 'sr' }, 'Antes '), money(k.regular_price, cur)) : null),
                               h('span', { class: 'go' }, 'Ver producto'),
                           )
                         : h(

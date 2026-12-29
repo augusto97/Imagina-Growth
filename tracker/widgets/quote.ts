@@ -41,6 +41,7 @@ interface Def {
         fields?: QField[];
         packages?: { key: string; label: string; description?: string | null; icon?: string; price?: number }[];
         intro?: string | null;
+        plus_tax?: boolean;
         note?: string | null;
     };
     capture: { required: boolean; fields: string[]; require: string; consents: ConsentText[]; title?: string; cta?: string };
@@ -81,9 +82,9 @@ function utm(): Record<string, string> {
 }
 
 /** «+ $30.000 · +25 %», o nada si la opción no cambia el precio (o los precios no son públicos). */
-function tag(o: Opt, cur: string, plus: string): string {
+function tag(o: Opt, cur: string, plus: string, iva?: boolean): string {
     const m = Math.round(((o.multiplier ?? 1) - 1) * 100);
-    return [o.price ? plus + money(o.price, cur) : '', m ? (m > 0 ? '+' : '−') + Math.abs(m) + ' %' : ''].filter(Boolean).join(' · ');
+    return [o.price ? plus + money(o.price, cur, iva) : '', m ? (m > 0 ? '+' : '−') + Math.abs(m) + ' %' : ''].filter(Boolean).join(' · ');
 }
 
 export function quote(host: HTMLElement | null, x: Ctx, ctx: Record<string, unknown>): void {
@@ -120,7 +121,7 @@ function render(root: ShadowRoot, def: Def, x: Ctx): void {
     };
     const cards = (name: string, multi: boolean, opts: Opt[], plus: string, first?: boolean): HTMLElement[] =>
         opts.map((o, i) => {
-            const p = tag(o, cur, plus);
+            const p = tag(o, cur, plus, def.definition.plus_tax);
             return h(
                 'label',
                 { class: 'o' },
@@ -146,7 +147,7 @@ function render(root: ShadowRoot, def: Def, x: Ctx): void {
                 };
                 return b;
             };
-            const per = f.unit_price ? h('p', { class: 'hp' }, money(f.unit_price, cur) + ' por ' + (f.unit || 'unidad')) : null;
+            const per = f.unit_price ? h('p', { class: 'hp' }, money(f.unit_price, cur, def.definition.plus_tax) + ' por ' + (f.unit || 'unidad')) : null;
             inp.setAttribute('aria-describedby', step('answers.' + f.key, 'number', f.label, f.icon, help, per, h('div', { class: 'n' }, bump(-1), h('span', { class: 'w' }, inp, f.unit ? h('span', { class: 'u' }, f.unit) : null), bump(1))).id);
         } else {
             step('answers.' + f.key, f.type, f.label, f.icon, help, ...cards(f.key, f.type === 'checkbox', f.options ?? [], '+ '));

@@ -278,6 +278,8 @@ export interface Product {
     price?: string;
     regular_price?: string | null;
     sale_price?: string | null;
+    /** Su precio se muestra con «+ IVA» (0.98.0). */
+    plus_tax?: boolean;
     currency?: string;
     image?: string | null;
     url: string;
