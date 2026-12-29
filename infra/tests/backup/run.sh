@@ -495,6 +495,7 @@ code=$?
 check "termina bien" '[ $code -eq 0 ]'
 check "levantó la instancia temporal en 127.0.0.1:3307 con su socket" 'called "--port=3307" && called "--bind-address=127.0.0.1" && called "restore-check/mariadbd.sock"'
 check "comparó los conteos dentro de la instancia temporal" 'called "mariadb[1] SELECT COUNT(*) FROM \`igr\`.\`contacts\`"'
+check "cuenta la actividad antes de que ClickHouse una los registros repetidos" '[ "$(grep -oE "structure_only|STOP MERGES .growth_restore_check.\.events|growth_restore_check.\.events\"?$" "$CALLS" | sed "s/ .*//" | head -n 2 | tr "\n" " ")" = "structure_only STOP " ]'
 check "restauró ClickHouse en la base temporal desde la incremental" 'called "RESTORE DATABASE \`igr\` AS \`growth_restore_check\` FROM Disk('"'"'backups'"'"', '"'"'incr-"'
 check "bajó la incremental y su completa" 'called "rclone copyto remote:growth/clickhouse/incr-" && called "rclone copyto remote:growth/clickhouse/full-"'
 check "borró la base temporal" 'called "DROP DATABASE IF EXISTS \`growth_restore_check\` SYNC"'

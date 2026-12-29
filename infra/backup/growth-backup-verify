@@ -264,7 +264,7 @@ job_step restore
 log "ClickHouse: restaurando $LATEST en la base temporal $CH_TARGET."
 CH_TOUCHED=1
 ch "DROP DATABASE IF EXISTS \`$CH_TARGET\` SYNC" >/dev/null
-ch "RESTORE DATABASE \`$CH_DB\` AS \`$CH_TARGET\` FROM Disk('backups', '$LATEST')" >/dev/null
+ch_restore "$CH_DB" "$CH_TARGET" "$LATEST"
 for key in $(manifest_keys "$CDB/$CMANIFEST"); do
     case $key in
         tables) n=$(int_or_empty "$(ch "SELECT count() FROM system.tables WHERE database = '$CH_TARGET' AND NOT is_temporary")") ;;

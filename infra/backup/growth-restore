@@ -359,10 +359,11 @@ open_events() { # la deja al lado de la de hoy, comprobada: en la pausa solo cam
     db=$(ch_name) copy=${db}_copia manifest=$CDB/${name%.zip}.manifest.json
     from=$(sed -n 's/.*"database":"\([A-Za-z0-9_]*\)".*/\1/p' "$manifest")
     ch "DROP DATABASE IF EXISTS \`$copy\` SYNC" >/dev/null
-    ch "RESTORE DATABASE \`${from:-$db}\` AS \`$copy\` FROM Disk('backups', '$name')" >"$WORK/actividad.log" 2>&1 || { cut -c1-600 "$WORK/actividad.log" >&2; die "la actividad de los sitios de esa copia no abre en este servidor."; }
+    ch_restore "${from:-$db}" "$copy" "$name" 2>"$WORK/actividad.log" || { cut -c1-600 "$WORK/actividad.log" >&2; die "la actividad de los sitios de esa copia no abre en este servidor."; }
     before=$(manifest_value "$manifest" before events) after=$(manifest_value "$manifest" after events)
     n=$(ch "SELECT count() FROM \`$copy\`.events")
     if [[ -n $before && -n $after ]] && ! in_range "$n" "$before" "$after"; then die "la actividad de los sitios de esa copia no está completa ($n, y se copiaron $before)."; fi
+    ch "SYSTEM START MERGES \`$copy\`.events" >/dev/null
     info "$n registros de actividad."
 }
 drop_downloads() { if [[ -f $WORK/bajados ]]; then while IFS= read -r f; do [[ $f != "$CDB"/* ]] || rm -f -- "$f"; done <"$WORK/bajados"; rm -f "$WORK/bajados"; fi; }

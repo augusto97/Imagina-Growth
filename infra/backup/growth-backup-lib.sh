@@ -634,6 +634,16 @@ job_failed() {
 
 # ── Las copias que se pueden restaurar (0.97.0) ────────────────────────────────────────────
 
+# Restaura una copia de ClickHouse en otra base sin que se unan todavía los registros repetidos (0.97.0). La app guarda algunos dos veces y
+# ClickHouse los une después, por su cuenta: si lo hace apenas se restauran, el conteo baja y una copia buena parece incompleta.
+# Usa el ch() de quien la llama, que al terminar de contar borra la base o corre: SYSTEM START MERGES `base`.events
+#   ch_restore BASE_DE_LA_COPIA BASE_NUEVA ARCHIVO.zip
+ch_restore() {
+    ch "RESTORE DATABASE \`$1\` AS \`$2\` FROM Disk('backups', '$3') SETTINGS structure_only = true" >&2 || return 1
+    ch "SYSTEM STOP MERGES \`$2\`.events" >&2 || true # un usuario propio puede no tener este permiso
+    ch "RESTORE DATABASE \`$1\` AS \`$2\` FROM Disk('backups', '$3')" >&2
+}
+
 # La hora de una copia, de su nombre: 20261228T031500Z → 2026-12-28 03:15:00 (UTC). Falla si no es uno.
 #   stamp_time NOMBRE
 stamp_time() {
