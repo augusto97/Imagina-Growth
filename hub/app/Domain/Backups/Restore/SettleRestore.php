@@ -18,6 +18,7 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -83,7 +84,7 @@ final class SettleRestore
     {
         $tables = KeptTables::since($since->format('Y-m-d H:i:s'));
         $without = function (string $table, string $column, string $parent) use ($tables): void {
-            DB::table($table)->whereRaw('('.$tables[$table].')')->whereNotNull($column)
+            $this->kept($table, $tables[$table])->whereNotNull($column)
                 ->whereNotExists(fn ($q) => $q->selectRaw('1')->from($parent)->whereColumn("{$parent}.id", "{$table}.{$column}"))->delete();
         };
         foreach (array_keys($tables) as $table) {
@@ -105,10 +106,17 @@ final class SettleRestore
             DB::table('messages')->whereIn('status', ['queued', 'deferred'])->whereNotNull($column)
                 ->whereNotExists(fn ($q) => $q->selectRaw('1')->from($parent)->whereColumn("{$parent}.id", "messages.{$column}"))->delete();
         }
-        DB::table('messages')->whereRaw('('.$tables['messages'].')')->whereNotNull('conversation_id')
+        $this->kept('messages', $tables['messages'])->whereNotNull('conversation_id')
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('conversations')->whereColumn('conversations.id', 'messages.conversation_id'))->update(['conversation_id' => null]);
-        DB::table('conversations')->whereRaw('('.$tables['conversations'].')')->whereNotNull('assignee_id')
+        $this->kept('conversations', $tables['conversations'])->whereNotNull('assignee_id')
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('users')->whereColumn('users.id', 'conversations.assignee_id'))->update(['assignee_id' => null]);
+    }
+
+    /** Las filas de hoy que se pusieron encima de la copia. */
+    private function kept(string $table, string $condition): Builder
+    {
+        // @phpstan-ignore argument.type (la condición la escribe `KeptTables`; lo único que cambia es la hora de la copia, ya con formato)
+        return DB::table($table)->whereRaw('('.$condition.')');
     }
 
     /** Lo que estaba saliendo en ese segundo: los mensajes que esperan por si se deshacen y los envíos a varios chats. */
@@ -126,7 +134,7 @@ final class SettleRestore
             ->orWhere(fn ($q) => $q->where('status', Campaign::SCHEDULED)->where(fn ($q) => $q->whereNull('send_at')->orWhere('send_at', '<=', now()))))->get(['id', 'workspace_id']);
         foreach ($rows as $row) {
             $this->in((string) $row->workspace_id, function (Workspace $workspace) use ($row, &$count): void {
-                $campaign = Campaign::query()->find($row->id);
+                $campaign = Campaign::query()->find((string) $row->id);
                 if ($campaign === null) {
                     return;
                 }
