@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney } from '@/lib/format';
+import { plusTax } from '@/lib/plusTax';
 import { useEmailCatalog } from '../api';
 import { CAROUSEL_SOURCES, type CarouselChoice, type CarouselSource, DEFAULT_CAROUSEL, canPlaceCarousel, catalogParam, sourceCount } from './carousel';
 
@@ -115,7 +116,7 @@ export function CarouselSourceDialog({
                                     <span className="igr:line-clamp-2 igr:font-medium igr:text-foreground">{p.name}</span>
                                     <span className="igr:block igr:text-muted-foreground">
                                         {p.on_sale && p.regular_price ? <s className="igr:mr-1">{formatMoney(p.regular_price, p.currency)}</s> : null}
-                                        {formatMoney(p.price, p.currency)}
+                                        {plusTax(formatMoney(p.price, p.currency), p.plus_tax, p.price)}
                                     </span>
                                 </li>
                             ))}

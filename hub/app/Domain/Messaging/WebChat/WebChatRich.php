@@ -78,7 +78,7 @@ final class WebChatRich
         $fromFile = LinkedProducts::find($workspaceId, array_values(array_unique($links->pluck('url')->all())));
         $products = $permalinks === [] ? collect() : Product::query()->where('workspace_id', $workspaceId)->whereNull('deleted_at')->whereNull('parent_external_id')
             ->where('status', 'publish')->whereNull('product_feed_id')->whereIn('permalink', array_keys($permalinks))
-            ->get(['permalink', 'name', 'image_url', 'price', 'regular_price', 'sale_price', 'currency', 'stock_status']);
+            ->get(['permalink', 'name', 'image_url', 'price', 'regular_price', 'sale_price', 'currency', 'stock_status', 'plus_tax']);
         $byPermalink = [];
         foreach ($products as $p) {
             foreach (self::variants((string) $p->permalink) as $v) {
@@ -118,6 +118,7 @@ final class WebChatRich
                         'image' => is_string($product->image_url) && preg_match('#^https://#i', $product->image_url) === 1 ? $product->image_url : null,
                         'price' => (string) $product->price,
                         'regular_price' => $sale ? (string) $product->regular_price : null,
+                        'plus_tax' => $product->plus_tax ? true : null,
                         'currency' => $product->currency !== null ? (string) $product->currency : null,
                         'out_of_stock' => $product->stock_status === 'outofstock' ? true : null,
                     ], fn ($v) => $v !== null);
@@ -154,6 +155,7 @@ final class WebChatRich
             'image' => is_string($image) && preg_match('#^https://#i', $image) === 1 ? $image : null,
             'price' => $price,
             'regular_price' => $price !== null && $regular !== null && (float) $regular > (float) $price ? $regular : null,
+            'plus_tax' => $price !== null && $product->plus_tax ? true : null,
             'currency' => $product->getAttribute('currency'),
             'out_of_stock' => ! $unsure && $product->getAttribute('stock_status') === 'outofstock' ? true : null,
         ], fn ($v) => $v !== null);

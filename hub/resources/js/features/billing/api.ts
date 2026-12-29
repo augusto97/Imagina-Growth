@@ -41,6 +41,8 @@ export interface PlanInfo {
     extra_client_cop?: string | null;
     /** La IA se cobra aparte, por lo que se usó en el mes. */
     ai_by_consumption?: boolean;
+    /** Sus precios se muestran con «+ IVA» (0.98.0); se cobra lo que dicen. */
+    plus_tax?: boolean;
 }
 
 export type BillingCycle = 'monthly' | 'annual';
@@ -86,6 +88,8 @@ export interface BillingOverview {
     /** Descuento por pagar el año, en %; 0: no se ofrece. */
     annual_discount_pct?: number;
     plan_source: 'assigned' | 'default' | 'unrestricted';
+    /** La cuenta no paga ningún plan (0.98.0): se dice «Sin plan», nunca «$0 al mes». */
+    no_plan?: boolean;
     usage: Usage;
     modules: { key: string; enabled: boolean; in_plan: boolean }[];
     plans: PlanInfo[];
@@ -101,7 +105,7 @@ export interface BillingOverview {
     gateways?: BillingGatewayInfo[];
     /** El cobro automático de la cuenta: el que cobra, el que falta autorizar o el que terminó hace poco. */
     subscription?: Subscription | null;
-    /** Al cancelar puede dejar el plan (hay un plan gratuito al que volver). */
+    /** Al cancelar puede dejar el plan (la cuenta queda sin plan). */
     can_end_plan?: boolean;
     /** «Lo que te devolvió la plataforma» (0.29.0, `PlatformReturn`). Opcional por si el hub es anterior. */
     return?: PlatformReturn;

@@ -58,7 +58,7 @@ final class BookingServiceController
             'questions.*.label' => ['required', 'string', 'max:160'], 'questions.*.type' => ['required', Rule::in(BookingService::QUESTION_TYPES)],
             'questions.*.required' => ['sometimes', 'boolean'], 'questions.*.options' => ['sometimes', 'array', 'max:12'],
             'questions.*.options.*' => ['nullable', 'string', 'max:80'],
-            'active' => ['sometimes', 'boolean'],
+            'active' => ['sometimes', 'boolean'], 'plus_tax' => ['sometimes', 'boolean'],
             // Para quién es y si se paga (0.79.0).
             'access' => ['sometimes', Rule::in(BookingService::ACCESS)],
             ...self::ruleRules('access_rule'), ...self::ruleRules('free_rule'),
@@ -294,7 +294,7 @@ final class BookingServiceController
 
         return [
             'id' => $s->publicId(), 'name' => $s->name, 'slug' => $s->slug, 'description' => $s->description,
-            'duration_min' => $s->duration_min, 'buffer_min' => $s->buffer_min, 'price' => $s->price !== null ? (string) $s->price : null,
+            'duration_min' => $s->duration_min, 'buffer_min' => $s->buffer_min, 'price' => $s->price !== null ? (string) $s->price : null, 'plus_tax' => $s->plus_tax,
             'location' => $s->location, 'location_detail' => $s->location_detail, 'meeting_provider' => $s->meetingProvider(), 'color' => $s->color,
             'buffer_before_min' => $s->before(), 'slot_interval_min' => $s->slot_interval_min, 'max_per_day' => $s->max_per_day,
             'questions' => $s->questionList(),

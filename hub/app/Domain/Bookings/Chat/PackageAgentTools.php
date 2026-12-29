@@ -25,6 +25,7 @@ use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Support\Ids\PrefixedId;
+use App\Support\Money\PlusTax;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 
 /**
@@ -114,13 +115,14 @@ final class PackageAgentTools
     private function forSale(AgentRun $run, array $packages): AiTool
     {
         return new AiTool(self::FOR_SALE, 'Los paquetes de sesiones que vende el negocio: qué traen, cuánto valen, cuánto sale cada sesión y cuándo ofrecerlos.', self::schema([]),
-            fn (array $in): array => ['packages' => array_map(fn (array $p): array => array_filter([
+            fn (array $in): array => ['packages' => $rows = array_map(fn (array $p): array => array_filter([
+                'plus_tax' => $p['plus_tax'] ?: null,
                 'package_id' => $p['id'], 'name' => $p['name'], 'sessions' => $p['sessions'], 'services' => array_column($p['services'], 'name'),
                 'price' => $p['price'], 'currency' => $p['currency'], 'price_per_session' => $p['per_session'], 'saves_per_session' => $p['savings'],
                 'valid' => PackageTexts::valid($p['valid_days']), 'if_cancels' => PackageTexts::returns($p['return_hours']),
                 'offer_when' => $p['offer_when'] !== null && trim($p['offer_when']) !== '' ? mb_substr(trim($p['offer_when']), 0, 300) : null,
             ], fn ($v) => $v !== null), array_slice($this->present->packages($run->workspace, $packages), 0, self::MAX_FOR_SALE)),
-                'note' => 'Di los valores tal cual, sin calcular nada. '.($this->canSend($run) ? 'Si dice que quiere uno, usa '.self::SEND.'.' : self::TO_TEAM)]);
+                'note' => 'Di los valores tal cual, sin calcular nada. '.($this->canSend($run) ? 'Si dice que quiere uno, usa '.self::SEND.'.' : self::TO_TEAM)] + PlusTax::note(array_filter(array_column($rows, 'plus_tax')) !== []));
     }
 
     private function send(AgentRun $run): AiTool
@@ -137,7 +139,7 @@ final class PackageAgentTools
                     return ['ok' => false, 'note' => 'Ese paquete no se vende: usa un package_id de '.self::FOR_SALE.'.'];
                 }
                 $row = $this->present->package($run->workspace, $package);
-                $about = ['name' => $row['name'], 'sessions' => $row['sessions'], 'price' => $row['price'], 'currency' => $row['currency']];
+                $about = ['name' => $row['name'], 'sessions' => $row['sessions'], 'price' => $row['price'], 'currency' => $row['currency']] + ($package->plus_tax ? ['plus_tax' => true] + PlusTax::note(true) : []);
                 [$contact, $chat] = [$run->contact, $run->conversation];
                 if (($asked = $this->ask($run, $package, $mode)) !== null) {
                     return $asked;

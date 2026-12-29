@@ -126,7 +126,7 @@ function contractKeys(array $row): array
     return $keys;
 }
 
-const CONTRACT_CARD = ['currency', 'id', 'image', 'name', 'price', 'quick_add', 'rating_avg', 'rating_count', 'regular_price', 'sale_price', 'url'];
+const CONTRACT_CARD = ['currency', 'id', 'image', 'name', 'plus_tax', 'price', 'quick_add', 'rating_avg', 'rating_count', 'regular_price', 'sale_price', 'url'];
 
 it('widgets.json: la forma de cada widget, las casillas con texto legal y nada secreto', function () {
     $res = $this->call('GET', "/p/{$this->key}/widgets.json?page_type=home&path=/", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co'])->assertOk();

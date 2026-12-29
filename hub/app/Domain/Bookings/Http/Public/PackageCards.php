@@ -13,6 +13,7 @@ use App\Domain\Bookings\Packages\PackagePresenter;
 use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\PlusTax;
 use Illuminate\Support\Collection;
 
 /**
@@ -55,7 +56,7 @@ final class PackageCards
     {
         $row = $this->presenter->package($ws, $p);
 
-        return self::texts($p->name, $p->sessions, (array) $row['services'], $row['price'], $row['currency'], $row['per_session'], $row['savings'], $p->valid_days, $p->return_hours);
+        return self::texts($p->name, $p->sessions, (array) $row['services'], $row['price'], $row['currency'], $row['per_session'], $row['savings'], $p->valid_days, $p->return_hours, $p->plus_tax);
     }
 
     /**
@@ -99,7 +100,7 @@ final class PackageCards
      * @param  array<array-key, array{name: string, active: bool}>  $services
      * @return array{name: string, sessions: string, services: list<string>, price: string, each: string, savings: string|null, valid: string, returns: string}
      */
-    private static function texts(string $name, int $sessions, array $services, string $price, string $currency, string $each, ?string $savings, ?int $days, ?int $hours): array
+    private static function texts(string $name, int $sessions, array $services, string $price, string $currency, string $each, ?string $savings, ?int $days, ?int $hours, bool $tax = false): array
     {
         $active = Collection::make($services)->where('active', true)->pluck('name')->all();
 
@@ -107,8 +108,8 @@ final class PackageCards
             'name' => $name,
             'sessions' => trans_choice('{1} :count sesión|[2,*] :count sesiones', $sessions, ['count' => $sessions]),
             'services' => array_values(array_map(strval(...), $active)),
-            'price' => BookingPageParts::money($price, $currency),
-            'each' => (string) __(':amount por sesión', ['amount' => BookingPageParts::money($each, $currency)]),
+            'price' => PlusTax::add(BookingPageParts::money($price, $currency), $tax),
+            'each' => (string) __(':amount por sesión', ['amount' => PlusTax::add(BookingPageParts::money($each, $currency), $tax)]),
             'savings' => $savings !== null ? (string) __('Ahorras :amount en cada una', ['amount' => BookingPageParts::money($savings, $currency)]) : null,
             'valid' => PackageTexts::valid($days),
             'returns' => PackageTexts::returns($hours),

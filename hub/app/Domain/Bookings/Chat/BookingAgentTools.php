@@ -23,6 +23,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\PlusTax;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
@@ -87,7 +88,9 @@ final class BookingAgentTools
                 $offered = array_slice(array_values(array_filter($this->rules->offered($run->workspace, $run->contact, self::identity($run), 'chat'),
                     fn (array $o) => $o['decision']->allowed)), 0, 20);
 
-                return ['services' => array_map(fn (array $o) => self::present($run->workspace, $o['service'], $o['decision']), $offered)]
+                $rows = array_map(fn (array $o) => self::present($run->workspace, $o['service'], $o['decision']), $offered);
+
+                return ['services' => $rows] + PlusTax::note(array_filter(array_column($rows, 'plus_tax')) !== [])
                     + ($offered === [] ? ['note' => 'No hay servicios que esta persona pueda agendar por aquí. No menciones otros ni digas por qué: sigue la conversación o pásala a una persona.'] : [])
                     + $this->webNote($run);
             });
@@ -101,7 +104,7 @@ final class BookingAgentTools
             'location' => __('booking.location.'.$s->location),
             'offer_when' => $s->offer_when !== null && trim($s->offer_when) !== '' ? mb_substr(trim($s->offer_when), 0, 300) : null,
             'description' => $s->description !== null ? mb_substr($s->description, 0, 300) : null,
-        ] + self::payment($workspace, $s, $decision), fn ($v) => $v !== null);
+        ] + ($payment = self::payment($workspace, $s, $decision)) + ['plus_tax' => $s->plus_tax && (float) ($payment['price'] ?? 0) > 0 ? true : null], fn ($v) => $v !== null);
     }
 
     /**

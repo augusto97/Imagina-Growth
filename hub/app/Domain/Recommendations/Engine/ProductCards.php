@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 final class ProductCards
 {
     public const COLUMNS = ['external_id', 'name', 'price', 'regular_price', 'sale_price', 'currency', 'image_url', 'permalink', 'rating_avg', 'rating_count',
-        'category_ids', 'purchases_7d', 'purchases_30d', 'purchases_90d', 'trend_score', 'type', 'stock_status', 'product_feed_id'];
+        'category_ids', 'purchases_7d', 'purchases_30d', 'purchases_90d', 'trend_score', 'type', 'stock_status', 'product_feed_id', 'plus_tax'];
 
     public static function eligible(string $workspaceId, string $siteId): Builder
     {
@@ -55,7 +55,7 @@ final class ProductCards
 
     /**
      * @param  list<\stdClass>  $rows  filas con self::COLUMNS
-     * @return list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int, quick_add: bool}>
+     * @return list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, plus_tax: bool, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int, quick_add: bool}>
      */
     public static function present(string $workspaceId, string $siteId, array $rows, string $currency): array
     {
@@ -88,6 +88,7 @@ final class ProductCards
                 'price' => (string) $money($p->price),
                 'regular_price' => $money($p->regular_price ?? null),
                 'sale_price' => $money($p->sale_price ?? null),
+                'plus_tax' => (bool) ($p->plus_tax ?? false),
                 'currency' => is_string($p->currency ?? null) && $p->currency !== '' ? $p->currency : $currency,
                 'image' => is_string($p->image_url ?? null) && $p->image_url !== '' ? $p->image_url : null,
                 'url' => is_string($p->permalink ?? null) && $p->permalink !== '' ? $p->permalink : null,

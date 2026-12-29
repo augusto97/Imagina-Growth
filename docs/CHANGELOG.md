@@ -1,5 +1,26 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-29 — Versión 0.98.0: precios con IVA y nada gratis
+
+Los precios no decían si el IVA iba aparte, y la app ofrecía un plan de $0 que nadie vende.
+
+**Precios con «+ IVA»**
+- **Tus planes:** en Plataforma → Planes, cada plan tiene «Lleva IVA». Los que tienen precio quedan marcados al actualizar.
+- **Cada negocio, los suyos:** en Configuración → Tu negocio → «Precios con IVA» se marcan los productos (todos, o unas categorías y unos productos), los
+  servicios de la agenda y los paquetes de sesiones. Los servicios, los paquetes y las calculadoras también tienen la casilla donde se escribe su precio.
+- **Se ve en todas partes:** la página para agendar, la calculadora, el chat, lo que escribe el agente, los correos, las recomendaciones de la tienda y la API.
+  Un producto nuevo de una categoría marcada también lo lleva.
+- **Se cobra siempre el precio asignado.** No se le suma nada a un enlace de pago, a una factura ni a una suscripción. Las cotizaciones del chat siguen con su
+  propio ajuste de impuesto.
+
+**Nada es gratis**
+- **El plan de $0 ya no se ofrece:** no sale al comparar planes, no se puede pedir ni se le asigna a un cliente nuevo.
+- **Nadie pierde el acceso.** Las cuentas sin plan siguen entrando a ver sus datos y leen «Sin plan». Plataforma → Instalación dice cuántas son.
+
+**Plugin 0.1.33:** los widgets de la tienda muestran «+ IVA» en los precios marcados.
+
+La migración agrega una columna a cuatro tablas y no cambia ningún precio.
+
 ## 2026-12-29 — Versión 0.97.0: volver a una copia de seguridad
 
 Las copias se hacían y se probaban solas, pero para restaurar una había que seguir a mano una guía larga.

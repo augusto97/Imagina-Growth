@@ -5,6 +5,7 @@ import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MoneyInput } from '@/components/ui/money-input';
 import { cn } from '@/lib/cn';
+import { PlusTaxCheck } from '@/components/PlusTaxCheck';
 import { multiplierToPct, newField, pctToMultiplier } from './model';
 import type { CalculatorKind, FieldType, QuoteDefinition, QuoteField, QuoteOption, QuotePackage } from './types';
 
@@ -304,6 +305,7 @@ export function PricesEditor({
                     <Input type="number" min={0} max={90} value={definition.range_pct} onChange={(e) => set('range_pct', num(e.target.value))} />
                 </Box>
             </section>
+            <PlusTaxCheck checked={definition.plus_tax === true} onChange={(v) => set('plus_tax', v)} />
         </div>
     );
 }

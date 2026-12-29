@@ -29,6 +29,8 @@ import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
 import { dropUnsaved } from '@/lib/unsaved';
 import { toast } from '@/stores/toast';
+import { plusTax } from '@/lib/plusTax';
+import { PlusTaxCheck } from '@/components/PlusTaxCheck';
 import { quoteQrPaths, useCalculator, useCalculators, useQuoteMutations } from './api';
 import { formatRange, momentFor, multiplierToPct, newField, pctToMultiplier, QUOTE_SECTIONS, sampleAnswers, type QuoteMoment, type QuoteSection } from './model';
 import { EmojiInput } from './PricesEditor';
@@ -504,6 +506,7 @@ function Editor({
                         <NumberBox label={t('quotes.editor.range')} value={def.range_pct} disabled={disabled} onChange={(v) => setD('range_pct', v ?? 0)} />
                         <NumberBox label={t('quotes.editor.round')} currency={cur} value={def.round_to} disabled={disabled} onChange={(v) => setD('round_to', v ?? 0)} />
                     </div>
+                    <PlusTaxCheck checked={def.plus_tax === true} disabled={disabled} onChange={(v) => setD('plus_tax', v)} />
                 </Part>
                 <Part title={t('quotes.editor.try')} description={t('quotes.editor.tryHelp')}>
                     <TryAnswers def={def} answers={answers} onAnswers={answer} />
@@ -511,7 +514,7 @@ function Editor({
                         {estimate ? (
                             <>
                                 <p className="igr:text-caption igr:text-muted-foreground">{t('quotes.editor.estimate')}</p>
-                                <p className="igr:text-section igr:font-semibold igr:tabular-nums">{formatRange(estimate.min, estimate.max, cur, i18n.language)}</p>
+                                <p className="igr:text-section igr:font-semibold igr:tabular-nums">{plusTax(formatRange(estimate.min, estimate.max, cur, i18n.language), def.plus_tax, estimate.max)}</p>
                                 {estimate.lines.length > 0 ? (
                                     <ul className="igr:mt-2 igr:space-y-1 igr:border-t igr:pt-2 igr:text-caption igr:text-muted-foreground">
                                         {estimate.lines.map((l, i) => (

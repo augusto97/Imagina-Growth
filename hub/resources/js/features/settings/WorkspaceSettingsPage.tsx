@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { Briefcase, Building2, Clock, DoorClosed, Paintbrush, Palette, Sparkles, Store } from 'lucide-react';
+import { Briefcase, Building2, Clock, DoorClosed, Paintbrush, Palette, Percent, Sparkles, Store } from 'lucide-react';
 import { type ReactNode, type SyntheticEvent, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -35,6 +35,7 @@ import { BrandKitCard } from './BrandKitCard';
 import { CloseBusinessCard } from './CloseBusiness';
 import { CurrencyPreviewNotice, useCurrencyPreview } from './CurrencyChange';
 import { HoursEditor } from './HoursEditor';
+import { PlusTaxCard } from './PlusTaxCard';
 import { businessTypeEdit, footerLine, settingsSections, type SettingsSectionId, verticalsFor } from './logic';
 import { useHoursForm } from './useHoursForm';
 
@@ -49,7 +50,7 @@ export function WorkspaceSettingsPage() {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const canSee = useCan('viewDashboards');
-    const sections = settingsSections({ seeBrand: canSee, close: workspace.abilities.includes('deleteWorkspace'), kit: canManage });
+    const sections = settingsSections({ seeBrand: canSee, close: workspace.abilities.includes('deleteWorkspace'), kit: canManage, prices: canManage });
     const nav = sections.map((id) => ({ id, label: t(`business.nav.${id}`), icon: SECTION_ICONS[id], danger: id === 'cerrar' }));
     return (
         <>
@@ -76,6 +77,11 @@ export function WorkspaceSettingsPage() {
                             <HoursCard />
                         </section>
                     </div>
+                    {canManage ? (
+                        <section id="iva" className="igr:scroll-mt-6">
+                            <PlusTaxCard />
+                        </section>
+                    ) : null}
                     <section id="marca" className="igr:scroll-mt-6">
                         <BrandKitCard />
                     </section>
@@ -104,6 +110,7 @@ const SECTION_ICONS: Record<SettingsSectionId, typeof Store> = {
     oficio: Sparkles,
     datos: Building2,
     horario: Clock,
+    iva: Percent,
     marca: Paintbrush,
     contacto: Palette,
     cerrar: DoorClosed,

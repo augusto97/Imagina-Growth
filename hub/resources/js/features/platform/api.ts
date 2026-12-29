@@ -265,6 +265,8 @@ export interface PlatformPlan extends Omit<PlanInfo, "metric"> {
     included_contacts: number | null;
     public: boolean;
     archived: boolean;
+    /** Lo que rige en una cuenta sin plan (0.98.0): no se ofrece ni se asigna. */
+    no_plan?: boolean;
     accounts?: number;
 }
 
@@ -288,6 +290,7 @@ export interface PlanInput {
     limits: Record<string, number | null>;
     price_usd: number;
     price_cop: number | null;
+    plus_tax: boolean;
     public: boolean;
 }
 

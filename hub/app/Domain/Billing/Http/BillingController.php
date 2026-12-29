@@ -80,8 +80,10 @@ final class BillingController
                 'trial_ends_at' => $status['trial_ends_at'],
             ],
             'plan' => $plan === null ? null : $this->plans->measured($workspace, $plan),
+            // La cuenta no paga ninguno (0.98.0): se dice «Sin plan», nunca «$0 al mes».
+            'no_plan' => $plan !== null && $plan->id === PlanCatalog::noPlanId(),
             'annual_discount_pct' => PlanPricing::annualDiscountPct(),
-            // assigned: la cuenta tiene plan; default: rige el plan gratuito por defecto; unrestricted: sin plan = todo.
+            // assigned: la cuenta tiene plan; default: no tiene plan (rige lo mínimo); unrestricted: sin plan = todo.
             'plan_source' => $this->plans->source($workspace),
             'usage' => $usage->for($workspace),
             'modules' => $modules,
@@ -94,7 +96,7 @@ final class BillingController
             // Con qué se puede pagar solo (0.74.0). Vacío: la plataforma no tiene pasarelas y el plan se pide.
             'gateways' => $canBilling ? array_map(fn (BillingGateway $g) => ['key' => $g->name(), 'label' => BillingGateways::label($g->name()), 'test' => $g->test()], $gateways->configured()) : [],
             'subscription' => $canBilling ? AccountBilling::subscription($account)?->toPublicArray() : null,
-            // «Cancelar mi plan» solo si hay un plan gratuito al que volver.
+            // «Cancelar mi plan» solo si hay a qué volver.
             'can_end_plan' => PlanCatalog::defaultPlanId() !== null,
             // «Lo que te devolvió la plataforma» (0.29.0, A2): lo generado este mes frente al precio del plan.
             'return' => $return->forMonth($workspace),

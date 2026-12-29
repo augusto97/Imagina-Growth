@@ -11,6 +11,7 @@ use App\Domain\Quotes\Actions\RequestQuote;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Quotes\Support\QuoteEngine;
+use App\Support\Money\PlusTax;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -76,8 +77,10 @@ final class QuoteAgentTools
                 $currency = (string) (($calculator->definition['currency'] ?? null) ?: ($run->workspace->currency ?: 'COP'));
                 $quote = $this->record($run, $calculator, $estimate);
                 $note = $calculator->definition['note'] ?? null;
+                $taxed = ($calculator->definition['plus_tax'] ?? false) === true;
 
                 return array_filter([
+                    'plus_tax' => $taxed ? true : null,
                     'ok' => true,
                     'calculator' => $calculator->name,
                     'min' => self::amount($estimate['min']),
@@ -87,7 +90,7 @@ final class QuoteAgentTools
                     'saved' => $quote !== null,
                     'quote_id' => $quote?->publicId(),
                     'instructions' => 'Dile el rango tal cual (desde el mínimo hasta el máximo, en '.$currency.') y que es un estimado: el equipo confirma el precio final. No des otro número ni lo redondees distinto.',
-                ], fn ($v) => $v !== null);
+                ] + PlusTax::note($taxed), fn ($v) => $v !== null);
             });
     }
 

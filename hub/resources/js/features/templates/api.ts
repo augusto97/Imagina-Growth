@@ -375,6 +375,8 @@ export interface EmailCatalogProduct {
     url: string | null;
     /** El precio que paga hoy (el de oferta si lo hay). */
     price: string;
+    /** Se muestra con «+ IVA» al final (0.98.0). */
+    plus_tax?: boolean;
     regular_price: string | null;
     on_sale: boolean;
     currency: string;

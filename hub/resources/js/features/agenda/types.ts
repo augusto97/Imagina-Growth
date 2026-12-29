@@ -322,6 +322,8 @@ export interface Service {
     /** Minutos libres antes de cada cita. */
     buffer_before_min: number;
     price: string | null;
+    /** Se muestra con «+ IVA» al final (0.98.0); se cobra el precio. */
+    plus_tax?: boolean;
     location: Location;
     /** La dirección, el número o el enlace de la videollamada (este solo se ve después de agendar). */
     location_detail: string | null;

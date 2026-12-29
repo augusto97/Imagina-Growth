@@ -50,7 +50,7 @@ final class RecommendationEngine implements RecommendationService
      * Igual que recommend() y además dice si se usó el respaldo (más vendidos)
      * porque no había señal para ese tipo.
      *
-     * @return array{products: list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int}>, fallback: bool}
+     * @return array{products: list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, plus_tax: bool, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int}>, fallback: bool}
      */
     public function recommendWithSource(string $kind, RecommendationContext $context, int $limit = 4): array
     {

@@ -11,6 +11,7 @@ use App\Domain\Commerce\Feed\Support\FeedLookup;
 use App\Domain\Commerce\Feed\Support\FeedPrices;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Support\CartRestoreLink;
+use App\Domain\Commerce\Support\ProductTax;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
@@ -54,6 +55,7 @@ use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use App\Support\Money\PlusTax;
 use App\Support\Tenancy\RedisKey;
 use App\Support\Tenancy\WorkspaceLocale;
 use Carbon\CarbonImmutable;
@@ -667,7 +669,7 @@ final class SendInboxMessage
         $lines = [(string) ($product['name'] ?? '')];
         $price = (string) ($product['sale_price'] ?? '') !== '' ? (string) $product['sale_price'] : (string) ($product['price'] ?? '');
         if ($price !== '') {
-            $lines[] = self::money($price, $currency);
+            $lines[] = PlusTax::add(self::money($price, $currency), (bool) ($product['plus_tax'] ?? false));
         }
         // Si el archivo de la tienda no dice si hay, el mensaje tampoco (0.95.0): ahí llega en null; la tienda en vivo siempre lo dice.
         $lines[] = match (array_key_exists('stock_status', $product) ? $product['stock_status'] : 'instock') {
@@ -734,7 +736,7 @@ final class SendInboxMessage
             }
         }
         try {
-            return FeedPrices::toSend($this->site->handle($site, 'product.lookup', ['ids' => $ids, 'limit' => count($ids)], timeout: 8));
+            return ProductTax::onto($site->workspace_id, $site->id, FeedPrices::toSend($this->site->handle($site, 'product.lookup', ['ids' => $ids, 'limit' => count($ids)], timeout: 8)));
         } catch (RuntimeException $e) {
             throw new InvalidArgumentException(__('La tienda no respondió: :msg', ['msg' => $e->getMessage()]), 0, $e);
         }

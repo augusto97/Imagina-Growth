@@ -19,7 +19,7 @@ final class SavePlan
     public function __construct(private readonly PlanResolver $plans, private readonly RecordAuditLog $audit, private readonly EnforceAgentLimit $agents) {}
 
     /**
-     * @param  array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop?: float|int|string|null, included_contacts?: int|null, clients_included?: int|null, extra_client_usd?: float|int|string|null, extra_client_cop?: float|int|string|null, ai_by_consumption?: bool, public: bool}  $data
+     * @param  array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop?: float|int|string|null, included_contacts?: int|null, clients_included?: int|null, extra_client_usd?: float|int|string|null, extra_client_cop?: float|int|string|null, ai_by_consumption?: bool, plus_tax?: bool, public: bool}  $data
      */
     public function create(string $id, array $data, ?User $actor): Plan
     {
@@ -30,7 +30,7 @@ final class SavePlan
     }
 
     /**
-     * @param  array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop?: float|int|string|null, included_contacts?: int|null, clients_included?: int|null, extra_client_usd?: float|int|string|null, extra_client_cop?: float|int|string|null, ai_by_consumption?: bool, public: bool}  $data
+     * @param  array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop?: float|int|string|null, included_contacts?: int|null, clients_included?: int|null, extra_client_usd?: float|int|string|null, extra_client_cop?: float|int|string|null, ai_by_consumption?: bool, plus_tax?: bool, public: bool}  $data
      */
     public function update(Plan $plan, array $data, ?User $actor): Plan
     {
@@ -56,7 +56,7 @@ final class SavePlan
     }
 
     /**
-     * @param  array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop?: float|int|string|null, included_contacts?: int|null, clients_included?: int|null, extra_client_usd?: float|int|string|null, extra_client_cop?: float|int|string|null, ai_by_consumption?: bool, public: bool}  $data
+     * @param  array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop?: float|int|string|null, included_contacts?: int|null, clients_included?: int|null, extra_client_usd?: float|int|string|null, extra_client_cop?: float|int|string|null, ai_by_consumption?: bool, plus_tax?: bool, public: bool}  $data
      * @return array<string, mixed>
      */
     private function attributes(array $data): array
@@ -74,6 +74,7 @@ final class SavePlan
             'extra_client_usd' => $data['extra_client_usd'] ?? null,
             'extra_client_cop' => $data['extra_client_cop'] ?? null,
             'ai_by_consumption' => (bool) ($data['ai_by_consumption'] ?? false),
+        ] + (isset($data['plus_tax']) ? ['plus_tax' => (bool) $data['plus_tax']] : []) + [
             'public' => (bool) $data['public'],
         ];
     }

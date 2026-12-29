@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { HeroCard } from '@/components/ui/hero-card';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
+import { plusTax } from '@/lib/plusTax';
 import type { BillingOverview } from './api';
 import { LIMIT_ROWS, type LimitCell, annualPrice, asksToKeep, extraClientPrice, limitCell, nextPlan, planPrice, trialNotice } from './model';
 
@@ -49,6 +50,8 @@ export function PlanHero({ data, keep }: { data: BillingOverview; keep: ReactNod
     const extra = plan ? extraClientPrice(plan, workspace.currency) : null;
     const money = (amount: string | number, currency: string) => formatMoney(amount, currency, workspace.locale);
     const asked = data.pending_request;
+    // Sin plan no hay precio que mostrar: «$0» se leía como un plan gratis (0.98.0).
+    const costs = price !== null && data.no_plan !== true;
 
     return (
         <HeroCard
@@ -66,24 +69,25 @@ export function PlanHero({ data, keep }: { data: BillingOverview; keep: ReactNod
                     )}
                 </span>
             }
-            title={plan ? plan.name : t('billing.plan.none')}
+            title={plan && data.no_plan !== true ? plan.name : t('billing.plan.none')}
             value={
-                price ? (
+                costs ? (
                     <>
-                        {money(price.amount, price.currency)} <span className="igr:text-body igr:font-normal igr:tracking-normal igr:text-muted-foreground">{t('billing.plan.perMonth')}</span>
+                        {money(price.amount, price.currency)} <span className="igr:text-body igr:font-normal igr:tracking-normal igr:text-muted-foreground">{t(plan?.plus_tax && Number(price.amount) > 0 ? 'billing.plan.perMonthTax' : 'billing.plan.perMonth')}</span>
                     </>
                 ) : undefined
             }
             description={
-                plan && price ? (
+                plan && data.no_plan === true ? (
+                    t('billing.plan.defaultHelp')
+                ) : plan && price ? (
                     <>
                         <Line>{plan.included > 0 ? t(`billing.plan.included_${plan.metric}`, { count: plan.included, n: formatNumber(plan.included, workspace.locale) }) : t(`billing.plan.unlimited_${plan.metric}`)}</Line>
-                        {extra ? <Line>{t('billing.plan.extraClient', { count: plan.clients_included ?? 0, price: money(extra.amount, extra.currency) })}</Line> : null}
+                        {extra ? <Line>{t('billing.plan.extraClient', { count: plan.clients_included ?? 0, price: plusTax(money(extra.amount, extra.currency), plan.plus_tax, extra.amount) })}</Line> : null}
                         {data.account.billing_cycle === 'annual' ? (
-                            <Line>{t('billing.annual.pays', { pct: data.annual_discount_pct ?? 0, total: money(annualPrice(price.amount, data.annual_discount_pct ?? 0).year, price.currency) })}</Line>
+                            <Line>{t('billing.annual.pays', { pct: data.annual_discount_pct ?? 0, total: plusTax(money(annualPrice(price.amount, data.annual_discount_pct ?? 0).year, price.currency), plan.plus_tax, price.amount) })}</Line>
                         ) : null}
                         {paidUntil ? <Line>{t('billing.annual.paidUntil', { month: formatPeriod(paidUntil, workspace.locale) })}</Line> : null}
-                        {data.plan_source === 'default' ? <Line>{t('billing.plan.defaultHelp')}</Line> : null}
                     </>
                 ) : (
                     t('billing.plan.noneHelp')

@@ -25,6 +25,7 @@ import { isApiError } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { moneyText, parseMoney } from '@/lib/money';
 import { blockedByError } from '@/lib/staleQuery';
+import { plusTax } from '@/lib/plusTax';
 import { toast } from '@/stores/toast';
 import { usePackages, useSellPackage } from './api';
 import { PackageIssueNote } from './PackageIssueNote';
@@ -79,7 +80,7 @@ function PackageField({ id, options, value, onChange }: { id: string; options: S
             </Select>
             {picked ? (
                 <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
-                    {[t('packages.sessions', { count: picked.sessions }), formatMoney(picked.price, picked.currency, workspace.locale), t('packages.perSession', { amount: formatMoney(picked.per_session, picked.currency, workspace.locale) })].join(' · ')}
+                    {[t('packages.sessions', { count: picked.sessions }), plusTax(formatMoney(picked.price, picked.currency, workspace.locale), picked.plus_tax, picked.price), t('packages.perSession', { amount: formatMoney(picked.per_session, picked.currency, workspace.locale) })].join(' · ')}
                 </p>
             ) : null}
         </div>

@@ -14,6 +14,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { Avatar } from '@/components/ui/avatar';
 import { MoneyInput } from '@/components/ui/money-input';
+import { PlusTaxCheck } from '@/components/PlusTaxCheck';
 import { useRadioGroup } from '@/hooks/useRadioGroup';
 import { useAgendaMutations } from './api';
 import { cleanQuestions, colorFor, DURATIONS, INTERVALS, PALETTE, questionWithoutOptions } from './model';
@@ -35,6 +36,7 @@ interface Form {
     description: string;
     duration_min: number;
     price: string;
+    plus_tax: boolean;
     color: string | null;
     location: Location;
     location_detail: string;
@@ -56,6 +58,7 @@ function initial(service: Service | null): Form {
         description: service?.description ?? '',
         duration_min: service?.duration_min ?? 30,
         price: service?.price ?? '',
+        plus_tax: service?.plus_tax ?? false,
         color: service?.color ?? null,
         location: service?.location ?? 'onsite',
         location_detail: service?.location_detail ?? '',
@@ -109,6 +112,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                     description: form.description.trim() || null,
                     duration_min: form.duration_min,
                     price: form.price === '' ? null : form.price,
+                    plus_tax: form.plus_tax,
                     color: form.color,
                     location: form.location,
                     location_detail: form.location_detail.trim() || null,
@@ -206,6 +210,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                                     placeholder={t('agenda.services.pricePlaceholder')}
                                     onValueChange={(v) => set('price', v)}
                                 />
+                                <PlusTaxCheck price={form.price} currency={workspace.currency} checked={form.plus_tax} onChange={(v) => set('plus_tax', v)} />
                             </Field>
                             <fieldset>
                                 <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.editor.color')}</legend>

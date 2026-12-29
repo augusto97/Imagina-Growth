@@ -43,6 +43,8 @@ export interface QuoteDefinition {
     minimum: number;
     range_pct: number;
     round_to: number;
+    /** Sus precios se muestran con «+ IVA» al final (0.98.0). */
+    plus_tax?: boolean;
     /** Frase de bienvenida del cotizador público. */
     intro?: string | null;
     note: string | null;

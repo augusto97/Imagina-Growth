@@ -8,6 +8,10 @@
             "actions": "Acciones"
         },
         "open": "Abrir",
+        "plusTax": "+ IVA",
+        "plusTaxMark": "Lleva IVA",
+        "plusTaxShown": "Tus clientes lo ven así: {{price}}. Se cobra el precio que escribiste.",
+        "plusTaxRule": "Los precios se muestran con «+ IVA» al final. No se les suma nada.",
         "soon": "Muy pronto",
         "sectionNav": {
             "label": "Secciones de {{section}}",

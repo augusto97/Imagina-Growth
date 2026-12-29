@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Bookings\Models;
 
 use App\Support\Ids\HasPrefixedUlid;
+use App\Support\Money\PlusTax;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -30,6 +31,7 @@ use Illuminate\Support\Str;
  * @property int $buffer_min
  * @property int $buffer_before_min
  * @property string|null $price
+ * @property bool $plus_tax su precio se muestra con «+ IVA» (0.98.0); se cobra el precio tal cual
  * @property string $location onsite | online | phone | whatsapp
  * @property string|null $color
  * @property string|null $location_detail
@@ -94,12 +96,12 @@ class BookingService extends Model
     public const INTERVALS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 
     /** Lo mismo que la base: un servicio recién creado ya trae sus reglas de fábrica sin volver a leerlo. */
-    protected $attributes = ['access' => 'public', 'on_page' => true, 'on_chat' => true, 'payment_mode' => 'none', 'hold_minutes' => self::HOLD_MINUTES, 'refund_hours' => 24, 'deposit_type' => 'full'];
+    protected $attributes = ['access' => 'public', 'on_page' => true, 'on_chat' => true, 'payment_mode' => 'none', 'hold_minutes' => self::HOLD_MINUTES, 'refund_hours' => 24, 'deposit_type' => 'full', 'plus_tax' => false];
 
     protected $fillable = ['workspace_id', 'name', 'slug', 'description', 'duration_min', 'buffer_min', 'buffer_before_min', 'price', 'location', 'color',
         'location_detail', 'meeting_provider', 'staff_ids', 'min_notice_hours', 'max_days_ahead', 'slot_interval_min', 'max_per_day', 'questions', 'active',
         'access', 'access_rule', 'on_page', 'on_chat', 'offer_when', 'max_per_contact', 'max_per_contact_days', 'payment_mode', 'hold_minutes',
-        'free_rule', 'payment_account_id', 'refund_hours', 'deposit_type', 'deposit_value'];
+        'free_rule', 'payment_account_id', 'refund_hours', 'deposit_type', 'deposit_value', 'plus_tax'];
 
     protected function casts(): array
     {
@@ -107,7 +109,13 @@ class BookingService extends Model
             'buffer_before_min' => 'integer', 'min_notice_hours' => 'integer', 'max_days_ahead' => 'integer', 'slot_interval_min' => 'integer',
             'max_per_day' => 'integer', 'price' => 'decimal:2', 'access_rule' => 'array', 'on_page' => 'boolean', 'on_chat' => 'boolean',
             'max_per_contact' => 'integer', 'max_per_contact_days' => 'integer', 'hold_minutes' => 'integer', 'free_rule' => 'array', 'refund_hours' => 'integer',
-            'deposit_value' => 'decimal:2'];
+            'deposit_value' => 'decimal:2', 'plus_tax' => 'boolean'];
+    }
+
+    /** Un precio de este servicio, ya escrito, con «+ IVA» si lo lleva (0.98.0). */
+    public function withTax(string $price): string
+    {
+        return PlusTax::add($price, $this->plus_tax);
     }
 
     /** La dirección de un servicio nuevo en la página de reservas: sale del nombre, con un número si ya está tomada. */

@@ -79,7 +79,7 @@ final class EndSubscription
         }
     }
 
-    /** Terminó lo pagado y el dueño dejó el plan: vuelve al plan gratuito por defecto. */
+    /** Terminó lo pagado y el dueño dejó el plan: queda sin plan. */
     public function endPlan(BillingSubscription $subscription): void
     {
         $account = Account::query()->find($subscription->account_id);

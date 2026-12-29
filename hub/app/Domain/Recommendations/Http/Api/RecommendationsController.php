@@ -212,10 +212,10 @@ final class RecommendationsController
             // El ID escrito tal cual va de primero: «5» también está en el nombre de muchos (0.78.0).
             ->when($q !== '', fn ($query) => $query->orderByRaw('external_id = ? DESC', [$q]))
             ->orderByDesc('purchases_90d')->orderBy('name')->limit(20)
-            ->get(['external_id', 'name', 'image_url', 'price', 'stock_status', 'purchases_90d', 'category_ids']);
+            ->get(['external_id', 'name', 'image_url', 'price', 'stock_status', 'purchases_90d', 'category_ids', 'plus_tax']);
 
         return response()->json(['data' => $rows->map(fn ($r) => [
-            'id' => (string) $r->external_id, 'name' => $r->name, 'image' => $r->image_url, 'price' => number_format((float) $r->price, 2, '.', ''),
+            'id' => (string) $r->external_id, 'name' => $r->name, 'image' => $r->image_url, 'price' => number_format((float) $r->price, 2, '.', ''), 'plus_tax' => (bool) $r->plus_tax,
             'in_stock' => in_array($r->stock_status, [null, 'instock', 'onbackorder'], true), 'sold_90d' => (int) $r->purchases_90d,
             'category_ids' => array_values(array_map('strval', (array) json_decode((string) $r->category_ids, true))),
         ])->values()]);

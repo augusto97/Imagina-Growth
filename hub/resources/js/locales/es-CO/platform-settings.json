@@ -710,7 +710,7 @@
                     "help": "Para dueños, administradores y agencias. Esta pantalla la pide siempre."
                 },
                 "self_service_accounts": {
-                    "label": "Negocios gratis que una persona crea sola",
+                    "label": "Negocios sin plan que una persona crea sola",
                     "help": "Cuántas cuentas sin plan puede abrir una persona con «Crear negocio». Las que tienen plan y las de una agencia no cuentan. 0: sin tope."
                 },
                 "invitations_per_day": {
@@ -719,7 +719,7 @@
                 },
                 "default_plan": {
                     "label": "Plan de una cuenta nueva",
-                    "help": "El que rige mientras no le asignes otro. Diagnóstico es el gratuito."
+                    "help": "El que rige mientras no le asignes otro. «Sin plan» solo deja entrar a ver los datos."
                 },
                 "health_token": {
                     "label": "Token de la página de salud",

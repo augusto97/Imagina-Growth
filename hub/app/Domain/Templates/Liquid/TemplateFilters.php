@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Liquid;
 
+use App\Support\Money\PlusTax;
 use Carbon\CarbonImmutable;
 use Keepsuit\Liquid\Filters\FiltersProvider;
 use NumberFormatter;
@@ -53,6 +54,12 @@ final class TemplateFilters extends FiltersProvider
         $formatted = $formatter->formatCurrency($amount, $currency);
 
         return $formatted === false ? number_format($amount, $digits, ',', '.') : str_replace("\u{00A0}", ' ', $formatted);
+    }
+
+    /** Un precio ya escrito con «+ IVA» (0.98.0): el filtro `moneda` lo deja igual. Uno que no es un número queda como está. */
+    public static function plusTax(string $amount, string $currency, string $locale): string
+    {
+        return is_numeric($amount) ? PlusTax::add(self::money((float) $amount, $currency, $locale), true) : $amount;
     }
 
     public function fecha(mixed $input, string $format = 'larga'): string

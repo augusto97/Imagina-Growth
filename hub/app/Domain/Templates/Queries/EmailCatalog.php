@@ -85,7 +85,7 @@ final class EmailCatalog
     /**
      * Los productos de una lista con la forma pública de `ProductCards::present`.
      *
-     * @return list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int, quick_add: bool}>
+     * @return list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, plus_tax: bool, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int, quick_add: bool}>
      */
     public static function products(string $workspaceId, string $list, int $limit = self::LIMIT): array
     {
@@ -102,9 +102,9 @@ final class EmailCatalog
     /**
      * Un producto (de `ProductCards::present` o del motor de recomendaciones) como lo ve una plantilla. En HTML los
      * textos se escapan; el precio es el de oferta si lo hay. En otra moneda que la del negocio (0.95.0: un archivo puede traer dos) va ya
-     * escrito con la suya, y el filtro `moneda` lo deja igual.
+     * escrito con la suya, y el filtro `moneda` lo deja igual. Lo mismo si lleva «+ IVA» (0.98.0).
      *
-     * @param  array{name: string, url: string|null, image: string|null, price: string, regular_price: string|null, sale_price: string|null, currency: string, rating_avg: float|null}  $p
+     * @param  array{name: string, url: string|null, image: string|null, price: string, regular_price: string|null, sale_price: string|null, plus_tax?: bool, currency: string, rating_avg: float|null}  $p
      * @param  array<string, mixed>  $own  la moneda y la configuración regional del negocio (`TemplateVariables::register`)
      * @return array<string, mixed>
      */
@@ -118,7 +118,7 @@ final class EmailCatalog
             'nombre' => $e($p['name']),
             'url' => $e($p['url']),
             'imagen' => $e($p['image']),
-            'precio' => $money($p['sale_price'] ?? $p['price']),
+            'precio' => ($p['plus_tax'] ?? false) ? TemplateFilters::plusTax($p['sale_price'] ?? $p['price'], $p['currency'], (string) ($own['locale'] ?? 'es_CO')) : $money($p['sale_price'] ?? $p['price']),
             'precio_normal' => $money($p['regular_price'] ?? $p['price']),
             'en_oferta' => $p['sale_price'] !== null && $p['regular_price'] !== null && (float) $p['sale_price'] < (float) $p['regular_price'],
             'calificacion' => $p['rating_avg'],

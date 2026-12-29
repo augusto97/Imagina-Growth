@@ -17,8 +17,9 @@ const CYCLES: readonly BillingCycle[] = ['monthly', 'annual'];
 /** El plan y la forma de pago en palabras: «Pro · Mes a mes». */
 export function usePlanText(plans: readonly PlatformPlan[]) {
     const { t } = useTranslation();
-    const name = (id: string | null) => (id === null ? t('platform.accounts.noPlanShort') : (plans.find((p) => p.id === id)?.name ?? id));
-    return { name, full: (a: PlatformAccount) => (a.plan_id === null ? name(null) : `${name(a.plan_id)} · ${t(`platform.accounts.cycle_${a.billing_cycle}`)}`) };
+    const none = (id: string | null) => id === null || plans.find((p) => p.id === id)?.no_plan === true;
+    const name = (id: string | null) => (none(id) ? t('platform.accounts.noPlanShort') : (plans.find((p) => p.id === id)?.name ?? id ?? ''));
+    return { name, full: (a: PlatformAccount) => (none(a.plan_id) ? name(null) : `${name(a.plan_id)} · ${t(`platform.accounts.cycle_${a.billing_cycle}`)}`) };
 }
 
 /** Lo que hay que saber del pago: cobro automático (o que falló) y hasta cuándo está pagado el año. */
@@ -50,9 +51,10 @@ export function ChangePlanDialog({ account, plans, onClose }: { account: Platfor
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const assign = useAssignPlan();
-    const [plan, setPlan] = useState(account.plan_id ?? '');
+    const saved = plans.find((p) => p.id === account.plan_id)?.no_plan === true ? '' : (account.plan_id ?? '');
+    const [plan, setPlan] = useState(saved);
     const [cycle, setCycle] = useState<BillingCycle>(account.billing_cycle);
-    const changed = plan !== (account.plan_id ?? '') || (plan !== '' && cycle !== account.billing_cycle);
+    const changed = plan !== saved || (plan !== '' && cycle !== account.billing_cycle);
     const auto = account.subscription ?? null;
     const save = () =>
         assign.mutate(
@@ -77,7 +79,7 @@ export function ChangePlanDialog({ account, plans, onClose }: { account: Platfor
                             <Select {...field} value={plan} onChange={(e) => setPlan(e.target.value)}>
                                 <option value="">{t('platform.accounts.noPlanShort')}</option>
                                 {plans
-                                    .filter((p) => !p.archived || p.id === account.plan_id)
+                                    .filter((p) => p.no_plan !== true && (!p.archived || p.id === account.plan_id))
                                     .map((p) => (
                                         <option key={p.id} value={p.id}>
                                             {p.public ? p.name : `${p.name} (${t('platform.accounts.internal')})`}

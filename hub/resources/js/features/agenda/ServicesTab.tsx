@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { plusTax } from '@/lib/plusTax';
 import { useAgendaMutations } from './api';
 import { colorFor, durationLabel, money } from './model';
 import { onPublicPage, ruleBadges } from './rules';
@@ -104,7 +105,7 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
                                             <Clock className="igr:size-3.5" aria-hidden />
                                             {durationLabel(s.duration_min)}
                                         </span>
-                                        {s.price !== null ? <span className="igr:shrink-0 igr:tabular-nums">{money(s.price, workspace.currency)}</span> : null}
+                                        {s.price !== null ? <span className="igr:shrink-0 igr:tabular-nums">{plusTax(money(s.price, workspace.currency), s.plus_tax, s.price)}</span> : null}
                                         <span className="igr:inline-flex igr:shrink-0 igr:items-center igr:gap-1">
                                             <Icon className="igr:size-3.5" aria-hidden />
                                             {t(`agenda.editor.locations.${s.location}`)}

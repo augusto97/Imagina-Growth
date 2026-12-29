@@ -19,7 +19,7 @@ use Laravel\Pennant\Feature;
  * trabajo (`workspace_feature_overrides`).
  *
  * Sin plan asignado no es «todo» (docs/auditoria-2026-11.md S3): aplica el plan por defecto
- * (`igr-plans.default_plan`, Diagnóstico: analítica, segmentos, RFM y hallazgos, IA mínima y sin
+ * (`igr-plans.default_plan`, «Sin plan»: analítica, segmentos, RFM y hallazgos, IA mínima y sin
  * correo por la plataforma). Solo `default_plan = none` deja todo permitido (desarrollo y pruebas).
  * Las cuentas propias del superadmin tienen asignado el plan `plataforma` (todo, sin topes): lo
  * asignan la migración `2026_11_25_300100`, `CreateWorkspace` cuando un superadmin crea su propia
@@ -113,7 +113,7 @@ final class PlanResolver
             }
             $included = $plan->metric === Plan::EITHER && $key === Plan::CONTACTS ? (int) $plan->included_contacts : $plan->included;
 
-            // 0 incluidos = sin tope de volumen (el plan gratuito y el de la plataforma).
+            // 0 incluidos = sin tope de volumen (sin plan y el de la plataforma).
             return $included > 0 ? $included : null;
         }
         $value = ((array) ($plan->limits ?? []))[$key] ?? null;

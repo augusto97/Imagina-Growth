@@ -47,6 +47,7 @@ final class EmailCatalogController
                 'image' => $p['image'],
                 'url' => $p['url'],
                 'price' => $p['sale_price'] ?? $p['price'],
+                'plus_tax' => $p['plus_tax'],
                 'regular_price' => $p['regular_price'],
                 'on_sale' => $p['sale_price'] !== null && $p['regular_price'] !== null && (float) $p['sale_price'] < (float) $p['regular_price'],
                 'currency' => $p['currency'],

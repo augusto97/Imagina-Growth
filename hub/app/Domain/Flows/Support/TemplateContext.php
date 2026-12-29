@@ -30,6 +30,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Liquid\TemplateFilters;
 use App\Domain\Templates\Rendering\SampleData;
 use App\Domain\Templates\Rendering\TemplateVariables;
+use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -88,7 +89,7 @@ final class TemplateContext
             $vars['envio'] = self::shipment($props);
         }
         if (isset($props['product_id'])) {
-            $vars['producto'] = self::product($state->workspace->id, (string) $props['product_id'], $props, $state->run->siteId());
+            $vars['producto'] = self::product($state->workspace, (string) $props['product_id'], $props, $state->run->siteId());
         }
         if (is_string($props['appointment_id'] ?? null)) {
             $cita = self::appointment($state, $props['appointment_id']);
@@ -379,14 +380,16 @@ final class TemplateContext
      * @param  array<string, mixed>  $props
      * @return array<string, mixed>
      */
-    private static function product(string $workspaceId, string $externalId, array $props, ?string $siteId): array
+    private static function product(Workspace $workspace, string $externalId, array $props, ?string $siteId): array
     {
-        $row = DB::table('products')->where('workspace_id', $workspaceId)->when($siteId !== null, fn ($q) => $q->where('site_id', $siteId))->where('external_id', $externalId)
-            ->first(['name', 'price', 'permalink', 'image_url']);
+        $row = DB::table('products')->where('workspace_id', $workspace->id)->when($siteId !== null, fn ($q) => $q->where('site_id', $siteId))->where('external_id', $externalId)
+            ->first(['name', 'price', 'currency', 'permalink', 'image_url', 'plus_tax']);
+        $price = (string) ($row->price ?? $props['price'] ?? '');
 
         return array_filter([
             'nombre' => (string) ($row->name ?? $props['name'] ?? ''),
-            'precio' => (string) ($row->price ?? $props['price'] ?? ''),
+            // Ya escrito si lleva «+ IVA» (0.98.0): el filtro `moneda` lo deja igual.
+            'precio' => $row !== null && $row->plus_tax ? TemplateFilters::plusTax($price, (string) ($row->currency ?: $workspace->currency ?: 'COP'), $workspace->locale ?: 'es_CO') : $price,
             'url' => (string) ($row->permalink ?? ''),
             'imagen' => (string) ($row->image_url ?? ''),
         ], fn ($v) => $v !== '');

@@ -266,8 +266,9 @@ final class ChatSlots
                 : __('Ya pagaste :amount para reservar :service: no tienes que pagarlos otra vez. Elige tu nueva hora:', $vars);
         }
         $deposit = (float) $decision->balance() > 0; // las dos cifras: lo que vale y con cuánto se reserva (0.82.0)
-        $vars = ['service' => $service->name, 'min' => $service->duration_min, 'amount' => self::money($decision->amount, $decision->currency), 'when' => (string) $only,
-            'total' => self::money($decision->total ?? $decision->amount, $decision->currency)];
+        $amount = self::money($decision->amount, $decision->currency);
+        $vars = ['service' => $service->name, 'min' => $service->duration_min, 'amount' => $deposit ? $amount : $service->withTax($amount), 'when' => (string) $only,
+            'total' => $service->withTax(self::money($decision->total ?? $decision->amount, $decision->currency))];
 
         return match (true) {
             $only !== null && $paid !== null => __('Tu pago de :service ya está hecho: no tienes que pagar otra vez. Tengo libre el :when. ¿Te la agendo?', $vars),
@@ -285,18 +286,18 @@ final class ChatSlots
     private static function about(BookingService $service, BookingDecision $decision): string
     {
         return __(':min min', ['min' => $service->duration_min]).match ($decision->payment) {
-            'before' => ' · '.self::cost($decision),
+            'before' => ' · '.self::cost($service, $decision),
             'package' => ' · '.__('Con tu paquete'),
             default => '',
         };
     }
 
     /** Lo que cuesta algo que se paga antes: «$80.000, se paga antes» o, con un anticipo (0.82.0), «$80.000, reservas con $24.000». */
-    public static function cost(BookingDecision $decision): string
+    public static function cost(BookingService $service, BookingDecision $decision): string
     {
         return (float) $decision->balance() > 0
-            ? __(':total, reservas con :deposit', ['total' => self::money($decision->total, $decision->currency), 'deposit' => self::money($decision->amount, $decision->currency)])
-            : __(':amount, se paga antes', ['amount' => self::money($decision->amount, $decision->currency)]);
+            ? __(':total, reservas con :deposit', ['total' => $service->withTax(self::money($decision->total, $decision->currency)), 'deposit' => self::money($decision->amount, $decision->currency)])
+            : __(':amount, se paga antes', ['amount' => $service->withTax(self::money($decision->amount, $decision->currency))]);
     }
 
     /**

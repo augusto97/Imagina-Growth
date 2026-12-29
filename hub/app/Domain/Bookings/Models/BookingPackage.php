@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property list<string> $service_ids ULID de los servicios que descuentan una sesión
  * @property int $sessions
  * @property string $price en la moneda del negocio
+ * @property bool $plus_tax su precio se muestra con «+ IVA» (0.98.0); se cobra el precio tal cual
  * @property int|null $valid_days días que dura desde la compra; null: no vence
  * @property int|null $return_hours con cuánta anticipación cancela para recuperar la sesión; null: no la recupera
  * @property bool $book_after_expiry si una cita puede quedar después del vencimiento
@@ -46,15 +47,15 @@ class BookingPackage extends Model
     public const MAX = 50;
 
     /** Lo mismo que la base: uno recién creado ya trae sus reglas sin volver a leerlo. */
-    protected $attributes = ['book_after_expiry' => false, 'on_page' => true, 'on_chat' => true, 'active' => true];
+    protected $attributes = ['book_after_expiry' => false, 'on_page' => true, 'on_chat' => true, 'active' => true, 'plus_tax' => false];
 
     protected $fillable = ['workspace_id', 'name', 'service_ids', 'sessions', 'price', 'valid_days', 'return_hours', 'book_after_expiry', 'on_page', 'on_chat',
-        'offer_when', 'active', 'archived_at'];
+        'offer_when', 'active', 'archived_at', 'plus_tax'];
 
     protected function casts(): array
     {
         return ['service_ids' => 'array', 'sessions' => 'integer', 'price' => 'decimal:2', 'valid_days' => 'integer', 'return_hours' => 'integer',
-            'book_after_expiry' => 'boolean', 'on_page' => 'boolean', 'on_chat' => 'boolean', 'active' => 'boolean', 'archived_at' => 'datetime'];
+            'book_after_expiry' => 'boolean', 'on_page' => 'boolean', 'on_chat' => 'boolean', 'active' => 'boolean', 'plus_tax' => 'boolean', 'archived_at' => 'datetime'];
     }
 
     /** Se está vendiendo: ni en pausa ni archivado. */

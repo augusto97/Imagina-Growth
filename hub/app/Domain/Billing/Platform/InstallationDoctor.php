@@ -40,6 +40,7 @@ use App\Support\Money\UpdateExchangeRates;
 use App\Support\Monitor\ServerLoad;
 use App\Support\Monitor\SystemProbe;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -575,13 +576,13 @@ final class InstallationDoctor
                 : new DoctorCheck('data.admins', 'data', DoctorCheck::OK, trans_choice(':n persona administra la plataforma|:n personas administran la plataforma', $admins, ['n' => $admins])));
 
         $default = PlanCatalog::defaultPlanId();
-        $unassigned = $this->count(fn () => DB::table('accounts')->where(fn ($q) => $q->whereNull('plan_id')->orWhere('plan_id', ''))->count());
+        $unassigned = $this->count(fn () => self::withoutPlan()->count());
         if ($default === null) {
             $checks[] = new DoctorCheck('data.default_plan', 'data', app()->environment('production') ? DoctorCheck::ERROR : DoctorCheck::INFO, __('Sin plan, todo está permitido'),
-                __('Con «none» cualquier cuenta sin plan recibe todos los módulos, la IA y el correo por la plataforma. Úsalo solo en desarrollo; en producción elige el plan por defecto en Plataforma → Ajustes → Registro y seguridad (Diagnóstico es el gratuito).'), [], DoctorCheck::settings('security'));
+                __('Con «none» cualquier cuenta sin plan recibe todos los módulos, la IA y el correo por la plataforma. Úsalo solo en desarrollo; en producción elige el plan por defecto en Plataforma → Ajustes → Registro y seguridad.'), [], DoctorCheck::settings('security'));
         } elseif ($unassigned > 0) {
-            $checks[] = new DoctorCheck('data.default_plan', 'data', DoctorCheck::INFO, trans_choice(':n cuenta sin plan usa el plan gratuito|:n cuentas sin plan usan el plan gratuito', $unassigned, ['n' => $unassigned]),
-                __('Asígnales su plan en Plataforma → Clientes.'), $this->unassignedAccounts());
+            $checks[] = new DoctorCheck('data.default_plan', 'data', DoctorCheck::INFO, trans_choice(':n cuenta no tiene plan|:n cuentas no tienen plan', $unassigned, ['n' => $unassigned]),
+                __('Entran a ver sus datos, pero no atienden chats. Asígnales su plan en Plataforma → Clientes.'), $this->unassignedAccounts());
         }
 
         $checks[] = $this->sites();
@@ -772,11 +773,17 @@ final class InstallationDoctor
             array_slice($outdated, 0, 50));
     }
 
+    /** Las cuentas que no pagan un plan: sin ninguno o con el que rige por defecto, al que vuelve quien deja el suyo (0.98.0). */
+    private static function withoutPlan(): Builder
+    {
+        return DB::table('accounts')->where(fn ($q) => $q->whereNull('plan_id')->orWhereIn('plan_id', ['', (string) PlanCatalog::noPlanId()]));
+    }
+
     /** @return list<string> */
     private function unassignedAccounts(): array
     {
         try {
-            return array_values(array_map(fn ($n) => (string) $n, DB::table('accounts')->where(fn ($q) => $q->whereNull('plan_id')->orWhere('plan_id', ''))->orderBy('name')->limit(50)->pluck('name')->all()));
+            return array_values(array_map(fn ($n) => (string) $n, self::withoutPlan()->orderBy('name')->limit(50)->pluck('name')->all()));
         } catch (Throwable) {
             return [];
         }

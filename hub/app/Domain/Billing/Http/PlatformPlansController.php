@@ -29,10 +29,11 @@ final class PlatformPlansController
     public function index(): JsonResponse
     {
         $counts = Account::query()->whereNotNull('plan_id')->selectRaw('plan_id, COUNT(*) AS n')->groupBy('plan_id')->pluck('n', 'plan_id');
+        $noPlan = PlanCatalog::noPlanId();
 
         return response()->json([
             'plans' => Plan::query()->orderByRaw('archived_at IS NOT NULL')->orderBy('price_usd')->get()->map(fn (Plan $p) => $p->toPublicArray() + [
-                'public' => $p->public, 'accounts' => (int) ($counts[$p->id] ?? 0),
+                'public' => $p->public, 'no_plan' => $p->id === $noPlan, 'accounts' => (int) ($counts[$p->id] ?? 0),
             ])->all(),
             'modules' => PlanCatalog::modules(),
             'limits' => self::LIMITS,
@@ -105,13 +106,14 @@ final class PlatformPlansController
             'extra_client_usd' => ['nullable', 'required_with:clients_included', 'numeric', 'min:0'],
             'extra_client_cop' => ['nullable', 'numeric', 'min:0'],
             'ai_by_consumption' => ['nullable', 'boolean'],
+            'plus_tax' => ['sometimes', 'boolean'],
             'public' => ['required', 'boolean'],
         ];
     }
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop: float|int|string|null, included_contacts: int|null, clients_included: int|null, extra_client_usd: string|null, extra_client_cop: string|null, ai_by_consumption: bool, public: bool}
+     * @return array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop: float|int|string|null, included_contacts: int|null, clients_included: int|null, extra_client_usd: string|null, extra_client_cop: string|null, ai_by_consumption: bool, plus_tax?: bool, public: bool}
      */
     private static function payload(array $data): array
     {
@@ -136,7 +138,7 @@ final class PlatformPlansController
             'extra_client_cop' => $agency && isset($data['extra_client_cop']) ? (string) $data['extra_client_cop'] : null,
             'ai_by_consumption' => (bool) ($data['ai_by_consumption'] ?? false),
             'public' => (bool) $data['public'],
-        ];
+        ] + (isset($data['plus_tax']) ? ['plus_tax' => (bool) $data['plus_tax']] : []);
     }
 
     private static function actor(Request $request): ?User

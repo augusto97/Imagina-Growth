@@ -622,6 +622,8 @@ export type ChatCard =
           /** Sin precio: el catálogo no lo tiene o es de hace días (0.95.0). */
           price?: string;
           regular_price?: string;
+          /** Se muestra con «+ IVA» al final (0.98.0). */
+          plus_tax?: boolean;
           currency?: string;
           out_of_stock?: boolean;
       }
@@ -1399,6 +1401,8 @@ export interface InboxProduct {
     name: string;
     sku: string | null;
     price: string | null;
+    /** Se muestra con «+ IVA» al final (0.98.0). */
+    plus_tax?: boolean;
     currency: string | null;
     in_stock: boolean;
     image: string | null;

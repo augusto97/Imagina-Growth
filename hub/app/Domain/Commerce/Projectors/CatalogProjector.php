@@ -6,6 +6,7 @@ namespace App\Domain\Commerce\Projectors;
 
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
+use App\Domain\Commerce\Support\ProductTax;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
@@ -91,10 +92,17 @@ final class CatalogProjector
         if (array_key_exists('tags', $p)) {
             $attributes['tags'] = implode(', ', array_filter(array_map('strval', array_filter((array) $p['tags'], 'is_scalar')))) ?: null;
         }
+        // La tienda no sabe si lleva «+ IVA» (0.98.0): lo dice la regla del negocio, también para los nuevos.
+        $attributes['plus_tax'] = ProductTax::marks($workspace, $site->id, $attributes['external_id'], $attributes['parent_external_id'], $attributes['category_ids']);
+        $moved = $attributes['parent_external_id'] === null && ($product === null ? $attributes['plus_tax'] : $product->plus_tax !== $attributes['plus_tax']);
         if ($product === null) {
             Product::query()->create($attributes);
         } else {
             $product->forceFill($attributes)->save();
+        }
+        // Una talla o un color hace lo de su producto, y la tienda puede mandar solo el producto (al moverlo de categoría).
+        if ($moved) {
+            Product::query()->where('site_id', $site->id)->where('parent_external_id', $attributes['external_id'])->update(['plus_tax' => $attributes['plus_tax']]);
         }
     }
 
@@ -134,7 +142,7 @@ final class CatalogProjector
     /** @param array<string, mixed> $p */
     private function upsertCategory(Workspace $workspace, Site $site, array $p): void
     {
-        ProductCategory::query()->updateOrCreate(
+        $category = ProductCategory::query()->updateOrCreate(
             ['site_id' => $site->id, 'external_id' => (string) $p['category_id']],
             [
                 'workspace_id' => $workspace->id,
@@ -146,5 +154,9 @@ final class CatalogProjector
                 'deleted_at' => null,
             ],
         );
+        // Quedó dentro de otra: puede llevar «+ IVA» por ella (0.98.0).
+        if (($category->wasRecentlyCreated || $category->wasChanged('parent_external_id')) && $category->getAttribute('parent_external_id') !== null && ProductTax::rule($workspace)['categories'] !== []) {
+            ProductTax::refresh($workspace, $site->id);
+        }
     }
 }

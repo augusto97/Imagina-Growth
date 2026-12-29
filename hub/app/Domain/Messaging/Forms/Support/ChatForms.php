@@ -146,7 +146,7 @@ final class ChatForms
         if (! in_array($decision->payment, ['before', 'package'], true)) {
             return (string) $service->name;
         }
-        $price = ' · '.($decision->payment === 'package' ? __('Con tu paquete') : ChatSlots::cost($decision));
+        $price = ' · '.($decision->payment === 'package' ? __('Con tu paquete') : ChatSlots::cost($service, $decision));
 
         return Str::limit((string) $service->name, max(10, FlowJson::SUBHEADING - mb_strlen($price) - 1), '…').$price;
     }

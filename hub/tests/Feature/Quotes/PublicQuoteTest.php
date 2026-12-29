@@ -127,3 +127,12 @@ it('con número de WhatsApp ofrece seguir la conversación con la referencia', f
     $wa = quotePost($this, "{$this->url}/estimate", quoteBody())->assertOk()->json('whatsapp');
     expect($wa)->toStartWith('https://wa.me/573001112233?text=')->and(rawurldecode($wa))->toContain('Pintura de interiores')->toContain('Ref: qt_');
 });
+
+it('con IVA, el estimado y la definición lo dicen, con las mismas cifras', function () {
+    $before = quotePost($this, $this->url.'/estimate', quoteBody())->assertSuccessful()->json('estimate');
+    expect($before['text'])->not->toContain('IVA');
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $this->calc->forceFill(['definition' => ['plus_tax' => true] + $this->calc->definition])->save());
+    $after = quotePost($this, $this->url.'/estimate', quoteBody(['anonymous_id' => '7f0c8a2e-1b3d-4e5f-8a9b-0c1d2e3f4a5b']))->assertSuccessful()->json('estimate');
+    expect($after['text'])->toBe($before['text'].' + IVA')->and([$after['min'], $after['max']])->toBe([$before['min'], $before['max']]);
+    $this->getJson($this->url, ['Origin' => 'https://tienda.co'])->assertOk()->assertJsonPath('calculator.definition.plus_tax', true);
+});

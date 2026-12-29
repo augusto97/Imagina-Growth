@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Messaging\Comments\CommentReplies;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\PlusTax;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -65,7 +66,7 @@ final class CommentProducts
                     $q->orWhere('name', 'like', '%'.self::stem($word).'%');
                 }
             })->orderByDesc('purchases_30d')->limit(self::CANDIDATES)
-            ->get(['id', 'type', 'name', 'price', 'regular_price', 'currency', 'stock_status', 'short_description', 'description', 'specs', 'permalink', 'product_feed_id'])->all();
+            ->get(['id', 'type', 'name', 'price', 'regular_price', 'currency', 'stock_status', 'short_description', 'description', 'specs', 'permalink', 'product_feed_id', 'plus_tax'])->all();
 
         $names = array_map(fn (Product $p): array => self::words((string) $p->getAttribute('name'), 20), $rows);
         $scores = array_fill_keys(array_keys($rows), 0.0);
@@ -124,7 +125,7 @@ final class CommentProducts
         $money = fn (float $amount): string => $own === '' || $own === strtoupper($currency) ? Money::format($amount, $currency) : Money::format($amount, $own).' '.$own;
         $text = $name;
         if ($price > 0 && ! $unsure) {
-            $text .= ': '.($product->getAttribute('type') === 'variable' ? 'desde ' : '').$money($price).($regular > $price ? ' (antes '.$money($regular).')' : '');
+            $text .= ': '.($product->getAttribute('type') === 'variable' ? 'desde ' : '').PlusTax::add($money($price), $product->plus_tax).($regular > $price ? ' (antes '.$money($regular).')' : '');
         }
         $text .= '. '.match (true) {
             $unsure => 'El precio y si hay están por confirmar: el catálogo es de hace días',

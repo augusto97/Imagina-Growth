@@ -50,6 +50,7 @@ return [
         'workspace.updated' => 'Cambió los datos del negocio',
         'workspace.business_profile_updated' => 'Cambió la marca y los datos de contacto',
         'workspace.vertical_defaults_applied' => 'Aplicó los valores de su actividad',
+        'workspace.plus_tax_updated' => 'Cambió qué precios muestran «+ IVA»',
         'workspace.brand_kit_updated' => 'Cambió el kit de marca (logo o color)',
         'workspace.frequency_limited' => 'Bajó el límite de mensajes de promoción por semana',
         'workspace.sending_rules_updated' => 'Cambió los límites de mensajes de promoción',

@@ -10,6 +10,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
+import { plusTax } from '@/lib/plusTax';
 import type { BillingCycle, BillingOverview, PlanInfo } from './api';
 import { LIMIT_ROWS, alreadySubscribed, annualPrice, asksToKeep, canKeep, canSubscribe, comparablePlans, extraClientPrice, limitCell, nextPlan, planGridClass, planHighlights, planPrice, subscriptionLive } from './model';
 import { useLimitText } from './PlanHero';
@@ -47,7 +48,7 @@ export function ComparePlans({ data, onSubscribe, onRequest }: { data: BillingOv
     const shown = (p: PlanInfo) => {
         const price = planPrice(p, workspace.currency);
         const annual = cycle === 'annual' ? annualPrice(price.amount, discount) : null;
-        return { month: formatMoney(annual?.month ?? price.amount, price.currency, workspace.locale), year: annual && annual.year > 0 ? formatMoney(annual.year, price.currency, workspace.locale) : null };
+        return { month: formatMoney(annual?.month ?? price.amount, price.currency, workspace.locale), year: annual && annual.year > 0 ? plusTax(formatMoney(annual.year, price.currency, workspace.locale), p.plus_tax) : null, taxed: p.plus_tax === true && Number(price.amount) > 0 };
     };
     const label = (p: PlanInfo) => {
         if (scheduled(p)) return t('billing.compare.scheduled');
@@ -101,7 +102,7 @@ export function ComparePlans({ data, onSubscribe, onRequest }: { data: BillingOv
                             </div>
                             <p className="igr:mt-2">
                                 <span className="igr:text-figure igr:font-semibold igr:tabular-nums">{price.month}</span>
-                                <span className="igr:text-support igr:text-muted-foreground"> {t('billing.plan.perMonth')}</span>
+                                <span className="igr:text-support igr:text-muted-foreground"> {t(price.taxed ? 'billing.plan.perMonthTax' : 'billing.plan.perMonth')}</span>
                             </p>
                             {price.year ? <p className="igr:text-caption igr:text-muted-foreground">{t('billing.annual.perYear', { total: price.year })}</p> : null}
                             <div className="igr:mt-1.5 igr:space-y-1 igr:text-support igr:text-muted-foreground">
@@ -109,7 +110,7 @@ export function ComparePlans({ data, onSubscribe, onRequest }: { data: BillingOv
                                     {p.included > 0 ? t(`billing.plan.included_${p.metric}`, { count: p.included, n: n(p.included) }) : t(`billing.plan.unlimited_${p.metric}`)}
                                     {p.clients_included != null ? ` ${t('billing.plan.perClient')}` : ''}
                                 </p>
-                                {extra ? <p>{t('billing.plan.extraClient', { count: p.clients_included ?? 0, price: formatMoney(extra.amount, extra.currency, workspace.locale) })}</p> : null}
+                                {extra ? <p>{t('billing.plan.extraClient', { count: p.clients_included ?? 0, price: plusTax(formatMoney(extra.amount, extra.currency, workspace.locale), p.plus_tax, extra.amount) })}</p> : null}
                                 <p>
                                     {[
                                         p.limits.users ? t('billing.compare.short_users', { count: p.limits.users, n: n(p.limits.users) }) : null,
@@ -162,7 +163,7 @@ export function ComparePlans({ data, onSubscribe, onRequest }: { data: BillingOv
                                     <TD className="igr:text-muted-foreground">{t('billing.compare.price')}</TD>
                                     {plans.map((p) => (
                                         <TD key={p.id} className="igr:font-medium igr:tabular-nums">
-                                            {shown(p).month}
+                                            {plusTax(shown(p).month, shown(p).taxed)}
                                         </TD>
                                     ))}
                                 </TR>

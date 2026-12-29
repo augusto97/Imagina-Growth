@@ -134,3 +134,19 @@ describe('cada cosa una vez', () => {
         expect(await screen.findByText('Lo que te devolvió la plataforma')).toBeInTheDocument();
     });
 });
+
+/* 0.98.0: los planes dicen «+ IVA» si el dueño de la plataforma lo marcó, y quien no tiene plan no lee «$0». */
+describe('los precios de los planes', () => {
+    it('con IVA lo dicen, con el mismo valor', async () => {
+        show(overview({ plan: { ...START, plus_tax: true }, plans: [{ ...START, plus_tax: true }, { ...GROW, plus_tax: false }] }));
+        expect(within(await current()).getByText('al mes + IVA')).toBeInTheDocument();
+        expect(screen.getAllByText('al mes').length).toBeGreaterThan(0);
+        expect(screen.getAllByText(/^US\$\s?29/).length).toBeGreaterThan(0);
+    });
+
+    it('sin plan lo dice, sin un precio en cero', async () => {
+        show(overview({ plan: plan('diagnostico', 'Sin plan', '0'), plan_source: 'default', no_plan: true }));
+        expect(await screen.findByRole('heading', { name: 'Sin plan', level: 2 })).toBeInTheDocument();
+        expect(document.body.textContent).not.toMatch(/US\$\s?0(?!\d)|[Gg]ratis/);
+    });
+});

@@ -134,6 +134,7 @@ final class PackagesController
             'service_ids' => array_column($row['services'], 'id'),
             'sessions' => $row['sessions'],
             'price' => $row['price'],
+            'plus_tax' => $row['plus_tax'],
             'currency' => $row['currency'],
             'price_per_session' => $row['per_session'],
             'valid_days' => $row['valid_days'],

@@ -19,6 +19,7 @@ import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
+import { plusTax } from '@/lib/plusTax';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type PlanInput, type PlatformPlan, usePlanArchive, usePlatformPlans, useSavePlan } from './api';
@@ -140,7 +141,14 @@ function PlanName({ plan: p, onEdit }: Pick<PlanRowProps, 'plan' | 'onEdit'>) {
                     {p.name}
                 </button>
                 {p.archived ? <Badge variant="outline">{t('platform.plans.archived')}</Badge> : null}
-                {!p.public && !p.archived ? <Badge variant="outline">{t('platform.plans.private')}</Badge> : null}
+                {p.no_plan ? (
+                    <span className="igr:inline-flex igr:items-center igr:gap-1">
+                        <Badge variant="outline">{t('platform.plans.defaultBadge')}</Badge>
+                        <HelpTip label={t('platform.plans.defaultBadge')} content={t('platform.plans.defaultHelp')} />
+                    </span>
+                ) : !p.public && !p.archived ? (
+                    <Badge variant="outline">{t('platform.plans.private')}</Badge>
+                ) : null}
             </span>
             <code className="igr:text-caption igr:text-muted-foreground">{p.id}</code>
         </>
@@ -161,7 +169,7 @@ function PlanIncludes({ plan: p }: { plan: PlatformPlan }) {
                 <span className="igr:block igr:text-caption igr:text-muted-foreground">
                     {t('platform.plans.agencyLine', {
                         count: p.clients_included,
-                        price: p.extra_client_cop != null ? formatMoney(Number(p.extra_client_cop), 'COP') : formatMoney(Number(p.extra_client_usd ?? 0), 'USD'),
+                        price: plusTax(p.extra_client_cop != null ? formatMoney(Number(p.extra_client_cop), 'COP') : formatMoney(Number(p.extra_client_usd ?? 0), 'USD'), p.plus_tax),
                     })}
                 </span>
             ) : null}
@@ -186,8 +194,8 @@ function PlanModules({ plan: p }: { plan: PlatformPlan }) {
 function PlanPrice({ plan: p }: { plan: PlatformPlan }) {
     return (
         <span className="igr:block igr:text-right igr:whitespace-nowrap igr:tabular-nums">
-            {p.price_cop !== null ? <span className="igr:block igr:font-medium">{formatMoney(Number(p.price_cop), 'COP')}</span> : null}
-            <span className={cn('igr:block', p.price_cop !== null && 'igr:text-caption igr:text-muted-foreground')}>{formatMoney(Number(p.price_usd), 'USD')}</span>
+            {p.price_cop !== null ? <span className="igr:block igr:font-medium">{plusTax(formatMoney(Number(p.price_cop), 'COP'), p.plus_tax, p.price_cop)}</span> : null}
+            <span className={cn('igr:block', p.price_cop !== null && 'igr:text-caption igr:text-muted-foreground')}>{plusTax(formatMoney(Number(p.price_usd), 'USD'), p.plus_tax, p.price_usd)}</span>
         </span>
     );
 }
@@ -281,6 +289,7 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
         limits: Object.fromEntries(LIMITS.map((k) => [k, plan?.limits[k] ?? null])),
         price_usd: plan ? Number(plan.price_usd) : 0,
         price_cop: plan?.price_cop != null ? Number(plan.price_cop) : null,
+        plus_tax: plan?.plus_tax ?? true,
         public: plan?.public ?? true,
     }));
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -372,6 +381,15 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                             <Label htmlFor="plan-usd">{t('platform.plans.priceUsd')}</Label>
                             <MoneyInput id="plan-usd" currency="USD" required value={form.price_usd} onValueChange={(v) => set('price_usd', Number(v))} />
                         </div>
+                        {form.price_usd > 0 ? (
+                            <label className="igr:flex igr:items-start igr:gap-2 igr:text-body igr:sm:col-span-2">
+                                <input type="checkbox" className="igr:mt-1" checked={form.plus_tax} onChange={(e) => set('plus_tax', e.target.checked)} />
+                                <span>
+                                    {t('platform.plans.plusTax')}
+                                    <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('platform.plans.plusTaxHelp')}</span>
+                                </span>
+                            </label>
+                        ) : null}
                         <fieldset className="igr:grid igr:gap-3 igr:sm:col-span-2 igr:sm:grid-cols-3">
                             <legend className="igr:text-body igr:font-medium">{t('platform.plans.agency')}</legend>
                             <p className="igr:text-caption igr:text-muted-foreground igr:sm:col-span-3">{t('platform.plans.agencyHelp')}</p>

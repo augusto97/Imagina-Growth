@@ -8,6 +8,7 @@ use App\Domain\Commerce\Models\Product;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Support\Money\Decimal;
 use App\Support\Money\NumberStyle;
+use App\Support\Money\PlusTax;
 
 /**
  * Productos con foto (0.27.0, revisión de módulos C3): **la** forma de los mensajes que salen al mandar productos desde
@@ -116,9 +117,10 @@ final class ProductPhotos
         $price = $sale !== '' ? $sale : (string) ($product['price'] ?? '');
         $regular = (string) ($product['regular_price'] ?? '');
         if (is_numeric($price) && (float) $price > 0) {
+            $now = PlusTax::add(self::money($price, $currency), (bool) ($product['plus_tax'] ?? false));
             $lines[] = is_numeric($regular) && (float) $regular > (float) $price
-                ? __(':price (antes :regular)', ['price' => self::money($price, $currency), 'regular' => self::money($regular, $currency)])
-                : self::money($price, $currency);
+                ? __(':price (antes :regular)', ['price' => $now, 'regular' => self::money($regular, $currency)])
+                : $now;
         }
         if (($product['stock_status'] ?? 'instock') === 'outofstock') {
             $lines[] = __('Agotado por ahora');
@@ -159,6 +161,7 @@ final class ProductPhotos
             'stock_status' => $p->getAttribute('stock_status'),
             'url' => $p->getAttribute('permalink'),
             'image' => $p->getAttribute('image_url'),
+            'plus_tax' => $p->plus_tax,
             // Los de un archivo dicen en qué moneda está cada uno (0.95.0).
         ] + ($p->getAttribute('product_feed_id') !== null ? ['currency' => $p->getAttribute('currency')] : []);
     }

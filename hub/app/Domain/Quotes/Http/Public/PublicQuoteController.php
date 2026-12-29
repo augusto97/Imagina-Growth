@@ -15,6 +15,7 @@ use App\Domain\Quotes\Support\QuoteCapture;
 use App\Domain\Quotes\Support\QuoteEngine;
 use App\Domain\Sites\Models\Site;
 use App\Support\Money\NumberStyle;
+use App\Support\Money\PlusTax;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -104,25 +105,26 @@ final class PublicQuoteController
             }
             ['quote' => $quote, 'estimate' => $estimate] = $result;
             $currency = $quote->currency;
+            $taxed = ($model->definition['plus_tax'] ?? false) === true;
 
             return response()->json([
                 'ok' => true,
                 'quote_id' => $quote->publicId(),
                 'estimate' => ['min' => $estimate['min'], 'max' => $estimate['max'], 'currency' => $currency,
-                    'text' => self::range($estimate['min'], $estimate['max'], $currency)],
+                    'text' => self::range($estimate['min'], $estimate['max'], $currency, $taxed)],
                 'lines' => $estimate['lines'],
                 'note' => $model->definition['note'] ?? null,
                 'message' => SendQuoteCopy::message($model, $quote),
-                'whatsapp' => self::whatsapp($settings['whatsapp_number'], $model->name, $estimate['min'], $estimate['max'], $currency, $quote->publicId()),
+                'whatsapp' => self::whatsapp($settings['whatsapp_number'], $model->name, $estimate['min'], $estimate['max'], $currency, $quote->publicId(), $taxed),
             ])->withHeaders($this->public->cors($request, $site) + ['Cache-Control' => 'private, no-store']);
         });
     }
 
     /** wa.me del negocio con la cotización y su referencia, o null si el cotizador no tiene número. */
-    public static function whatsapp(?string $number, string $name, string $min, string $max, string $currency, string $ref): ?string
+    public static function whatsapp(?string $number, string $name, string $min, string $max, string $currency, string $ref, bool $taxed = false): ?string
     {
         return $number !== null ? 'https://wa.me/'.$number.'?text='.rawurlencode(
-            __('Hola, pedí una cotización de :name (:range). Ref: :ref', ['name' => $name, 'range' => self::range($min, $max, $currency), 'ref' => $ref])
+            __('Hola, pedí una cotización de :name (:range). Ref: :ref', ['name' => $name, 'range' => self::range($min, $max, $currency, $taxed), 'ref' => $ref])
         ) : null;
     }
 
@@ -154,12 +156,12 @@ final class PublicQuoteController
             ->withHeaders($this->public->cors($request, $site) + ['Cache-Control' => 'private, no-store']);
     }
 
-    public static function range(string $min, string $max, string $currency): string
+    public static function range(string $min, string $max, string $currency, bool $taxed = false): string
     {
         $decimals = $currency === 'COP' ? 0 : 2;
         $fmt = fn (string $v) => '$'.NumberStyle::format((float) $v, $decimals);
 
-        return $min === $max ? $fmt($min).' '.$currency : $fmt($min).' – '.$fmt($max).' '.$currency;
+        return PlusTax::add($min === $max ? $fmt($min).' '.$currency : $fmt($min).' – '.$fmt($max).' '.$currency, $taxed);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Http;
 
+use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlatformAccounts;
 use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Workspaces\Actions\ChangeAgencyTeam;
@@ -49,6 +50,9 @@ final class PlatformClientsController
     /** POST /api/platform/accounts */
     public function store(Request $request, CreateClientAccount $create): JsonResponse
     {
+        if ($request->input('plan_id') !== null && $request->input('plan_id') === PlanCatalog::noPlanId()) {
+            $request->merge(['plan_id' => null]);
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'type' => ['required', Rule::in([AccountType::Direct->value, AccountType::Agency->value])],

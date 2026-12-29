@@ -7,7 +7,9 @@ namespace App\Domain\Commerce\Feed\Update;
 use App\Domain\Commerce\Feed\Catalog\FeedCatalog;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Models\ProductFeed;
+use App\Domain\Commerce\Support\ProductTax;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -121,6 +123,10 @@ final class SaveFeedProducts
                 DB::table('products')->whereIn('id', $ids)->update(['status' => 'deleted', 'deleted_at' => $at, 'updated_at' => $at]);
             }
             $this->categories($changes->categories, $site);
+            // El archivo no sabe cuáles llevan «+ IVA» (0.98.0): lo dice la regla del negocio, también para los nuevos.
+            if (ProductTax::active($workspace = Workspace::query()->findOrFail($site->workspace_id))) {
+                ProductTax::refresh($workspace, $site->id);
+            }
             $then();
         });
     }

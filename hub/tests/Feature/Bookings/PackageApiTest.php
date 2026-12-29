@@ -226,3 +226,14 @@ it('quién puede: el equipo vende a las personas que ve; solo quien administra c
     $this->actingAs($viewer)->postJson("{$this->url}/sell", ['contact' => $this->ana->publicId()])->assertForbidden();
     expect(packageOf($p))->toBe(['active', 10]);
 });
+
+it('un paquete y un servicio con IVA lo dicen donde se ve el precio, y se cobra lo mismo', function () {
+    $this->actingAs($this->owner)->patchJson($this->url, ['plus_tax' => true])->assertOk()->assertJsonPath('data.plus_tax', true)->assertJsonPath('data.price', '450000.00')->assertJsonPath('data.per_session', '45000.00');
+    $this->patchJson("{$this->base}/services/{$this->service->publicId()}", ['plus_tax' => true])->assertOk()->assertJsonPath('plus_tax', true)->assertJsonPath('price', '50000.00');
+    $page = $this->get('/p/'.$this->ws->publicId().'/reservar')->assertOk()->getContent();
+    expect($page)->toContain('+ IVA')->toContain('$450.000')
+        // El enlace para pagarlo cobra el precio que puso el negocio, sin sumarle nada.
+        ->and((string) packageLink($this)->link->amount)->toBe('450000.00');
+    // Cambiar otra cosa no quita la marca.
+    $this->actingAs($this->owner)->patchJson($this->url, ['name' => 'Diez clases'])->assertOk()->assertJsonPath('data.plus_tax', true);
+});

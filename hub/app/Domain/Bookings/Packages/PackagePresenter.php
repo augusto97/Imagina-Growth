@@ -65,7 +65,7 @@ final class PackagePresenter
 
         return [
             'id' => $p->publicId(), 'name' => $p->name, 'services' => self::serviceRows($mine), 'sessions' => $p->sessions,
-            'price' => (string) $p->price, 'currency' => $currency,
+            'price' => (string) $p->price, 'plus_tax' => $p->plus_tax, 'currency' => $currency,
             'per_session' => PackagePrices::perSession($p->price, $p->sessions, $currency), 'savings' => PackagePrices::savings($p, $mine, $currency),
             'valid_days' => $p->valid_days, 'return_hours' => $p->return_hours, 'book_after_expiry' => $p->book_after_expiry,
             'on_page' => $p->on_page, 'on_chat' => $p->on_chat, 'offer_when' => $p->offer_when,

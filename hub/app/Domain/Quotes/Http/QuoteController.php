@@ -266,11 +266,13 @@ final class QuoteController
         $settings = QuoteCapture::for($model->capture);
         $currency = (string) (($model->definition['currency'] ?? null) ?: ($workspace->currency ?: 'COP'));
 
+        $taxed = ($model->definition['plus_tax'] ?? false) === true;
+
         return QuotePage::view('quotes.result', $workspace, [
-            'name' => $model->name, 'range' => QuotePage::range($estimate['min'], $estimate['max'], $currency),
+            'name' => $model->name, 'range' => QuotePage::range($estimate['min'], $estimate['max'], $currency, $taxed),
             'lines' => array_map(fn (array $l) => $l['label'], $estimate['lines']), 'note' => $model->definition['note'] ?? null,
             'message' => $settings['success'] ?? __('Es un valor estimado. Te contactaremos para confirmar el precio final.'),
-            'whatsapp' => PublicQuoteController::whatsapp($settings['whatsapp_number'], $model->name, $estimate['min'], $estimate['max'], $currency, 'qt_…'),
+            'whatsapp' => PublicQuoteController::whatsapp($settings['whatsapp_number'], $model->name, $estimate['min'], $estimate['max'], $currency, 'qt_…', $taxed),
             'again' => $page, 'reference' => null, 'preview' => true,
         ]);
     }

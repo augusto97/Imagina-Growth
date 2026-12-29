@@ -2,6 +2,7 @@ import { ImageOff, Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney } from '@/lib/format';
+import { plusTax } from '@/lib/plusTax';
 import type { RecoProduct } from './api';
 
 /** Tarjeta de producto como la ve el visitante (vista previa de un bloque de recomendaciones). */
@@ -24,7 +25,7 @@ export function ProductCard({ product }: { product: RecoProduct }) {
                     {product.name}
                 </p>
                 <p className="igr:text-support igr:tabular-nums">
-                    {formatMoney(product.sale_price ?? product.price, product.currency, workspace.locale)}
+                    {plusTax(formatMoney(product.sale_price ?? product.price, product.currency, workspace.locale), product.plus_tax, product.sale_price ?? product.price)}
                     {onSale ? <span className="igr:ml-1.5 igr:text-xs igr:text-muted-foreground igr:line-through">{formatMoney(product.regular_price, product.currency, workspace.locale)}</span> : null}
                 </p>
                 {product.rating_count > 0 && product.rating_avg !== null ? (

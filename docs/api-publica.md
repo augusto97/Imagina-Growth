@@ -192,6 +192,7 @@ Idempotency-Key: pedido-1234-listo
 ### Paquetes de sesiones (0.83.0)
 
 - **Cuántas le quedan** son `sessions_left`; `sessions_total` es siempre `sessions_used` + `sessions_left` + `sessions_lost` (las que se perdieron al vencer o al devolver el paquete). Úsalas como vienen, sin restar.
+- **`plus_tax`** (0.98.0) en `GET booking-services` y `GET booking-packages`: el precio se muestra con «+ IVA». `price` es el valor que se cobra.
 - Sin `status`, `GET package-purchases` trae todas menos las que no se han pagado; con `status=pending`, solo esas.
 - **Una cita que usó un paquete** trae `payment_status: package` y `package_purchase_id`, sin dinero. En `GET appointments/{id}`, `package` dice además `session` (la 4), `sessions_total` (de 10), `sessions_left`, `expires_at` y `returned` (la sesión ya volvió; `session` queda en `null`).
 - Al agendar por la API, si la persona tiene un paquete que cubre el servicio, la cita usa una sesión, igual que en la página de reservas. Al cancelar por la API cancela el negocio: la sesión vuelve.

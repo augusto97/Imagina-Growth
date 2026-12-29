@@ -84,9 +84,9 @@ it('dice cuánto cobraría cada medio de pago, en su moneda y con el descuento d
 
     // Una cuenta de México: Mercado Pago de Colombia no cobra en dólares, PayPal sí.
     DB::table('accounts')->where('id', $this->account->id)->update(['country' => 'MX']);
-    expect(array_column($this->actingAs($this->owner)->postJson($this->api.'/subscription/quote', ['plan_id' => 'conversaciones', 'cycle' => 'monthly'])->json('options'), 'provider'))->toBe(['paypal'])
-        // El plan gratuito no se cobra.
-        ->and($this->actingAs($this->owner)->postJson($this->api.'/subscription/quote', ['plan_id' => 'diagnostico', 'cycle' => 'monthly'])->json('options'))->toBe([]);
+    expect(array_column($this->actingAs($this->owner)->postJson($this->api.'/subscription/quote', ['plan_id' => 'conversaciones', 'cycle' => 'monthly'])->json('options'), 'provider'))->toBe(['paypal']);
+    // «Sin plan» no se puede elegir (0.98.0).
+    $this->actingAs($this->owner)->postJson($this->api.'/subscription/quote', ['plan_id' => 'diagnostico', 'cycle' => 'monthly'])->assertUnprocessable();
 });
 
 it('activa el cobro con Mercado Pago: pasa al plan, y cada cobro deja una factura pagada con su recibo', function () {

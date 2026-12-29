@@ -36,6 +36,18 @@ final class PlanCatalog
         return $id !== '' ? $id : self::DEFAULT_PLAN;
     }
 
+    /**
+     * El que rige en una cuenta sin plan, si no cuesta nada (0.98.0): no es un plan que se ofrezca ni se elija, y donde se nombra dice
+     * «Sin plan». Null si por defecto rige uno de pago o ninguno.
+     */
+    public static function noPlanId(): ?string
+    {
+        $id = self::defaultPlanId();
+        $plan = $id === null ? null : self::findOrDefinition($id);
+
+        return $plan !== null && (float) $plan->price_usd <= 0 && (float) $plan->price_cop <= 0 ? $id : null;
+    }
+
     public static function platformPlanId(): string
     {
         $id = trim((string) config('igr-plans.platform_plan', 'plataforma'));
@@ -56,7 +68,7 @@ final class PlanCatalog
         $def = config("igr-plans.plans.{$id}");
         $plan = new Plan;
         $plan->forceFill(['id' => $id] + (is_array($def) ? self::attributes($def) : [
-            'name' => 'Diagnóstico', 'metric' => 'orders', 'included' => 0, 'modules' => [],
+            'name' => 'Sin plan', 'metric' => 'orders', 'included' => 0, 'modules' => [],
             'limits' => ['emails' => 0, 'ai_budget_usd' => 0], 'price_usd' => '0', 'price_cop' => null, 'public' => false,
         ]));
 
@@ -125,6 +137,10 @@ final class PlanCatalog
         if (! Schema::hasColumn('plans', 'ai_by_consumption')) {
             $attributes = array_diff_key($attributes, array_flip(self::PRICING_COLUMNS));
         }
+        // Lo mismo antes de la 0.98.0: la completa `2027_11_28_980001`.
+        if (! Schema::hasColumn('plans', 'plus_tax')) {
+            unset($attributes['plus_tax']);
+        }
 
         return $attributes + ($new && (bool) ($def['archived'] ?? false) ? ['archived_at' => now()] : []);
     }
@@ -148,6 +164,8 @@ final class PlanCatalog
             'extra_client_usd' => isset($def['extra_client_usd']) ? (string) $def['extra_client_usd'] : null,
             'extra_client_cop' => isset($def['extra_client_cop']) ? (string) $def['extra_client_cop'] : null,
             'ai_by_consumption' => (bool) ($def['ai_by_consumption'] ?? false),
+            // Los que se pagan muestran «+ IVA» (0.98.0), salvo que el suyo diga otra cosa.
+            'plus_tax' => (bool) ($def['plus_tax'] ?? (float) ($def['price_usd'] ?? 0) > 0),
             'public' => (bool) ($def['public'] ?? true),
         ];
     }

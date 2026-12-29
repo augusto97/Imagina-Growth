@@ -101,13 +101,14 @@ final class PlatformController
 
         $requests = PlanChangeRequest::query()->where('status', 'pending')->latest()->limit(50)->get();
         $names = Account::query()->whereIn('id', $requests->pluck('account_id')->unique())->get()->keyBy('id');
+        $noPlan = PlanCatalog::noPlanId();
 
         return response()->json([
             // Copias, colas u Horizon con un problema (0.77.0): el punto rojo de «Instalación».
             'alerts' => $alerts->current(),
             'accounts' => $rows,
             'annual_discount_pct' => PlanPricing::annualDiscountPct(),
-            'plans' => Plan::query()->orderByRaw('archived_at IS NOT NULL')->orderBy('price_usd')->get()->map(fn (Plan $p) => $p->toPublicArray() + ['public' => $p->public])->all(),
+            'plans' => Plan::query()->orderByRaw('archived_at IS NOT NULL')->orderBy('price_usd')->get()->map(fn (Plan $p) => $p->toPublicArray() + ['public' => $p->public, 'no_plan' => $p->id === $noPlan])->all(),
             'modules' => PlanCatalog::modules(),
             'plan_requests' => $requests->map(fn (PlanChangeRequest $r) => [
                 'id' => $r->publicId(), 'account_id' => $names->get($r->account_id)?->publicId(), 'account' => $names->get($r->account_id)?->name,
@@ -132,7 +133,11 @@ final class PlatformController
     public function assignPlan(Request $request, string $account): JsonResponse
     {
         $model = $this->account($account);
-        // El plan que ya tiene se puede reenviar aunque esté archivado (al cambiar solo la forma de pago).
+        // El plan que ya tiene se puede reenviar aunque esté archivado (al cambiar solo la forma de pago). «Sin plan» no es un plan que
+        // se asigne (0.98.0): es dejarla sin ninguno.
+        if ($request->input('plan_id') !== null && $request->input('plan_id') === PlanCatalog::noPlanId()) {
+            $request->merge(['plan_id' => null]);
+        }
         $data = $request->validate([
             'plan_id' => ['present', 'nullable', 'string', $request->input('plan_id') === $model->plan_id ? 'max:40' : Rule::exists('plans', 'id')->whereNull('archived_at')],
             'billing_cycle' => ['nullable', Rule::in(PlanPricing::CYCLES)],

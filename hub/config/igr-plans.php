@@ -17,7 +17,7 @@
 return [
     'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'services', 'bookings', 'quotes', 'api', 'mcp', 'agency_reports', 'white_label'],
 
-    // Plan de una cuenta sin plan asignado (docs/auditoria-2026-11.md S3): el mínimo gratuito, nunca «todo».
+    // Lo que rige en una cuenta sin plan asignado (docs/auditoria-2026-11.md S3): el mínimo, nunca «todo».
     // `none` vuelve al comportamiento anterior (sin plan = todo permitido): solo para desarrollo y pruebas.
     'default_plan' => env('IGR_DEFAULT_PLAN', 'diagnostico'),
     // Plan con el que nacen las cuentas propias de quien administra la plataforma (superadmin): todo, sin topes.
@@ -72,10 +72,10 @@ return [
     ],
 
     'plans' => [
-        // Gratis: analítica, segmentos, RFM y hallazgos, con IA mínima y sin envío de correo por la plataforma
-        // (el cliente puede conectar su propio SMTP). Es el plan de toda cuenta sin plan asignado.
+        // No es un plan que se ofrezca: la plataforma no regala nada (0.98.0). Es lo que rige en una cuenta sin plan, para que
+        // quien no ha pagado o dejó de pagar siga entrando a ver sus datos: sin bandeja, con IA mínima y sin correo.
         'diagnostico' => [
-            'name' => 'Diagnóstico', 'metric' => 'orders', 'included' => 0,
+            'name' => 'Sin plan', 'public' => false, 'metric' => 'orders', 'included' => 0,
             'modules' => ['ai'],
             'limits' => ['emails' => 0, 'ai_budget_usd' => 1, 'users' => 2, 'ai_agents' => 0],
             'price_usd' => 0, 'price_cop' => 0,

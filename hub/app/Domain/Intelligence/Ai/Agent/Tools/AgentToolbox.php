@@ -15,6 +15,7 @@ use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Shipping\ShipmentFacts;
 use App\Domain\Commerce\Support\OrderActionRefused;
 use App\Domain\Commerce\Support\OrderActions;
+use App\Domain\Commerce\Support\ProductTax;
 use App\Domain\HelpPage\Support\AnswerLinks;
 use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
@@ -51,6 +52,7 @@ use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\SiteCapabilities;
 use App\Domain\Sites\Support\SiteCommandRejected;
+use App\Support\Money\PlusTax;
 use App\Support\Phone\Phone;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -312,7 +314,7 @@ final class AgentToolbox
                     }
                 };
                 $base = fn () => Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->whereNull('parent_external_id')->where('status', 'publish');
-                $columns = ['external_id', 'type', 'name', 'brand', 'sku', 'category_ids', 'permalink', 'price', 'regular_price', 'sale_price', 'stock_status', 'short_description', 'description', 'specs', 'currency', 'product_feed_id'];
+                $columns = ['external_id', 'type', 'name', 'brand', 'sku', 'category_ids', 'permalink', 'price', 'regular_price', 'sale_price', 'stock_status', 'short_description', 'description', 'specs', 'currency', 'product_feed_id', 'plus_tax'];
                 $all = function (bool $details) use ($base, $words, $match, $limit, $columns) {
                     $query = $base();
                     foreach ($words as $word) {
@@ -348,11 +350,12 @@ final class AgentToolbox
                 // La calificación de los que tienen tres reseñas o más (0.87.0).
                 $ratings = $reviews ? ProductReviews::ratings($run->workspace, $site, array_values($rows->map(fn (Product $p) => (string) $p->external_id)->all())) : [];
 
-                return ['found' => $rows->isNotEmpty(), 'currency' => $currency] + FileCatalog::about($run) + ['products' => $rows->map(fn (Product $p) => array_filter([
+                return ['found' => $rows->isNotEmpty(), 'currency' => $currency] + FileCatalog::about($run) + PlusTax::note($rows->contains('plus_tax', true)) + ['products' => $rows->map(fn (Product $p) => array_filter([
                     'product_id' => (string) $p->external_id,
                     'name' => (string) $p->name,
                     'brand' => $p->getAttribute('brand'),
                     'price' => self::amount($p->getAttribute('price')),
+                    'plus_tax' => $p->plus_tax && self::amount($p->getAttribute('price')) !== null ? true : null,
                     'regular_price' => self::onSale($p) ? self::amount($p->getAttribute('regular_price')) : null,
                     // Un archivo puede traer dos monedas, y no decir si hay (0.95.0).
                     'currency' => $p->getAttribute('product_feed_id') !== null && $p->getAttribute('currency') !== $currency ? $p->getAttribute('currency') : null,
@@ -438,7 +441,11 @@ final class AgentToolbox
                     ]);
                 }, $products);
 
-                return ['products' => $products, 'currency' => $currency, 'found' => $products !== []] + FileCatalog::about($run);
+                // Tampoco sabe la tienda cuáles llevan «+ IVA» (0.98.0).
+                $taxed = ProductTax::among($run->workspace->id, $site->id, array_column($products, 'product_id'));
+                $products = array_map(fn (array $p) => isset($taxed[$p['product_id']]) ? $p + ['plus_tax' => true] : $p, $products);
+
+                return ['products' => $products, 'currency' => $currency, 'found' => $products !== []] + PlusTax::note($taxed !== []) + FileCatalog::about($run);
             });
     }
 
@@ -477,7 +484,7 @@ final class AgentToolbox
                 $room = ProductPhotos::MAX - count($already);
                 $wanted = array_slice(array_values(array_diff($ids, $already)), 0, max(0, $room));
                 $rows = $wanted === [] ? collect() : Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->where('status', 'publish')
-                    ->whereIn('external_id', $wanted)->get(['external_id', 'name', 'price', 'regular_price', 'sale_price', 'stock_status', 'permalink', 'image_url', 'currency', 'product_feed_id'])
+                    ->whereIn('external_id', $wanted)->get(['external_id', 'name', 'price', 'regular_price', 'sale_price', 'stock_status', 'permalink', 'image_url', 'currency', 'product_feed_id', 'plus_tax'])
                     ->keyBy(fn (Product $p) => (string) $p->external_id);
                 // Con un catálogo de más de tres días (0.95.0), la foto va sin el precio ni si hay: con su fecha, lo dice el agente.
                 $unsure = StaleCatalog::unsure($run);

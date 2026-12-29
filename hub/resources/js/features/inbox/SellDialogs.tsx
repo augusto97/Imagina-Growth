@@ -21,6 +21,7 @@ import { cartPayload, changeLine, directItems, lineKey, productQty, type SellCar
 import { MAX_PHOTOS, productsBody, togglePick } from './sellPhotos';
 import { TemplateAsTextNote } from '@/features/channels/CapabilityNotes';
 import { blockedByError } from '@/lib/staleQuery';
+import { plusTax } from '@/lib/plusTax';
 import type { ConversationAccount, InboxProduct, InboxProductOption, SendBody } from './types';
 
 interface DialogProps {
@@ -233,7 +234,7 @@ export function ProductDialog({
                                         {p.name}
                                     </p>
                                     <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
-                                        {p.price !== null ? formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale) : p.cart !== false ? '—' : catalog?.stale ? null : t('inbox.product.noPrice')}
+                                        {p.price !== null ? plusTax(formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale), p.plus_tax, p.price) : p.cart !== false ? '—' : catalog?.stale ? null : t('inbox.product.noPrice')}
                                         {!p.in_stock ? <Badge variant="warning">{t('inbox.product.outOfStock')}</Badge> : null}
                                     </p>
                                 </div>
@@ -399,7 +400,7 @@ function ProductOptions({
                     <div className="igr:min-w-0 igr:flex-1">
                         <p className="igr:truncate igr:text-caption igr:font-medium">{o.label}</p>
                         <p className="igr:text-caption igr:text-muted-foreground">
-                            {o.price !== null ? formatMoney(o.price, product.currency ?? workspace.currency, workspace.locale) : '—'}
+                            {o.price !== null ? plusTax(formatMoney(o.price, product.currency ?? workspace.currency, workspace.locale), product.plus_tax, o.price) : '—'}
                             {!o.in_stock ? (
                                 <Badge variant="warning" className="igr:ml-1.5">
                                     {t('inbox.product.outOfStock')}

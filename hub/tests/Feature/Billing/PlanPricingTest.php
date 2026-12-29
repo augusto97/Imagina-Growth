@@ -60,8 +60,9 @@ function pricingAi(string $workspaceId, string $date, float $cost, string $sourc
 
 // ---- Los planes ----------------------------------------------------------------------------------------------
 
-it('una instalación nueva ofrece los cinco planes (y el diagnóstico gratuito) y deja archivados los anteriores', function () {
-    expect(Plan::query()->offered(true)->orderBy('price_usd')->pluck('id')->all())->toBe(['diagnostico', 'inicio', 'conversaciones', 'agencias', 'crecimiento', 'pro'])
+it('una instalación nueva ofrece los cinco planes, ninguno gratis, y deja archivados los anteriores', function () {
+    expect(Plan::query()->offered(true)->orderBy('price_usd')->pluck('id')->all())->toBe(['inicio', 'conversaciones', 'agencias', 'crecimiento', 'pro'])
+        ->and(Plan::query()->offered(true)->where('price_usd', '<=', 0)->exists())->toBeFalse()
         ->and(Plan::query()->offered()->pluck('id')->all())->not->toContain('agencias')
         ->and(Plan::query()->whereKey(['tienda_inicio', 'tienda_crece', 'tienda_pro', 'servicios_inicio', 'servicios_pro', 'agencia'])->whereNull('archived_at')->count())->toBe(0);
 
@@ -227,7 +228,7 @@ it('una cuenta con un plan anterior lo conserva y solo puede cambiar su forma de
     pricingAccount($this->account, 'tienda_crece');
     $url = "/api/w/{$this->ws->publicId()}/billing";
     $res = $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonPath('plan.id', 'tienda_crece');
-    expect(collect($res->json('plans'))->pluck('id')->all())->toBe(['diagnostico', 'inicio', 'conversaciones', 'crecimiento', 'pro']);
+    expect(collect($res->json('plans'))->pluck('id')->all())->toBe(['inicio', 'conversaciones', 'crecimiento', 'pro']);
     $this->postJson($url.'/plan-request', ['plan_id' => 'tienda_crece', 'billing_cycle' => 'annual'])->assertCreated();
 
     $admin = $this->userWith2fa(['is_platform_admin' => true]);
@@ -251,4 +252,16 @@ it('una agencia ve su plan y el panel guarda los de agencia completos', function
     $this->patchJson('/api/platform/plans/agencia_plus', array_merge($body, ['metric' => 'orders', 'clients_included' => null]))->assertOk()
         ->assertJsonPath('plan.extra_client_usd', null)->assertJsonPath('plan.included_contacts', null);
     $this->patchJson('/api/platform/plans/agencia_plus', array_diff_key($body, ['included_contacts' => 1]))->assertStatus(422);
+});
+
+it('los planes dicen si llevan IVA, y se cobra el precio que dicen', function () {
+    expect(Plan::query()->findOrFail('inicio')->toPublicArray()['plus_tax'])->toBeTrue();
+    pricingAccount($this->account, 'inicio');
+    $with = pricingLines($this->account->refresh());
+    $admin = $this->userWith2fa(['is_platform_admin' => true]);
+    $plan = collect($this->actingAs($admin)->getJson('/api/platform/plans')->assertOk()->json('plans'))->firstWhere('id', 'inicio');
+    $this->patchJson('/api/platform/plans/inicio', ['plus_tax' => false] + $plan)->assertOk()->assertJsonPath('plan.plus_tax', false)->assertJsonPath('plan.price_cop', $plan['price_cop']);
+    expect(pricingLines($this->account->refresh()))->toBe($with);
+    // Quien guarda sin decirlo (una pantalla anterior) no lo cambia.
+    $this->patchJson('/api/platform/plans/inicio', array_diff_key($plan, ['plus_tax' => 1]))->assertOk()->assertJsonPath('plan.plus_tax', false);
 });

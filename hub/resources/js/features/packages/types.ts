@@ -26,6 +26,8 @@ export interface SessionPackage {
     services: PackageService[];
     sessions: number;
     price: string;
+    /** Se muestra con «+ IVA» al final (0.98.0); se cobra el precio. */
+    plus_tax?: boolean;
     currency: string;
     per_session: string;
     /** Lo que ahorra en cada sesión; null si algún servicio no tiene precio o no hay ahorro. */
@@ -58,6 +60,7 @@ export interface PackageInput {
     service_ids: string[];
     sessions: number;
     price: string;
+    plus_tax: boolean;
     valid_days: number | null;
     return_hours: number | null;
     book_after_expiry: boolean;

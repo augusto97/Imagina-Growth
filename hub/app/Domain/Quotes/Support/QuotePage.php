@@ -15,6 +15,7 @@ use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\NumberStyle;
+use App\Support\Money\PlusTax;
 use App\Support\Tenancy\WorkspaceLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -78,7 +79,7 @@ final class QuotePage
             'servicio' => $calculator->name,
             'valor' => (string) round(((float) $min + (float) $max) / 2, 2),
             'moneda' => $quote->currency,
-            'rango' => self::range($min, $max, $quote->currency),
+            'rango' => self::range($min, $max, $quote->currency, ($calculator->definition['plus_tax'] ?? false) === true),
             'enlace' => self::url($workspace, $calculator).'/r/'.$quote->publicId().'/'.self::signature($quote),
         ];
     }
@@ -93,13 +94,14 @@ final class QuotePage
     public static function steps(array $definition, bool $showPrices, string $currency): array
     {
         $steps = [];
+        $taxed = ($definition['plus_tax'] ?? false) === true;
         $packages = (array) ($definition['packages'] ?? []);
         if ($packages !== []) {
             $steps[] = [
                 'key' => 'package', 'type' => 'package', 'label' => __('Elige un paquete'), 'help' => null, 'icon' => null, 'required' => true,
                 'options' => array_map(fn (array $p) => [
                     'value' => (string) $p['key'], 'label' => (string) $p['label'], 'icon' => $p['icon'] ?? null, 'description' => $p['description'] ?? null,
-                    'price' => $showPrices && (float) $p['price'] > 0 ? self::money((float) $p['price'], $currency) : null,
+                    'price' => $showPrices && (float) $p['price'] > 0 ? PlusTax::add(self::money((float) $p['price'], $currency), $taxed) : null,
                 ], $packages),
             ];
         }
@@ -110,7 +112,7 @@ final class QuotePage
                 $step += ['unit' => $f['unit'] ?? null, 'min' => (float) ($f['min'] ?? 0), 'max' => isset($f['max']) ? (float) $f['max'] : null,
                     'step' => (float) ($f['step'] ?? 1), 'default' => isset($f['default']) ? (float) $f['default'] : null,
                     'price' => $showPrices && (float) ($f['unit_price'] ?? 0) > 0
-                        ? __(':price por :unit', ['price' => self::money((float) $f['unit_price'], $currency), 'unit' => $f['unit'] ?? __('unidad')]) : null];
+                        ? __(':price por :unit', ['price' => PlusTax::add(self::money((float) $f['unit_price'], $currency), $taxed), 'unit' => $f['unit'] ?? __('unidad')]) : null];
             } else {
                 $step['options'] = array_map(fn (array $o) => [
                     'value' => (string) $o['value'], 'label' => (string) $o['label'], 'icon' => $o['icon'] ?? null, 'description' => $o['description'] ?? null,
@@ -195,9 +197,9 @@ final class QuotePage
     }
 
     /** Texto del rango, como en el widget: «$686.000 – $839.000 COP». */
-    public static function range(string $min, string $max, string $currency): string
+    public static function range(string $min, string $max, string $currency, bool $taxed = false): string
     {
-        return PublicQuoteController::range($min, $max, $currency);
+        return PublicQuoteController::range($min, $max, $currency, $taxed);
     }
 
     /**

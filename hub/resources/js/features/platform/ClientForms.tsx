@@ -145,7 +145,7 @@ export function NewClientDialog({ plans, onClose, onCreated }: { plans: Platform
                                 <Select {...field} value={form.plan_id ?? ''} onChange={(e) => set({ plan_id: e.target.value || null })}>
                                     <option value="">{t('platform.accounts.noPlanShort')}</option>
                                     {plans
-                                        .filter((p) => !p.archived)
+                                        .filter((p) => !p.archived && !p.no_plan)
                                         .map((p) => (
                                             <option key={p.id} value={p.id}>
                                                 {p.name}

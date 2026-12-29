@@ -47,8 +47,8 @@
 
 @if ($subscription->cancel_mode === 'plan')
 {{ $subscription->ends_at?->isFuture()
-    ? __('Tu plan sigue hasta el :date. Después pasas al plan gratuito.', ['date' => $day($subscription->ends_at)])
-    : __('Tu cuenta pasó al plan gratuito.') }}
+    ? __('Tu plan sigue hasta el :date. Después tu cuenta queda sin plan: entras a ver tus datos, pero no atiendes chats.', ['date' => $day($subscription->ends_at)])
+    : __('Tu cuenta quedó sin plan: entras a ver tus datos, pero no atiendes chats.') }}
 @else
 {{ __('Tu plan sigue igual: desde ahora te enviamos la factura de cada periodo para que la pagues. Puedes volver a activar el cobro automático cuando quieras.') }}
 @endif

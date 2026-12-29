@@ -166,7 +166,7 @@ describe('el editor', () => {
         post.mockResolvedValue({ data: yoga });
         await user.click(sheet.getByRole('button', { name: 'Crear paquete' }));
         expect(post).toHaveBeenLastCalledWith(`${BASE}/packages`, {
-            name: '10 clases de yoga', service_ids: ['bs_1'], sessions: 10, price: '450000', valid_days: 90, return_hours: 24, book_after_expiry: false, on_page: true, on_chat: true, offer_when: null,
+            name: '10 clases de yoga', service_ids: ['bs_1'], sessions: 10, price: '450000', plus_tax: false, valid_days: 90, return_hours: 24, book_after_expiry: false, on_page: true, on_chat: true, offer_when: null,
         });
     });
 

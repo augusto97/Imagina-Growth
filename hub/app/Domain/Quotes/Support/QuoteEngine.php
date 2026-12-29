@@ -132,6 +132,8 @@ final class QuoteEngine
             'minimum' => max(0.0, self::num($definition['minimum'] ?? 0) ?? 0.0),
             'range_pct' => $range,
             'round_to' => max(0.0, self::num($definition['round_to'] ?? 0) ?? 0.0),
+            // Sus precios se muestran con «+ IVA» (0.98.0): no cambia la cuenta.
+            'plus_tax' => ($definition['plus_tax'] ?? false) === true,
             'intro' => self::text($definition['intro'] ?? null, 200),
             'note' => self::text($definition['note'] ?? null, 400),
             'internal_notes' => self::text($definition['internal_notes'] ?? null, 2000),
@@ -253,6 +255,7 @@ final class QuoteEngine
             'packages' => array_map($strip, (array) ($def['packages'] ?? [])),
             'intro' => $def['intro'] ?? null,
             'note' => $def['note'] ?? null,
+            'plus_tax' => ($def['plus_tax'] ?? false) === true,
         ] + ($withPrices ? ['base_price' => $def['base_price'] ?? 0, 'minimum' => $def['minimum'] ?? 0, 'range_pct' => $def['range_pct'] ?? 0, 'round_to' => $def['round_to'] ?? 0] : []);
     }
 

@@ -47,7 +47,7 @@ beforeEach(function () {
 
 it('muestra los servicios y los mismos horarios libres que ve un cliente', function () {
     $this->getJson('/api/v1/booking-services', apiHeaders($this->token))->assertOk()->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0', ['id' => $this->service->publicId(), 'name' => 'Valoración inicial', 'description' => null, 'duration_min' => 60, 'price' => '80000.00', 'location' => 'onsite',
+        ->assertJsonPath('data.0', ['id' => $this->service->publicId(), 'name' => 'Valoración inicial', 'description' => null, 'duration_min' => 60, 'price' => '80000.00', 'plus_tax' => false, 'location' => 'onsite',
             'pay_before' => false, 'staff' => [['id' => $this->staff->publicId(), 'name' => 'Laura Gómez']]]);
     $url = '/api/v1/booking-services/'.$this->service->publicId().'/slots';
     $slots = $this->getJson("{$url}?date=2026-11-30&days=1", apiHeaders($this->token))->assertOk()->json('data');

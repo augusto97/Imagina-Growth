@@ -84,8 +84,8 @@ palabras (cliente, paciente, estudiante).
 6. **Resultados:** el resumen de servicios (embudo, primera respuesta, citas y valor ganado por cada parte de la
    plataforma).
 
-Cierre: «Empiezas con el plan gratis de diagnóstico: conectas tu web y en 10 minutos ves lo que estás dejando de
-vender. Si te sirve, prendes las estrategias.»
+Cierre: «Conectas tu web y en 10 minutos ves lo que estás dejando de vender. Con eso eliges el plan y prendes las
+estrategias.»
 
 ## Cómo empieza un cliente
 
@@ -104,11 +104,10 @@ celular en el mismo número). El correo se puede enviar por la plataforma o por 
 6. Prende las 3 estrategias recomendadas para su negocio, con la vista previa de cada mensaje.
 7. Desde ese día ve en el Inicio lo que pasa; a la semana recibe el primer informe.
 
-## Planes de referencia (COP al mes)
+## Planes de referencia (COP al mes, + IVA)
 
 | Plan | Para quién | Incluye | Precio |
 |---|---|---|---|
-| Diagnóstico | Probar | Conectar la web, clientes, grupos, resultados y recomendaciones | Gratis |
 | Inicio | Negocios que empiezan a vender por chat | 3 personas, 500 contactos activos, bandeja y agente con IA | 149.000 |
 | Conversaciones | Equipos que atienden por WhatsApp | 5 personas, 1.000 contactos, + leads y agenda | 239.000 |
 | Crecimiento | Tiendas y negocios en crecimiento | 10 personas, 1.500 pedidos o 5.000 contactos, + correo, campañas, popups, puntos, referidos, reseñas y cotizador | 499.000 |

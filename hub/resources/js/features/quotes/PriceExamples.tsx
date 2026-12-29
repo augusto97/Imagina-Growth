@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { plusTax } from '@/lib/plusTax';
 import { useQuoteAssistant } from './api';
 import { describeAnswers, exampleScenarios, formatRange } from './model';
 import type { CalculatorKind, QuoteDefinition, ScenarioResult } from './types';
@@ -63,7 +64,7 @@ export function PriceExamples({ kind, definition, currency }: { kind: Calculator
                                 {t('quotes.wizard.ifSomeone', { what: describeAnswers(definition, answers, tr, i18n.language) || t('quotes.wizard.basic') })}
                             </p>
                             <p className="igr:mt-0.5 igr:text-section igr:font-semibold igr:tabular-nums">
-                                {r?.ok ? formatRange(r.min, r.max, currency, i18n.language) : (r?.message ?? '—')}
+                                {r?.ok ? plusTax(formatRange(r.min, r.max, currency, i18n.language), definition.plus_tax, r.max) : (r?.message ?? '—')}
                             </p>
                         </div>
                     );

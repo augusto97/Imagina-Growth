@@ -165,7 +165,7 @@ final class ResolveQuizOutcome
     /**
      * `$unsure`: es de un archivo de más de tres días (0.95.0) y va sin precio, como el que no lo trae.
      *
-     * @return array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int}
+     * @return array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, plus_tax: bool, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int}
      */
     public static function card(Product $p, Site $site, bool $unsure = false): array
     {
@@ -181,6 +181,7 @@ final class ResolveQuizOutcome
             'price' => (string) $money($p->getAttribute('price')),
             'regular_price' => $money($p->getAttribute('regular_price')),
             'sale_price' => $money($p->getAttribute('sale_price')),
+            'plus_tax' => $p->plus_tax,
             'currency' => (string) ($p->getAttribute('currency') ?: $site->getAttribute('currency') ?: 'COP'),
             'image' => $p->getAttribute('image_url') ?: null,
             'url' => $p->getAttribute('permalink') ?: null,

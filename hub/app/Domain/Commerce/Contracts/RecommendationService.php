@@ -20,7 +20,7 @@ interface RecommendationService
     public const KINDS = ['para_ti', 'bought_together', 'recently_viewed', 'best_sellers_category', 'trending', 'complete_cart'];
 
     /**
-     * @return list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int}>
+     * @return list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, plus_tax: bool, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int}>
      */
     public function recommend(string $kind, RecommendationContext $context, int $limit = 4): array;
 }

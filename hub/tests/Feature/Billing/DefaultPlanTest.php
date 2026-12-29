@@ -15,6 +15,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Workspaces\Actions\CreateWorkspace;
 use App\Domain\Workspaces\Data\WorkspaceData;
 use App\Domain\Workspaces\Enums\AccountRole;
+use App\Domain\Workspaces\Models\Account;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +62,7 @@ it('el valor que trae la configuración es Diagnóstico, no «todo»', function 
         ->and($config['plans']['plataforma']['public'])->toBeFalse();
 });
 
-it('sin plan rige Diagnóstico: solo lo básico, IA mínima y sin tope de volumen', function () {
+it('sin plan rige lo mínimo: solo lo básico, IA mínima y sin tope de volumen', function () {
     $e = app(Entitlements::class);
     expect($e->planFor($this->ws))->toBe('diagnostico')
         ->and(app(PlanResolver::class)->source($this->ws))->toBe('default')
@@ -192,4 +193,32 @@ it('la migración da el plan de la plataforma a las cuentas sin plan del superad
         ->and($plan($this->ws))->toBeNull()
         ->and(PlatformAccounts::withoutPlan())->toBe([])
         ->and(Plan::query()->whereKey(['diagnostico', 'plataforma'])->count())->toBe(2);
+});
+
+it('«Sin plan» no se ofrece, no se elige ni se asigna, y quien no tenía plan sigue entrando', function () {
+    $url = "/api/w/{$this->ws->publicId()}/billing";
+    $overview = $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonPath('no_plan', true)->assertJsonPath('plan.name', 'Sin plan');
+    expect($overview->json('plans.*.id'))->not->toContain('diagnostico')->and(min(array_map(floatval(...), $overview->json('plans.*.price_usd'))))->toBeGreaterThan(0);
+    $this->postJson($url.'/plan-request', ['plan_id' => 'diagnostico'])->assertUnprocessable();
+    $this->getJson("/api/w/{$this->ws->publicId()}/contacts")->assertOk();
+
+    $admin = $this->userWith2fa(['is_platform_admin' => true]);
+    $account = Account::query()->findOrFail($this->ws->account_id);
+    $row = collect($this->actingAs($admin)->getJson('/api/platform/overview')->assertOk()->json('plans'))->firstWhere('id', 'diagnostico');
+    expect($row['no_plan'])->toBeTrue()->and($row['public'])->toBeFalse();
+    // Pedirlo desde la plataforma es dejarla sin plan.
+    $this->putJson("/api/platform/accounts/{$account->publicId()}/plan", ['plan_id' => 'inicio'])->assertOk();
+    $this->putJson("/api/platform/accounts/{$account->publicId()}/plan", ['plan_id' => 'diagnostico'])->assertOk()->assertJsonPath('plan_id', null);
+    expect($account->refresh()->plan_id)->toBeNull();
+});
+
+it('al actualizar, el plan de $0 que ya estaba deja de ofrecerse y uno con precio queda igual', function () {
+    $migration = require database_path('migrations/2027_11_28_980002_hide_free_plan.php');
+    DB::table('plans')->where('id', 'diagnostico')->update(['name' => 'Diagnóstico', 'public' => true]);
+    $migration->up();
+    expect((array) DB::table('plans')->where('id', 'diagnostico')->first(['name', 'public']))->toBe(['name' => 'Sin plan', 'public' => 0]);
+
+    DB::table('plans')->where('id', 'diagnostico')->update(['name' => 'Diagnóstico', 'public' => true, 'price_usd' => 9]);
+    $migration->up();
+    expect((array) DB::table('plans')->where('id', 'diagnostico')->first(['name', 'public']))->toBe(['name' => 'Diagnóstico', 'public' => 1]);
 });

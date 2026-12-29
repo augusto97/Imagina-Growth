@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Las cuentas propias de quien administra la plataforma (S3): las que tiene en `account_user` (su agencia) o
- * donde es dueño de un espacio de trabajo. Sin plan, una cuenta queda en el plan gratuito por defecto; estas
+ * donde es dueño de un espacio de trabajo. Sin plan, una cuenta queda con lo mínimo; estas
  * reciben el plan `plataforma` (todo, sin topes) para que el superadmin no pierda nada al quitar «sin plan = todo».
  * Solo se asigna a cuentas sin plan: un plan elegido a mano nunca se pisa.
  */

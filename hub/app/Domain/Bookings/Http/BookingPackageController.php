@@ -49,7 +49,7 @@ final class BookingPackageController
             'valid_days' => [$model->exists ? 'sometimes' : 'present', 'nullable', 'integer', Rule::in(BookingPackage::VALID_DAYS)],
             'return_hours' => [$model->exists ? 'sometimes' : 'present', 'nullable', 'integer', 'min:0', 'max:720'],
             'book_after_expiry' => ['sometimes', 'boolean'], 'on_page' => ['sometimes', 'boolean'], 'on_chat' => ['sometimes', 'boolean'],
-            'offer_when' => ['sometimes', 'nullable', 'string', 'max:300'],
+            'offer_when' => ['sometimes', 'nullable', 'string', 'max:300'], 'plus_tax' => ['sometimes', 'boolean'],
         ]);
         if (array_key_exists('service_ids', $data)) {
             $data['service_ids'] = array_map(fn (BookingService $s): string => $s->id, $this->services((array) $data['service_ids']));

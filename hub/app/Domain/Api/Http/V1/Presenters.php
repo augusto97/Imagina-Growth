@@ -270,6 +270,7 @@ final class Presenters
             'description' => $s->description,
             'duration_min' => (int) $s->duration_min,
             'price' => self::money($s->price),
+            'plus_tax' => $s->plus_tax,
             'location' => $s->location,
             'pay_before' => $s->payment_mode === 'before',
             'staff' => $staff->filter(fn (BookingStaff $p) => ($s->staff_ids ?? []) === [] || in_array($p->id, (array) $s->staff_ids, true))

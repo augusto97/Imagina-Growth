@@ -29,7 +29,7 @@ final class LinkedProducts
         }
         $rows = Product::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->whereIn('site_id', $feeds->pluck('site_id')->all())->whereIn('page_key', array_values(array_unique($keys)))
             ->whereIn('product_feed_id', $feeds->keys()->all())->whereNull('deleted_at')->where('status', 'publish')->orderByRaw('parent_external_id is not null')->orderBy('external_id')
-            ->get(['page_key', 'permalink', 'name', 'image_url', 'price', 'regular_price', 'sale_price', 'currency', 'stock_status', 'product_feed_id'])->toBase()->groupBy('page_key');
+            ->get(['page_key', 'permalink', 'name', 'image_url', 'price', 'regular_price', 'sale_price', 'currency', 'stock_status', 'product_feed_id', 'plus_tax'])->toBase()->groupBy('page_key');
         $found = [];
         foreach ($keys as $url => $key) {
             $here = ($rows->get($key) ?? collect())->filter(fn (Product $p): bool => self::sameWeb((string) $url, (string) $p->getAttribute('permalink'), $feeds->get((string) $p->getAttribute('product_feed_id'))?->site));

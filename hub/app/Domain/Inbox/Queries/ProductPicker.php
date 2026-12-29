@@ -25,7 +25,7 @@ final class ProductPicker
     {
         $rows = self::published($workspaceId)->whereIn('type', ['simple', 'variable'])
             ->when($q !== '', fn (Builder $w) => $w->where(fn (Builder $x) => $x->where('name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $q).'%')->orWhere('sku', $q)))
-            ->orderByDesc('purchases_30d')->limit(self::LIMIT)->get(['external_id', 'type', 'name', 'sku', 'price', 'currency', 'stock_status', 'image_url', 'permalink', 'product_feed_id']);
+            ->orderByDesc('purchases_30d')->limit(self::LIMIT)->get(['external_id', 'type', 'name', 'sku', 'price', 'currency', 'stock_status', 'image_url', 'permalink', 'product_feed_id', 'plus_tax']);
         $feeds = ProductFeed::query()->where('workspace_id', $workspaceId)->where('status', ProductFeed::ACTIVE)->get(['id', 'data_at'])->toBase();
         $shown = $feeds->whereIn('id', $rows->pluck('product_feed_id')->filter()->all());
         $unsure = $shown->filter(fn (ProductFeed $f): bool => FeedAge::unsure($f->data_at))->keyBy('id');
@@ -35,7 +35,7 @@ final class ProductPicker
                 $file = is_string($r->product_feed_id) ? $r->product_feed_id : null;
 
                 return ['id' => (string) $r->external_id, 'name' => (string) $r->name, 'sku' => $r->sku, 'price' => $file === null ? $r->price : FeedPrices::shown($r->price, $unsure->has($file)),
-                    'currency' => $r->currency, 'in_stock' => $r->stock_status !== 'outofstock', 'image' => $r->image_url, 'url' => $r->permalink, 'variable' => $r->type === 'variable', 'cart' => $file === null];
+                    'plus_tax' => (bool) $r->plus_tax, 'currency' => $r->currency, 'in_stock' => $r->stock_status !== 'outofstock', 'image' => $r->image_url, 'url' => $r->permalink, 'variable' => $r->type === 'variable', 'cart' => $file === null];
             })->all()),
             'cart' => $feeds->isEmpty() || self::published($workspaceId)->whereNull('product_feed_id')->exists(),
             'catalog' => $shown->isEmpty() ? null : [

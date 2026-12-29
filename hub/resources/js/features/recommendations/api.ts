@@ -12,6 +12,8 @@ export interface RecoProduct {
     id: string;
     name: string;
     price: string;
+    /** Se muestra con «+ IVA» al final (0.98.0). */
+    plus_tax?: boolean;
     regular_price: string | null;
     sale_price: string | null;
     currency: string;

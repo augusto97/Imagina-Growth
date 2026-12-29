@@ -102,13 +102,15 @@ final class QuotePageController
                 $lines = []; // El cotizador cambió después: el rango guardado sigue valiendo, el desglose no.
             }
 
+            $taxed = ($model->definition['plus_tax'] ?? false) === true;
+
             return QuotePage::view('quotes.result', $workspace, [
                 'name' => $model->name,
-                'range' => QuotePage::range($min, $max, $row->currency),
+                'range' => QuotePage::range($min, $max, $row->currency, $taxed),
                 'lines' => array_map(fn (array $l) => $l['label'], $lines),
                 'note' => $model->definition['note'] ?? null,
                 'message' => SendQuoteCopy::message($model, $row),
-                'whatsapp' => PublicQuoteController::whatsapp($settings['whatsapp_number'], $model->name, $min, $max, $row->currency, $row->publicId()),
+                'whatsapp' => PublicQuoteController::whatsapp($settings['whatsapp_number'], $model->name, $min, $max, $row->currency, $row->publicId(), $taxed),
                 'again' => QuotePage::origin($request, $workspace).'/p/'.$key.'/cotizar/'.$model->publicId(),
                 'reference' => $row->publicId(),
             ]);

@@ -1138,6 +1138,11 @@ borran los de quien lo usaba antes.
 - `2027_11_09_840506` (0.84.0): `appointments.refunded_amount`: lo que se devolvió a medias de los pagos de esa cita que siguen recibidos (también de una sin anticipo). La escribe `BalanceBook`; no reabre lo que falta.
 - `2027_11_16_850301` (0.85.0): `appointments.refund_agreed`: lo que el equipo acordó devolver **en total** al cancelar una cita pagada, contando lo que ya se hubiera devuelto; null: todo. La escribe solo `ChangeAppointment::cancel` y cuenta mientras la cita está `refund_due`; al cerrarse queda como lo que se acordó. Lo que falta por devolver sale de `RefundPolicy::pending`, nunca de restar columnas.
 
+### Precios con IVA (0.98.0)
+
+- `2027_11_28_980001`: `plus_tax` (bool, `false` de fábrica) en `plans`, `booking_services`, `booking_packages` y `products`: el precio se muestra con «+ IVA». No entra en ninguna cuenta. Los planes con precio quedan en `true`. `products.plus_tax` la escribe solo `Commerce\Support\ProductTax` según `workspaces.settings.product_tax` (`{mode: none|all|some, categories: [id], items: [id]}`, con los ID internos).
+- `2027_11_28_980002`: el plan de 0 pesos se llama «Sin plan» y deja de ser público.
+
 ### Paquetes de sesiones (0.83.0)
 
 `docs/diseno/paquetes-sesiones.md` §6 y §7. Sin paquetes creados, nada cambia.

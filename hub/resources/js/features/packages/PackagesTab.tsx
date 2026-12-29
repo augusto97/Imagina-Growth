@@ -15,6 +15,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney } from '@/lib/format';
 import { blockedByError } from '@/lib/staleQuery';
+import { plusTax } from '@/lib/plusTax';
 import { toast } from '@/stores/toast';
 import { usePackageMutations, usePackages } from './api';
 import { LazySellDialogs } from './LazyPackages';
@@ -224,7 +225,7 @@ function PackageRow({
                     ) : null}
                 </div>
                 <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
-                    {[t('packages.sessions', { count: p.sessions }), money(p.price), t('packages.perSession', { amount: money(p.per_session) }), p.valid_days === null ? t('packages.noExpiry') : t('packages.list.validDays', { days: p.valid_days })].join(' · ')}
+                    {[t('packages.sessions', { count: p.sessions }), plusTax(money(p.price), p.plus_tax, p.price), t('packages.perSession', { amount: money(p.per_session) }), p.valid_days === null ? t('packages.noExpiry') : t('packages.list.validDays', { days: p.valid_days })].join(' · ')}
                 </p>
                 {p.sold > 0 ? (
                     <button type="button" onClick={onSold} className="igr:relative igr:z-10 igr:mt-1 igr:inline-flex igr:items-center igr:gap-1.5 igr:py-1 igr:text-caption igr:font-medium igr:text-primary igr:tabular-nums igr:hover:underline">

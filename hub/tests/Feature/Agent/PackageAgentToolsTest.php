@@ -196,3 +196,15 @@ it('los cobros del agente se pueden prender sin una lista si hay paquetes en ven
     $this->getJson($url)->assertOk()->assertJsonPath('services.booking.packages', ['5 horas de soporte']);
     $this->putJson($url, ['draft' => true, 'charges' => ['enabled' => true, 'items' => []]])->assertOk();
 });
+
+it('al agente se le dice qué precio lleva IVA, para que lo escriba y no lo calcule', function () {
+    $pack = ($this->pack)();
+    $plain = json_encode([patCall($this, 'list_packages'), patCall($this, 'list_booking_services')]);
+    expect($plain)->not->toContain('IVA');
+    ($this->in)(fn () => $pack->forceFill(['plus_tax' => true])->save());
+    ($this->in)(fn () => $this->hours->forceFill(['plus_tax' => true])->save());
+    foreach (['list_packages', 'list_booking_services'] as $tool) {
+        $said = json_encode(patCall($this, $tool), JSON_UNESCAPED_UNICODE);
+        expect($said)->toContain('"plus_tax":true')->toContain('No calcules el impuesto');
+    }
+});

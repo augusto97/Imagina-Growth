@@ -234,12 +234,12 @@ final class BookingPageParts
         return match (true) {
             // Con anticipo (0.82.0), las dos cifras: lo que vale y con cuánto se reserva.
             $decision?->payment === 'before' && $decision->amount !== null && (float) $decision->balance() > 0 => (string) __(':total · reservas con :deposit', [
-                'total' => self::money((string) $decision->total, (string) $decision->currency), 'deposit' => self::money($decision->amount, (string) $decision->currency),
+                'total' => $service->withTax(self::money((string) $decision->total, (string) $decision->currency)), 'deposit' => self::money($decision->amount, (string) $decision->currency),
             ]),
-            $decision?->payment === 'before' && $decision->amount !== null => self::money($decision->amount, (string) $decision->currency).' · '.__('se paga al agendar'),
+            $decision?->payment === 'before' && $decision->amount !== null => $service->withTax(self::money($decision->amount, (string) $decision->currency)).' · '.__('se paga al agendar'),
             $decision?->payment === 'free' => (string) __('Sin costo para ti'),
             $decision?->payment === 'package' => (string) __('Con tu paquete'),
-            default => $settings['show_price'] && $service->price !== null ? self::money((string) $service->price, (string) $workspace->currency) : null,
+            default => $settings['show_price'] && $service->price !== null ? $service->withTax(self::money((string) $service->price, (string) $workspace->currency)) : null,
         };
     }
 

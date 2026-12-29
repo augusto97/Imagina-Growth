@@ -19,6 +19,7 @@ use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Recommendations\Models\ProductWatch;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Library\TemplateLibrary;
+use App\Domain\Templates\Liquid\TemplateFilters;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
@@ -87,7 +88,7 @@ final class NotifyProductWatches
             $last = $watches->last()->id;
             $products = DB::table('products')->where('workspace_id', $workspace->id)->where('site_id', $site->id)
                 ->whereIn('external_id', $watches->pluck('external_product_id')->unique()->values()->all())
-                ->get(['external_id', 'name', 'price', 'regular_price', 'sale_price', 'permalink', 'image_url', 'stock_status', 'status', 'deleted_at'])
+                ->get(['external_id', 'name', 'price', 'regular_price', 'sale_price', 'permalink', 'image_url', 'stock_status', 'status', 'deleted_at', 'currency', 'plus_tax'])
                 ->keyBy('external_id');
             foreach ($watches as $watch) {
                 $outcome = $this->review($workspace, $site, $watch, $products[$watch->external_product_id] ?? null, $settings, $now, $now->subDays($expireDays));
@@ -199,7 +200,7 @@ final class NotifyProductWatches
                     sourceType: 'system',
                     sourceId: $watch->publicId(),
                     templateId: $templateId,
-                    context: ['producto' => self::productVars($watch, $product)],
+                    context: ['producto' => self::productVars($watch, $product, $workspace)],
                     idempotencyKey: 'watch:'.$watch->id,
                 );
             }
@@ -258,11 +259,13 @@ final class NotifyProductWatches
      *
      * @return array<string, string>
      */
-    public static function productVars(ProductWatch $watch, \stdClass $product): array
+    public static function productVars(ProductWatch $watch, \stdClass $product, Workspace $workspace): array
     {
+        $price = number_format((float) $product->price, 2, '.', '');
+
         return array_filter([
             'nombre' => (string) $product->name,
-            'precio' => number_format((float) $product->price, 2, '.', ''),
+            'precio' => ($product->plus_tax ?? false) ? TemplateFilters::plusTax($price, (string) (($product->currency ?? null) ?: $workspace->currency ?: 'COP'), $workspace->locale ?: 'es_CO') : $price,
             'precio_anterior' => $watch->kind === 'price_drop' && $watch->threshold !== null ? number_format((float) $watch->threshold, 2, '.', '') : '',
             'url' => (string) ($product->permalink ?? ''),
             'imagen' => (string) ($product->image_url ?? ''),
@@ -282,7 +285,7 @@ final class NotifyProductWatches
         if ($sub === null) {
             return null;
         }
-        $vars = ['producto' => self::productVars($watch, $product)];
+        $vars = ['producto' => self::productVars($watch, $product, $workspace)];
         $contact = $watch->contact_id !== null ? Contact::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->whereKey($watch->contact_id)->first() : null;
         $texts = CommerceSettings::pushTexts($watch->kind, $settings['templates'][$watch->kind]['push'] ?? null);
         try {

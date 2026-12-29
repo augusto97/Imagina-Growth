@@ -9,7 +9,7 @@ use App\Domain\Workspaces\Models\Workspace;
 
 /**
  * Envío de correo con la cuenta de Amazon SES de la plataforma (S3): lo paga la plataforma, así que solo lo tienen
- * los planes con correos incluidos. `emails = 0` (el plan gratuito Diagnóstico) lo apaga: el cliente puede conectar
+ * los planes con correos incluidos. `emails = 0` (una cuenta sin plan) lo apaga: el cliente puede conectar
  * su propio SMTP. Sin límite (null) o con un número mayor que cero, sí.
  */
 final class PlatformSending

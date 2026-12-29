@@ -169,7 +169,7 @@ describe('el cobro automático activo', () => {
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/billing/subscription/cancel', { mode: 'plan' }));
     });
 
-    it('elegir el plan gratuito es cancelar el cobro y dejar el plan', async () => {
+    it('elegir un plan sin precio es cancelar el cobro y dejar el plan', async () => {
         show(overview({ subscription: sub() }));
         fireEvent.click((await screen.findAllByRole('button', { name: /^Elegir este plan: / }))[0] as HTMLElement);
         const dialog = await screen.findByRole('alertdialog');

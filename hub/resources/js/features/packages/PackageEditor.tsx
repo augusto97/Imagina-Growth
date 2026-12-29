@@ -14,6 +14,8 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney } from '@/lib/format';
 import { moneyText, parseAmount } from '@/lib/money';
 import { blockedByError } from '@/lib/staleQuery';
+import { plusTax } from '@/lib/plusTax';
+import { PlusTaxCheck } from '@/components/PlusTaxCheck';
 import { toast } from '@/stores/toast';
 import { usePackageMutations, usePackagePreview } from './api';
 import { MAX_RETURN_HOURS, SESSIONS, VALID_DAYS, type SessionPackage } from './types';
@@ -23,6 +25,7 @@ interface Form {
     service_ids: string[];
     sessions: string;
     price: string;
+    plus_tax: boolean;
     valid_days: number | null;
     returns: boolean;
     return_hours: string;
@@ -40,6 +43,7 @@ function initial(p: SessionPackage | null, services: Service[]): Form {
         service_ids: p?.services.map((s) => s.id) ?? (only.length === 1 ? only.map((s) => s.id) : []),
         sessions: String(p?.sessions ?? 10),
         price: moneyText(p?.price),
+        plus_tax: p?.plus_tax ?? false,
         valid_days: p === null ? 90 : p.valid_days,
         returns: p === null || p.return_hours !== null,
         return_hours: String(p?.return_hours ?? 24),
@@ -83,6 +87,7 @@ export function PackageEditor({ item, services, currency, onClose }: { item: Ses
                     service_ids: form.service_ids,
                     sessions,
                     price: String(price),
+                    plus_tax: form.plus_tax,
                     valid_days: form.valid_days,
                     return_hours: form.returns ? hours : null,
                     book_after_expiry: form.valid_days !== null && form.book_after_expiry,
@@ -128,7 +133,7 @@ export function PackageEditor({ item, services, currency, onClose }: { item: Ses
                                             />
                                             <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:font-medium">{s.name}</span>
                                             <span className="igr:shrink-0 igr:text-muted-foreground igr:tabular-nums">
-                                                {s.active ? (s.price !== null ? formatMoney(s.price, currency, workspace.locale) : null) : t('packages.editor.serviceOff')}
+                                                {s.active ? (s.price !== null ? plusTax(formatMoney(s.price, currency, workspace.locale), s.plus_tax, s.price) : null) : t('packages.editor.serviceOff')}
                                             </span>
                                         </label>
                                     </li>
@@ -156,6 +161,7 @@ export function PackageEditor({ item, services, currency, onClose }: { item: Ses
                             <div className="igr:space-y-1.5">
                                 <Label htmlFor={`${id}-price`}>{t('packages.editor.price', { currency })}</Label>
                                 <MoneyInput id={`${id}-price`} currency={currency} locale={workspace.locale} value={form.price} onValueChange={(v) => set('price', v)} />
+                                <PlusTaxCheck price={price ?? 0} currency={currency} checked={form.plus_tax} onChange={(v) => set('plus_tax', v)} />
                             </div>
                         </div>
                         <PackageMath body={complete ? { service_ids: form.service_ids, sessions, price: String(price) } : null} />

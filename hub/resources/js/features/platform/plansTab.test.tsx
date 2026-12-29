@@ -60,4 +60,17 @@ describe('los planes de la plataforma', () => {
         await userEvent.click(within(list).getByRole('button', { name: 'Más opciones de Pro' }));
         expect(await screen.findByRole('menuitem', { name: 'Editar' })).toBeInTheDocument();
     });
+
+    it('un plan con IVA lo dice en su precio, y se marca al editarlo', async () => {
+        show([plan({ plus_tax: true, limits: { users: 3 } }), plan({ id: 'diagnostico', name: 'Sin plan', price_cop: null, price_usd: '0', public: false, no_plan: true, plus_tax: false })]);
+        expect(await screen.findByText(/990\.000 \+ IVA/)).toBeInTheDocument();
+        expect(screen.getAllByText('Cuentas sin plan')[0]).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Editar Pro' }));
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({});
+        const mark = await screen.findByRole('checkbox', { name: /Lleva IVA/ });
+        expect(mark).toBeChecked();
+        await userEvent.click(mark);
+        await userEvent.click(screen.getByRole('button', { name: 'Guardar plan' }));
+        expect(patch.mock.calls[0]?.[1]).toMatchObject({ plus_tax: false });
+    });
 });
